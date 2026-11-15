@@ -70,7 +70,7 @@ const saveOverviewEdit = () => {
 const page = usePage();
 const flashSuccess = computed(() => page.props.flash?.success || '');
 const flashError = computed(() => page.props.flash?.error || '');
-const canManage = computed(() => page.props.auth.user.role !== 'client');
+const canManage = computed(() => page.props.auth.can.manage);
 const contractFocusFilter = ref('all');
 const currencyFormatter = new Intl.NumberFormat('it-IT', {
     minimumFractionDigits: 2,

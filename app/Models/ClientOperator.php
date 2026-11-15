@@ -37,4 +37,3 @@ class ClientOperator extends Model
         return $this->belongsTo(ProjectOrgChart::class, 'source_org_chart_id');
     }
 }
-

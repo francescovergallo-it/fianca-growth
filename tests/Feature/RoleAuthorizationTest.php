@@ -22,31 +22,31 @@ class RoleAuthorizationTest extends TestCase
         $this->withoutVite();
     }
 
-    public function test_admin_can_access_users_index_but_collaborator_cannot(): void
+    public function test_admin_can_access_users_index_but_editor_cannot(): void
     {
         $admin = User::factory()->admin()->create();
-        $collaborator = User::factory()->collaborator()->create();
+        $editor = User::factory()->editor()->create();
 
         $this->actingAs($admin)
             ->get(route('users.index'))
             ->assertOk();
 
-        $this->actingAs($collaborator)
+        $this->actingAs($editor)
             ->get(route('users.index'))
             ->assertForbidden();
     }
 
-    public function test_client_can_access_client_area_but_collaborator_cannot(): void
+    public function test_client_can_access_client_area_but_editor_cannot(): void
     {
         $client = $this->makeClient('Cliente Area');
         $clientUser = User::factory()->clientUser($client->id)->create();
-        $collaborator = User::factory()->collaborator()->create();
+        $editor = User::factory()->editor()->create();
 
         $this->actingAs($clientUser)
             ->get(route('client-area.index'))
             ->assertOk();
 
-        $this->actingAs($collaborator)
+        $this->actingAs($editor)
             ->get(route('client-area.index'))
             ->assertForbidden();
     }
@@ -69,27 +69,27 @@ class RoleAuthorizationTest extends TestCase
             ->assertForbidden();
     }
 
-    public function test_client_cannot_access_project_create_but_collaborator_can(): void
+    public function test_client_cannot_access_project_create_but_editor_can(): void
     {
         $client = $this->makeClient('Cliente ACL');
         $clientUser = User::factory()->clientUser($client->id)->create();
-        $collaborator = User::factory()->collaborator()->create();
+        $editor = User::factory()->editor()->create();
 
         $this->actingAs($clientUser)
             ->get(route('projects.create'))
             ->assertForbidden();
 
-        $this->actingAs($collaborator)
+        $this->actingAs($editor)
             ->get(route('projects.create'))
             ->assertOk();
     }
 
-    public function test_client_cannot_create_action_but_collaborator_can(): void
+    public function test_client_cannot_create_action_but_editor_can(): void
     {
         $client = $this->makeClient('Cliente Azioni');
         $project = $this->makeProject($client, 'Commessa Azioni');
         $clientUser = User::factory()->clientUser($client->id)->create();
-        $collaborator = User::factory()->collaborator()->create();
+        $editor = User::factory()->editor()->create();
 
         $payload = [
             'title' => 'Nuova azione',
@@ -101,7 +101,7 @@ class RoleAuthorizationTest extends TestCase
             ->post(route('projects.actions-board.actions.store', $project), $payload)
             ->assertForbidden();
 
-        $this->actingAs($collaborator)
+        $this->actingAs($editor)
             ->post(route('projects.actions-board.actions.store', $project), $payload)
             ->assertRedirect();
     }
@@ -155,12 +155,12 @@ class RoleAuthorizationTest extends TestCase
             ->assertForbidden();
     }
 
-    public function test_client_cannot_upload_contract_plan_but_collaborator_can(): void
+    public function test_client_cannot_upload_contract_plan_but_editor_can(): void
     {
         $client = $this->makeClient('Cliente Contratto');
         $project = $this->makeProject($client, 'Commessa Contratto');
         $clientUser = User::factory()->clientUser($client->id)->create();
-        $collaborator = User::factory()->collaborator()->create();
+        $editor = User::factory()->editor()->create();
 
         $payload = [
             'document' => UploadedFile::fake()->create('preventivo.pdf', 10, 'application/pdf'),
@@ -171,7 +171,7 @@ class RoleAuthorizationTest extends TestCase
             ->post(route('projects.contract-plan.upload', $project), $payload)
             ->assertForbidden();
 
-        $this->actingAs($collaborator)
+        $this->actingAs($editor)
             ->post(route('projects.contract-plan.upload', $project), $payload)
             ->assertRedirect();
     }
@@ -199,16 +199,16 @@ class RoleAuthorizationTest extends TestCase
     public function test_only_admin_can_create_users(): void
     {
         $admin = User::factory()->admin()->create();
-        $collaborator = User::factory()->collaborator()->create();
+        $editor = User::factory()->editor()->create();
 
         $payload = [
             'name' => 'Nuovo Utente',
             'email' => 'nuovo.utente@example.com',
             'password' => 'password123',
-            'role' => 'collaborator',
+            'role' => 'editor',
         ];
 
-        $this->actingAs($collaborator)
+        $this->actingAs($editor)
             ->post(route('users.store'), $payload)
             ->assertForbidden();
 
@@ -217,9 +217,9 @@ class RoleAuthorizationTest extends TestCase
             ->assertRedirect(route('users.index'));
     }
 
-    public function test_collaborator_can_create_client_but_client_user_cannot(): void
+    public function test_editor_can_create_client_but_client_user_cannot(): void
     {
-        $collaborator = User::factory()->collaborator()->create();
+        $editor = User::factory()->editor()->create();
         $client = $this->makeClient('Cliente Blocco');
         $clientUser = User::factory()->clientUser($client->id)->create();
 
@@ -228,7 +228,7 @@ class RoleAuthorizationTest extends TestCase
             'company_size' => 'micro',
         ];
 
-        $this->actingAs($collaborator)
+        $this->actingAs($editor)
             ->post(route('clients.store'), $payload)
             ->assertRedirect();
 
@@ -237,12 +237,12 @@ class RoleAuthorizationTest extends TestCase
             ->assertForbidden();
     }
 
-    public function test_collaborator_can_update_compliance_but_client_cannot(): void
+    public function test_editor_can_update_compliance_but_client_cannot(): void
     {
         $client = $this->makeClient('Cliente Compliance');
         $project = $this->makeProject($client, 'Commessa Compliance');
         $normative = $this->makeNormative('NORM-COMP-1');
-        $collaborator = User::factory()->collaborator()->create();
+        $editor = User::factory()->editor()->create();
         $clientUser = User::factory()->clientUser($client->id)->create();
 
         $payload = [
@@ -251,7 +251,7 @@ class RoleAuthorizationTest extends TestCase
             'priority' => 'medium',
         ];
 
-        $this->actingAs($collaborator)
+        $this->actingAs($editor)
             ->post(route('projects.compliance.store', $project), $payload)
             ->assertRedirect(route('projects.compliance.index', $project));
 

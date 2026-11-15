@@ -53,7 +53,9 @@ const removeUser = (id) => {
                             <tr v-for="user in users.data" :key="user.id">
                                 <td class="px-4 py-3 text-sm text-gray-900">{{ user.name }}</td>
                                 <td class="px-4 py-3 text-sm text-gray-700">{{ user.email }}</td>
-                                <td class="px-4 py-3 text-sm text-gray-700">{{ user.role }}</td>
+                                <td class="px-4 py-3 text-sm text-gray-700">
+                                    <span :class="user.role ? 'text-gray-700' : 'text-amber-700'">{{ user.role_label }}</span>
+                                </td>
                                 <td class="px-4 py-3 text-sm text-gray-700">{{ user.client?.company_name || '-' }}</td>
                                 <td class="px-4 py-3 text-right text-sm">
                                     <Link :href="route('users.edit', user.id)" class="text-indigo-600 hover:underline">Modifica</Link>

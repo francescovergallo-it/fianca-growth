@@ -2,10 +2,12 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\UserRole;
 use App\Models\Client;
 use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -23,7 +25,8 @@ class UserController extends Controller
                 'id' => $user->id,
                 'name' => $user->name,
                 'email' => $user->email,
-                'role' => $user->role,
+                'role' => $user->role?->value,
+                'role_label' => $user->role?->label() ?? 'Non abilitato',
                 'client' => $user->client ? [
                     'id' => $user->client->id,
                     'company_name' => $user->client->company_name,
@@ -43,6 +46,7 @@ class UserController extends Controller
             'mode' => 'create',
             'user' => null,
             'clients' => Client::query()->orderBy('company_name')->get(['id', 'company_name']),
+            'roles' => $this->roleOptions(),
         ]);
     }
 
@@ -54,7 +58,7 @@ class UserController extends Controller
             'name' => ['required', 'string', 'max:255'],
             'email' => ['required', 'email', 'max:255', 'unique:users,email'],
             'password' => ['required', 'string', 'min:8'],
-            'role' => ['required', 'in:admin,collaborator,client'],
+            'role' => ['required', Rule::in(UserRole::assignableValues())],
             'client_id' => ['nullable', 'integer', 'exists:clients,id'],
         ]);
 
@@ -85,10 +89,11 @@ class UserController extends Controller
                 'id' => $user->id,
                 'name' => $user->name,
                 'email' => $user->email,
-                'role' => $user->role,
+                'role' => $user->role?->value,
                 'client_id' => $user->client_id,
             ],
             'clients' => Client::query()->orderBy('company_name')->get(['id', 'company_name']),
+            'roles' => $this->roleOptions(),
         ]);
     }
 
@@ -100,7 +105,7 @@ class UserController extends Controller
             'name' => ['required', 'string', 'max:255'],
             'email' => ['required', 'email', 'max:255', 'unique:users,email,'.$user->id],
             'password' => ['nullable', 'string', 'min:8'],
-            'role' => ['required', 'in:admin,collaborator,client'],
+            'role' => ['required', Rule::in(UserRole::assignableValues())],
             'client_id' => ['nullable', 'integer', 'exists:clients,id'],
         ]);
 
@@ -132,8 +137,22 @@ class UserController extends Controller
         return redirect()->route('users.index')->with('success', 'Utente eliminato con successo.');
     }
 
+    /**
+     * Etichette dei ruoli: unica fonte è l'enum UserRole.
+     *
+     * @return array<int, array<string, string>>
+     */
+    private function roleOptions(): array
+    {
+        return array_map(fn (UserRole $role): array => [
+            'value' => $role->value,
+            'label' => $role->label(),
+            'description' => $role->description(),
+        ], UserRole::cases());
+    }
+
     private function ensureAdmin(Request $request): void
     {
-        abort_unless($request->user()?->role === 'admin', 403);
+        abort_unless((bool) $request->user()?->isAdmin(), 403);
     }
 }

@@ -21,7 +21,7 @@ const syncBadgeClass = (status) => {
     return classes[status] || classes.idle;
 };
 
-const canManage = usePage().props.auth.user.role !== 'client';
+const canManage = usePage().props.auth.can.manage;
 </script>
 
 <template>

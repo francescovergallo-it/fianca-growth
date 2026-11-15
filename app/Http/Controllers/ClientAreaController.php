@@ -11,7 +11,7 @@ class ClientAreaController extends Controller
 {
     public function index(Request $request): Response
     {
-        abort_unless(($request->user()?->role ?? '') === 'client', 403);
+        abort_unless((bool) $request->user()?->isClientUser(), 403);
 
         $projects = Project::query()
             ->where('client_id', $request->user()->client_id)

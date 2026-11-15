@@ -2,6 +2,7 @@
 
 namespace Database\Factories;
 
+use App\Enums\UserRole;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Factories\Factory;
 use Illuminate\Support\Facades\Hash;
@@ -29,7 +30,7 @@ class UserFactory extends Factory
             'email' => fake()->unique()->safeEmail(),
             'email_verified_at' => now(),
             'password' => static::$password ??= Hash::make('password'),
-            'role' => 'collaborator',
+            'role' => UserRole::Editor,
             'client_id' => null,
             'remember_token' => Str::random(10),
         ];
@@ -48,22 +49,40 @@ class UserFactory extends Factory
     public function admin(): static
     {
         return $this->state(fn () => [
-            'role' => 'admin',
+            'role' => UserRole::Admin,
         ]);
     }
 
-    public function collaborator(): static
+    public function editor(): static
     {
         return $this->state(fn () => [
-            'role' => 'collaborator',
+            'role' => UserRole::Editor,
+        ]);
+    }
+
+    public function viewer(): static
+    {
+        return $this->state(fn () => [
+            'role' => UserRole::Viewer,
         ]);
     }
 
     public function clientUser(?int $clientId = null): static
     {
         return $this->state(fn () => [
-            'role' => 'client',
+            'role' => UserRole::Client,
             'client_id' => $clientId,
+        ]);
+    }
+
+    /**
+     * Utente creato ma non ancora abilitato: nessun ruolo, nessun accesso.
+     */
+    public function withoutRole(): static
+    {
+        return $this->state(fn () => [
+            'role' => null,
+            'client_id' => null,
         ]);
     }
 }

@@ -29,10 +29,33 @@ class HandleInertiaRequests extends Middleware
      */
     public function share(Request $request): array
     {
+        $user = $request->user();
+
         return [
             ...parent::share($request),
             'auth' => [
-                'user' => $request->user(),
+                // Allowlist esplicita: il modello User intero esporrebbe al
+                // frontend anche google_workspace_token e i preset interni.
+                'user' => $user === null ? null : [
+                    'id' => $user->id,
+                    'name' => $user->name,
+                    'email' => $user->email,
+                    'role' => $user->role?->value,
+                    'role_label' => $user->role?->label(),
+                    'client_id' => $user->client_id,
+                    'client_sub_role' => $user->client_sub_role?->value,
+                    'must_change_password' => (bool) $user->must_change_password,
+                    'google_workspace_connected' => filled($user->google_workspace_id),
+                ],
+                // Permessi grossolani per nascondere i comandi nell'interfaccia.
+                // Il controllo vincolante resta lato server (policy e middleware).
+                'can' => [
+                    'manage' => (bool) $user?->canWrite(),
+                    'is_admin' => (bool) $user?->isAdmin(),
+                    'is_viewer' => (bool) $user?->isViewer(),
+                    'is_client' => (bool) $user?->isClientUser(),
+                    'export_bulk' => (bool) $user?->canWrite(),
+                ],
             ],
             'flash' => [
                 'success' => fn () => $request->session()->get('success'),

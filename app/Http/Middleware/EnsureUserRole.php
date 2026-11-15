@@ -10,9 +10,9 @@ class EnsureUserRole
 {
     public function handle(Request $request, Closure $next, string ...$roles): Response
     {
-        $role = (string) ($request->user()?->role ?? '');
+        $role = $request->user()?->role?->value;
 
-        if ($roles !== [] && ! in_array($role, $roles, true)) {
+        if ($roles !== [] && ($role === null || ! in_array($role, $roles, true))) {
             abort(403);
         }
 

@@ -17,7 +17,7 @@ class RoleRouteMatrixTest extends TestCase
     use RefreshDatabase;
 
     private User $admin;
-    private User $collaborator;
+    private User $editor;
     private User $clientUser;
     private Client $ownedClient;
     private Project $ownedProject;
@@ -55,7 +55,7 @@ class RoleRouteMatrixTest extends TestCase
         ]);
 
         $this->admin = User::factory()->admin()->create();
-        $this->collaborator = User::factory()->collaborator()->create();
+        $this->editor = User::factory()->editor()->create();
         $this->clientUser = User::factory()->clientUser($this->ownedClient->id)->create();
     }
 
@@ -78,21 +78,21 @@ class RoleRouteMatrixTest extends TestCase
                     'name' => 'Utente '.$role,
                     'email' => 'matrix_'.Str::lower($role).'_'.Str::random(6).'@example.com',
                     'password' => 'password123',
-                    'role' => 'collaborator',
+                    'role' => 'editor',
                 ],
             ],
             [
                 'name' => 'clients.index',
                 'method' => 'GET',
                 'params' => [],
-                'allowed' => ['admin', 'collaborator'],
+                'allowed' => ['admin', 'editor'],
                 'payload' => fn () => [],
             ],
             [
                 'name' => 'clients.store',
                 'method' => 'POST',
                 'params' => [],
-                'allowed' => ['admin', 'collaborator'],
+                'allowed' => ['admin', 'editor'],
                 'payload' => fn (string $role) => [
                     'company_name' => 'Cliente '.$role.' '.Str::random(5),
                     'company_size' => 'micro',
@@ -102,42 +102,42 @@ class RoleRouteMatrixTest extends TestCase
                 'name' => 'projects.index',
                 'method' => 'GET',
                 'params' => [],
-                'allowed' => ['admin', 'collaborator', 'client'],
+                'allowed' => ['admin', 'editor', 'client'],
                 'payload' => fn () => [],
             ],
             [
                 'name' => 'projects.create',
                 'method' => 'GET',
                 'params' => [],
-                'allowed' => ['admin', 'collaborator'],
+                'allowed' => ['admin', 'editor'],
                 'payload' => fn () => [],
             ],
             [
                 'name' => 'drive.browse',
                 'method' => 'GET',
                 'params' => [],
-                'allowed' => ['admin', 'collaborator'],
+                'allowed' => ['admin', 'editor'],
                 'payload' => fn () => [],
             ],
             [
                 'name' => 'google-workspace.connect',
                 'method' => 'GET',
                 'params' => [],
-                'allowed' => ['admin', 'collaborator'],
+                'allowed' => ['admin', 'editor'],
                 'payload' => fn () => [],
             ],
             [
                 'name' => 'google-workspace.disconnect',
                 'method' => 'POST',
                 'params' => [],
-                'allowed' => ['admin', 'collaborator'],
+                'allowed' => ['admin', 'editor'],
                 'payload' => fn () => [],
             ],
             [
                 'name' => 'projects.store',
                 'method' => 'POST',
                 'params' => [],
-                'allowed' => ['admin', 'collaborator'],
+                'allowed' => ['admin', 'editor'],
                 'payload' => fn (string $role) => [
                     'client_id' => $this->ownedClient->id,
                     'name' => 'Progetto '.$role.' '.Str::random(5),
@@ -147,21 +147,21 @@ class RoleRouteMatrixTest extends TestCase
                 'name' => 'projects.show',
                 'method' => 'GET',
                 'params' => [$this->ownedProject],
-                'allowed' => ['admin', 'collaborator', 'client'],
+                'allowed' => ['admin', 'editor', 'client'],
                 'payload' => fn () => [],
             ],
             [
                 'name' => 'projects.actions-board',
                 'method' => 'GET',
                 'params' => [$this->ownedProject],
-                'allowed' => ['admin', 'collaborator', 'client'],
+                'allowed' => ['admin', 'editor', 'client'],
                 'payload' => fn () => [],
             ],
             [
                 'name' => 'projects.actions-board.actions.store',
                 'method' => 'POST',
                 'params' => [$this->ownedProject],
-                'allowed' => ['admin', 'collaborator'],
+                'allowed' => ['admin', 'editor'],
                 'payload' => fn () => [
                     'title' => 'Azione Matrix '.Str::random(5),
                     'priority' => 'medium',
@@ -172,7 +172,7 @@ class RoleRouteMatrixTest extends TestCase
                 'name' => 'projects.actions-board.actions.bulk-update',
                 'method' => 'POST',
                 'params' => [$this->ownedProject],
-                'allowed' => ['admin', 'collaborator'],
+                'allowed' => ['admin', 'editor'],
                 'payload' => fn () => [
                     'action_ids' => [],
                     'status' => 'in_progress',
@@ -182,7 +182,7 @@ class RoleRouteMatrixTest extends TestCase
                 'name' => 'projects.send-update-email',
                 'method' => 'POST',
                 'params' => [$this->ownedProject],
-                'allowed' => ['admin', 'collaborator'],
+                'allowed' => ['admin', 'editor'],
                 'payload' => fn () => [
                     'recipient_email' => 'destinatario@example.com',
                     'report_scope' => 'general',
@@ -192,14 +192,14 @@ class RoleRouteMatrixTest extends TestCase
                 'name' => 'projects.compliance.index',
                 'method' => 'GET',
                 'params' => [$this->ownedProject],
-                'allowed' => ['admin', 'collaborator', 'client'],
+                'allowed' => ['admin', 'editor', 'client'],
                 'payload' => fn () => [],
             ],
             [
                 'name' => 'projects.compliance.store',
                 'method' => 'POST',
                 'params' => [$this->ownedProject],
-                'allowed' => ['admin', 'collaborator'],
+                'allowed' => ['admin', 'editor'],
                 'payload' => fn () => [
                     'normative_id' => $this->normative->id,
                     'status' => 'partial',
@@ -209,14 +209,14 @@ class RoleRouteMatrixTest extends TestCase
                 'name' => 'projects.compliance.auto-ingest-visura',
                 'method' => 'POST',
                 'params' => [$this->ownedProject],
-                'allowed' => ['admin', 'collaborator'],
+                'allowed' => ['admin', 'editor'],
                 'payload' => fn () => [],
             ],
             [
                 'name' => 'projects.grant-checklists.store',
                 'method' => 'POST',
                 'params' => [$this->ownedProject],
-                'allowed' => ['admin', 'collaborator'],
+                'allowed' => ['admin', 'editor'],
                 'payload' => fn () => [
                     'document_name' => 'Nuovo documento '.Str::random(4),
                     'status' => 'todo',
@@ -226,7 +226,7 @@ class RoleRouteMatrixTest extends TestCase
                 'name' => 'projects.grant-checklists.update',
                 'method' => 'PATCH',
                 'params' => [$this->ownedProject, $this->checklist],
-                'allowed' => ['admin', 'collaborator'],
+                'allowed' => ['admin', 'editor'],
                 'payload' => fn () => [
                     'document_name' => 'Checklist aggiornata',
                     'status' => 'in_progress',
@@ -236,14 +236,14 @@ class RoleRouteMatrixTest extends TestCase
                 'name' => 'projects.grant-checklists.destroy',
                 'method' => 'DELETE',
                 'params' => [$this->ownedProject, $this->checklist],
-                'allowed' => ['admin', 'collaborator'],
+                'allowed' => ['admin', 'editor'],
                 'payload' => fn () => [],
             ],
             [
                 'name' => 'projects.grant-checklists.upload-drive',
                 'method' => 'POST',
                 'params' => [$this->ownedProject, $this->checklist],
-                'allowed' => ['admin', 'collaborator'],
+                'allowed' => ['admin', 'editor'],
                 'payload' => fn () => [
                     'document' => UploadedFile::fake()->create('matrix.pdf', 10, 'application/pdf'),
                 ],
@@ -258,7 +258,7 @@ class RoleRouteMatrixTest extends TestCase
         ];
 
         foreach ($scenarios as $scenario) {
-            foreach (['admin', 'collaborator', 'client'] as $role) {
+            foreach (['admin', 'editor', 'client'] as $role) {
                 $user = $this->userByRole($role);
                 $payload = $scenario['payload']($role);
                 $url = route($scenario['name'], $scenario['params']);
@@ -308,7 +308,7 @@ class RoleRouteMatrixTest extends TestCase
     {
         return match ($role) {
             'admin' => $this->admin,
-            'collaborator' => $this->collaborator,
+            'editor' => $this->editor,
             'client' => $this->clientUser,
             default => throw new \RuntimeException('Ruolo non supportato nel test matrix.'),
         };

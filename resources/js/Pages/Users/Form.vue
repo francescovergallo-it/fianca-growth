@@ -5,20 +5,26 @@ import PrimaryButton from '@/Components/PrimaryButton.vue';
 import TextInput from '@/Components/TextInput.vue';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import { Head, Link, useForm } from '@inertiajs/vue3';
+import { computed } from 'vue';
 
 const props = defineProps({
     mode: { type: String, required: true },
     user: { type: Object, default: null },
     clients: { type: Array, required: true },
+    roles: { type: Array, required: true },
 });
 
 const form = useForm({
     name: props.user?.name ?? '',
     email: props.user?.email ?? '',
     password: '',
-    role: props.user?.role ?? 'collaborator',
+    role: props.user?.role ?? 'editor',
     client_id: props.user?.client_id ?? '',
 });
+
+const selectedRoleDescription = computed(
+    () => props.roles.find((item) => item.value === form.role)?.description ?? '',
+);
 
 const submit = () => {
     if (props.mode === 'edit') {
@@ -60,10 +66,9 @@ const submit = () => {
                     <div>
                         <InputLabel for="role" value="Livello utente" />
                         <select id="role" v-model="form.role" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm">
-                            <option value="admin">Admin</option>
-                            <option value="collaborator">Collaboratore</option>
-                            <option value="client">Cliente</option>
+                            <option v-for="item in roles" :key="item.value" :value="item.value">{{ item.label }}</option>
                         </select>
+                        <p v-if="selectedRoleDescription" class="mt-1 text-xs text-gray-500">{{ selectedRoleDescription }}</p>
                         <InputError class="mt-1" :message="form.errors.role" />
                     </div>
                     <div v-if="form.role === 'client'">

@@ -15,7 +15,7 @@ const props = defineProps({
 const page = usePage();
 const flashSuccess = computed(() => page.props.flash?.success || '');
 const flashError = computed(() => page.props.flash?.error || '');
-const canManage = computed(() => page.props.auth.user.role !== 'client');
+const canManage = computed(() => page.props.auth.can.manage);
 const operatorNames = computed(() => (props.operators || []).filter((item) => item.is_active).map((item) => item.full_name));
 const operatorRoles = computed(() => {
     const unique = new Set((props.operators || []).map((item) => item.role).filter((value) => typeof value === 'string' && value.trim() !== ''));

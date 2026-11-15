@@ -1019,7 +1019,7 @@ class ProjectController extends Controller
     private function visibleProjectsQuery(Request $request)
     {
         $query = Project::query();
-        $role = (string) ($request->user()?->role ?? '');
+        $role = $request->user()?->role?->value ?? '';
 
         if ($role === 'client') {
             $query->where('client_id', $request->user()?->client_id);
@@ -1030,7 +1030,7 @@ class ProjectController extends Controller
 
     private function canAccessProject(Request $request, Project $project): bool
     {
-        $role = (string) ($request->user()?->role ?? '');
+        $role = $request->user()?->role?->value ?? '';
         if ($role !== 'client') {
             return true;
         }

@@ -50,7 +50,7 @@ const props = defineProps({
     },
 });
 const page = usePage();
-const canManage = computed(() => page.props.auth.user.role !== 'client');
+const canManage = computed(() => page.props.auth.can.manage);
 const flashError = computed(() => page.props.flash?.error || '');
 const flashSuccess = computed(() => page.props.flash?.success || '');
 
