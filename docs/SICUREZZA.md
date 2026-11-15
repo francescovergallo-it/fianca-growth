@@ -1,0 +1,198 @@
+# Sicurezza — stato al termine della Fase 1
+
+Documento di riferimento su cosa è stato fatto, come verificarlo e cosa resta
+per il go-live.
+
+---
+
+## 1. Cosa c'era prima
+
+Problemi riscontrati nel codice all'inizio del lavoro, tutti verificati:
+
+| # | Problema | Dove |
+|---|---|---|
+| 1 | Registrazione pubblica aperta: chiunque conoscesse l'indirizzo poteva creare un account | `routes/auth.php` |
+| 2 | `canAccessProject()` restituiva `true` per ogni ruolo diverso da `client`: un operatore apriva la commessa di qualunque cliente | `ProjectController` |
+| 3 | La dashboard caricava `Project::query()` senza filtri, e gli export CSV/XLSX ne ereditavano i dati | `DashboardController` |
+| 4 | 20 rotte aperte al ruolo `client` senza verificare la proprietà della risorsa | `routes/web.php` |
+| 5 | `actions-board` e i suoi preset senza alcun middleware di ruolo | `routes/web.php` |
+| 6 | Password admin di default scritta nel codice e in `.env.example`; il seeder la riscriveva a ogni esecuzione | `AdminUserSeeder` |
+| 7 | Verifica TLS disattivabile e disattivata anche in produzione | `config/services.php` + 7 punti |
+| 8 | Il modello `User` intero condiviso col frontend, token Google OAuth incluso | `HandleInertiaRequests` |
+| 9 | Le select dei form elencavano tutti i clienti e tutte le commesse del database | `ProjectController` |
+| 10 | Dati personali inviati ai provider AI senza mascheratura né consenso | 4 service Gemini |
+| 11 | Nessun registro degli accessi né delle azioni | — |
+| 12 | Import mancante che rendeva inutilizzabile un endpoint AI (errore a runtime) | `ProjectController` |
+
+---
+
+## 2. Cosa è stato fatto
+
+### 2.1 Modello di accesso
+
+- Ruoli `admin` / `editor` / `viewer` / `client`, con default **NULL**: un
+  utente senza ruolo non accede a nulla.
+- `client_user_assignments`: editor e viewer vedono **solo** i clienti
+  assegnati.
+- `Project::visibleTo()` e `Client::visibleTo()` come unico punto di filtro,
+  usato da liste, dashboard, export e select.
+- Policy con **negazione di default**; l'admin abilitato in un solo punto
+  (`Gate::before`).
+- Middleware `resource.access` su **tutte** le 71 rotte che espongono una
+  risorsa tramite ID nell'URL (67 con `{project}`, 4 con `{client}`).
+- `scopeBindings()`: un modello figlio appartenente a un'altra commessa dà
+  404 prima del controller.
+- Ruolo `client` rimosso da tutte le pagine interne.
+- Multi-tenant soft pronto (`fianca.tenancy_enforced`, default off).
+
+Dettagli e matrice completa: **`docs/RUOLI_E_PERMESSI.md`**.
+
+### 2.2 Ingressi
+
+- Registrazione pubblica dietro `fianca.registration_enabled` (default
+  `false`): le rotte non vengono dichiarate, `/register` risponde 404.
+- Clienti **solo su invito**: link firmato, scadenza configurabile (72 ore),
+  **monouso**. A database solo l'hash SHA-256 del token.
+- `UserProvisioningService` come unico punto di creazione utenti, isolato per
+  il futuro arrivo dell'hub FIANCA (`docs/TODO_HUB_FIANCA.md`).
+- Cambio password obbligatorio al primo accesso quando serve
+  (`must_change_password`).
+
+### 2.3 Credenziali
+
+- Seeder admin senza password nel codice: se non è configurata ne genera una
+  casuale di 32 caratteri, la stampa **una volta** e obbliga al cambio. Un
+  admin esistente non viene mai sovrascritto.
+- Area Configurazioni: SMTP e chiavi API (Claude, Gemini) gestibili
+  dall'interfaccia, **cifrate** con la `APP_KEY`, mai restituite in chiaro al
+  frontend (`docs/CONFIGURAZIONI.md`).
+- Il frontend riceve una allowlist di campi utente: il token Google OAuth non
+  esce più dal server.
+
+### 2.4 TLS
+
+- Verifica attiva per default; un `false` esplicito è **ignorato in
+  produzione** con warning nel log.
+- `FIANCA_CA_BUNDLE` per la verifica su Windows **senza disattivarla**
+  (`docs/WINDOWS_TLS.md`).
+- Un unico punto di decisione (`App\Support\TlsVerification`) usato da tutti
+  i client HTTP, compreso `google/apiclient`.
+
+### 2.5 Dati personali e AI
+
+- `AiGateway` come unico punto di uscita: ruolo, consenso, limite di
+  frequenza, mascheratura, registrazione.
+- `PiiRedactor`: codici fiscali, IBAN, email, telefoni, indirizzi, documenti
+  e nomi indicati. Partita IVA e ragione sociale restano in chiaro per
+  scelta.
+- `clients.ai_processing_consent` con data e autore, richiesto per i
+  documenti interi.
+- Fatture elettroniche lette in locale, senza AI.
+- Retention schedulata di interazioni e file intermedi.
+
+Dettagli: **`docs/AI_E_DATI_PERSONALI.md`**.
+
+### 2.6 Tracciabilità
+
+- `audit_logs`: accessi riusciti e falliti, uscite, blocchi per troppi
+  tentativi, cambi di ruolo, creazione/modifica/eliminazione utenti,
+  assegnazioni, inviti, export, modifiche di configurazione, richieste AI.
+- Righe **immutabili**: `AuditLog::save()` rifiuta gli aggiornamenti.
+- Pagina admin con filtri; azioni sensibili evidenziate.
+- In `meta` nessun contenuto sensibile: i test verificano che password
+  tentate, chiavi API e token di invito non compaiano.
+
+---
+
+## 3. Come si verifica
+
+```
+php artisan test
+```
+
+198 test verdi. I più significativi dal punto di vista della sicurezza:
+
+| Test | Cosa dimostra |
+|---|---|
+| `Security/RouteCoverageTest` | Enumera **tutte** le rotte registrate e verifica l'isolamento fra due aziende per ogni ruolo. Fallisce da solo se qualcuno aggiunge una rotta con `{project}` non protetta. |
+| `Security/DashboardVisibilityTest` | Dashboard, export CSV, elenchi e select contengono solo i dati visibili |
+| `Security/UserInvitationTest` | Invito monouso, scadenza nel token e nella firma, link manomesso, revoca, rinvio |
+| `Security/AiGatewayTest` | Il prompt esce mascherato; un documento senza consenso non parte; nessun service aggira il gateway |
+| `Security/PiiRedactorTest` | Mascheratura e, soprattutto, che la partita IVA **non** venga mascherata |
+| `Security/AuditLogTest` | Password tentate, chiavi API e token non finiscono nel registro |
+| `Security/TlsVerificationTest` | In produzione la verifica TLS non è disattivabile |
+| `Security/SettingsTest` | I segreti non arrivano mai al frontend |
+| `Auth/RegistrationTest` | `/register` risponde 404 e la rotta non esiste |
+| `Auth/AdminSeedLoginTest` | Nessuna password di default nel codice; admin esistente non sovrascritto |
+
+Analisi statica:
+
+```
+php vendor/bin/phpstan analyse --memory-limit=1G
+```
+
+89 errori, tutti preesistenti e di tipizzazione (erano 246 all'inizio: le
+annotazioni aggiunte alle relazioni ne hanno risolti ~157). Nessuno nei file
+toccati dalla Fase 1.
+
+---
+
+## 4. Azione richiesta subito
+
+**La password dell'account amministratore va cambiata a mano.** Il valore di
+default (`Pan4aAdmin!2026`) era scritto in chiaro nel codice e in
+`.env.example`, quindi è presente nella cronologia git ed è da considerare
+compromesso. Il seeder non la sovrascrive più, quindi il cambio non avviene
+da sé: va fatto dal profilo utente.
+
+---
+
+## 5. Cosa resta per il go-live (Fase 6)
+
+Non eseguito in questa fase, per scelta: l'infrastruttura verrà analizzata a
+parte. Il codice è però già predisposto.
+
+| # | Da fare | Stato della predisposizione |
+|---|---|---|
+| 1 | `.env` di produzione (`APP_ENV`, `APP_DEBUG=false`, cookie di sessione protetti, MySQL/MariaDB, coda, SMTP) | `deploy-check --production` verifica tutto questo e **fallisce** se qualcosa non torna |
+| 2 | Verificare le migration su MariaDB (enum, json, indici) | Le migration della Fase 1 usano tipi portabili; `down()` implementato e provato |
+| 3 | Autenticazione a due fattori (TOTP) per admin ed editor | **Da fare.** Valutare Laravel Fortify |
+| 4 | Header di sicurezza (CSP, HSTS, X-Frame-Options, Referrer-Policy, Permissions-Policy) | **Da fare**: middleware dedicato |
+| 5 | HTTPS obbligatorio e trusted proxies | **Da fare** |
+| 6 | `composer audit` e `npm audit` puliti | **Da verificare** |
+| 7 | Backup giornaliero con ripristino provato (RPO ≤ 24h, RTO ≤ 4h) | **Da fare** |
+| 8 | Pagine di errore personalizzate (403/404/419/500) | **Da fare** |
+| 9 | Monitoraggio: alert su 5xx e login falliti ripetuti | I login falliti sono già in `audit_logs`: manca l'alert |
+| 10 | Documenti dei clienti su disco privato con download tracciato e URL firmati | Previsto in Fase 3.5; l'azione di audit `document.downloaded` esiste già |
+| 11 | Drive condiviso dedicato, rimozione dell'impersonazione | Previsto insieme alla Fase 3.5 |
+| 12 | Attivare `fianca.tenancy_enforced` se il prodotto serve più studi | Pronto e coperto da test |
+
+### Verifica pre-produzione
+
+```bash
+./scripts/deploy-check.sh --production
+```
+
+Fallisce se: `APP_ENV` non è `production`, `APP_DEBUG` è attivo, esiste una
+variabile `*_SSL_VERIFY` disattivata, la registrazione pubblica è attiva, la
+password admin è rimasta nel `.env`, oppure i cookie di sessione non sono
+protetti. Esiste anche la versione PowerShell (`deploy-check.ps1 -Production`).
+
+---
+
+## 6. Punti di attenzione noti
+
+- **`APP_KEY`**: le chiavi salvate nell'Area Configurazioni sono cifrate con
+  essa. Ruotarla le rende illeggibili (vengono ignorate con un warning e si
+  torna al `.env`). Prima di ruotarla, riportare le chiavi nel `.env`.
+- **Viewer e form di scrittura**: il viewer non ha i pulsanti di modifica
+  dove `auth.can.manage` è usato, ma su alcune pagine (compliance,
+  censimento) i form restano visibili e il rifiuto arriva dal server. È
+  corretto dal punto di vista della sicurezza, da sistemare nell'interfaccia
+  con la Fase 5.
+- **Consenso AI e visure**: l'estrazione automatica alla creazione di un
+  cliente non parte senza consenso. È il comportamento voluto, e
+  l'interfaccia lo segnala.
+- **`vendor/` e `node_modules/`** erano corrotti all'inizio del lavoro (file
+  mancanti): reinstallati da `composer.lock` e `package-lock.json`. Se
+  ricapita, è il primo sospetto davanti a errori inspiegabili.
