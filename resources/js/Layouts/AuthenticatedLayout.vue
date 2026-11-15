@@ -68,6 +68,13 @@ const showingNavigationDropdown = ref(false);
                                 >
                                     Utenti
                                 </NavLink>
+                                <NavLink
+                                    v-if="$page.props.auth.user.role === 'admin'"
+                                    :href="route('settings.index')"
+                                    :active="route().current('settings.*')"
+                                >
+                                    Configurazioni
+                                </NavLink>
                             </div>
                         </div>
 
@@ -202,6 +209,13 @@ const showingNavigationDropdown = ref(false);
                             :active="route().current('users.*')"
                         >
                             Utenti
+                        </ResponsiveNavLink>
+                        <ResponsiveNavLink
+                            v-if="$page.props.auth.user.role === 'admin'"
+                            :href="route('settings.index')"
+                            :active="route().current('settings.*')"
+                        >
+                            Configurazioni
                         </ResponsiveNavLink>
                     </div>
 

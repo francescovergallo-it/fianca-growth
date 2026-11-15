@@ -48,6 +48,16 @@ return [
         'ssl_verify' => env('GEMINI_SSL_VERIFY'),
     ],
 
+    /*
+    | Claude (Anthropic). La chiave si imposta dall'Area Configurazioni
+    | (salvata cifrata a database) oppure da ANTHROPIC_API_KEY.
+    */
+    'claude' => [
+        'api_key' => env('ANTHROPIC_API_KEY'),
+        'model' => env('ANTHROPIC_MODEL', 'claude-opus-5'),
+        'ssl_verify' => env('ANTHROPIC_SSL_VERIFY'),
+    ],
+
     'google_drive' => [
         'service_account_credentials' => env('GOOGLE_DRIVE_SERVICE_ACCOUNT_CREDENTIALS'),
         'impersonated_user' => env('GOOGLE_DRIVE_IMPERSONATED_USER', 'francescovergallo@pan4a.it'),

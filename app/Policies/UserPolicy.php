@@ -45,4 +45,13 @@ class UserPolicy
     {
         return false;
     }
+
+    /**
+     * Area Configurazioni: SMTP, chiavi API, regole di accesso.
+     * Solo admin (via Gate::before).
+     */
+    public function manageSettings(User $user): bool
+    {
+        return false;
+    }
 }

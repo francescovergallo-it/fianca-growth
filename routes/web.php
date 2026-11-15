@@ -10,6 +10,7 @@ use App\Http\Controllers\InterventionController;
 use App\Http\Controllers\ProcessController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\ProjectController;
+use App\Http\Controllers\SettingsController;
 use App\Http\Controllers\SurveyController;
 use App\Http\Controllers\TechCensusController;
 use App\Http\Controllers\UserController;
@@ -76,6 +77,26 @@ Route::middleware('auth')->group(function () {
             ->name('users.invitations.resend');
         Route::delete('users/invitations/{invitation}', [UserInvitationController::class, 'destroy'])
             ->name('users.invitations.destroy');
+
+        /*
+        |------------------------------------------------------------------
+        | Area Configurazioni
+        |------------------------------------------------------------------
+        | SMTP, chiavi API di Claude e Gemini, regole di accesso.
+        | I segreti restano cifrati e non tornano mai in chiaro al frontend.
+        */
+        Route::get('/configurazioni', [SettingsController::class, 'index'])
+            ->name('settings.index');
+        Route::put('/configurazioni', [SettingsController::class, 'update'])
+            ->name('settings.update');
+        Route::post('/configurazioni/reset', [SettingsController::class, 'reset'])
+            ->name('settings.reset');
+        Route::post('/configurazioni/prova-email', [SettingsController::class, 'testMail'])
+            ->middleware('throttle:6,1')
+            ->name('settings.test-mail');
+        Route::post('/configurazioni/prova-ai', [SettingsController::class, 'testAi'])
+            ->middleware('throttle:6,1')
+            ->name('settings.test-ai');
     });
 
     /*
