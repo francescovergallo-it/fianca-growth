@@ -2,14 +2,33 @@
 
 namespace App\Services\Gemini;
 
-use App\Support\SecretSanitizer;
-use App\Support\TlsVerification;
-use Illuminate\Support\Facades\Http;
-use Illuminate\Support\Facades\Log;
+use App\Models\Project;
+use App\Services\Ai\AiGateway;
+use App\Services\Ai\AiRequest;
+use App\Services\Ai\Exceptions\AiGatewayException;
 
 class GeminiContractPlannerService
 {
     private ?string $lastErrorMessage = null;
+
+    /**
+     * Commessa di riferimento: serve al gateway per risalire al cliente e
+     * quindi al consenso. Si imposta con forProject() prima dell'uso.
+     */
+    private ?Project $project = null;
+
+    public function __construct(private AiGateway $gateway) {}
+
+    /**
+     * Collega il service a una commessa, così il gateway sa a quale cliente
+     * appartiene l'elaborazione.
+     */
+    public function forProject(?Project $project): self
+    {
+        $this->project = $project;
+
+        return $this;
+    }
 
     public function extractPlanFromDocument(string $binaryContent, string $mimeType): ?array
     {
@@ -125,120 +144,70 @@ Regole:
 - usa note operative concrete utili al confronto con contratto/task.
 PROMPT;
 
-        return $this->send([
-            ['text' => $prompt],
-            [
-                'inlineData' => [
-                    'mimeType' => $mimeType,
-                    'data' => base64_encode($documentBinary),
-                ],
-            ],
-        ]);
+        return $this->sendPromptWithDocument($prompt, $documentBinary, $mimeType);
     }
 
+    /**
+     * @return array<array-key, mixed>|null
+     */
     private function sendPromptWithDocument(string $prompt, string $binaryContent, string $mimeType): ?array
     {
-        return $this->send([
-            ['text' => $prompt],
-            [
-                'inlineData' => [
-                    'mimeType' => $mimeType,
-                    'data' => base64_encode($binaryContent),
-                ],
-            ],
-        ]);
+        return $this->send($prompt, [[
+            'mime_type' => $mimeType,
+            'content' => $binaryContent,
+        ]]);
     }
 
+    /**
+     * @return array<array-key, mixed>|null
+     */
     private function sendPrompt(string $prompt): ?array
     {
-        return $this->send([
-            ['text' => $prompt],
-        ]);
+        return $this->send($prompt);
     }
 
-    private function send(array $parts): ?array
+    /**
+     * Unico invio del service: passa dal gateway, che maschera i dati
+     * personali, controlla il consenso quando ci sono documenti allegati e
+     * registra l'interazione.
+     *
+     * @param  array<int, array{mime_type: string, content: string}>  $documents
+     * @return array<array-key, mixed>|null
+     */
+    private function send(string $prompt, array $documents = []): ?array
     {
-        $apiKey = config('services.gemini.api_key');
-        $model = config('services.gemini.model', 'gemini-2.5-flash');
-
-        if (! $apiKey) {
-            Log::warning('GEMINI_API_KEY non configurata per contract planner.');
-            $this->lastErrorMessage = 'GEMINI_API_KEY non configurata.';
-
-            return null;
-        }
-
         try {
-            $response = Http::connectTimeout(5)
-                ->timeout(20)
-                ->withOptions([
-                    'verify' => $this->resolveSslVerify(),
-                ])
-                ->retry(0, 0)
-                ->post("https://generativelanguage.googleapis.com/v1beta/models/{$model}:generateContent?key={$apiKey}", [
-                    'contents' => [['parts' => $parts]],
-                ]);
-        } catch (\Throwable $exception) {
-            $message = SecretSanitizer::sanitize($exception->getMessage());
-            Log::warning('Errore connessione Gemini su contract planner.', [
-                'message' => $message,
-            ]);
-            $this->lastErrorMessage = $message;
+            $response = $this->gateway->generate(new AiRequest(
+                purpose: 'pianificazione_contratto',
+                prompt: $prompt,
+                documents: $documents,
+                project: $this->project,
+                expectsJson: true,
+                timeoutSeconds: 20,
+            ));
+        } catch (AiGatewayException $exception) {
+            $this->lastErrorMessage = $exception->userMessage();
 
             return null;
         }
 
-        if (! $response->ok()) {
-            $rawBody = (string) $response->body();
-            $body = SecretSanitizer::sanitize($rawBody);
-            $this->lastErrorMessage = sprintf(
-                'Gemini HTTP %d: %s',
-                $response->status(),
-                trim($body) !== '' ? $body : 'risposta non valida'
-            );
-            Log::warning('Risposta Gemini non valida su contract planner.', [
-                'status' => $response->status(),
-                'body' => $body,
-            ]);
+        $decoded = $response->json();
 
-            return null;
-        }
-
-        $text = data_get($response->json(), 'candidates.0.content.parts.0.text');
-        if (! is_string($text)) {
-            $this->lastErrorMessage = 'Gemini non ha restituito testo nella risposta.';
-
-            return null;
-        }
-
-        $cleaned = trim($text);
-        $cleaned = preg_replace('/^```json\s*|\s*```$/m', '', $cleaned) ?? $cleaned;
-        $decoded = json_decode(trim($cleaned), true);
-
-        if (! is_array($decoded)) {
-            $this->lastErrorMessage = 'Gemini ha restituito JSON non valido.';
+        if ($decoded === null) {
+            $this->lastErrorMessage = 'La risposta del servizio AI non è un JSON valido.';
 
             return null;
         }
 
         return [
             ...$decoded,
-            '_raw_response' => $cleaned,
-            '_model' => $model,
+            '_raw_response' => $response->text,
+            '_model' => $response->model,
         ];
     }
 
     public function getLastErrorMessage(): ?string
     {
         return $this->lastErrorMessage;
-    }
-
-    /**
-     * Verifica TLS: unica fonte è App\Support\TlsVerification.
-     * Puo restituire true, false o il percorso del CA bundle.
-     */
-    private function resolveSslVerify(): bool|string
-    {
-        return TlsVerification::for('gemini');
     }
 }

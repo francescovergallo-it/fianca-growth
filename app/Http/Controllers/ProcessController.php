@@ -406,7 +406,7 @@ class ProcessController extends Controller
             ])->values()->all(),
         ];
 
-        $generated = $surveyReportService->generateOrgChartFromProjectData(
+        $generated = $surveyReportService->forProject($project)->generateOrgChartFromProjectData(
             (string) ($project->client?->company_name ?: $project->name),
             $context,
             (string) ($validated['focus'] ?? '')
@@ -613,7 +613,7 @@ class ProcessController extends Controller
             return back()->with('error', 'File organigramma non trovato in archivio.');
         }
 
-        $analysis = $surveyReportService->suggestProcessOwnerFromOrgChart(
+        $analysis = $surveyReportService->forProject($project)->suggestProcessOwnerFromOrgChart(
             (string) $disk->get($orgChart->storage_path),
             (string) ($orgChart->mime_type ?: 'application/pdf'),
             [
@@ -707,7 +707,7 @@ class ProcessController extends Controller
             'draft' => ['required', 'array', 'min:1'],
         ]);
 
-        $analysis = $surveyReportService->reviewCompilationDraft(
+        $analysis = $surveyReportService->forProject($project)->reviewCompilationDraft(
             'Mappatura Processi',
             $validated['draft'],
             (string) ($validated['focus'] ?? '')

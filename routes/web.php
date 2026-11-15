@@ -199,6 +199,7 @@ Route::middleware('auth')->group(function () {
             Route::get('/projects/{project}/tech-census/{techCensus}/quote/preview', [TechCensusController::class, 'previewQuote'])
                 ->name('projects.tech-census.quote.preview');
             Route::get('/projects/{project}/tech-census/export-pdf', [TechCensusController::class, 'exportPdf'])
+                ->middleware('throttle:60,1')
                 ->name('projects.tech-census.export-pdf');
 
             Route::get('/projects/{project}/processes', [ProcessController::class, 'index'])
@@ -208,23 +209,31 @@ Route::middleware('auth')->group(function () {
             Route::get('/projects/{project}/processes/org-chart/{orgChart}/redrawn-preview', [ProcessController::class, 'previewRedrawnOrgChart'])
                 ->name('projects.processes.org-chart.preview-redrawn');
             Route::get('/projects/{project}/processes/org-chart/{orgChart}/export-pdf', [ProcessController::class, 'exportGeneratedOrgChartPdf'])
+                ->middleware('throttle:60,1')
                 ->name('projects.processes.org-chart.export-pdf');
             Route::get('/projects/{project}/processes/org-chart/{orgChart}/export-xlsx', [ProcessController::class, 'exportGeneratedOrgChartXlsx'])
+                ->middleware('throttle:60,1')
                 ->name('projects.processes.org-chart.export-xlsx');
             Route::get('/projects/{project}/processes/export-word', [ProcessController::class, 'exportWord'])
+                ->middleware('throttle:60,1')
                 ->name('projects.processes.export-word');
             Route::get('/projects/{project}/processes/export-pdf', [ProcessController::class, 'exportPdf'])
+                ->middleware('throttle:60,1')
                 ->name('projects.processes.export-pdf');
             Route::get('/projects/{project}/processes/validation-export/pdf', [ProcessController::class, 'exportValidationPdf'])
+                ->middleware('throttle:60,1')
                 ->name('projects.processes.validation-export.pdf');
             Route::get('/projects/{project}/processes/validation-export/word', [ProcessController::class, 'exportValidationWord'])
+                ->middleware('throttle:60,1')
                 ->name('projects.processes.validation-export.word');
             Route::get('/projects/{project}/processes/validation-export/bundle', [ProcessController::class, 'exportValidationBundle'])
+                ->middleware('throttle:60,1')
                 ->name('projects.processes.validation-export.bundle');
 
             Route::get('/projects/{project}/interventions', [InterventionController::class, 'index'])
                 ->name('projects.interventions.index');
             Route::post('/projects/{project}/interventions/export-pdf', [InterventionController::class, 'exportPdf'])
+                ->middleware('throttle:60,1')
                 ->name('projects.interventions.export-pdf');
 
             Route::get('/projects/{project}/compliance', [ComplianceController::class, 'index'])
@@ -253,13 +262,16 @@ Route::middleware('auth')->group(function () {
                 ->name('projects.send-update-email');
 
             Route::post('/projects/{project}/contract-plan/upload', [ProjectController::class, 'uploadContractPlan'])
+                ->middleware('throttle:30,1')
                 ->name('projects.contract-plan.upload');
             Route::delete('/projects/{project}/contract-plan/{contractUpload}', [ProjectController::class, 'deleteContractUpload'])
                 ->name('projects.contract-plan.destroy');
             Route::post('/projects/{project}/contract-plan/{contractUpload}/suggestions', [ProjectController::class, 'generateContractSuggestions'])
+                ->middleware('throttle:30,1')
                 ->name('projects.contract-plan.suggestions');
 
             Route::post('/projects/{project}/grant-practice/analyze', [ProjectController::class, 'analyzeClosedPractice'])
+                ->middleware('throttle:30,1')
                 ->name('projects.grant-practice.analyze');
             Route::post('/projects/{project}/grant-checklists', [ProjectController::class, 'storeGrantChecklist'])
                 ->name('projects.grant-checklists.store');
@@ -273,6 +285,7 @@ Route::middleware('auth')->group(function () {
             Route::post('/projects/{project}/survey', [SurveyController::class, 'store'])
                 ->name('projects.survey.store');
             Route::post('/projects/{project}/survey/assist', [SurveyController::class, 'assistCompilation'])
+                ->middleware('throttle:30,1')
                 ->name('projects.survey.assist');
             Route::post('/projects/{project}/survey/finalize', [SurveyController::class, 'finalize'])
                 ->name('projects.survey.finalize');
@@ -298,16 +311,20 @@ Route::middleware('auth')->group(function () {
             Route::post('/projects/{project}/processes/org-chart', [ProcessController::class, 'uploadOrgChart'])
                 ->name('projects.processes.org-chart.upload');
             Route::post('/projects/{project}/processes/org-chart/generate', [ProcessController::class, 'generateOrgChartFromData'])
+                ->middleware('throttle:30,1')
                 ->name('projects.processes.org-chart.generate');
             Route::post('/projects/{project}/processes/org-chart/generate-holding', [ProcessController::class, 'generateHoldingOrgChart'])
+                ->middleware('throttle:30,1')
                 ->name('projects.processes.org-chart.generate-holding');
             Route::post('/projects/{project}/processes/org-chart/{orgChart}/retry-redrawn', [ProcessController::class, 'retryRedrawnOrgChart'])
+                ->middleware('throttle:30,1')
                 ->name('projects.processes.org-chart.retry-redrawn');
             Route::delete('/projects/{project}/processes/org-chart/{orgChart}', [ProcessController::class, 'deleteOrgChart'])
                 ->name('projects.processes.org-chart.delete');
             Route::patch('/projects/{project}/processes/org-chart/{orgChart}/redrawn', [ProcessController::class, 'updateRedrawnOrgChart'])
                 ->name('projects.processes.org-chart.redrawn.update');
             Route::post('/projects/{project}/processes/org-chart/suggest-owner', [ProcessController::class, 'suggestOwnerFromOrgChart'])
+                ->middleware('throttle:30,1')
                 ->name('projects.processes.org-chart.suggest-owner');
             Route::post('/projects/{project}/processes/operators', [ProcessController::class, 'storeOperator'])
                 ->name('projects.processes.operators.store');
@@ -316,9 +333,11 @@ Route::middleware('auth')->group(function () {
             Route::delete('/projects/{project}/processes/operators/{operator}', [ProcessController::class, 'deleteOperator'])
                 ->name('projects.processes.operators.delete');
             Route::post('/projects/{project}/processes/assist', [ProcessController::class, 'assistCompilation'])
+                ->middleware('throttle:30,1')
                 ->name('projects.processes.assist');
 
             Route::post('/projects/{project}/interventions/generate', [InterventionController::class, 'generate'])
+                ->middleware('throttle:30,1')
                 ->name('projects.interventions.generate');
             Route::post('/projects/{project}/interventions/import-master', [InterventionController::class, 'importMaster'])
                 ->name('projects.interventions.import-master');
@@ -334,6 +353,7 @@ Route::middleware('auth')->group(function () {
             Route::post('/projects/{project}/compliance', [ComplianceController::class, 'store'])
                 ->name('projects.compliance.store');
             Route::post('/projects/{project}/compliance/auto-ingest-visura', [ComplianceController::class, 'autoIngestFromDrive'])
+                ->middleware('throttle:30,1')
                 ->name('projects.compliance.auto-ingest-visura');
         });
     });

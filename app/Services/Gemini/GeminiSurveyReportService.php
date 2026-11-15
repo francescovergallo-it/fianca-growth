@@ -2,14 +2,29 @@
 
 namespace App\Services\Gemini;
 
-use App\Support\SecretSanitizer;
-use App\Support\TlsVerification;
-use Illuminate\Support\Facades\Http;
-use Illuminate\Support\Facades\Log;
+use App\Models\Project;
+use App\Services\Ai\AiGateway;
+use App\Services\Ai\AiRequest;
+use App\Services\Ai\Exceptions\AiGatewayException;
 
 class GeminiSurveyReportService
 {
     private ?string $lastErrorMessage = null;
+
+    /**
+     * Commessa di riferimento: serve al gateway per risalire al cliente e
+     * quindi al consenso. Si imposta con forProject() prima dell'uso.
+     */
+    private ?Project $project = null;
+
+    public function __construct(private AiGateway $gateway) {}
+
+    public function forProject(?Project $project): self
+    {
+        $this->project = $project;
+
+        return $this;
+    }
 
     public function analyzeSurveyPdf(string $pdfBinary, string $context = ''): ?array
     {
@@ -338,81 +353,67 @@ PROMPT;
         ]);
     }
 
+    /**
+     * Unico invio del service: passa dal gateway, che maschera i dati
+     * personali, controlla il consenso quando ci sono documenti allegati e
+     * registra l'interazione.
+     *
+     * Mantiene la firma a `parts` usata dai sei metodi pubblici: qui vengono
+     * separati i testi (da mascherare) dai documenti binari (non
+     * mascherabili, soggetti a consenso).
+     *
+     * @param  array<int, array<string, mixed>>  $parts
+     * @return array<array-key, mixed>|null
+     */
     private function send(array $parts): ?array
     {
-        $apiKey = config('services.gemini.api_key');
-        $model = config('services.gemini.model', 'gemini-2.5-flash');
+        $texts = [];
+        $documents = [];
 
-        if (! $apiKey) {
-            Log::warning('GEMINI_API_KEY non configurata per survey report.');
-            $this->lastErrorMessage = 'GEMINI_API_KEY non configurata.';
+        foreach ($parts as $part) {
+            if (isset($part['text']) && is_string($part['text'])) {
+                $texts[] = $part['text'];
 
-            return null;
+                continue;
+            }
+
+            if (isset($part['inlineData']['data'], $part['inlineData']['mimeType'])) {
+                $documents[] = [
+                    'mime_type' => (string) $part['inlineData']['mimeType'],
+                    // Il gateway ricodifica in base64: qui serve il binario.
+                    'content' => (string) base64_decode((string) $part['inlineData']['data'], true),
+                ];
+            }
         }
 
         try {
-            $response = Http::timeout(180)
-                ->withOptions([
-                    'verify' => $this->resolveSslVerify(),
-                ])
-                ->retry(2, 500)
-                ->post("https://generativelanguage.googleapis.com/v1beta/models/{$model}:generateContent?key={$apiKey}", [
-                    'contents' => [['parts' => $parts]],
-                ]);
-        } catch (\Throwable $exception) {
-            $this->lastErrorMessage = SecretSanitizer::sanitize($exception->getMessage());
-            Log::warning('Errore connessione Gemini su survey report.', [
-                'message' => $this->lastErrorMessage,
-            ]);
+            $response = $this->gateway->generate(new AiRequest(
+                purpose: 'report_ascolto',
+                prompt: implode("\n\n", $texts),
+                documents: $documents,
+                project: $this->project,
+                expectsJson: true,
+                timeoutSeconds: 180,
+            ));
+        } catch (AiGatewayException $exception) {
+            $this->lastErrorMessage = $exception->userMessage();
 
             return null;
         }
 
-        if (! $response->ok()) {
-            $this->lastErrorMessage = sprintf(
-                'Gemini HTTP %d: %s',
-                $response->status(),
-                SecretSanitizer::sanitize((string) $response->body())
-            );
-            Log::warning('Risposta Gemini non valida su survey report.', [
-                'status' => $response->status(),
-                'body' => SecretSanitizer::sanitize((string) $response->body()),
-            ]);
+        $decoded = $response->json();
 
-            return null;
-        }
-
-        $text = data_get($response->json(), 'candidates.0.content.parts.0.text');
-        if (! is_string($text)) {
-            $this->lastErrorMessage = 'Gemini non ha restituito testo.';
-
-            return null;
-        }
-
-        $cleaned = trim($text);
-        $cleaned = preg_replace('/^```json\s*|\s*```$/m', '', $cleaned) ?? $cleaned;
-        $decoded = json_decode(trim($cleaned), true);
-
-        if (! is_array($decoded)) {
-            $this->lastErrorMessage = 'Gemini ha restituito JSON non valido.';
+        if ($decoded === null) {
+            $this->lastErrorMessage = 'La risposta del servizio AI non è un JSON valido.';
 
             return null;
         }
 
         return [
             ...$decoded,
-            '_raw_response' => $cleaned,
-            '_model' => $model,
+            '_raw_response' => $response->text,
+            '_model' => $response->model,
         ];
-    }
-
-    /**
-     * Verifica TLS: unica fonte è App\Support\TlsVerification.
-     * Puo restituire true, false o il percorso del CA bundle.
-     */
-    private function resolveSslVerify(): bool|string
-    {
-        return TlsVerification::for('gemini');
     }
 
     public function getLastErrorMessage(): ?string

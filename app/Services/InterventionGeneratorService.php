@@ -6,12 +6,11 @@ use App\DTOs\InterventionDTO;
 use App\Models\Intervention;
 use App\Models\ProcessMap;
 use App\Models\Project;
+use App\Services\Ai\AiGateway;
+use App\Services\Ai\AiRequest;
+use App\Services\Ai\RedactionProfile;
 use App\Services\Intervention\GenerationResult;
-use App\Support\SecretSanitizer;
-use App\Support\TlsVerification;
 use Illuminate\Support\Collection;
-use Illuminate\Support\Facades\Http;
-use Illuminate\Support\Facades\Log;
 
 class InterventionGeneratorService
 {
@@ -34,9 +33,17 @@ class InterventionGeneratorService
 
     private ?string $lastErrorMessage = null;
 
+    /**
+     * Commessa in lavorazione: il gateway ne ricava il cliente.
+     */
+    private ?Project $currentProject = null;
+
+    public function __construct(private AiGateway $gateway) {}
+
     public function generateForProject(Project $project): GenerationResult
     {
         $this->lastErrorMessage = null;
+        $this->currentProject = $project;
         $maxPerProject = (int) config('interventions.max_per_project', 60);
         $maxPerArea = (int) config('interventions.max_per_area', 10);
 
@@ -218,49 +225,39 @@ JSON:
 {"interventions":[{"process_codes":"...","priority_level":1,"title":"...","rationale":"...","body":"bullet\\nbullet","ai_confidence":85}]}
 PROMPT;
 
-        $apiKey = config('services.gemini.api_key');
-        $model = config('services.gemini.model', 'gemini-2.5-flash');
-        if (! $apiKey) {
-            $this->lastErrorMessage = 'GEMINI_API_KEY non configurata.';
+        // Il nome dell'operatore compare nel prompt ma non serve al modello:
+        // l'intervento generato lo riprende da PHP, non dalla risposta.
+        // Viene quindi mascherato.
+        $response = $this->gateway->tryGenerate(new AiRequest(
+            purpose: 'generazione_interventi',
+            prompt: $userPrompt,
+            project: $this->currentProject,
+            redaction: RedactionProfile::withoutNames(
+                $operatorName === '' ? [] : [$operatorName]
+            ),
+            expectsJson: true,
+            timeoutSeconds: (int) config('interventions.ai_timeout', 120),
+            systemPrompt: $systemPrompt,
+            temperature: 0.2,
+            maxOutputTokens: 4096,
+        ));
+
+        if ($response === null) {
+            $this->lastErrorMessage = 'Servizio AI non disponibile per la generazione interventi.';
 
             return [];
         }
 
-        try {
-            $response = Http::timeout((int) config('interventions.ai_timeout', 120))
-                ->withOptions(['verify' => $this->resolveSslVerify()])
-                ->retry(1, 500)
-                ->post("https://generativelanguage.googleapis.com/v1beta/models/{$model}:generateContent?key={$apiKey}", [
-                    'systemInstruction' => ['parts' => [['text' => $systemPrompt]]],
-                    'contents' => [['role' => 'user', 'parts' => [['text' => $userPrompt]]]],
-                    'generationConfig' => [
-                        'temperature' => 0.2,
-                        'maxOutputTokens' => 4096,
-                        'responseMimeType' => 'application/json',
-                    ],
-                ]);
-        } catch (\Throwable $e) {
-            Log::warning('Gemini interventions error', ['area' => $areaCode, 'message' => SecretSanitizer::sanitize($e->getMessage())]);
+        $data = $response->json();
 
-            return [];
-        }
-
-        if (! $response->ok()) {
-            Log::warning('Gemini interventions HTTP error', ['area' => $areaCode, 'status' => $response->status()]);
-
-            return [];
-        }
-
-        $text = data_get($response->json(), 'candidates.0.content.parts.0.text');
-        if (! is_string($text)) {
-            return [];
-        }
-
-        $cleaned = trim(preg_replace('/^```json\s*|\s*```$/m', '', trim($text)) ?? $text);
-        $data = json_decode($cleaned, true);
-        if (! is_array($data)) {
-            preg_match('/\{.*\}/s', $cleaned, $matches);
+        if ($data === null) {
+            // Alcune risposte includono testo attorno al JSON: ultimo tentativo.
+            preg_match('/\{.*\}/s', $response->text, $matches);
             $data = json_decode($matches[0] ?? '{}', true);
+        }
+
+        if (! is_array($data)) {
+            return [];
         }
 
         $rows = is_array($data['interventions'] ?? null) ? $data['interventions'] : [];
@@ -382,15 +379,6 @@ PROMPT;
         )));
 
         return implode("\n", array_slice($lines, 0, 4));
-    }
-
-    /**
-     * Verifica TLS: unica fonte è App\Support\TlsVerification.
-     * Puo restituire true, false o il percorso del CA bundle.
-     */
-    private function resolveSslVerify(): bool|string
-    {
-        return TlsVerification::for('gemini');
     }
 
     public function getLastErrorMessage(): ?string

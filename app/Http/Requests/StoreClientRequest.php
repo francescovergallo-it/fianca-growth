@@ -33,6 +33,9 @@ class StoreClientRequest extends FormRequest
             'contact_phone' => ['nullable', 'string', 'max:50'],
             'notes' => ['nullable', 'string'],
             'google_drive_folder_id' => ['nullable', 'string', 'max:255'],
+            // Serve per inviare documenti interi (visure, bilanci) a un
+            // provider AI: senza consenso l'estrazione non viene eseguita.
+            'ai_processing_consent' => ['nullable', 'boolean'],
         ];
     }
 }

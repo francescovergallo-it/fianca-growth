@@ -181,7 +181,7 @@ class SurveyController extends Controller
             );
         }
 
-        $analysis = $surveyReportService->analyzeSurveyPdf(
+        $analysis = $surveyReportService->forProject($project)->analyzeSurveyPdf(
             $pdfBinary,
             'Modello 4A con focus AI, Marketing e conformita` UNI/EN/ISO.'
         );
@@ -221,7 +221,7 @@ class SurveyController extends Controller
             'responses.*.consultant_notes' => ['nullable'],
         ]);
 
-        $analysis = $surveyReportService->reviewCompilationDraft(
+        $analysis = $surveyReportService->forProject($project)->reviewCompilationDraft(
             'Wizard Ascolto',
             ['responses' => $validated['responses']],
             (string) ($validated['focus'] ?? '')

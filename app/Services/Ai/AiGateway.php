@@ -1,0 +1,222 @@
+<?php
+
+namespace App\Services\Ai;
+
+use App\Enums\AuditAction;
+use App\Models\AiInteraction;
+use App\Services\Ai\Contracts\AiProvider;
+use App\Services\Ai\Exceptions\AiGatewayException;
+use App\Services\Ai\Providers\GeminiProvider;
+use App\Services\Audit\AuditLogger;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\RateLimiter;
+use Throwable;
+
+/**
+ * Unico punto di uscita verso i provider AI.
+ *
+ * In ordine, per ogni richiesta:
+ * 1. verifica che il provider sia configurato;
+ * 2. nega l'accesso al ruolo `client` (i suoi caricamenti vanno in coda e
+ *    li verifica un operatore);
+ * 3. se la richiesta allega documenti interi — non mascherabili — pretende
+ *    il consenso del cliente;
+ * 4. applica il limite di frequenza per utente;
+ * 5. maschera i dati personali nel prompt (PiiRedactor);
+ * 6. chiama il provider;
+ * 7. registra in ai_interactions SOLO il prompt già mascherato;
+ * 8. riporta i valori reali al posto dei segnaposto nella risposta.
+ *
+ * Nessun service deve chiamare Gemini direttamente: il test
+ * AiGatewayTest::test_nessun_service_chiama_il_provider_direttamente
+ * fallisce se qualcuno reintroduce una chiamata HTTP sparsa.
+ */
+class AiGateway
+{
+    public function __construct(
+        private PiiRedactor $redactor,
+        private AuditLogger $audit,
+    ) {}
+
+    public function generate(AiRequest $request): AiResponse
+    {
+        $provider = $this->resolveProvider();
+
+        if (! $provider->isConfigured()) {
+            throw AiGatewayException::notConfigured($provider->name());
+        }
+
+        $this->assertActorMayUseAi($request);
+        $this->assertConsentWhenSendingDocuments($request);
+        $this->assertWithinRateLimit($request);
+
+        // Prompt e istruzione di sistema condividono la stessa mappa: lo
+        // stesso valore riceve lo stesso segnaposto in entrambi.
+        [$masked, $redaction] = $this->redactor->redactMany([
+            'prompt' => $request->prompt,
+            'system' => (string) $request->systemPrompt,
+        ], $request->redaction);
+
+        $maskedRequest = $request->withPrompt(
+            $masked['prompt'],
+            $masked['system'] === '' ? null : $masked['system'],
+        );
+
+        try {
+            $response = $provider->generate($maskedRequest);
+        } catch (AiGatewayException $exception) {
+            $this->record($maskedRequest, $provider, $redaction, null, $exception);
+
+            throw $exception;
+        }
+
+        $this->record($maskedRequest, $provider, $redaction, $response, null);
+
+        // Solo adesso i valori reali tornano al loro posto, lato server.
+        $response->text = $redaction->restore($response->text);
+
+        return $response;
+    }
+
+    /**
+     * Variante che non solleva eccezioni: utile nei job, dove un errore AI
+     * non deve fare fallire l'intera elaborazione. Ritorna null e registra.
+     */
+    public function tryGenerate(AiRequest $request): ?AiResponse
+    {
+        try {
+            return $this->generate($request);
+        } catch (AiGatewayException $exception) {
+            Log::warning('[AI] Richiesta non eseguita.', [
+                'purpose' => $request->purpose,
+                'reason' => $exception->reason(),
+                'message' => $exception->getMessage(),
+            ]);
+
+            return null;
+        }
+    }
+
+    public function resolveProvider(): AiProvider
+    {
+        $configured = (string) config('fianca.ai.provider', 'gemini_api');
+
+        return match ($configured) {
+            'gemini_api' => app(GeminiProvider::class),
+            // Vertex AI è predisposto nella configurazione ma non ancora
+            // implementato: meglio un errore chiaro che una chiamata muta.
+            'vertex_ai' => throw AiGatewayException::unknownProvider($configured),
+            default => throw AiGatewayException::unknownProvider($configured),
+        };
+    }
+
+    /**
+     * Il ruolo `client` non lancia mai elaborazioni AI.
+     */
+    private function assertActorMayUseAi(AiRequest $request): void
+    {
+        $actor = $request->actor ?? auth()->user();
+
+        if ($actor !== null && $actor->isClientUser()) {
+            throw AiGatewayException::clientRoleForbidden();
+        }
+    }
+
+    /**
+     * I documenti interi (visure, bilanci, fatture in PDF) non si possono
+     * mascherare: partono così come sono, quindi servono il consenso del
+     * cliente e la sua tracciabilità.
+     */
+    private function assertConsentWhenSendingDocuments(AiRequest $request): void
+    {
+        if (! $request->hasDocuments()) {
+            return;
+        }
+
+        $client = $request->resolveClient();
+
+        if ($client === null || ! $client->ai_processing_consent) {
+            throw AiGatewayException::consentMissing(
+                $client->company_name ?? 'cliente non identificato'
+            );
+        }
+    }
+
+    private function assertWithinRateLimit(AiRequest $request): void
+    {
+        $actor = $request->actor ?? auth()->user();
+        $key = 'ai:'.($actor->id ?? 'sistema');
+        $maxPerMinute = (int) config('fianca.ai.rate_limit_per_minute', 20);
+
+        if (RateLimiter::tooManyAttempts($key, $maxPerMinute)) {
+            throw AiGatewayException::rateLimited(RateLimiter::availableIn($key));
+        }
+
+        RateLimiter::hit($key, 60);
+    }
+
+    /**
+     * Registrazione in ai_interactions.
+     *
+     * `prompt_sent` contiene il prompt GIÀ MASCHERATO: è quanto è davvero
+     * uscito dal server. I documenti allegati non vengono salvati, solo
+     * contati.
+     */
+    private function record(
+        AiRequest $request,
+        AiProvider $provider,
+        RedactionResult $redaction,
+        ?AiResponse $response,
+        ?AiGatewayException $exception,
+    ): void {
+        try {
+            $client = $request->resolveClient();
+
+            $summary = $redaction->summary();
+
+            if ($request->hasDocuments()) {
+                $summary['documenti_allegati'] = count($request->documents);
+            }
+
+            AiInteraction::create([
+                'tenant_id' => $request->project->tenant_id ?? config('fianca.default_tenant', 'default'),
+                'project_id' => $request->project?->id,
+                'client_id' => $client?->id,
+                'user_id' => ($request->actor ?? auth()->user())?->id,
+                'interaction_type' => 'custom',
+                'purpose' => $request->purpose,
+                'prompt_sent' => $request->prompt,
+                'response_received' => $response?->text,
+                'model_used' => $response->model ?? ($request->model ?? $provider->defaultModel()),
+                'provider' => $provider->name(),
+                'was_redacted' => $redaction->hasRedactions(),
+                'redaction_summary' => $summary === [] ? null : $summary,
+                'tokens_input' => $response?->tokensInput,
+                'tokens_output' => $response?->tokensOutput,
+                'duration_ms' => $response?->durationMs,
+                'status' => $exception === null ? 'ok' : 'errore',
+                'error_message' => $exception?->getMessage(),
+            ]);
+
+            $this->audit->log(
+                action: AuditAction::AiRequestSent,
+                subject: $request->project,
+                meta: [
+                    'purpose' => $request->purpose,
+                    'provider' => $provider->name(),
+                    'mascherati' => $redaction->placeholderCount(),
+                    'documenti' => count($request->documents),
+                    'esito' => $exception === null ? 'ok' : $exception->reason(),
+                ],
+                actor: $request->actor,
+                clientId: $client?->id,
+            );
+        } catch (Throwable $throwable) {
+            // La registrazione non deve far fallire l'elaborazione.
+            Log::warning('[AI] Registrazione interazione non riuscita.', [
+                'purpose' => $request->purpose,
+                'message' => $throwable->getMessage(),
+            ]);
+        }
+    }
+}

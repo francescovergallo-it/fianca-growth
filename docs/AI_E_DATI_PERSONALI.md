@@ -1,0 +1,168 @@
+# Intelligenza artificiale e dati personali
+
+Attuazione della baseline §2.1 (hardening AI) e §3 (GDPR, data
+minimization): quello che non serve al compito non esce dal server.
+
+## Il principio
+
+Nessun service parla direttamente con un provider AI. Tutto passa da
+**`App\Services\Ai\AiGateway`**, che per ogni richiesta, in quest'ordine:
+
+1. verifica che il provider sia configurato;
+2. **nega l'accesso al ruolo `client`** — i caricamenti del cliente finiscono
+   in coda e li verifica un operatore;
+3. se la richiesta allega documenti interi — non mascherabili — **pretende il
+   consenso del cliente**;
+4. applica il **limite di frequenza** per utente;
+5. **maschera i dati personali** nel prompt e nell'istruzione di sistema;
+6. chiama il provider;
+7. registra in `ai_interactions` **solo il prompt già mascherato**;
+8. rimette i valori reali al posto dei segnaposto nella risposta, lato server.
+
+Il test `AiGatewayTest::test_nessun_service_chiama_il_provider_direttamente`
+analizza tutti i file di `app/` e fallisce se qualcuno reintroduce una
+chiamata HTTP sparsa verso un provider: salterebbe mascheratura, consenso,
+limite e registrazione.
+
+## Mascheratura (`PiiRedactor`)
+
+Sostituisce i dati personali con segnaposto reversibili **solo lato server**:
+`[CF_1]`, `[EMAIL_1]`, `[IBAN_1]`, `[TEL_1]`, `[INDIRIZZO_1]`, `[DOC_1]`,
+`[NOME_1]`.
+
+| Mascherato | Non mascherato |
+|---|---|
+| Codice fiscale di persona fisica (16 caratteri) | **Partita IVA** (11 cifre) |
+| IBAN | **Ragione sociale** |
+| Email | Codice fiscale numerico dell'azienda |
+| Telefoni (fissi e mobili, con e senza prefisso) | Importi, date, numeri di protocollo |
+| Indirizzi (via/piazza/corso + civico) | |
+| Numeri di documento (CI, passaporto, patente) | |
+| Nomi di persone fisiche **se indicati esplicitamente** | |
+
+Tre scelte di progetto che vale la pena conoscere:
+
+- **La P.IVA resta in chiaro.** Serve al compito e non identifica una persona
+  fisica. Il pattern dei telefoni contiene un controllo apposito
+  (`(?!\d{11}(?!\d))`) perché senza di esso `partita IVA 03288020732`
+  verrebbe mascherata come numero di telefono.
+- **I nomi non si indovinano.** Il profilo standard non prova a riconoscere i
+  nomi propri: confonderebbe persone e ragioni sociali. Chi chiama passa
+  l'elenco dei nomi da mascherare (`RedactionProfile::withoutNames([...])`),
+  tipicamente operatori o legale rappresentante.
+- **Lo stesso valore riceve sempre lo stesso segnaposto.** Il modello capisce
+  che si tratta della stessa persona senza sapere chi sia.
+
+### Profili disponibili
+
+| Profilo | Uso |
+|---|---|
+| `RedactionProfile::standard()` | Default: maschera tutto il riconoscibile, lascia i nomi |
+| `RedactionProfile::withoutNames([...])` | Compiti in cui i nomi non servono (organigrammi, interventi, capitoli di spesa) |
+| `RedactionProfile::keepingContacts()` | Compiti che hanno bisogno dei recapiti aziendali; codici fiscali e documenti restano mascherati |
+
+## Documenti interi e consenso
+
+Visure, bilanci e fatture in PDF **non si possono mascherare**: partono così
+come sono. Per questo il gateway richiede
+`clients.ai_processing_consent = true`.
+
+Il consenso si registra con **data e autore** (`ai_processing_consent_at`,
+`ai_processing_consent_by`, più una nota): senza quei dati non sarebbe
+dimostrabile. Si raccoglie dalla scheda cliente e si può revocare; anche la
+revoca è un evento tracciato, non la semplice cancellazione di un flag.
+
+Conseguenza pratica: **l'estrazione automatica della visura alla creazione di
+un cliente non parte se il consenso non è stato dato.** L'interfaccia lo dice
+esplicitamente invece di fallire in silenzio.
+
+Il consenso parte sempre negato, anche su un'istanza appena creata e non
+ricaricata (`$attributes` sul modello): il comportamento in caso di dubbio è
+non inviare.
+
+## Fatture elettroniche: nessuna AI
+
+`App\Services\Invoices\FatturaPaParser` legge le fatture FatturaPA
+**interamente in locale**, XML e `.p7m` firmati inclusi (sbustamento CAdES con
+OpenSSL, con ritaglio del frammento XML come riserva).
+
+Una fattura è un documento strutturato: leggerla con un parser è più preciso,
+più rapido e gratuito. L'AI, se serve, interviene soltanto per **suggerire il
+capitolo di spesa** partendo da descrizione e importi, senza dati personali.
+Un XML valido che non sia una FatturaPA viene rifiutato, per non produrre una
+fattura di soli campi vuoti.
+
+## Provider e regione
+
+`fianca.ai.provider` vale `gemini_api` (implementato) oppure `vertex_ai`
+(predisposto, non implementato: selezionarlo produce un errore chiaro invece
+di una chiamata muta). L'interfaccia `App\Services\Ai\Contracts\AiProvider`
+esiste perché il passaggio a Vertex AI in regione UE non richieda modifiche
+al codice applicativo: basta una nuova implementazione.
+
+La chiave Claude è configurabile dall'Area Configurazioni ma **non è ancora
+usata** per generare contenuti: oggi il provider attivo è Gemini.
+
+## Registrazione e retention
+
+In `ai_interactions` finiscono: prompt **mascherato**, risposta, modello,
+provider, scopo, se c'è stata mascheratura e **quante** occorrenze per
+categoria (`redaction_summary`), token, durata, esito. **Il contenuto dei
+documenti allegati non viene salvato: solo contato.**
+
+Il comando `fianca:prune-ai-data` (schedulato ogni notte alle 03:15) elimina:
+
+- le interazioni oltre `fianca.ai.retention_months` (default 12);
+- i file intermedi oltre `fianca.ai.intermediate_files_retention_days`
+  (default 90 giorni), nelle sole cartelle `private/contract-plans`,
+  `private/org-charts`, `private/interventions`.
+
+**I documenti dei clienti non sono file intermedi e non vengono toccati**
+(coperto da test). `--dry-run` mostra cosa verrebbe eliminato.
+
+## Limiti di frequenza
+
+| Dove | Limite |
+|---|---|
+| `AiGateway`, per utente | `fianca.ai.rate_limit_per_minute` (default 20/minuto) |
+| Rotte che innescano AI | 30/minuto |
+| Rotte di export | 60/minuto |
+| Prova email e verifica chiavi (Configurazioni) | 6/minuto |
+
+Il limite sul gateway e quello sulle rotte sono complementari: il secondo
+evita anche il lavoro di preparazione del prompt.
+
+## Aggiungere una nuova elaborazione AI
+
+```php
+use App\Services\Ai\AiGateway;
+use App\Services\Ai\AiRequest;
+use App\Services\Ai\RedactionProfile;
+
+$response = $gateway->generate(new AiRequest(
+    purpose: 'suggerimento_capitolo_spesa',   // finisce in ai_interactions
+    prompt: $prompt,                          // in chiaro: lo maschera il gateway
+    project: $project,                        // per risalire al cliente
+    redaction: RedactionProfile::withoutNames($nomiOperatori),
+    expectsJson: true,
+));
+
+$dati = $response->json();
+```
+
+Nei job si usa `tryGenerate()`, che ritorna `null` invece di sollevare:
+un errore AI non deve fare fallire l'intera elaborazione.
+
+**Non aggiungere documenti a una richiesta senza aver pensato al consenso**:
+il gateway rifiuta, ma il messaggio all'operatore è più chiaro se la verifica
+avviene anche a monte.
+
+## Cosa resta da fare
+
+- **Claude**: la chiave si configura ma non viene ancora usata per generare.
+  Serve un `ClaudeProvider` che implementi `AiProvider` (l'SDK PHP ufficiale è
+  `anthropic-ai/sdk`).
+- **Vertex AI**: interfaccia pronta, implementazione da scrivere quando si
+  vuole l'elaborazione in regione UE.
+- **Suggerimento del capitolo di spesa** sulle fatture: previsto in Fase 3.4,
+  con conferma manuale obbligatoria da parte di un editor.

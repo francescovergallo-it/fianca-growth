@@ -73,6 +73,8 @@ return [
         'region' => (string) env('FIANCA_AI_REGION', 'europe-west8'),
         'retention_months' => (int) env('FIANCA_AI_RETENTION_MONTHS', 12),
         'intermediate_files_retention_days' => (int) env('FIANCA_AI_FILES_RETENTION_DAYS', 90),
+        // Richieste AI al minuto per utente, applicate da AiGateway.
+        'rate_limit_per_minute' => (int) env('FIANCA_AI_RATE_LIMIT_PER_MINUTE', 20),
     ],
 
     /*

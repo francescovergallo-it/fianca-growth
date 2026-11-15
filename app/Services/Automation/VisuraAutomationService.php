@@ -37,9 +37,11 @@ class VisuraAutomationService
             return null;
         }
 
-        $census = $this->geminiVisuraExtractor->extractCompanyCensusData($document, $project->id);
+        $census = $this->geminiVisuraExtractor->extractCompanyCensusData($document, project: $project);
         if (! $census) {
-            $this->lastIngestReason = 'Documento trovato ma estrazione dati non riuscita (contenuto non interpretabile).';
+            $this->lastIngestReason = $project->client?->ai_processing_consent
+                ? 'Documento trovato ma estrazione dati non riuscita (contenuto non interpretabile).'
+                : 'Estrazione non eseguita: manca il consenso del cliente al trattamento tramite AI.';
 
             return null;
         }

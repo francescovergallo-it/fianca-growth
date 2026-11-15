@@ -40,7 +40,8 @@ class ProcessContractPlanUpload implements ShouldQueue
             }
 
             $binary = $disk->get($upload->storage_path);
-            $parsed = $planner->extractPlanFromDocument($binary, (string) ($upload->mime_type ?: 'application/pdf'));
+            $parsed = $planner->forProject($upload->project)
+                ->extractPlanFromDocument($binary, (string) ($upload->mime_type ?: 'application/pdf'));
             if (! is_array($parsed)) {
                 $upload->update([
                     'processing_status' => 'error',

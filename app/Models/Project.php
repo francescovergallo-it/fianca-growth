@@ -42,6 +42,14 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $deleted_at
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
+ *
+ * Client usa SoftDeletes: la relazione restituisce null quando l'azienda è
+ * stata eliminata, quindi va sempre trattata come nullable.
+ * @property-read Client|null $client
+ * @property-read Project|null $parentProject
+ * @property-read GrantReference|null $grantReference
+ * @property-read User|null $creator
+ * @property-read User|null $updater
  */
 class Project extends Model
 {
@@ -119,96 +127,115 @@ class Project extends Model
         $query->whereIn($query->getModel()->getTable().'.client_id', $clientIds);
     }
 
+    /** @return BelongsTo<Client, $this> */
     public function client(): BelongsTo
     {
         return $this->belongsTo(Client::class);
     }
 
+    /** @return BelongsTo<Project, $this> */
     public function parentProject(): BelongsTo
     {
         return $this->belongsTo(Project::class, 'parent_project_id');
     }
 
+    /** @return BelongsTo<GrantReference, $this> */
     public function grantReference(): BelongsTo
     {
         return $this->belongsTo(GrantReference::class, 'grant_reference_id');
     }
 
+    /** @return HasMany<Project, $this> */
     public function childProjects(): HasMany
     {
         return $this->hasMany(Project::class, 'parent_project_id');
     }
 
+    /** @return BelongsTo<User, $this> */
     public function creator(): BelongsTo
     {
         return $this->belongsTo(User::class, 'created_by');
     }
 
+    /** @return BelongsTo<User, $this> */
     public function updater(): BelongsTo
     {
         return $this->belongsTo(User::class, 'updated_by');
     }
 
+    /** @return HasMany<SurveyResponse, $this> */
     public function surveyResponses(): HasMany
     {
         return $this->hasMany(SurveyResponse::class);
     }
 
+    /** @return HasMany<TechCensus, $this> */
     public function techCensusEntries(): HasMany
     {
         return $this->hasMany(TechCensus::class);
     }
 
+    /** @return HasMany<DigitalChannel, $this> */
     public function digitalChannels(): HasMany
     {
         return $this->hasMany(DigitalChannel::class);
     }
 
+    /** @return HasMany<ProcessMap, $this> */
     public function processes(): HasMany
     {
         return $this->hasMany(ProcessMap::class);
     }
 
+    /** @return HasMany<Intervention, $this> */
     public function interventions(): HasMany
     {
         return $this->hasMany(Intervention::class);
     }
 
+    /** @return HasMany<InterventionReport, $this> */
     public function interventionReports(): HasMany
     {
         return $this->hasMany(InterventionReport::class);
     }
 
+    /** @return HasMany<ComplianceStatus, $this> */
     public function complianceStatuses(): HasMany
     {
         return $this->hasMany(ComplianceStatus::class);
     }
 
+    /** @return HasMany<ProjectPhase, $this> */
     public function phases(): HasMany
     {
         return $this->hasMany(ProjectPhase::class);
     }
 
+    /** @return HasMany<ActionPlan, $this> */
     public function actionPlans(): HasMany
     {
         return $this->hasMany(ActionPlan::class);
     }
 
+    /** @return HasMany<TimeEntry, $this> */
     public function timeEntries(): HasMany
     {
         return $this->hasMany(TimeEntry::class);
     }
 
+    /** @return HasMany<AiInteraction, $this> */
     public function aiInteractions(): HasMany
     {
         return $this->hasMany(AiInteraction::class);
     }
 
+    /** @return HasMany<ProjectEmailLog, $this> */
     public function emailLogs(): HasMany
     {
         return $this->hasMany(ProjectEmailLog::class);
     }
 
+    /** @return HasMany<ProjectGrantChecklist, $this> */
     public function grantChecklists(): HasMany
     {
         return $this->hasMany(ProjectGrantChecklist::class);
@@ -229,12 +256,14 @@ class Project extends Model
     */
 
     /** Alias di grantChecklists() per il parametro di rotta {checklist}. */
+    /** @return HasMany<ProjectGrantChecklist, $this> */
     public function checklists(): HasMany
     {
         return $this->grantChecklists();
     }
 
     /** Alias di techCensusEntries() per il parametro di rotta {techCensus}. */
+    /** @return HasMany<TechCensus, $this> */
     public function techCensuses(): HasMany
     {
         return $this->techCensusEntries();
@@ -245,6 +274,7 @@ class Project extends Model
      * di rotta {operator}. Gli operatori sono anagrafica del cliente, non
      * del progetto: il collegamento passa da projects.client_id.
      */
+    /** @return HasMany<ClientOperator, $this> */
     public function operators(): HasMany
     {
         return $this->hasMany(ClientOperator::class, 'client_id', 'client_id');
@@ -255,6 +285,7 @@ class Project extends Model
         return $this->hasMany(ProjectContractUpload::class);
     }
 
+    /** @return HasMany<ProjectOrgChart, $this> */
     public function orgCharts(): HasMany
     {
         return $this->hasMany(ProjectOrgChart::class);

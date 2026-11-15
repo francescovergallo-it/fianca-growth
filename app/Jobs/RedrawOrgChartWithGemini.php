@@ -52,7 +52,7 @@ class RedrawOrgChartWithGemini implements ShouldQueue
             return;
         }
 
-        $redraw = $surveyReportService->redrawOrgChartDiagram(
+        $redraw = $surveyReportService->forProject($project)->redrawOrgChartDiagram(
             $binary,
             (string) ($orgChart->mime_type ?: 'application/pdf'),
             (string) $project->name

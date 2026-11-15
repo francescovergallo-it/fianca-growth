@@ -42,6 +42,10 @@ use Illuminate\Support\Carbon;
  * @property string|null $contact_phone
  * @property string|null $notes
  * @property string|null $google_drive_folder_id
+ * @property bool $ai_processing_consent
+ * @property Carbon|null $ai_processing_consent_at
+ * @property int|null $ai_processing_consent_by
+ * @property string|null $ai_processing_consent_note
  * @property int|null $created_by
  * @property int|null $updated_by
  * @property Carbon|null $deleted_at
@@ -80,8 +84,22 @@ class Client extends Model
         'contact_phone',
         'notes',
         'google_drive_folder_id',
+        'ai_processing_consent',
+        'ai_processing_consent_at',
+        'ai_processing_consent_by',
+        'ai_processing_consent_note',
         'created_by',
         'updated_by',
+    ];
+
+    /**
+     * Il consenso AI parte sempre negato, anche su un'istanza appena creata
+     * e non ricaricata: il gateway deve poterlo valutare senza ambiguità.
+     *
+     * @var array<string, mixed>
+     */
+    protected $attributes = [
+        'ai_processing_consent' => false,
     ];
 
     protected function casts(): array
@@ -89,7 +107,33 @@ class Client extends Model
         return [
             'is_multi_site' => 'boolean',
             'share_capital' => 'decimal:2',
+            'ai_processing_consent' => 'boolean',
+            'ai_processing_consent_at' => 'datetime',
         ];
+    }
+
+    /**
+     * Registra il consenso al trattamento tramite AI, con data e autore:
+     * senza quei due dati il consenso non è dimostrabile.
+     */
+    public function grantAiConsent(User $actor, ?string $note = null): void
+    {
+        $this->update([
+            'ai_processing_consent' => true,
+            'ai_processing_consent_at' => now(),
+            'ai_processing_consent_by' => $actor->id,
+            'ai_processing_consent_note' => $note,
+        ]);
+    }
+
+    public function revokeAiConsent(User $actor, ?string $note = null): void
+    {
+        $this->update([
+            'ai_processing_consent' => false,
+            'ai_processing_consent_at' => now(),
+            'ai_processing_consent_by' => $actor->id,
+            'ai_processing_consent_note' => $note,
+        ]);
     }
 
     /**
@@ -115,6 +159,7 @@ class Client extends Model
         $query->whereIn($query->getModel()->getTable().'.id', $clientIds);
     }
 
+    /** @return HasMany<ClientSite, $this> */
     public function sites(): HasMany
     {
         return $this->hasMany(ClientSite::class);
@@ -123,27 +168,32 @@ class Client extends Model
     /**
      * Utenti dello studio a cui questo cliente è assegnato.
      */
+    /** @return BelongsToMany<User, $this> */
     public function assignedUsers(): BelongsToMany
     {
         return $this->belongsToMany(User::class, 'client_user_assignments')
             ->withTimestamps();
     }
 
+    /** @return HasMany<Project, $this> */
     public function projects(): HasMany
     {
         return $this->hasMany(Project::class);
     }
 
+    /** @return HasMany<ClientOperator, $this> */
     public function operators(): HasMany
     {
         return $this->hasMany(ClientOperator::class);
     }
 
+    /** @return BelongsTo<User, $this> */
     public function creator(): BelongsTo
     {
         return $this->belongsTo(User::class, 'created_by');
     }
 
+    /** @return BelongsTo<User, $this> */
     public function updater(): BelongsTo
     {
         return $this->belongsTo(User::class, 'updated_by');

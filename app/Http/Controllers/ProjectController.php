@@ -317,7 +317,8 @@ class ProjectController extends Controller
             ->values()
             ->all();
 
-        $suggestions = $planner->suggestTaskAdjustments($validated['context_notes'], $tasks);
+        $suggestions = $planner->forProject($project)
+            ->suggestTaskAdjustments($validated['context_notes'], $tasks);
         if (! is_array($suggestions)) {
             return back()->with('error', 'Gemini non ha prodotto suggerimenti validi, riprova.');
         }

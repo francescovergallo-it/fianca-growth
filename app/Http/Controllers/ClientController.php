@@ -6,6 +6,7 @@ use App\Http\Requests\StoreClientRequest;
 use App\Http\Requests\UpdateClientRequest;
 use App\Models\Client;
 use App\Models\ClientUserAssignment;
+use App\Models\User;
 use App\Services\Drive\GoogleDriveVisuraFetcher;
 use App\Services\Gemini\GeminiVisuraExtractor;
 use Illuminate\Http\Request;
@@ -41,6 +42,7 @@ class ClientController extends Controller
 
         return Inertia::render('Clients/Form', [
             'client' => null,
+            'aiConsent' => ['granted' => false, 'at' => null, 'by' => null],
             'mode' => 'create',
         ]);
     }
@@ -51,8 +53,12 @@ class ClientController extends Controller
         GeminiVisuraExtractor $visuraExtractor
     ) {
         $payload = $request->validated();
-        $payload = $this->enrichPayloadFromVisura($payload, $visuraFetcher, $visuraExtractor);
+        $consent = (bool) ($payload['ai_processing_consent'] ?? false);
+        unset($payload['ai_processing_consent']);
 
+        // Il cliente nasce prima dell'estrazione AI: la visura è un documento
+        // intero e non mascherabile, quindi il gateway pretende un cliente
+        // con consenso registrato a cui attribuire l'elaborazione.
         $client = Client::create([
             ...$payload,
             'created_by' => $request->user()->id,
@@ -70,9 +76,22 @@ class ClientController extends Controller
             ]);
         }
 
+        if ($consent) {
+            $client->grantAiConsent($request->user(), 'Consenso raccolto alla creazione della scheda.');
+        }
+
+        $enriched = $this->enrichClientFromVisura($client, $visuraFetcher, $visuraExtractor);
+
+        $message = 'Cliente creato con successo.';
+
+        if ($enriched === false && filled($client->google_drive_folder_id) && ! $consent) {
+            $message .= ' Estrazione automatica della visura non eseguita: '
+                .'manca il consenso al trattamento tramite AI.';
+        }
+
         return redirect()
             ->route('clients.show', $client)
-            ->with('success', 'Cliente creato con successo.');
+            ->with('success', $message);
     }
 
     public function show(Client $client): Response
@@ -150,17 +169,41 @@ class ClientController extends Controller
                 'contact_phone',
                 'google_drive_folder_id',
                 'notes',
+                'ai_processing_consent',
             ]),
+            'aiConsent' => [
+                'granted' => (bool) $client->ai_processing_consent,
+                'at' => optional($client->ai_processing_consent_at)->format('d/m/Y H:i'),
+                'by' => $client->ai_processing_consent_by === null
+                    ? null
+                    : User::query()->whereKey($client->ai_processing_consent_by)->value('name'),
+            ],
             'mode' => 'edit',
         ]);
     }
 
     public function update(UpdateClientRequest $request, Client $client)
     {
+        $payload = $request->validated();
+
+        // Il consenso non si aggiorna come un campo qualunque: passa dai
+        // metodi del modello, che registrano data e autore.
+        // Una casella non spuntata non viene spedita dal browser: l'assenza
+        // del campo vale come consenso negato, non come "non toccare".
+        $consent = $request->boolean('ai_processing_consent');
+        $previousConsent = (bool) $client->ai_processing_consent;
+        unset($payload['ai_processing_consent']);
+
         $client->update([
-            ...$request->validated(),
+            ...$payload,
             'updated_by' => $request->user()->id,
         ]);
+
+        if ($consent !== $previousConsent) {
+            $consent
+                ? $client->grantAiConsent($request->user(), 'Consenso aggiornato dalla scheda cliente.')
+                : $client->revokeAiConsent($request->user(), 'Consenso revocato dalla scheda cliente.');
+        }
 
         return redirect()
             ->route('clients.show', $client)
@@ -178,26 +221,43 @@ class ClientController extends Controller
             ->with('success', 'Cliente eliminato con successo.');
     }
 
-    private function enrichPayloadFromVisura(
-        array $payload,
+    /**
+     * Compila i campi ancora vuoti della scheda leggendo la visura su Drive.
+     *
+     * Ritorna false quando l'estrazione non è stata eseguita: cartella non
+     * indicata, visura non trovata oppure consenso AI mancante (la visura è
+     * un documento intero, non mascherabile).
+     */
+    private function enrichClientFromVisura(
+        Client $client,
         GoogleDriveVisuraFetcher $visuraFetcher,
         GeminiVisuraExtractor $visuraExtractor
-    ): array {
-        $folderId = trim((string) ($payload['google_drive_folder_id'] ?? ''));
-        $companyName = trim((string) ($payload['company_name'] ?? ''));
-        if ($folderId === '' || $companyName === '') {
-            return $payload;
+    ): bool {
+        $folderId = trim((string) $client->google_drive_folder_id);
+        $companyName = trim((string) $client->company_name);
+
+        if ($folderId === '' || $companyName === '' || ! $client->ai_processing_consent) {
+            return false;
         }
 
         $document = $visuraFetcher->fetchLatestVisuraDocument($folderId, $companyName);
+
         if (! is_array($document)) {
-            return $payload;
+            return false;
         }
 
-        $census = $visuraExtractor->extractCompanyCensusData($document, 0);
+        $census = $visuraExtractor->extractCompanyCensusData($document, client: $client);
+
         if (! is_array($census)) {
-            return $payload;
+            return false;
         }
+
+        $payload = $client->only([
+            'company_name', 'vat_number', 'fiscal_code', 'rea_number', 'legal_form',
+            'ateco_code', 'ateco_description', 'registered_office_address',
+            'registered_office_city', 'registered_office_province', 'city',
+            'province', 'pec', 'notification_email', 'contact_email', 'address',
+        ]);
 
         $map = [
             'company_name' => 'company_name',
@@ -231,6 +291,8 @@ class ClientController extends Controller
             $payload['address'] = (string) $payload['registered_office_address'];
         }
 
-        return $payload;
+        $client->update($payload);
+
+        return true;
     }
 }

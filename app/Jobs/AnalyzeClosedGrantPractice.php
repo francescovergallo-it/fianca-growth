@@ -78,7 +78,7 @@ class AnalyzeClosedGrantPractice implements ShouldQueue
                 ])
                 ->all();
 
-            $analysis = $planner->summarizeClosedGrantPractice(
+            $analysis = $planner->forProject($project)->summarizeClosedGrantPractice(
                 (string) $document['content'],
                 (string) ($document['mime_type'] ?? 'application/pdf'),
                 $tasks,

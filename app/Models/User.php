@@ -74,6 +74,7 @@ class User extends Authenticatable
         ];
     }
 
+    /** @return BelongsTo<Client, $this> */
     public function client(): BelongsTo
     {
         return $this->belongsTo(Client::class);
@@ -83,32 +84,38 @@ class User extends Authenticatable
      * Clienti assegnati a editor e viewer. Irrilevante per admin (vede tutto)
      * e per gli utenti cliente (legati alla propria azienda da client_id).
      */
+    /** @return BelongsToMany<Client, $this> */
     public function assignedClients(): BelongsToMany
     {
         return $this->belongsToMany(Client::class, 'client_user_assignments')
             ->withTimestamps();
     }
 
+    /** @return HasMany<ClientUserAssignment, $this> */
     public function clientAssignments(): HasMany
     {
         return $this->hasMany(ClientUserAssignment::class);
     }
 
+    /** @return HasMany<Client, $this> */
     public function createdClients(): HasMany
     {
         return $this->hasMany(Client::class, 'created_by');
     }
 
+    /** @return HasMany<Client, $this> */
     public function updatedClients(): HasMany
     {
         return $this->hasMany(Client::class, 'updated_by');
     }
 
+    /** @return HasMany<Project, $this> */
     public function createdProjects(): HasMany
     {
         return $this->hasMany(Project::class, 'created_by');
     }
 
+    /** @return HasMany<Project, $this> */
     public function updatedProjects(): HasMany
     {
         return $this->hasMany(Project::class, 'updated_by');

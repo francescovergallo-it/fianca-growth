@@ -15,6 +15,10 @@ const props = defineProps({
         type: String,
         required: true,
     },
+    aiConsent: {
+        type: Object,
+        default: () => ({ granted: false, at: null, by: null }),
+    },
 });
 
 const form = useForm({
@@ -36,6 +40,7 @@ const form = useForm({
     notes: props.client?.notes ?? '',
     is_multi_site: props.client?.is_multi_site ?? false,
     sites_count: props.client?.sites_count ?? 1,
+    ai_processing_consent: props.aiConsent?.granted ?? false,
 });
 
 const submit = () => {
@@ -139,6 +144,30 @@ const submit = () => {
                             placeholder="Es. 66OZKW1"
                         />
                         <InputError class="mt-2" :message="form.errors.sdi_code" />
+                    </div>
+
+                    <div class="rounded border border-gray-200 bg-gray-50 p-4">
+                        <label class="flex items-start gap-3 text-sm text-gray-800">
+                            <input
+                                v-model="form.ai_processing_consent"
+                                type="checkbox"
+                                class="mt-0.5 rounded border-gray-300"
+                            />
+                            <span>
+                                <strong>Consenso al trattamento tramite intelligenza artificiale</strong>
+                                <span class="mt-1 block text-gray-600">
+                                    Serve per inviare documenti interi (visura, bilanci, fatture in PDF)
+                                    al servizio AI, perché un documento non si può mascherare. I testi
+                                    delle richieste vengono comunque privati dei dati personali prima
+                                    dell'invio, consenso o meno. Senza questo consenso l'estrazione
+                                    automatica dei dati dalla visura non viene eseguita.
+                                </span>
+                            </span>
+                        </label>
+                        <p v-if="aiConsent.granted && aiConsent.at" class="mt-2 text-xs text-gray-500">
+                            Registrato il {{ aiConsent.at }}<span v-if="aiConsent.by"> da {{ aiConsent.by }}</span>.
+                        </p>
+                        <InputError class="mt-2" :message="form.errors.ai_processing_consent" />
                     </div>
 
                     <div class="flex items-center gap-3">
