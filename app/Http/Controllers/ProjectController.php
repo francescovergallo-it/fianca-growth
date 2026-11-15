@@ -17,6 +17,7 @@ use App\Models\ProjectEmailLog;
 use App\Models\ProjectGrantChecklist;
 use App\Services\Drive\GoogleDriveBrowser;
 use App\Services\Drive\GoogleDriveUploader;
+use App\Services\Gemini\GeminiContractPlannerService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Mail;

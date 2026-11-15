@@ -2,9 +2,11 @@
 
 namespace App\Services\Drive;
 
+use App\Support\TlsVerification;
 use Google\Client as GoogleClient;
 use Google\Service\Drive;
 use Google\Service\Drive\DriveFile;
+use GuzzleHttp\Client as GuzzleClient;
 use Illuminate\Http\UploadedFile;
 use Throwable;
 
@@ -97,6 +99,12 @@ class GoogleDriveUploader
         $client = new GoogleClient;
         $client->setAuthConfig($credentialsPath);
         $client->setScopes([Drive::DRIVE_FILE]);
+        // Anche il service account passa dalla stessa verifica TLS: senza
+        // questa riga il client usava le impostazioni di default di Guzzle
+        // e ignorava FIANCA_CA_BUNDLE.
+        $client->setHttpClient(new GuzzleClient(
+            TlsVerification::guzzleOptions('google_workspace')
+        ));
 
         $subject = config('services.google_drive.impersonated_user');
         if (is_string($subject) && $subject !== '') {

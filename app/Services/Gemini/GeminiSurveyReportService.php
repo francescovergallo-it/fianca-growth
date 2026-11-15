@@ -3,6 +3,7 @@
 namespace App\Services\Gemini;
 
 use App\Support\SecretSanitizer;
+use App\Support\TlsVerification;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 
@@ -405,14 +406,13 @@ PROMPT;
         ];
     }
 
-    private function resolveSslVerify(): bool
+    /**
+     * Verifica TLS: unica fonte è App\Support\TlsVerification.
+     * Puo restituire true, false o il percorso del CA bundle.
+     */
+    private function resolveSslVerify(): bool|string
     {
-        $sslVerify = config('services.gemini.ssl_verify');
-        if ($sslVerify === null || $sslVerify === '') {
-            return ! app()->environment('local');
-        }
-
-        return filter_var($sslVerify, FILTER_VALIDATE_BOOL, FILTER_NULL_ON_FAILURE) ?? true;
+        return TlsVerification::for('gemini');
     }
 
     public function getLastErrorMessage(): ?string

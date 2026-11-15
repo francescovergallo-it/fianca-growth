@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Support\SecretSanitizer;
+use App\Support\TlsVerification;
 use Google\Client as GoogleClient;
 use Google\Service\Drive;
 use Google\Service\Oauth2;
@@ -99,16 +100,10 @@ class GoogleWorkspaceController extends Controller
             'https://www.googleapis.com/auth/userinfo.profile',
         ]);
 
-        $sslVerify = config('services.google_workspace.ssl_verify');
-        if ($sslVerify === null || $sslVerify === '') {
-            $sslVerify = ! app()->environment('local');
-        } else {
-            $sslVerify = filter_var($sslVerify, FILTER_VALIDATE_BOOL, FILTER_NULL_ON_FAILURE) ?? true;
-        }
-
-        $client->setHttpClient(new GuzzleClient([
-            'verify' => $sslVerify,
-        ]));
+        // Stesso client HTTP (e stesso CA bundle) delle chiamate dirette.
+        $client->setHttpClient(new GuzzleClient(
+            TlsVerification::guzzleOptions('google_workspace')
+        ));
 
         return $client;
     }

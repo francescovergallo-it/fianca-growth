@@ -3,6 +3,7 @@
 namespace App\Services\Drive;
 
 use App\Support\SecretSanitizer;
+use App\Support\TlsVerification;
 use Google\Client as GoogleClient;
 use Google\Service\Drive;
 use Google\Service\Drive\DriveFile;
@@ -276,13 +277,12 @@ class GoogleDriveVisuraFetcher
         return $files[0] ?? null;
     }
 
-    private function resolveSslVerify(): bool
+    /**
+     * Verifica TLS: unica fonte è App\Support\TlsVerification.
+     * Puo restituire true, false o il percorso del CA bundle.
+     */
+    private function resolveSslVerify(): bool|string
     {
-        $sslVerify = config('services.google_workspace.ssl_verify');
-        if ($sslVerify === null || $sslVerify === '') {
-            return ! app()->environment('local');
-        }
-
-        return filter_var($sslVerify, FILTER_VALIDATE_BOOL, FILTER_NULL_ON_FAILURE) ?? true;
+        return TlsVerification::for('google_workspace');
     }
 }

@@ -35,6 +35,13 @@ return [
         ],
     ],
 
+    /*
+    | ssl_verify: non impostarla significa verifica TLS attiva. Un valore
+    | false vale solo fuori produzione ed e' ignorato in produzione.
+    | La via corretta su Windows e' FIANCA_CA_BUNDLE, non disattivare la
+    | verifica: vedi App\Support\TlsVerification e docs/WINDOWS_TLS.md.
+    */
+
     'gemini' => [
         'api_key' => env('GEMINI_API_KEY'),
         'model' => env('GEMINI_MODEL', 'gemini-2.5-flash'),
