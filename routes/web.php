@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\AuditLogController;
 use App\Http\Controllers\ClientAreaController;
 use App\Http\Controllers\ClientController;
 use App\Http\Controllers\ComplianceController;
@@ -97,6 +98,15 @@ Route::middleware('auth')->group(function () {
         Route::post('/configurazioni/prova-ai', [SettingsController::class, 'testAi'])
             ->middleware('throttle:6,1')
             ->name('settings.test-ai');
+
+        /*
+        |------------------------------------------------------------------
+        | Registro delle azioni (audit)
+        |------------------------------------------------------------------
+        | Sola lettura: le righe non si modificano né si eliminano.
+        */
+        Route::get('/registro-azioni', [AuditLogController::class, 'index'])
+            ->name('audit.index');
     });
 
     /*

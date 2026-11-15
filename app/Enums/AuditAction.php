@@ -1,0 +1,115 @@
+<?php
+
+namespace App\Enums;
+
+/**
+ * Azioni tracciate in audit_logs.
+ *
+ * Enum e non stringhe libere: così i filtri della pagina admin si generano
+ * da sé e un errore di battitura non crea una categoria fantasma.
+ */
+enum AuditAction: string
+{
+    // Autenticazione
+    case LoginSucceeded = 'login.succeeded';
+    case LoginFailed = 'login.failed';
+    case Logout = 'logout';
+    case PasswordChanged = 'password.changed';
+    case PasswordReset = 'password.reset';
+
+    // Utenti e ruoli
+    case UserCreated = 'user.created';
+    case UserUpdated = 'user.updated';
+    case UserRoleChanged = 'user.role_changed';
+    case UserDeleted = 'user.deleted';
+    case UserClientsAssigned = 'user.clients_assigned';
+
+    // Inviti
+    case InvitationSent = 'invitation.sent';
+    case InvitationAccepted = 'invitation.accepted';
+    case InvitationRevoked = 'invitation.revoked';
+
+    // Documenti dei clienti
+    case DocumentUploaded = 'document.uploaded';
+    case DocumentDownloaded = 'document.downloaded';
+    case DocumentDeleted = 'document.deleted';
+
+    // Export
+    case ExportGenerated = 'export.generated';
+
+    // Configurazione
+    case SettingsUpdated = 'settings.updated';
+
+    // Intelligenza artificiale
+    case AiRequestSent = 'ai.request_sent';
+
+    public function label(): string
+    {
+        return match ($this) {
+            self::LoginSucceeded => 'Accesso effettuato',
+            self::LoginFailed => 'Accesso non riuscito',
+            self::Logout => 'Uscita',
+            self::PasswordChanged => 'Password cambiata',
+            self::PasswordReset => 'Password reimpostata',
+            self::UserCreated => 'Utente creato',
+            self::UserUpdated => 'Utente modificato',
+            self::UserRoleChanged => 'Ruolo modificato',
+            self::UserDeleted => 'Utente eliminato',
+            self::UserClientsAssigned => 'Clienti assegnati',
+            self::InvitationSent => 'Invito inviato',
+            self::InvitationAccepted => 'Invito accettato',
+            self::InvitationRevoked => 'Invito annullato',
+            self::DocumentUploaded => 'Documento caricato',
+            self::DocumentDownloaded => 'Documento scaricato',
+            self::DocumentDeleted => 'Documento eliminato',
+            self::ExportGenerated => 'Export generato',
+            self::SettingsUpdated => 'Configurazione aggiornata',
+            self::AiRequestSent => 'Richiesta AI inviata',
+        };
+    }
+
+    /**
+     * Raggruppamento per i filtri della pagina.
+     */
+    public function category(): string
+    {
+        return match ($this) {
+            self::LoginSucceeded, self::LoginFailed, self::Logout,
+            self::PasswordChanged, self::PasswordReset => 'Accessi',
+
+            self::UserCreated, self::UserUpdated, self::UserRoleChanged,
+            self::UserDeleted, self::UserClientsAssigned => 'Utenti',
+
+            self::InvitationSent, self::InvitationAccepted,
+            self::InvitationRevoked => 'Inviti',
+
+            self::DocumentUploaded, self::DocumentDownloaded,
+            self::DocumentDeleted => 'Documenti',
+
+            self::ExportGenerated => 'Export',
+            self::SettingsUpdated => 'Configurazione',
+            self::AiRequestSent => 'AI',
+        };
+    }
+
+    /**
+     * Azioni che segnalano un possibile problema di sicurezza.
+     */
+    public function isSecuritySensitive(): bool
+    {
+        return in_array($this, [
+            self::LoginFailed,
+            self::UserRoleChanged,
+            self::SettingsUpdated,
+            self::DocumentDownloaded,
+        ], true);
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    public static function values(): array
+    {
+        return array_column(self::cases(), 'value');
+    }
+}

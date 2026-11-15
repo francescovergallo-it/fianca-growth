@@ -2,11 +2,13 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\AuditAction;
 use App\Enums\ClientSubRole;
 use App\Enums\UserRole;
 use App\Models\Client;
 use App\Models\User;
 use App\Models\UserInvitation;
+use App\Services\Audit\AuditLogger;
 use App\Services\Users\UserProvisioningService;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -122,13 +124,24 @@ class UserController extends Controller
         return redirect()->route('users.index')->with('success', 'Utente aggiornato con successo.');
     }
 
-    public function destroy(Request $request, User $user)
+    public function destroy(Request $request, User $user, AuditLogger $audit)
     {
         $this->authorize('delete', $user);
 
         if ((int) $request->user()->id === (int) $user->id) {
             return back()->with('error', 'Non puoi eliminare il tuo utente.');
         }
+
+        // Registrato prima dell'eliminazione: dopo, email e ruolo sarebbero persi.
+        $audit->log(
+            action: AuditAction::UserDeleted,
+            subject: $user,
+            meta: [
+                'email' => $user->email,
+                'role' => $user->role?->value,
+            ],
+            actor: $request->user(),
+        );
 
         $user->delete();
 

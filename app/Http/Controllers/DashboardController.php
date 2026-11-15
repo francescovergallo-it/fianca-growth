@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Project;
+use App\Services\Audit\AuditLogger;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Inertia\Inertia;
@@ -50,12 +51,14 @@ class DashboardController extends Controller
             ->with('success', 'Preset filtri caricato con successo.');
     }
 
-    public function exportCsv(Request $request): StreamedResponse
+    public function exportCsv(Request $request, AuditLogger $audit): StreamedResponse
     {
         $this->authorize('exportBulk', Project::class);
 
         $data = $this->buildDashboardData($request, false);
         $rows = collect($data['projectRows']['data'] ?? []);
+
+        $audit->logExport('dashboard', 'csv', ['rows' => $rows->count()], $request->user());
 
         return response()->streamDownload(function () use ($rows): void {
             $output = fopen('php://output', 'w');
@@ -79,12 +82,14 @@ class DashboardController extends Controller
         }, 'dashboard_progetti.csv');
     }
 
-    public function exportXlsx(Request $request): StreamedResponse
+    public function exportXlsx(Request $request, AuditLogger $audit): StreamedResponse
     {
         $this->authorize('exportBulk', Project::class);
 
         $data = $this->buildDashboardData($request, false);
         $rows = collect($data['projectRows']['data'] ?? []);
+
+        $audit->logExport('dashboard', 'xlsx', ['rows' => $rows->count()], $request->user());
 
         return response()->streamDownload(function () use ($rows): void {
             $spreadsheet = new Spreadsheet;

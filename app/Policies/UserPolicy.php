@@ -54,4 +54,12 @@ class UserPolicy
     {
         return false;
     }
+
+    /**
+     * Registro delle azioni (audit_logs). Solo admin.
+     */
+    public function viewAudit(User $user): bool
+    {
+        return false;
+    }
 }

@@ -2,12 +2,14 @@
 
 namespace App\Services\Users;
 
+use App\Enums\AuditAction;
 use App\Enums\ClientSubRole;
 use App\Enums\UserRole;
 use App\Mail\UserInvitationMail;
 use App\Models\ClientUserAssignment;
 use App\Models\User;
 use App\Models\UserInvitation;
+use App\Services\Audit\AuditLogger;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Mail;
@@ -23,6 +25,8 @@ use Illuminate\Support\Str;
  */
 class UserProvisioningService
 {
+    public function __construct(private AuditLogger $audit) {}
+
     /**
      * Creazione diretta di un utente dello staff da parte dell'admin.
      *
@@ -31,7 +35,7 @@ class UserProvisioningService
      */
     public function createUser(array $data, User $actor, array $clientIds = []): User
     {
-        return DB::transaction(function () use ($data, $actor, $clientIds): User {
+        $user = DB::transaction(function () use ($data, $actor, $clientIds): User {
             $role = $data['role'] instanceof UserRole
                 ? $data['role']
                 : UserRole::from((string) $data['role']);
@@ -50,6 +54,18 @@ class UserProvisioningService
 
             return $user;
         });
+
+        $this->audit->log(
+            action: AuditAction::UserCreated,
+            subject: $user,
+            meta: [
+                'role' => $user->role?->value,
+                'assigned_clients' => count($clientIds),
+            ],
+            actor: $actor,
+        );
+
+        return $user;
     }
 
     /**
@@ -60,7 +76,9 @@ class UserProvisioningService
      */
     public function updateUser(User $user, array $data, User $actor, ?array $clientIds = null): User
     {
-        return DB::transaction(function () use ($user, $data, $actor, $clientIds): User {
+        $previousRole = $user->role;
+
+        $user = DB::transaction(function () use ($user, $data, $actor, $clientIds): User {
             $role = $data['role'] instanceof UserRole
                 ? $data['role']
                 : UserRole::from((string) $data['role']);
@@ -90,6 +108,37 @@ class UserProvisioningService
 
             return $user;
         });
+
+        // Il cambio di ruolo è un'azione sensibile: ha una voce dedicata nel
+        // registro, distinta dalla modifica dei soli dati.
+        if ($previousRole !== $user->role) {
+            $this->audit->log(
+                action: AuditAction::UserRoleChanged,
+                subject: $user,
+                meta: [
+                    'from' => $previousRole?->value,
+                    'to' => $user->role?->value,
+                ],
+                actor: $actor,
+            );
+        } else {
+            $this->audit->log(
+                action: AuditAction::UserUpdated,
+                subject: $user,
+                actor: $actor,
+            );
+        }
+
+        if ($clientIds !== null && $user->role?->isScopedToAssignments()) {
+            $this->audit->log(
+                action: AuditAction::UserClientsAssigned,
+                subject: $user,
+                meta: ['client_ids' => array_values(array_map('intval', $clientIds))],
+                actor: $actor,
+            );
+        }
+
+        return $user;
     }
 
     /**
@@ -133,6 +182,18 @@ class UserProvisioningService
             invitedByName: (string) $actor->name,
         ));
 
+        $this->audit->log(
+            action: AuditAction::InvitationSent,
+            subject: $invitation,
+            meta: [
+                'email' => $email,
+                'role' => $role->value,
+                'expires_at' => $invitation->expires_at->toIso8601String(),
+            ],
+            actor: $actor,
+            clientId: $invitation->client_id,
+        );
+
         return $invitation;
     }
 
@@ -143,7 +204,7 @@ class UserProvisioningService
     {
         abort_unless($invitation->isUsableWith($plainToken), 403, 'Invito non più valido.');
 
-        return DB::transaction(function () use ($invitation, $password): User {
+        $user = DB::transaction(function () use ($invitation, $password): User {
             $user = User::query()->where('email', $invitation->email)->first();
 
             if ($user === null) {
@@ -173,13 +234,32 @@ class UserProvisioningService
 
             return $user;
         });
+
+        $this->audit->log(
+            action: AuditAction::InvitationAccepted,
+            subject: $invitation,
+            meta: ['role' => $invitation->role->value],
+            actor: $user,
+            clientId: $invitation->client_id,
+        );
+
+        return $user;
     }
 
     public function revoke(UserInvitation $invitation): void
     {
-        if (! $invitation->isAccepted()) {
-            $invitation->update(['revoked_at' => now()]);
+        if ($invitation->isAccepted()) {
+            return;
         }
+
+        $invitation->update(['revoked_at' => now()]);
+
+        $this->audit->log(
+            action: AuditAction::InvitationRevoked,
+            subject: $invitation,
+            meta: ['email' => $invitation->email],
+            clientId: $invitation->client_id,
+        );
     }
 
     /**

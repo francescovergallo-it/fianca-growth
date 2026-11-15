@@ -2,6 +2,7 @@
 
 namespace App\Providers;
 
+use App\Listeners\RecordAuthenticationAudit;
 use App\Models\Client;
 use App\Models\Project;
 use App\Models\User;
@@ -10,6 +11,12 @@ use App\Policies\ProjectPolicy;
 use App\Policies\UserPolicy;
 use App\Services\Settings\SettingsApplier;
 use App\Services\Settings\SettingsManager;
+use Illuminate\Auth\Events\Failed;
+use Illuminate\Auth\Events\Lockout;
+use Illuminate\Auth\Events\Login;
+use Illuminate\Auth\Events\Logout;
+use Illuminate\Auth\Events\PasswordReset;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Vite;
 use Illuminate\Support\ServiceProvider;
@@ -40,6 +47,8 @@ class AppServiceProvider extends ServiceProvider
             $this->app->make(SettingsApplier::class)->apply();
         });
 
+        $this->registerAuditListeners();
+
         Gate::policy(Client::class, ClientPolicy::class);
         Gate::policy(Project::class, ProjectPolicy::class);
         Gate::policy(User::class, UserPolicy::class);
@@ -49,5 +58,19 @@ class AppServiceProvider extends ServiceProvider
         Gate::before(function (User $user, string $ability): ?bool {
             return $user->isAdmin() ? true : null;
         });
+    }
+
+    /**
+     * Accessi, uscite, tentativi falliti e reimpostazioni password finiscono
+     * in audit_logs attraverso gli eventi di Laravel: i controller di
+     * autenticazione restano intatti.
+     */
+    private function registerAuditListeners(): void
+    {
+        Event::listen(Login::class, [RecordAuthenticationAudit::class, 'handleLogin']);
+        Event::listen(Logout::class, [RecordAuthenticationAudit::class, 'handleLogout']);
+        Event::listen(Failed::class, [RecordAuthenticationAudit::class, 'handleFailed']);
+        Event::listen(Lockout::class, [RecordAuthenticationAudit::class, 'handleLockout']);
+        Event::listen(PasswordReset::class, [RecordAuthenticationAudit::class, 'handlePasswordReset']);
     }
 }

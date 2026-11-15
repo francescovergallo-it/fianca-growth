@@ -2,8 +2,10 @@
 
 namespace App\Services\Settings;
 
+use App\Enums\AuditAction;
 use App\Models\AppSetting;
 use App\Models\User;
+use App\Services\Audit\AuditLogger;
 use App\Support\Settings\SettingDefinition;
 use App\Support\Settings\SettingsRegistry;
 use Illuminate\Support\Facades\Crypt;
@@ -30,6 +32,8 @@ class SettingsManager
      * @var array<string, array{value: string|null, encrypted: bool}>|null
      */
     private ?array $loaded = null;
+
+    public function __construct(private AuditLogger $audit) {}
 
     /**
      * Valore effettivo di un'impostazione, con riserva sulla configurazione.
@@ -153,11 +157,12 @@ class SettingsManager
         if ($changed !== []) {
             $this->flush();
 
-            // Traccia la modifica senza mai scrivere il valore nel log.
-            Log::info('[Impostazioni] Configurazione aggiornata.', [
-                'keys' => $changed,
-                'user_id' => $actor?->id,
-            ]);
+            // Si registra QUALI chiavi sono cambiate, mai il loro valore.
+            $this->audit->log(
+                action: AuditAction::SettingsUpdated,
+                meta: ['keys' => $changed],
+                actor: $actor,
+            );
         }
 
         return $changed;
