@@ -43,6 +43,8 @@ return [
 
     'admin' => [
         'email' => env('FIANCA_ADMIN_EMAIL'),
+        'name' => env('FIANCA_ADMIN_NAME', 'Amministratore'),
+        // Compatibilità con la vecchia chiave PAN4A_ADMIN_PASSWORD.
         'password' => env('FIANCA_ADMIN_PASSWORD', env('PAN4A_ADMIN_PASSWORD')),
     ],
 
