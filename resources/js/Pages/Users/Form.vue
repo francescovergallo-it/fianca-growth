@@ -12,6 +12,7 @@ const props = defineProps({
     user: { type: Object, default: null },
     clients: { type: Array, required: true },
     roles: { type: Array, required: true },
+    subRoles: { type: Array, default: () => [] },
 });
 
 const form = useForm({
@@ -20,11 +21,26 @@ const form = useForm({
     password: '',
     role: props.user?.role ?? 'editor',
     client_id: props.user?.client_id ?? '',
+    client_sub_role: props.user?.client_sub_role ?? '',
+    assigned_client_ids: props.user?.assigned_client_ids ?? [],
 });
 
 const selectedRoleDescription = computed(
     () => props.roles.find((item) => item.value === form.role)?.description ?? '',
 );
+
+// Solo editor e viewer hanno una lista di clienti assegnati: l'admin vede
+// tutto e l'utente cliente è legato alla propria azienda.
+const needsAssignments = computed(() => ['editor', 'viewer'].includes(form.role));
+
+const toggleAssignment = (clientId) => {
+    const index = form.assigned_client_ids.indexOf(clientId);
+    if (index === -1) {
+        form.assigned_client_ids.push(clientId);
+        return;
+    }
+    form.assigned_client_ids.splice(index, 1);
+};
 
 const submit = () => {
     if (props.mode === 'edit') {
@@ -72,12 +88,51 @@ const submit = () => {
                         <InputError class="mt-1" :message="form.errors.role" />
                     </div>
                     <div v-if="form.role === 'client'">
-                        <InputLabel for="client_id" value="Cliente associato" />
+                        <InputLabel for="client_id" value="Azienda del cliente" />
                         <select id="client_id" v-model="form.client_id" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm">
-                            <option value="">Seleziona cliente</option>
+                            <option value="">Seleziona azienda</option>
                             <option v-for="client in clients" :key="client.id" :value="client.id">{{ client.company_name }}</option>
                         </select>
                         <InputError class="mt-1" :message="form.errors.client_id" />
+                    </div>
+
+                    <div v-if="form.role === 'client' && subRoles.length">
+                        <InputLabel for="client_sub_role" value="Profilo nell'azienda (facoltativo)" />
+                        <select id="client_sub_role" v-model="form.client_sub_role" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm">
+                            <option value="">Non specificato</option>
+                            <option v-for="item in subRoles" :key="item.value" :value="item.value">{{ item.label }}</option>
+                        </select>
+                        <p class="mt-1 text-xs text-gray-500">
+                            Predisposizione per l'Area Cliente: in questa fase non cambia i permessi.
+                        </p>
+                        <InputError class="mt-1" :message="form.errors.client_sub_role" />
+                    </div>
+
+                    <div v-if="needsAssignments">
+                        <InputLabel value="Clienti assegnati" />
+                        <p class="mt-1 text-xs text-gray-500">
+                            Questo utente vedrà soltanto i clienti selezionati. Senza
+                            nessuna selezione non accede a nessun dato.
+                        </p>
+                        <div v-if="clients.length === 0" class="mt-2 text-sm text-gray-500">
+                            Nessun cliente presente in anagrafica.
+                        </div>
+                        <div v-else class="mt-2 max-h-64 space-y-1 overflow-y-auto rounded border border-gray-200 p-3">
+                            <label
+                                v-for="client in clients"
+                                :key="client.id"
+                                class="flex items-center gap-2 text-sm text-gray-700"
+                            >
+                                <input
+                                    type="checkbox"
+                                    class="rounded border-gray-300"
+                                    :checked="form.assigned_client_ids.includes(client.id)"
+                                    @change="toggleAssignment(client.id)"
+                                />
+                                {{ client.company_name }}
+                            </label>
+                        </div>
+                        <InputError class="mt-1" :message="form.errors.assigned_client_ids" />
                     </div>
                     <div class="flex items-center gap-3">
                         <PrimaryButton :disabled="form.processing">{{ mode === 'edit' ? 'Salva modifiche' : 'Crea utente' }}</PrimaryButton>

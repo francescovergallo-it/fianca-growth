@@ -11,7 +11,43 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Support\Carbon;
 
+/**
+ * @property int $id
+ * @property string $tenant_id
+ * @property string $company_name
+ * @property string|null $vat_number
+ * @property string|null $fiscal_code
+ * @property string|null $rea_number
+ * @property string|null $sector
+ * @property string|null $ateco_code
+ * @property string|null $ateco_description
+ * @property string $company_size
+ * @property string|null $legal_form
+ * @property string|null $share_capital
+ * @property string|null $address
+ * @property string|null $registered_office_address
+ * @property string|null $registered_office_city
+ * @property string|null $registered_office_province
+ * @property string|null $city
+ * @property string|null $province
+ * @property bool $is_multi_site
+ * @property int $sites_count
+ * @property string|null $contact_name
+ * @property string|null $contact_email
+ * @property string|null $notification_email
+ * @property string|null $pec
+ * @property string|null $sdi_code
+ * @property string|null $contact_phone
+ * @property string|null $notes
+ * @property string|null $google_drive_folder_id
+ * @property int|null $created_by
+ * @property int|null $updated_by
+ * @property Carbon|null $deleted_at
+ * @property Carbon|null $created_at
+ * @property Carbon|null $updated_at
+ */
 class Client extends Model
 {
     use BelongsToTenant, HasFactory, SoftDeletes;

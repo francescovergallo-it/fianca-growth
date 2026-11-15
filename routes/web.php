@@ -13,6 +13,7 @@ use App\Http\Controllers\ProjectController;
 use App\Http\Controllers\SurveyController;
 use App\Http\Controllers\TechCensusController;
 use App\Http\Controllers\UserController;
+use App\Http\Controllers\UserInvitationController;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
 
@@ -66,7 +67,16 @@ Route::middleware('auth')->group(function () {
     | Gestione utenti (solo admin)
     |----------------------------------------------------------------------
     */
-    Route::resource('users', UserController::class)->except(['show'])->middleware('role:admin');
+    Route::middleware('role:admin')->group(function () {
+        Route::resource('users', UserController::class)->except(['show']);
+
+        Route::post('users/invitations', [UserInvitationController::class, 'store'])
+            ->name('users.invitations.store');
+        Route::post('users/invitations/{invitation}/resend', [UserInvitationController::class, 'resend'])
+            ->name('users.invitations.resend');
+        Route::delete('users/invitations/{invitation}', [UserInvitationController::class, 'destroy'])
+            ->name('users.invitations.destroy');
+    });
 
     /*
     |----------------------------------------------------------------------

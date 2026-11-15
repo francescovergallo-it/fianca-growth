@@ -10,7 +10,39 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Support\Carbon;
 
+/**
+ * @property int $id
+ * @property string $tenant_id
+ * @property int $client_id
+ * @property int|null $parent_project_id
+ * @property int|null $grant_reference_id
+ * @property string $name
+ * @property string|null $cig_code
+ * @property string|null $description
+ * @property string|null $process_coding_convention
+ * @property string|null $total_investment_amount
+ * @property string|null $intervention_amount
+ * @property Carbon|null $final_reporting_due_date
+ * @property string $current_phase
+ * @property string $status
+ * @property Carbon|null $start_date
+ * @property Carbon|null $expected_end_date
+ * @property Carbon|null $actual_end_date
+ * @property string|null $google_drive_folder_id
+ * @property string|null $last_visura_drive_file_id
+ * @property Carbon|null $last_visura_synced_at
+ * @property string $visura_sync_status
+ * @property string $grant_practice_analysis_status
+ * @property string|null $grant_practice_analysis_error
+ * @property Carbon|null $grant_practice_analysis_completed_at
+ * @property int|null $created_by
+ * @property int|null $updated_by
+ * @property Carbon|null $deleted_at
+ * @property Carbon|null $created_at
+ * @property Carbon|null $updated_at
+ */
 class Project extends Model
 {
     use BelongsToTenant, HasFactory, SoftDeletes;

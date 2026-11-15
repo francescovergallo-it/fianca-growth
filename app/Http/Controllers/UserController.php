@@ -2,12 +2,15 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\ClientSubRole;
 use App\Enums\UserRole;
 use App\Models\Client;
 use App\Models\User;
+use App\Models\UserInvitation;
+use App\Services\Users\UserProvisioningService;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\Rules\Password;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -15,10 +18,10 @@ class UserController extends Controller
 {
     public function index(Request $request): Response
     {
-        $this->ensureAdmin($request);
+        $this->authorize('viewAny', User::class);
 
         $users = User::query()
-            ->with('client:id,company_name')
+            ->with(['client:id,company_name', 'assignedClients:id,company_name'])
             ->latest('id')
             ->paginate(15)
             ->through(fn (User $user): array => [
@@ -27,49 +30,52 @@ class UserController extends Controller
                 'email' => $user->email,
                 'role' => $user->role?->value,
                 'role_label' => $user->role?->label() ?? 'Non abilitato',
+                'must_change_password' => (bool) $user->must_change_password,
                 'client' => $user->client ? [
                     'id' => $user->client->id,
                     'company_name' => $user->client->company_name,
                 ] : null,
+                'assigned_clients' => $user->assignedClients
+                    ->map(fn (Client $client): array => [
+                        'id' => $client->id,
+                        'company_name' => $client->company_name,
+                    ])
+                    ->values()
+                    ->all(),
             ]);
 
         return Inertia::render('Users/Index', [
             'users' => $users,
+            'invitations' => $this->invitationRows(),
+            'roles' => $this->roleOptions(),
+            'clients' => $this->clientOptions(),
         ]);
     }
 
     public function create(Request $request): Response
     {
-        $this->ensureAdmin($request);
+        $this->authorize('create', User::class);
 
         return Inertia::render('Users/Form', [
             'mode' => 'create',
             'user' => null,
-            'clients' => Client::query()->orderBy('company_name')->get(['id', 'company_name']),
+            'clients' => $this->clientOptions(),
             'roles' => $this->roleOptions(),
+            'subRoles' => $this->subRoleOptions(),
         ]);
     }
 
-    public function store(Request $request)
+    public function store(Request $request, UserProvisioningService $provisioning)
     {
-        $this->ensureAdmin($request);
+        $this->authorize('create', User::class);
 
-        $validated = $request->validate([
-            'name' => ['required', 'string', 'max:255'],
-            'email' => ['required', 'email', 'max:255', 'unique:users,email'],
-            'password' => ['required', 'string', 'min:8'],
-            'role' => ['required', Rule::in(UserRole::assignableValues())],
-            'client_id' => ['nullable', 'integer', 'exists:clients,id'],
-        ]);
+        $validated = $this->validateUser($request);
 
-        if ($validated['role'] !== 'client') {
-            $validated['client_id'] = null;
-        }
-
-        User::create([
-            ...$validated,
-            'password' => Hash::make($validated['password']),
-        ]);
+        $provisioning->createUser(
+            data: $validated,
+            actor: $request->user(),
+            clientIds: $validated['assigned_client_ids'] ?? [],
+        );
 
         return redirect()->route('users.index')->with('success', 'Utente creato con successo.');
     }
@@ -81,7 +87,7 @@ class UserController extends Controller
 
     public function edit(Request $request, User $user): Response
     {
-        $this->ensureAdmin($request);
+        $this->authorize('update', $user);
 
         return Inertia::render('Users/Form', [
             'mode' => 'edit',
@@ -91,42 +97,34 @@ class UserController extends Controller
                 'email' => $user->email,
                 'role' => $user->role?->value,
                 'client_id' => $user->client_id,
+                'client_sub_role' => $user->client_sub_role?->value,
+                'assigned_client_ids' => $user->assignedClients()->pluck('clients.id')->all(),
             ],
-            'clients' => Client::query()->orderBy('company_name')->get(['id', 'company_name']),
+            'clients' => $this->clientOptions(),
             'roles' => $this->roleOptions(),
+            'subRoles' => $this->subRoleOptions(),
         ]);
     }
 
-    public function update(Request $request, User $user)
+    public function update(Request $request, User $user, UserProvisioningService $provisioning)
     {
-        $this->ensureAdmin($request);
+        $this->authorize('update', $user);
 
-        $validated = $request->validate([
-            'name' => ['required', 'string', 'max:255'],
-            'email' => ['required', 'email', 'max:255', 'unique:users,email,'.$user->id],
-            'password' => ['nullable', 'string', 'min:8'],
-            'role' => ['required', Rule::in(UserRole::assignableValues())],
-            'client_id' => ['nullable', 'integer', 'exists:clients,id'],
-        ]);
+        $validated = $this->validateUser($request, $user);
 
-        if ($validated['role'] !== 'client') {
-            $validated['client_id'] = null;
-        }
-
-        if (empty($validated['password'])) {
-            unset($validated['password']);
-        } else {
-            $validated['password'] = Hash::make($validated['password']);
-        }
-
-        $user->update($validated);
+        $provisioning->updateUser(
+            user: $user,
+            data: $validated,
+            actor: $request->user(),
+            clientIds: $validated['assigned_client_ids'] ?? [],
+        );
 
         return redirect()->route('users.index')->with('success', 'Utente aggiornato con successo.');
     }
 
     public function destroy(Request $request, User $user)
     {
-        $this->ensureAdmin($request);
+        $this->authorize('delete', $user);
 
         if ((int) $request->user()->id === (int) $user->id) {
             return back()->with('error', 'Non puoi eliminare il tuo utente.');
@@ -135,6 +133,74 @@ class UserController extends Controller
         $user->delete();
 
         return redirect()->route('users.index')->with('success', 'Utente eliminato con successo.');
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function validateUser(Request $request, ?User $user = null): array
+    {
+        $rules = [
+            'name' => ['required', 'string', 'max:255'],
+            'email' => [
+                'required',
+                'email',
+                'max:255',
+                Rule::unique('users', 'email')->ignore($user?->id),
+            ],
+            'password' => [$user === null ? 'required' : 'nullable', 'string', Password::defaults()],
+            'role' => ['required', Rule::in(UserRole::assignableValues())],
+            'client_id' => ['nullable', 'integer', 'exists:clients,id'],
+            'client_sub_role' => ['nullable', Rule::in(array_column(ClientSubRole::cases(), 'value'))],
+            'assigned_client_ids' => ['array'],
+            'assigned_client_ids.*' => ['integer', 'exists:clients,id'],
+        ];
+
+        $validated = $request->validate($rules, [], [
+            'assigned_client_ids' => 'clienti assegnati',
+        ]);
+
+        $role = UserRole::from($validated['role']);
+
+        // Un utente cliente deve essere legato a un'azienda, altrimenti
+        // l'Area Cliente non avrebbe niente da mostrare.
+        if ($role === UserRole::Client && blank($validated['client_id'] ?? null)) {
+            $request->validate([
+                'client_id' => ['required'],
+            ], [
+                'client_id.required' => 'Per un utente cliente serve indicare l\'azienda.',
+            ]);
+        }
+
+        // Le assegnazioni valgono solo per editor e viewer.
+        if (! $role->isScopedToAssignments()) {
+            $validated['assigned_client_ids'] = [];
+        }
+
+        return $validated;
+    }
+
+    /**
+     * @return array<int, array<string, mixed>>
+     */
+    private function invitationRows(): array
+    {
+        return UserInvitation::query()
+            ->with('client:id,company_name')
+            ->latest('id')
+            ->limit(50)
+            ->get()
+            ->map(fn (UserInvitation $invitation): array => [
+                'id' => $invitation->id,
+                'email' => $invitation->email,
+                'role_label' => $invitation->role->label(),
+                'company_name' => $invitation->client?->company_name,
+                'status' => $invitation->status(),
+                'expires_at' => $invitation->expires_at->format('d/m/Y H:i'),
+                'can_resend' => ! $invitation->isAccepted(),
+            ])
+            ->values()
+            ->all();
     }
 
     /**
@@ -151,8 +217,30 @@ class UserController extends Controller
         ], UserRole::cases());
     }
 
-    private function ensureAdmin(Request $request): void
+    /**
+     * @return array<int, array<string, string>>
+     */
+    private function subRoleOptions(): array
     {
-        abort_unless((bool) $request->user()?->isAdmin(), 403);
+        return array_map(fn (ClientSubRole $subRole): array => [
+            'value' => $subRole->value,
+            'label' => $subRole->label(),
+        ], ClientSubRole::cases());
+    }
+
+    /**
+     * @return array<int, array<string, mixed>>
+     */
+    private function clientOptions(): array
+    {
+        return Client::query()
+            ->orderBy('company_name')
+            ->get(['id', 'company_name'])
+            ->map(fn (Client $client): array => [
+                'id' => $client->id,
+                'company_name' => $client->company_name,
+            ])
+            ->values()
+            ->all();
     }
 }
