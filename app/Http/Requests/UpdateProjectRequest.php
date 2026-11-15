@@ -2,10 +2,13 @@
 
 namespace App\Http\Requests;
 
+use App\Http\Requests\Concerns\AuthorizesProjectWrite;
 use Illuminate\Foundation\Http\FormRequest;
 
 class UpdateProjectRequest extends FormRequest
 {
+    use AuthorizesProjectWrite;
+
     protected function prepareForValidation(): void
     {
         $this->merge([
@@ -14,16 +17,11 @@ class UpdateProjectRequest extends FormRequest
         ]);
     }
 
-    public function authorize(): bool
-    {
-        return $this->user() !== null;
-    }
-
     public function rules(): array
     {
         return [
-            'client_id' => ['required', 'integer', 'exists:clients,id'],
-            'parent_project_id' => ['nullable', 'integer', 'exists:projects,id'],
+            'client_id' => ['required', 'integer', $this->visibleClientIdRule()],
+            'parent_project_id' => ['nullable', 'integer', $this->visibleProjectIdRule()],
             'grant_reference_id' => ['nullable', 'integer', 'exists:grant_references,id'],
             'name' => ['required', 'string', 'max:255'],
             'cig_code' => ['nullable', 'string', 'max:20'],

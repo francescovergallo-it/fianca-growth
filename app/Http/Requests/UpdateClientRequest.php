@@ -2,13 +2,20 @@
 
 namespace App\Http\Requests;
 
+use App\Models\Client;
 use Illuminate\Foundation\Http\FormRequest;
 
 class UpdateClientRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        return $this->user() !== null;
+        $client = $this->route('client');
+
+        if (! $client instanceof Client) {
+            return false;
+        }
+
+        return (bool) $this->user()?->can('update', $client);
     }
 
     public function rules(): array

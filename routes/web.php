@@ -1,7 +1,7 @@
 <?php
 
-use App\Http\Controllers\ClientController;
 use App\Http\Controllers\ClientAreaController;
+use App\Http\Controllers\ClientController;
 use App\Http\Controllers\ComplianceController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DigitalChannelController;
@@ -16,6 +16,24 @@ use App\Http\Controllers\UserController;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
 
+/*
+|--------------------------------------------------------------------------
+| Convenzioni di autorizzazione
+|--------------------------------------------------------------------------
+|
+| STAFF      = role:admin,editor,viewer  -> lettura delle pagine interne
+| SCRITTURA  = role:admin,editor         -> creazione e modifica
+| ADMIN      = role:admin                -> utenti, ruoli, configurazioni
+|
+| Tutte le rotte con parametro {project} o {client} stanno dentro il gruppo
+| `resource.access`, che verifica la visibilità della risorsa con le policy.
+| Il ruolo `client` non entra in nessuna pagina interna: usa /area-cliente.
+|
+| Non aggiungere rotte con {project} fuori da quel gruppo: il test
+| Tests\Feature\Security\RouteCoverageTest fallisce se succede.
+|
+*/
+
 Route::get('/', function () {
     if (auth()->check()) {
         return redirect()->route('dashboard');
@@ -24,34 +42,81 @@ Route::get('/', function () {
     return redirect()->route('login');
 });
 
-Route::get('/dashboard', [DashboardController::class, 'index'])
-    ->middleware(['auth', 'verified'])
-    ->name('dashboard');
-Route::get('/dashboard/export-csv', [DashboardController::class, 'exportCsv'])
-    ->middleware(['auth', 'verified'])
-    ->name('dashboard.export-csv');
-Route::get('/dashboard/export-xlsx', [DashboardController::class, 'exportXlsx'])
-    ->middleware(['auth', 'verified'])
-    ->name('dashboard.export-xlsx');
-Route::post('/dashboard/preset', [DashboardController::class, 'savePreset'])
-    ->middleware(['auth', 'verified'])
-    ->name('dashboard.preset.save');
-Route::get('/dashboard/preset', [DashboardController::class, 'applyPreset'])
-    ->middleware(['auth', 'verified'])
-    ->name('dashboard.preset.apply');
-
 Route::middleware('auth')->group(function () {
     // Utente autenticato ma senza ruolo: vedi EnsureUserIsActivated.
     Route::get('/account-in-attesa', fn () => Inertia::render('Auth/PendingActivation'))
         ->name('pending-activation');
 
+    // Accessibili a qualunque ruolo, anche al cliente.
+    Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
+    Route::patch('/profile', [ProfileController::class, 'update'])->name('profile.update');
+    Route::delete('/profile', [ProfileController::class, 'destroy'])->name('profile.destroy');
+
+    /*
+    |----------------------------------------------------------------------
+    | Area Cliente
+    |----------------------------------------------------------------------
+    */
     Route::get('/area-cliente', [ClientAreaController::class, 'index'])
         ->middleware('role:client')
         ->name('client-area.index');
 
-    Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
-    Route::patch('/profile', [ProfileController::class, 'update'])->name('profile.update');
-    Route::delete('/profile', [ProfileController::class, 'destroy'])->name('profile.destroy');
+    /*
+    |----------------------------------------------------------------------
+    | Gestione utenti (solo admin)
+    |----------------------------------------------------------------------
+    */
+    Route::resource('users', UserController::class)->except(['show'])->middleware('role:admin');
+
+    /*
+    |----------------------------------------------------------------------
+    | Dashboard
+    |----------------------------------------------------------------------
+    | La dashboard filtra sempre con Project::visibleTo().
+    | Gli export aggregati non sono ammessi al viewer.
+    */
+    Route::middleware(['verified', 'role:admin,editor,viewer'])->group(function () {
+        Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
+        Route::post('/dashboard/preset', [DashboardController::class, 'savePreset'])->name('dashboard.preset.save');
+        Route::get('/dashboard/preset', [DashboardController::class, 'applyPreset'])->name('dashboard.preset.apply');
+    });
+
+    Route::middleware(['verified', 'role:admin,editor'])->group(function () {
+        Route::get('/dashboard/export-csv', [DashboardController::class, 'exportCsv'])->name('dashboard.export-csv');
+        Route::get('/dashboard/export-xlsx', [DashboardController::class, 'exportXlsx'])->name('dashboard.export-xlsx');
+    });
+
+    /*
+    |----------------------------------------------------------------------
+    | Clienti
+    |----------------------------------------------------------------------
+    */
+    Route::middleware(['role:admin,editor,viewer', 'resource.access'])->group(function () {
+        Route::resource('clients', ClientController::class)->only(['index', 'show']);
+    });
+
+    Route::middleware(['role:admin,editor', 'resource.access'])->group(function () {
+        Route::resource('clients', ClientController::class)->except(['index', 'show']);
+    });
+
+    /*
+    |----------------------------------------------------------------------
+    | Progetti: rotte senza {project}
+    |----------------------------------------------------------------------
+    */
+    Route::get('/projects', [ProjectController::class, 'index'])
+        ->middleware('role:admin,editor,viewer')
+        ->name('projects.index');
+    Route::get('/projects/create', [ProjectController::class, 'create'])
+        ->middleware('role:admin,editor')
+        ->name('projects.create');
+    Route::post('/projects', [ProjectController::class, 'store'])
+        ->middleware('role:admin,editor')
+        ->name('projects.store');
+    Route::get('/drive/browse', [ProjectController::class, 'browseDrive'])
+        ->middleware('role:admin,editor')
+        ->name('drive.browse');
+
     Route::get('/google-workspace/connect', [GoogleWorkspaceController::class, 'connect'])
         ->middleware('role:admin,editor')
         ->name('google-workspace.connect');
@@ -62,95 +127,175 @@ Route::middleware('auth')->group(function () {
         ->middleware('role:admin,editor')
         ->name('google-workspace.disconnect');
 
-    Route::resource('clients', ClientController::class)->middleware('role:admin,editor');
-    Route::resource('users', UserController::class)->except(['show'])->middleware('role:admin');
+    /*
+    |======================================================================
+    | Rotte con {project}: visibilità verificata da `resource.access`
+    |======================================================================
+    | scopeBindings() garantisce che i modelli figli ({actionPlan},
+    | {techCensus}, {orgChart}, ...) appartengano davvero al progetto
+    | indicato nell'URL.
+    */
+    Route::middleware('resource.access')->scopeBindings()->group(function () {
 
-    Route::get('/projects', [ProjectController::class, 'index'])
-        ->middleware('role:admin,editor,viewer,client')
-        ->name('projects.index');
-    Route::get('/projects/create', [ProjectController::class, 'create'])
-        ->middleware('role:admin,editor')
-        ->name('projects.create');
-    Route::post('/projects', [ProjectController::class, 'store'])
-        ->middleware('role:admin,editor')
-        ->name('projects.store');
-    Route::get('/projects/{project}/edit', [ProjectController::class, 'edit'])
-        ->middleware('role:admin,editor')
-        ->name('projects.edit');
-    Route::patch('/projects/{project}', [ProjectController::class, 'update'])
-        ->middleware('role:admin,editor')
-        ->name('projects.update');
-    Route::delete('/projects/{project}', [ProjectController::class, 'destroy'])
-        ->middleware('role:admin,editor')
-        ->name('projects.destroy');
-    Route::get('/projects/{project}', [ProjectController::class, 'show'])
-        ->middleware('role:admin,editor,viewer,client')
-        ->name('projects.show');
+        /* ---------------- Lettura: tutto lo staff ---------------- */
+        Route::middleware('role:admin,editor,viewer')->group(function () {
+            Route::get('/projects/{project}', [ProjectController::class, 'show'])
+                ->name('projects.show');
+            Route::get('/projects/{project}/actions-board', [ProjectController::class, 'actionsBoard'])
+                ->name('projects.actions-board');
+            Route::post('/projects/{project}/actions-board/preset', [ProjectController::class, 'saveActionsBoardPreset'])
+                ->name('projects.actions-board.preset.save');
+            Route::get('/projects/{project}/actions-board/preset', [ProjectController::class, 'applyActionsBoardPreset'])
+                ->name('projects.actions-board.preset.apply');
 
-    Route::get('/projects/{project}/actions-board', [ProjectController::class, 'actionsBoard'])->name('projects.actions-board');
-    Route::post('/projects/{project}/actions-board/actions', [ProjectController::class, 'storeAction'])->middleware('role:admin,editor')->name('projects.actions-board.actions.store');
-    Route::patch('/projects/{project}/actions-board/actions/{actionPlan}', [ProjectController::class, 'updateAction'])->middleware('role:admin,editor')->name('projects.actions-board.actions.update');
-    Route::delete('/projects/{project}/actions-board/actions/{actionPlan}', [ProjectController::class, 'destroyAction'])->middleware('role:admin,editor')->name('projects.actions-board.actions.destroy');
-    Route::post('/projects/{project}/actions-board/actions/bulk-update', [ProjectController::class, 'bulkUpdateActions'])->middleware('role:admin,editor')->name('projects.actions-board.actions.bulk-update');
-    Route::post('/projects/{project}/actions-board/preset', [ProjectController::class, 'saveActionsBoardPreset'])->name('projects.actions-board.preset.save');
-    Route::get('/projects/{project}/actions-board/preset', [ProjectController::class, 'applyActionsBoardPreset'])->name('projects.actions-board.preset.apply');
-    Route::post('/projects/{project}/send-update-email', [ProjectController::class, 'sendUpdateEmail'])->middleware('role:admin,editor')->name('projects.send-update-email');
-    Route::get('/drive/browse', [ProjectController::class, 'browseDrive'])->middleware('role:admin,editor')->name('drive.browse');
-    Route::post('/projects/{project}/contract-plan/upload', [ProjectController::class, 'uploadContractPlan'])->middleware('role:admin,editor')->name('projects.contract-plan.upload');
-    Route::delete('/projects/{project}/contract-plan/{contractUpload}', [ProjectController::class, 'deleteContractUpload'])->middleware('role:admin,editor')->name('projects.contract-plan.destroy');
-    Route::post('/projects/{project}/contract-plan/{contractUpload}/suggestions', [ProjectController::class, 'generateContractSuggestions'])->middleware('role:admin,editor')->name('projects.contract-plan.suggestions');
-    Route::post('/projects/{project}/grant-practice/analyze', [ProjectController::class, 'analyzeClosedPractice'])->middleware('role:admin,editor')->name('projects.grant-practice.analyze');
-    Route::post('/projects/{project}/grant-checklists', [ProjectController::class, 'storeGrantChecklist'])->middleware('role:admin,editor')->name('projects.grant-checklists.store');
-    Route::patch('/projects/{project}/grant-checklists/{checklist}', [ProjectController::class, 'updateGrantChecklist'])->middleware('role:admin,editor')->name('projects.grant-checklists.update');
-    Route::delete('/projects/{project}/grant-checklists/{checklist}', [ProjectController::class, 'deleteGrantChecklist'])->middleware('role:admin,editor')->name('projects.grant-checklists.destroy');
-    Route::post('/projects/{project}/grant-checklists/{checklist}/upload-drive', [ProjectController::class, 'uploadGrantChecklistFile'])->middleware('role:admin,editor')->name('projects.grant-checklists.upload-drive');
-    Route::get('/projects/{project}/ascolto', [SurveyController::class, 'show'])->middleware('role:admin,editor,viewer,client')->name('projects.ascolto');
-    Route::post('/projects/{project}/survey', [SurveyController::class, 'store'])->middleware('role:admin,editor')->name('projects.survey.store');
-    Route::post('/projects/{project}/survey/assist', [SurveyController::class, 'assistCompilation'])->middleware('role:admin,editor')->name('projects.survey.assist');
-    Route::post('/projects/{project}/survey/finalize', [SurveyController::class, 'finalize'])->middleware('role:admin,editor')->name('projects.survey.finalize');
-    Route::get('/projects/{project}/tech-census', [TechCensusController::class, 'index'])->middleware('role:admin,editor,viewer,client')->name('projects.tech-census.index');
-    Route::post('/projects/{project}/tech-census', [TechCensusController::class, 'store'])->middleware('role:admin,editor')->name('projects.tech-census.store');
-    Route::post('/projects/{project}/tech-census/{techCensus}', [TechCensusController::class, 'update'])->middleware('role:admin,editor')->name('projects.tech-census.update');
-    Route::get('/projects/{project}/tech-census/{techCensus}/quote', [TechCensusController::class, 'downloadQuote'])->middleware('role:admin,editor,viewer,client')->name('projects.tech-census.quote.download');
-    Route::get('/projects/{project}/tech-census/{techCensus}/quote/preview', [TechCensusController::class, 'previewQuote'])->middleware('role:admin,editor,viewer,client')->name('projects.tech-census.quote.preview');
-    Route::get('/projects/{project}/tech-census/export-pdf', [TechCensusController::class, 'exportPdf'])->middleware('role:admin,editor,viewer,client')->name('projects.tech-census.export-pdf');
-    Route::post('/projects/{project}/digital-channels', [DigitalChannelController::class, 'store'])->middleware('role:admin,editor')->name('projects.digital-channels.store');
-    Route::post('/projects/{project}/digital-channels/{digitalChannel}', [DigitalChannelController::class, 'update'])->middleware('role:admin,editor')->name('projects.digital-channels.update');
-    Route::get('/projects/{project}/processes', [ProcessController::class, 'index'])->middleware('role:admin,editor,viewer,client')->name('projects.processes.index');
-    Route::post('/projects/{project}/processes', [ProcessController::class, 'store'])->middleware('role:admin,editor')->name('projects.processes.store');
-    Route::patch('/projects/{project}/processes/{process}', [ProcessController::class, 'update'])->middleware('role:admin,editor')->name('projects.processes.update');
-    Route::match(['post', 'patch'], '/projects/{project}/processes/coding-convention', [ProcessController::class, 'updateCodingConvention'])->middleware('role:admin,editor')->name('projects.processes.coding-convention.update');
-    Route::post('/projects/{project}/processes/org-chart', [ProcessController::class, 'uploadOrgChart'])->middleware('role:admin,editor')->name('projects.processes.org-chart.upload');
-    Route::post('/projects/{project}/processes/org-chart/generate', [ProcessController::class, 'generateOrgChartFromData'])->middleware('role:admin,editor')->name('projects.processes.org-chart.generate');
-    Route::post('/projects/{project}/processes/org-chart/generate-holding', [ProcessController::class, 'generateHoldingOrgChart'])->middleware('role:admin,editor')->name('projects.processes.org-chart.generate-holding');
-    Route::post('/projects/{project}/processes/org-chart/{orgChart}/retry-redrawn', [ProcessController::class, 'retryRedrawnOrgChart'])->middleware('role:admin,editor')->name('projects.processes.org-chart.retry-redrawn');
-    Route::delete('/projects/{project}/processes/org-chart/{orgChart}', [ProcessController::class, 'deleteOrgChart'])->middleware('role:admin,editor')->name('projects.processes.org-chart.delete');
-    Route::get('/projects/{project}/processes/org-chart/{orgChart}/preview', [ProcessController::class, 'previewOrgChart'])->middleware('role:admin,editor,viewer,client')->name('projects.processes.org-chart.preview');
-    Route::get('/projects/{project}/processes/org-chart/{orgChart}/redrawn-preview', [ProcessController::class, 'previewRedrawnOrgChart'])->middleware('role:admin,editor,viewer,client')->name('projects.processes.org-chart.preview-redrawn');
-    Route::get('/projects/{project}/processes/org-chart/{orgChart}/export-pdf', [ProcessController::class, 'exportGeneratedOrgChartPdf'])->middleware('role:admin,editor,viewer,client')->name('projects.processes.org-chart.export-pdf');
-    Route::get('/projects/{project}/processes/org-chart/{orgChart}/export-xlsx', [ProcessController::class, 'exportGeneratedOrgChartXlsx'])->middleware('role:admin,editor,viewer,client')->name('projects.processes.org-chart.export-xlsx');
-    Route::patch('/projects/{project}/processes/org-chart/{orgChart}/redrawn', [ProcessController::class, 'updateRedrawnOrgChart'])->middleware('role:admin,editor')->name('projects.processes.org-chart.redrawn.update');
-    Route::post('/projects/{project}/processes/operators', [ProcessController::class, 'storeOperator'])->middleware('role:admin,editor')->name('projects.processes.operators.store');
-    Route::patch('/projects/{project}/processes/operators/{operator}', [ProcessController::class, 'updateOperator'])->middleware('role:admin,editor')->name('projects.processes.operators.update');
-    Route::delete('/projects/{project}/processes/operators/{operator}', [ProcessController::class, 'deleteOperator'])->middleware('role:admin,editor')->name('projects.processes.operators.delete');
-    Route::post('/projects/{project}/processes/org-chart/suggest-owner', [ProcessController::class, 'suggestOwnerFromOrgChart'])->middleware('role:admin,editor')->name('projects.processes.org-chart.suggest-owner');
-    Route::post('/projects/{project}/processes/assist', [ProcessController::class, 'assistCompilation'])->middleware('role:admin,editor')->name('projects.processes.assist');
-    Route::get('/projects/{project}/processes/export-word', [ProcessController::class, 'exportWord'])->middleware('role:admin,editor,viewer,client')->name('projects.processes.export-word');
-    Route::get('/projects/{project}/processes/export-pdf', [ProcessController::class, 'exportPdf'])->middleware('role:admin,editor,viewer,client')->name('projects.processes.export-pdf');
-    Route::get('/projects/{project}/processes/validation-export/pdf', [ProcessController::class, 'exportValidationPdf'])->middleware('role:admin,editor,viewer,client')->name('projects.processes.validation-export.pdf');
-    Route::get('/projects/{project}/processes/validation-export/word', [ProcessController::class, 'exportValidationWord'])->middleware('role:admin,editor,viewer,client')->name('projects.processes.validation-export.word');
-    Route::get('/projects/{project}/processes/validation-export/bundle', [ProcessController::class, 'exportValidationBundle'])->middleware('role:admin,editor,viewer,client')->name('projects.processes.validation-export.bundle');
-    Route::get('/projects/{project}/interventions', [InterventionController::class, 'index'])->middleware('role:admin,editor,viewer,client')->name('projects.interventions.index');
-    Route::post('/projects/{project}/interventions/generate', [InterventionController::class, 'generate'])->middleware('role:admin,editor')->name('projects.interventions.generate');
-    Route::post('/projects/{project}/interventions/import-master', [InterventionController::class, 'importMaster'])->middleware('role:admin,editor')->name('projects.interventions.import-master');
-    Route::post('/projects/{project}/interventions', [InterventionController::class, 'store'])->middleware('role:admin,editor')->name('projects.interventions.store');
-    Route::patch('/projects/{project}/interventions/{intervention}', [InterventionController::class, 'update'])->middleware('role:admin,editor')->name('projects.interventions.update');
-    Route::delete('/projects/{project}/interventions/{intervention}', [InterventionController::class, 'destroy'])->middleware('role:admin,editor')->name('projects.interventions.destroy');
-    Route::post('/projects/{project}/interventions/reorder', [InterventionController::class, 'reorder'])->middleware('role:admin,editor')->name('projects.interventions.reorder');
-    Route::post('/projects/{project}/interventions/export-pdf', [InterventionController::class, 'exportPdf'])->middleware('role:admin,editor,viewer,client')->name('projects.interventions.export-pdf');
-    Route::get('/projects/{project}/compliance', [ComplianceController::class, 'index'])->middleware('role:admin,editor,viewer,client')->name('projects.compliance.index');
-    Route::post('/projects/{project}/compliance', [ComplianceController::class, 'store'])->middleware('role:admin,editor')->name('projects.compliance.store');
-    Route::post('/projects/{project}/compliance/auto-ingest-visura', [ComplianceController::class, 'autoIngestFromDrive'])->middleware('role:admin,editor')->name('projects.compliance.auto-ingest-visura');
+            Route::get('/projects/{project}/ascolto', [SurveyController::class, 'show'])
+                ->name('projects.ascolto');
+
+            Route::get('/projects/{project}/tech-census', [TechCensusController::class, 'index'])
+                ->name('projects.tech-census.index');
+            Route::get('/projects/{project}/tech-census/{techCensus}/quote', [TechCensusController::class, 'downloadQuote'])
+                ->name('projects.tech-census.quote.download');
+            Route::get('/projects/{project}/tech-census/{techCensus}/quote/preview', [TechCensusController::class, 'previewQuote'])
+                ->name('projects.tech-census.quote.preview');
+            Route::get('/projects/{project}/tech-census/export-pdf', [TechCensusController::class, 'exportPdf'])
+                ->name('projects.tech-census.export-pdf');
+
+            Route::get('/projects/{project}/processes', [ProcessController::class, 'index'])
+                ->name('projects.processes.index');
+            Route::get('/projects/{project}/processes/org-chart/{orgChart}/preview', [ProcessController::class, 'previewOrgChart'])
+                ->name('projects.processes.org-chart.preview');
+            Route::get('/projects/{project}/processes/org-chart/{orgChart}/redrawn-preview', [ProcessController::class, 'previewRedrawnOrgChart'])
+                ->name('projects.processes.org-chart.preview-redrawn');
+            Route::get('/projects/{project}/processes/org-chart/{orgChart}/export-pdf', [ProcessController::class, 'exportGeneratedOrgChartPdf'])
+                ->name('projects.processes.org-chart.export-pdf');
+            Route::get('/projects/{project}/processes/org-chart/{orgChart}/export-xlsx', [ProcessController::class, 'exportGeneratedOrgChartXlsx'])
+                ->name('projects.processes.org-chart.export-xlsx');
+            Route::get('/projects/{project}/processes/export-word', [ProcessController::class, 'exportWord'])
+                ->name('projects.processes.export-word');
+            Route::get('/projects/{project}/processes/export-pdf', [ProcessController::class, 'exportPdf'])
+                ->name('projects.processes.export-pdf');
+            Route::get('/projects/{project}/processes/validation-export/pdf', [ProcessController::class, 'exportValidationPdf'])
+                ->name('projects.processes.validation-export.pdf');
+            Route::get('/projects/{project}/processes/validation-export/word', [ProcessController::class, 'exportValidationWord'])
+                ->name('projects.processes.validation-export.word');
+            Route::get('/projects/{project}/processes/validation-export/bundle', [ProcessController::class, 'exportValidationBundle'])
+                ->name('projects.processes.validation-export.bundle');
+
+            Route::get('/projects/{project}/interventions', [InterventionController::class, 'index'])
+                ->name('projects.interventions.index');
+            Route::post('/projects/{project}/interventions/export-pdf', [InterventionController::class, 'exportPdf'])
+                ->name('projects.interventions.export-pdf');
+
+            Route::get('/projects/{project}/compliance', [ComplianceController::class, 'index'])
+                ->name('projects.compliance.index');
+        });
+
+        /* ---------------- Scrittura: admin ed editor ---------------- */
+        Route::middleware('role:admin,editor')->group(function () {
+            Route::get('/projects/{project}/edit', [ProjectController::class, 'edit'])
+                ->name('projects.edit');
+            Route::patch('/projects/{project}', [ProjectController::class, 'update'])
+                ->name('projects.update');
+            Route::delete('/projects/{project}', [ProjectController::class, 'destroy'])
+                ->name('projects.destroy');
+
+            Route::post('/projects/{project}/actions-board/actions', [ProjectController::class, 'storeAction'])
+                ->name('projects.actions-board.actions.store');
+            Route::patch('/projects/{project}/actions-board/actions/{actionPlan}', [ProjectController::class, 'updateAction'])
+                ->name('projects.actions-board.actions.update');
+            Route::delete('/projects/{project}/actions-board/actions/{actionPlan}', [ProjectController::class, 'destroyAction'])
+                ->name('projects.actions-board.actions.destroy');
+            Route::post('/projects/{project}/actions-board/actions/bulk-update', [ProjectController::class, 'bulkUpdateActions'])
+                ->name('projects.actions-board.actions.bulk-update');
+
+            Route::post('/projects/{project}/send-update-email', [ProjectController::class, 'sendUpdateEmail'])
+                ->name('projects.send-update-email');
+
+            Route::post('/projects/{project}/contract-plan/upload', [ProjectController::class, 'uploadContractPlan'])
+                ->name('projects.contract-plan.upload');
+            Route::delete('/projects/{project}/contract-plan/{contractUpload}', [ProjectController::class, 'deleteContractUpload'])
+                ->name('projects.contract-plan.destroy');
+            Route::post('/projects/{project}/contract-plan/{contractUpload}/suggestions', [ProjectController::class, 'generateContractSuggestions'])
+                ->name('projects.contract-plan.suggestions');
+
+            Route::post('/projects/{project}/grant-practice/analyze', [ProjectController::class, 'analyzeClosedPractice'])
+                ->name('projects.grant-practice.analyze');
+            Route::post('/projects/{project}/grant-checklists', [ProjectController::class, 'storeGrantChecklist'])
+                ->name('projects.grant-checklists.store');
+            Route::patch('/projects/{project}/grant-checklists/{checklist}', [ProjectController::class, 'updateGrantChecklist'])
+                ->name('projects.grant-checklists.update');
+            Route::delete('/projects/{project}/grant-checklists/{checklist}', [ProjectController::class, 'deleteGrantChecklist'])
+                ->name('projects.grant-checklists.destroy');
+            Route::post('/projects/{project}/grant-checklists/{checklist}/upload-drive', [ProjectController::class, 'uploadGrantChecklistFile'])
+                ->name('projects.grant-checklists.upload-drive');
+
+            Route::post('/projects/{project}/survey', [SurveyController::class, 'store'])
+                ->name('projects.survey.store');
+            Route::post('/projects/{project}/survey/assist', [SurveyController::class, 'assistCompilation'])
+                ->name('projects.survey.assist');
+            Route::post('/projects/{project}/survey/finalize', [SurveyController::class, 'finalize'])
+                ->name('projects.survey.finalize');
+
+            Route::post('/projects/{project}/tech-census', [TechCensusController::class, 'store'])
+                ->name('projects.tech-census.store');
+            Route::post('/projects/{project}/tech-census/{techCensus}', [TechCensusController::class, 'update'])
+                ->name('projects.tech-census.update');
+
+            Route::post('/projects/{project}/digital-channels', [DigitalChannelController::class, 'store'])
+                ->name('projects.digital-channels.store');
+            Route::post('/projects/{project}/digital-channels/{digitalChannel}', [DigitalChannelController::class, 'update'])
+                ->name('projects.digital-channels.update');
+
+            Route::post('/projects/{project}/processes', [ProcessController::class, 'store'])
+                ->name('projects.processes.store');
+            // Deve precedere /processes/{process}: altrimenti PATCH su
+            // coding-convention finisce nel binding del modello e dà 404.
+            Route::match(['post', 'patch'], '/projects/{project}/processes/coding-convention', [ProcessController::class, 'updateCodingConvention'])
+                ->name('projects.processes.coding-convention.update');
+            Route::patch('/projects/{project}/processes/{process}', [ProcessController::class, 'update'])
+                ->name('projects.processes.update');
+            Route::post('/projects/{project}/processes/org-chart', [ProcessController::class, 'uploadOrgChart'])
+                ->name('projects.processes.org-chart.upload');
+            Route::post('/projects/{project}/processes/org-chart/generate', [ProcessController::class, 'generateOrgChartFromData'])
+                ->name('projects.processes.org-chart.generate');
+            Route::post('/projects/{project}/processes/org-chart/generate-holding', [ProcessController::class, 'generateHoldingOrgChart'])
+                ->name('projects.processes.org-chart.generate-holding');
+            Route::post('/projects/{project}/processes/org-chart/{orgChart}/retry-redrawn', [ProcessController::class, 'retryRedrawnOrgChart'])
+                ->name('projects.processes.org-chart.retry-redrawn');
+            Route::delete('/projects/{project}/processes/org-chart/{orgChart}', [ProcessController::class, 'deleteOrgChart'])
+                ->name('projects.processes.org-chart.delete');
+            Route::patch('/projects/{project}/processes/org-chart/{orgChart}/redrawn', [ProcessController::class, 'updateRedrawnOrgChart'])
+                ->name('projects.processes.org-chart.redrawn.update');
+            Route::post('/projects/{project}/processes/org-chart/suggest-owner', [ProcessController::class, 'suggestOwnerFromOrgChart'])
+                ->name('projects.processes.org-chart.suggest-owner');
+            Route::post('/projects/{project}/processes/operators', [ProcessController::class, 'storeOperator'])
+                ->name('projects.processes.operators.store');
+            Route::patch('/projects/{project}/processes/operators/{operator}', [ProcessController::class, 'updateOperator'])
+                ->name('projects.processes.operators.update');
+            Route::delete('/projects/{project}/processes/operators/{operator}', [ProcessController::class, 'deleteOperator'])
+                ->name('projects.processes.operators.delete');
+            Route::post('/projects/{project}/processes/assist', [ProcessController::class, 'assistCompilation'])
+                ->name('projects.processes.assist');
+
+            Route::post('/projects/{project}/interventions/generate', [InterventionController::class, 'generate'])
+                ->name('projects.interventions.generate');
+            Route::post('/projects/{project}/interventions/import-master', [InterventionController::class, 'importMaster'])
+                ->name('projects.interventions.import-master');
+            Route::post('/projects/{project}/interventions', [InterventionController::class, 'store'])
+                ->name('projects.interventions.store');
+            Route::patch('/projects/{project}/interventions/{intervention}', [InterventionController::class, 'update'])
+                ->name('projects.interventions.update');
+            Route::delete('/projects/{project}/interventions/{intervention}', [InterventionController::class, 'destroy'])
+                ->name('projects.interventions.destroy');
+            Route::post('/projects/{project}/interventions/reorder', [InterventionController::class, 'reorder'])
+                ->name('projects.interventions.reorder');
+
+            Route::post('/projects/{project}/compliance', [ComplianceController::class, 'store'])
+                ->name('projects.compliance.store');
+            Route::post('/projects/{project}/compliance/auto-ingest-visura', [ComplianceController::class, 'autoIngestFromDrive'])
+                ->name('projects.compliance.auto-ingest-visura');
+        });
+    });
 });
 
 require __DIR__.'/auth.php';

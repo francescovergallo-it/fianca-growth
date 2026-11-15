@@ -5,16 +5,19 @@ namespace App\Http\Controllers;
 use App\Http\Requests\StoreClientRequest;
 use App\Http\Requests\UpdateClientRequest;
 use App\Models\Client;
+use App\Models\ClientUserAssignment;
 use App\Services\Drive\GoogleDriveVisuraFetcher;
 use App\Services\Gemini\GeminiVisuraExtractor;
+use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
 
 class ClientController extends Controller
 {
-    public function index(): Response
+    public function index(Request $request): Response
     {
         $clients = Client::query()
+            ->visibleTo($request->user())
             ->latest('id')
             ->paginate(10)
             ->through(fn (Client $client): array => [
@@ -34,6 +37,8 @@ class ClientController extends Controller
 
     public function create(): Response
     {
+        $this->authorize('create', Client::class);
+
         return Inertia::render('Clients/Form', [
             'client' => null,
             'mode' => 'create',
@@ -44,17 +49,26 @@ class ClientController extends Controller
         StoreClientRequest $request,
         GoogleDriveVisuraFetcher $visuraFetcher,
         GeminiVisuraExtractor $visuraExtractor
-    )
-    {
+    ) {
         $payload = $request->validated();
         $payload = $this->enrichPayloadFromVisura($payload, $visuraFetcher, $visuraExtractor);
 
         $client = Client::create([
             ...$payload,
-            'tenant_id' => 'default',
             'created_by' => $request->user()->id,
             'updated_by' => $request->user()->id,
         ]);
+
+        // Un editor vede solo i clienti assegnati: senza questa assegnazione
+        // perderebbe l'accesso al cliente appena creato.
+        if ($request->user()->role?->isScopedToAssignments()) {
+            ClientUserAssignment::query()->firstOrCreate([
+                'user_id' => $request->user()->id,
+                'client_id' => $client->id,
+            ], [
+                'assigned_by' => $request->user()->id,
+            ]);
+        }
 
         return redirect()
             ->route('clients.show', $client)
@@ -63,6 +77,8 @@ class ClientController extends Controller
 
     public function show(Client $client): Response
     {
+        $this->authorize('view', $client);
+
         $associatedProjects = $client->projects()
             ->latest('id')
             ->get(['id', 'name', 'status', 'current_phase'])
@@ -111,6 +127,8 @@ class ClientController extends Controller
 
     public function edit(Client $client): Response
     {
+        $this->authorize('update', $client);
+
         return Inertia::render('Clients/Form', [
             'client' => $client->only([
                 'id',
@@ -151,6 +169,8 @@ class ClientController extends Controller
 
     public function destroy(Client $client)
     {
+        $this->authorize('delete', $client);
+
         $client->delete();
 
         return redirect()

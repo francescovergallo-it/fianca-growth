@@ -2,13 +2,20 @@
 
 namespace App\Http\Requests;
 
+use App\Models\Project;
 use Illuminate\Foundation\Http\FormRequest;
 
 class SendProjectUpdateEmailRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        return $this->user() !== null;
+        $project = $this->route('project');
+
+        if (! $project instanceof Project) {
+            return false;
+        }
+
+        return (bool) $this->user()?->can('sendEmail', $project);
     }
 
     public function rules(): array

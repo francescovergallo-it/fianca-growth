@@ -2,14 +2,12 @@
 
 namespace App\Http\Requests;
 
+use App\Http\Requests\Concerns\AuthorizesProjectWrite;
 use Illuminate\Foundation\Http\FormRequest;
 
 class StoreComplianceStatusRequest extends FormRequest
 {
-    public function authorize(): bool
-    {
-        return $this->user() !== null;
-    }
+    use AuthorizesProjectWrite;
 
     public function rules(): array
     {

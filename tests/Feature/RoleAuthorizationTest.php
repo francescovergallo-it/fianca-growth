@@ -12,6 +12,15 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Tests\TestCase;
 
+/**
+ * Autorizzazioni per ruolo sulle rotte interne.
+ *
+ * Modello di riferimento:
+ * - admin         -> tutto, su tutti i clienti
+ * - editor/viewer -> solo i clienti assegnati (client_user_assignments)
+ * - viewer        -> sola lettura
+ * - client        -> mai nelle pagine interne, solo /area-cliente
+ */
 class RoleAuthorizationTest extends TestCase
 {
     use RefreshDatabase;
@@ -51,7 +60,7 @@ class RoleAuthorizationTest extends TestCase
             ->assertForbidden();
     }
 
-    public function test_client_can_only_view_own_project(): void
+    public function test_il_cliente_non_entra_nelle_pagine_interne_nemmeno_sui_propri_progetti(): void
     {
         $ownedClient = $this->makeClient('Cliente Proprietario');
         $otherClient = $this->makeClient('Cliente Altro');
@@ -60,12 +69,132 @@ class RoleAuthorizationTest extends TestCase
         $ownedProject = $this->makeProject($ownedClient, 'Commessa Owner');
         $otherProject = $this->makeProject($otherClient, 'Commessa Altra');
 
+        // Anche sul progetto della propria azienda: le pagine interne sono
+        // riservate allo staff, il cliente usa l'Area Cliente.
         $this->actingAs($clientUser)
             ->get(route('projects.show', $ownedProject))
-            ->assertOk();
+            ->assertForbidden();
 
         $this->actingAs($clientUser)
             ->get(route('projects.show', $otherProject))
+            ->assertForbidden();
+
+        $this->actingAs($clientUser)
+            ->get(route('projects.index'))
+            ->assertForbidden();
+
+        $this->actingAs($clientUser)
+            ->get(route('dashboard'))
+            ->assertForbidden();
+    }
+
+    public function test_editor_vede_solo_i_clienti_assegnati(): void
+    {
+        $clientA = $this->makeClient('Azienda A');
+        $clientB = $this->makeClient('Azienda B');
+        $projectA = $this->makeProject($clientA, 'Commessa A');
+        $projectB = $this->makeProject($clientB, 'Commessa B');
+
+        $editor = $this->makeEditorFor($clientA);
+
+        $this->actingAs($editor)
+            ->get(route('projects.show', $projectA))
+            ->assertOk();
+
+        $this->actingAs($editor)
+            ->get(route('projects.show', $projectB))
+            ->assertForbidden();
+
+        $this->actingAs($editor)
+            ->get(route('clients.show', $clientA))
+            ->assertOk();
+
+        $this->actingAs($editor)
+            ->get(route('clients.show', $clientB))
+            ->assertForbidden();
+    }
+
+    public function test_editor_senza_assegnazioni_non_vede_nessun_progetto(): void
+    {
+        $client = $this->makeClient('Azienda Senza Assegnazione');
+        $project = $this->makeProject($client, 'Commessa Non Assegnata');
+
+        $editor = User::factory()->editor()->create();
+
+        $this->actingAs($editor)
+            ->get(route('projects.show', $project))
+            ->assertForbidden();
+
+        $response = $this->actingAs($editor)->get(route('projects.index'));
+        $response->assertOk();
+        $this->assertSame(
+            0,
+            $response->viewData('page')['props']['projects']['total'],
+            'Un editor senza assegnazioni non deve vedere progetti in elenco.'
+        );
+    }
+
+    public function test_viewer_legge_ma_non_scrive(): void
+    {
+        $client = $this->makeClient('Azienda Viewer');
+        $project = $this->makeProject($client, 'Commessa Viewer');
+
+        $viewer = User::factory()->viewer()->create();
+        $viewer->assignedClients()->attach($client->id);
+
+        $this->actingAs($viewer)
+            ->get(route('projects.show', $project))
+            ->assertOk();
+
+        $this->actingAs($viewer)
+            ->get(route('projects.processes.index', $project))
+            ->assertOk();
+
+        // Scrittura negata
+        $this->actingAs($viewer)
+            ->post(route('projects.actions-board.actions.store', $project), [
+                'title' => 'Azione vietata',
+                'priority' => 'medium',
+                'status' => 'planned',
+            ])
+            ->assertForbidden();
+
+        $this->actingAs($viewer)
+            ->get(route('projects.edit', $project))
+            ->assertForbidden();
+
+        $this->actingAs($viewer)
+            ->get(route('projects.create'))
+            ->assertForbidden();
+
+        $this->actingAs($viewer)
+            ->post(route('clients.store'), [
+                'company_name' => 'Cliente da viewer',
+                'company_size' => 'micro',
+            ])
+            ->assertForbidden();
+    }
+
+    public function test_viewer_puo_esportare_la_singola_commessa_ma_non_la_dashboard(): void
+    {
+        $client = $this->makeClient('Azienda Export');
+        $project = $this->makeProject($client, 'Commessa Export');
+
+        $viewer = User::factory()->viewer()->create();
+        $viewer->assignedClients()->attach($client->id);
+
+        // Export della singola commessa: ammesso.
+        $this->actingAs($viewer)
+            ->get(route('projects.processes.export-pdf', $project))
+            ->assertOk();
+
+        // Export aggregati di dashboard: negati.
+        $this->actingAs($viewer)
+            ->get(route('dashboard.export-csv'))
+            ->assertForbidden();
+
+        $this->actingAs($viewer)
+            ->get(route('dashboard.export-xlsx'))
             ->assertForbidden();
     }
 
@@ -89,7 +218,7 @@ class RoleAuthorizationTest extends TestCase
         $client = $this->makeClient('Cliente Azioni');
         $project = $this->makeProject($client, 'Commessa Azioni');
         $clientUser = User::factory()->clientUser($client->id)->create();
-        $editor = User::factory()->editor()->create();
+        $editor = $this->makeEditorFor($client);
 
         $payload = [
             'title' => 'Nuova azione',
@@ -141,6 +270,31 @@ class RoleAuthorizationTest extends TestCase
             ->assertForbidden();
     }
 
+    public function test_una_checklist_di_un_altro_progetto_non_e_raggiungibile(): void
+    {
+        $clientA = $this->makeClient('Azienda Checklist A');
+        $clientB = $this->makeClient('Azienda Checklist B');
+        $projectA = $this->makeProject($clientA, 'Commessa A');
+        $projectB = $this->makeProject($clientB, 'Commessa B');
+
+        $checklistB = ProjectGrantChecklist::query()->create([
+            'project_id' => $projectB->id,
+            'document_name' => 'Documento di B',
+            'status' => 'todo',
+        ]);
+
+        $admin = User::factory()->admin()->create();
+
+        // Progetto visibile, figlio di un altro progetto: 404 grazie a
+        // scopeBindings, prima di entrare nel controller.
+        $this->actingAs($admin)
+            ->patch(route('projects.grant-checklists.update', [$projectA, $checklistB]), [
+                'document_name' => 'Tentativo di modifica',
+                'status' => 'in_progress',
+            ])
+            ->assertNotFound();
+    }
+
     public function test_client_cannot_send_project_update_email(): void
     {
         $client = $this->makeClient('Cliente Email');
@@ -160,7 +314,7 @@ class RoleAuthorizationTest extends TestCase
         $client = $this->makeClient('Cliente Contratto');
         $project = $this->makeProject($client, 'Commessa Contratto');
         $clientUser = User::factory()->clientUser($client->id)->create();
-        $editor = User::factory()->editor()->create();
+        $editor = $this->makeEditorFor($client);
 
         $payload = [
             'document' => UploadedFile::fake()->create('preventivo.pdf', 10, 'application/pdf'),
@@ -232,6 +386,12 @@ class RoleAuthorizationTest extends TestCase
             ->post(route('clients.store'), $payload)
             ->assertRedirect();
 
+        // Il cliente creato da un editor gli viene assegnato subito,
+        // altrimenti perderebbe l'accesso a quello che ha appena creato.
+        $this->assertTrue(
+            $editor->refresh()->assignedClients()->where('company_name', 'Cliente Nuovo')->exists()
+        );
+
         $this->actingAs($clientUser)
             ->post(route('clients.store'), $payload)
             ->assertForbidden();
@@ -242,7 +402,7 @@ class RoleAuthorizationTest extends TestCase
         $client = $this->makeClient('Cliente Compliance');
         $project = $this->makeProject($client, 'Commessa Compliance');
         $normative = $this->makeNormative('NORM-COMP-1');
-        $editor = User::factory()->editor()->create();
+        $editor = $this->makeEditorFor($client);
         $clientUser = User::factory()->clientUser($client->id)->create();
 
         $payload = [
@@ -258,6 +418,22 @@ class RoleAuthorizationTest extends TestCase
         $this->actingAs($clientUser)
             ->post(route('projects.compliance.store', $project), $payload)
             ->assertForbidden();
+    }
+
+    public function test_un_editor_non_puo_agganciare_una_commessa_a_un_cliente_non_assegnato(): void
+    {
+        $assigned = $this->makeClient('Azienda Assegnata');
+        $foreign = $this->makeClient('Azienda Estranea');
+        $editor = $this->makeEditorFor($assigned);
+
+        $this->actingAs($editor)
+            ->post(route('projects.store'), [
+                'client_id' => $foreign->id,
+                'name' => 'Commessa su cliente altrui',
+            ])
+            ->assertSessionHasErrors('client_id');
+
+        $this->assertDatabaseMissing('projects', ['name' => 'Commessa su cliente altrui']);
     }
 
     private function makeClient(string $name): Client
@@ -276,6 +452,14 @@ class RoleAuthorizationTest extends TestCase
             'client_id' => $client->id,
             'name' => $name,
         ]);
+    }
+
+    private function makeEditorFor(Client $client): User
+    {
+        $editor = User::factory()->editor()->create();
+        $editor->assignedClients()->attach($client->id);
+
+        return $editor;
     }
 
     private function makeNormative(string $code): NormativeReference

@@ -3,6 +3,8 @@
 namespace App\Models;
 
 use App\Models\Concerns\BelongsToTenant;
+use Illuminate\Database\Eloquent\Attributes\Scope;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -53,6 +55,36 @@ class Project extends Model
             'last_visura_synced_at' => 'datetime',
             'grant_practice_analysis_completed_at' => 'datetime',
         ];
+    }
+
+    /**
+     * Limita la query ai progetti visibili all'utente.
+     *
+     * admin        -> tutti
+     * editor/viewer-> solo i clienti in client_user_assignments
+     * client       -> solo la propria azienda
+     * senza ruolo  -> nessuno
+     *
+     * È l'unico punto da cui passano liste, dashboard, export e select:
+     * va usato sempre, anche quando sembra ridondante.
+     */
+    #[Scope]
+    protected function visibleTo(Builder $query, ?User $user): void
+    {
+        if ($user === null) {
+            $query->whereRaw('1 = 0');
+
+            return;
+        }
+
+        $clientIds = $user->visibleClientIds();
+
+        // null = nessun limite (admin)
+        if ($clientIds === null) {
+            return;
+        }
+
+        $query->whereIn($query->getModel()->getTable().'.client_id', $clientIds);
     }
 
     public function client(): BelongsTo
@@ -148,6 +180,42 @@ class Project extends Model
     public function grantChecklists(): HasMany
     {
         return $this->hasMany(ProjectGrantChecklist::class);
+    }
+
+    /*
+    |--------------------------------------------------------------------------
+    | Relazioni per lo scoping del route model binding
+    |--------------------------------------------------------------------------
+    |
+    | Con ->scopeBindings() Laravel risolve il modello figlio attraverso la
+    | relazione il cui nome deriva dal parametro di rotta (Str::plural). Queste
+    | tre relazioni esistono perché i parametri {checklist}, {techCensus} e
+    | {operator} non corrispondono ai nomi delle relazioni principali.
+    | Effetto: un ID appartenente a un'altra commessa dà 404 prima di entrare
+    | nel controller, senza dipendere dai controlli scritti a mano.
+    |
+    */
+
+    /** Alias di grantChecklists() per il parametro di rotta {checklist}. */
+    public function checklists(): HasMany
+    {
+        return $this->grantChecklists();
+    }
+
+    /** Alias di techCensusEntries() per il parametro di rotta {techCensus}. */
+    public function techCensuses(): HasMany
+    {
+        return $this->techCensusEntries();
+    }
+
+    /**
+     * Operatori del cliente a cui appartiene la commessa, per il parametro
+     * di rotta {operator}. Gli operatori sono anagrafica del cliente, non
+     * del progetto: il collegamento passa da projects.client_id.
+     */
+    public function operators(): HasMany
+    {
+        return $this->hasMany(ClientOperator::class, 'client_id', 'client_id');
     }
 
     public function contractUploads(): HasMany

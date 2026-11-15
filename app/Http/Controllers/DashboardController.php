@@ -5,11 +5,11 @@ namespace App\Http\Controllers;
 use App\Models\Project;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
+use Inertia\Inertia;
+use Inertia\Response;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 use Symfony\Component\HttpFoundation\StreamedResponse;
-use Inertia\Inertia;
-use Inertia\Response;
 
 class DashboardController extends Controller
 {
@@ -52,6 +52,8 @@ class DashboardController extends Controller
 
     public function exportCsv(Request $request): StreamedResponse
     {
+        $this->authorize('exportBulk', Project::class);
+
         $data = $this->buildDashboardData($request, false);
         $rows = collect($data['projectRows']['data'] ?? []);
 
@@ -79,11 +81,13 @@ class DashboardController extends Controller
 
     public function exportXlsx(Request $request): StreamedResponse
     {
+        $this->authorize('exportBulk', Project::class);
+
         $data = $this->buildDashboardData($request, false);
         $rows = collect($data['projectRows']['data'] ?? []);
 
         return response()->streamDownload(function () use ($rows): void {
-            $spreadsheet = new Spreadsheet();
+            $spreadsheet = new Spreadsheet;
             $sheet = $spreadsheet->getActiveSheet();
 
             $sheet->fromArray([
@@ -115,7 +119,10 @@ class DashboardController extends Controller
     {
         $filters = $this->resolveFilters($request);
 
+        // La dashboard e i suoi export mostrano solo i progetti visibili:
+        // l'admin tutti, editor e viewer i clienti assegnati.
         $projects = Project::query()
+            ->visibleTo($request->user())
             ->with([
                 'client:id,company_name',
                 'creator:id,name',

@@ -3,9 +3,12 @@
 namespace App\Models;
 
 use App\Models\Concerns\BelongsToTenant;
+use Illuminate\Database\Eloquent\Attributes\Scope;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
@@ -53,9 +56,41 @@ class Client extends Model
         ];
     }
 
+    /**
+     * Limita la query ai clienti visibili all'utente.
+     * Stessa logica di Project::visibleTo, applicata alla chiave primaria.
+     */
+    #[Scope]
+    protected function visibleTo(Builder $query, ?User $user): void
+    {
+        if ($user === null) {
+            $query->whereRaw('1 = 0');
+
+            return;
+        }
+
+        $clientIds = $user->visibleClientIds();
+
+        // null = nessun limite (admin)
+        if ($clientIds === null) {
+            return;
+        }
+
+        $query->whereIn($query->getModel()->getTable().'.id', $clientIds);
+    }
+
     public function sites(): HasMany
     {
         return $this->hasMany(ClientSite::class);
+    }
+
+    /**
+     * Utenti dello studio a cui questo cliente è assegnato.
+     */
+    public function assignedUsers(): BelongsToMany
+    {
+        return $this->belongsToMany(User::class, 'client_user_assignments')
+            ->withTimestamps();
     }
 
     public function projects(): HasMany

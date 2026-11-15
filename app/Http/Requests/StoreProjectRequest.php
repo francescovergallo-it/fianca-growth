@@ -2,10 +2,14 @@
 
 namespace App\Http\Requests;
 
+use App\Http\Requests\Concerns\AuthorizesProjectWrite;
+use App\Models\Project;
 use Illuminate\Foundation\Http\FormRequest;
 
 class StoreProjectRequest extends FormRequest
 {
+    use AuthorizesProjectWrite;
+
     protected function prepareForValidation(): void
     {
         $this->merge([
@@ -16,14 +20,16 @@ class StoreProjectRequest extends FormRequest
 
     public function authorize(): bool
     {
-        return $this->user() !== null;
+        return (bool) $this->user()?->can('create', Project::class);
     }
 
     public function rules(): array
     {
         return [
-            'client_id' => ['required', 'integer', 'exists:clients,id'],
-            'parent_project_id' => ['nullable', 'integer', 'exists:projects,id'],
+            // Il cliente e l'eventuale commessa padre devono essere visibili
+            // all'utente: non basta che esistano.
+            'client_id' => ['required', 'integer', $this->visibleClientIdRule()],
+            'parent_project_id' => ['nullable', 'integer', $this->visibleProjectIdRule()],
             'grant_reference_id' => ['nullable', 'integer', 'exists:grant_references,id'],
             'name' => ['required', 'string', 'max:255'],
             'cig_code' => ['nullable', 'string', 'max:20'],

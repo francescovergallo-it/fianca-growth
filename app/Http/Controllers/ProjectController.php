@@ -17,22 +17,23 @@ use App\Models\ProjectEmailLog;
 use App\Models\ProjectGrantChecklist;
 use App\Services\Drive\GoogleDriveBrowser;
 use App\Services\Drive\GoogleDriveUploader;
-use Illuminate\Http\Request;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Storage;
-use PhpOffice\PhpSpreadsheet\Spreadsheet;
-use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 use Inertia\Inertia;
 use Inertia\Response;
+use PhpOffice\PhpSpreadsheet\Spreadsheet;
+use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 
 class ProjectController extends Controller
 {
     private const BOARD_FILTER_KEYS = ['responsible', 'role', 'priority', 'due_from', 'due_to', 'process_prefix', 'process_code', 'horizon'];
 
-    public function index(): Response
+    public function index(Request $request): Response
     {
-        $projects = $this->visibleProjectsQuery(request())
+        $projects = Project::query()
+            ->visibleTo($request->user())
             ->with(['client:id,company_name', 'grantReference:id,name'])
             ->latest('id')
             ->paginate(10)
@@ -58,17 +59,20 @@ class ProjectController extends Controller
 
     public function create(Request $request): Response
     {
+        // Le select mostrano solo clienti e progetti visibili all'utente:
+        // altrimenti un editor potrebbe agganciare la commessa a un cliente
+        // che non gli è assegnato semplicemente passandone l'ID.
         $preselectedClientId = (int) $request->integer('client_id');
         $clientExists = $preselectedClientId > 0
-            ? Client::query()->whereKey($preselectedClientId)->exists()
+            ? Client::query()->visibleTo($request->user())->whereKey($preselectedClientId)->exists()
             : false;
 
         return Inertia::render('Projects/Form', [
             'project' => null,
             'mode' => 'create',
             'preselectedClientId' => $clientExists ? $preselectedClientId : null,
-            'clients' => Client::query()->orderBy('company_name')->get(['id', 'company_name']),
-            'parentProjects' => Project::query()->orderBy('name')->get(['id', 'name']),
+            'clients' => Client::query()->visibleTo($request->user())->orderBy('company_name')->get(['id', 'company_name']),
+            'parentProjects' => Project::query()->visibleTo($request->user())->orderBy('name')->get(['id', 'name']),
             'grantReferences' => GrantReference::query()
                 ->where('is_active', true)
                 ->orderBy('name')
@@ -83,7 +87,6 @@ class ProjectController extends Controller
 
         $project = Project::create([
             ...$this->extractProjectPayload($payload),
-            'tenant_id' => 'default',
             'created_by' => $request->user()->id,
             'updated_by' => $request->user()->id,
         ]);
@@ -117,7 +120,7 @@ class ProjectController extends Controller
 
     public function show(Request $request, Project $project): Response
     {
-        abort_unless($this->canAccessProject($request, $project), 403);
+        $this->authorize('view', $project);
 
         $project->load([
             'client:id,company_name,contact_email,notification_email',
@@ -250,6 +253,9 @@ class ProjectController extends Controller
 
     public function uploadContractPlan(Request $request, Project $project)
     {
+        // Il caricamento innesca un job che manda il documento a Gemini.
+        $this->authorize('runAi', $project);
+
         $validated = $request->validate([
             'document' => ['required', 'file', 'mimes:pdf,doc,docx,txt', 'max:20480'],
             'context_notes' => ['nullable', 'string', 'max:2000'],
@@ -278,6 +284,7 @@ class ProjectController extends Controller
         ProjectContractUpload $contractUpload,
         GeminiContractPlannerService $planner
     ) {
+        $this->authorize('runAi', $project);
         abort_if($contractUpload->project_id !== $project->id, 404);
 
         $validated = $request->validate([
@@ -326,6 +333,8 @@ class ProjectController extends Controller
         Request $request,
         Project $project
     ) {
+        $this->authorize('runAi', $project);
+
         $validated = $request->validate([
             'context_notes' => ['nullable', 'string', 'max:2000'],
         ]);
@@ -346,6 +355,8 @@ class ProjectController extends Controller
 
     public function deleteContractUpload(Request $request, Project $project, ProjectContractUpload $contractUpload)
     {
+        $this->authorize('update', $project);
+
         abort_if($contractUpload->project_id !== $project->id, 404);
 
         if (is_string($contractUpload->storage_path) && $contractUpload->storage_path !== '') {
@@ -429,7 +440,7 @@ class ProjectController extends Controller
 
     public function actionsBoard(Project $project): Response
     {
-        abort_unless($this->canAccessProject(request(), $project), 403);
+        $this->authorize('view', $project);
 
         $boardFilters = $this->resolveBoardFilters(request());
 
@@ -504,6 +515,8 @@ class ProjectController extends Controller
 
     public function storeAction(Request $request, Project $project)
     {
+        $this->authorize('update', $project);
+
         $validated = $request->validate([
             'title' => ['required', 'string', 'max:255'],
             'description' => ['nullable', 'string'],
@@ -527,6 +540,8 @@ class ProjectController extends Controller
 
     public function updateAction(Request $request, Project $project, ActionPlan $actionPlan)
     {
+        $this->authorize('update', $project);
+
         abort_if($actionPlan->project_id !== $project->id, 404);
 
         $validated = $request->validate([
@@ -557,6 +572,8 @@ class ProjectController extends Controller
 
     public function destroyAction(Project $project, ActionPlan $actionPlan)
     {
+        $this->authorize('update', $project);
+
         abort_if($actionPlan->project_id !== $project->id, 404);
         $actionPlan->delete();
 
@@ -565,6 +582,8 @@ class ProjectController extends Controller
 
     public function bulkUpdateActions(Request $request, Project $project)
     {
+        $this->authorize('update', $project);
+
         $validated = $request->validate([
             'action_ids' => ['required', 'array', 'min:1'],
             'action_ids.*' => ['integer'],
@@ -598,7 +617,7 @@ class ProjectController extends Controller
 
     public function saveActionsBoardPreset(Request $request, Project $project)
     {
-        abort_unless($this->canAccessProject($request, $project), 403);
+        $this->authorize('view', $project);
 
         $validated = $request->validate([
             'responsible' => ['nullable', 'string', 'max:255'],
@@ -620,7 +639,7 @@ class ProjectController extends Controller
 
     public function applyActionsBoardPreset(Request $request, Project $project)
     {
-        abort_unless($this->canAccessProject($request, $project), 403);
+        $this->authorize('view', $project);
 
         $preset = $request->user()?->actions_board_filters_preset;
         $query = $this->normalizeBoardFilters(is_array($preset) ? $preset : []);
@@ -632,6 +651,8 @@ class ProjectController extends Controller
 
     public function edit(Request $request, Project $project): Response
     {
+        $this->authorize('update', $project);
+
         $project->load('grantReference:id,funding_entity,description,google_drive_folder_id,awarded_practice_drive_file_id,closed_practice_drive_file_id');
         $grantReference = $project->grantReference;
         $latestContractUpload = $project->contractUploads()
@@ -670,8 +691,9 @@ class ProjectController extends Controller
                 ] : null,
             ],
             'mode' => 'edit',
-            'clients' => Client::query()->orderBy('company_name')->get(['id', 'company_name']),
+            'clients' => Client::query()->visibleTo($request->user())->orderBy('company_name')->get(['id', 'company_name']),
             'parentProjects' => Project::query()
+                ->visibleTo($request->user())
                 ->where('id', '!=', $project->id)
                 ->orderBy('name')
                 ->get(['id', 'name']),
@@ -700,6 +722,8 @@ class ProjectController extends Controller
 
     public function destroy(Request $request, Project $project)
     {
+        $this->authorize('update', $project);
+
         $project->delete();
 
         return redirect()
@@ -709,6 +733,8 @@ class ProjectController extends Controller
 
     public function storeGrantChecklist(Request $request, Project $project)
     {
+        $this->authorize('update', $project);
+
         $validated = $request->validate([
             'document_name' => ['required', 'string', 'max:255'],
             'description' => ['nullable', 'string'],
@@ -727,6 +753,8 @@ class ProjectController extends Controller
 
     public function updateGrantChecklist(Request $request, Project $project, ProjectGrantChecklist $checklist)
     {
+        $this->authorize('update', $project);
+
         abort_if($checklist->project_id !== $project->id, 404);
 
         $validated = $request->validate([
@@ -747,6 +775,8 @@ class ProjectController extends Controller
 
     public function deleteGrantChecklist(Request $request, Project $project, ProjectGrantChecklist $checklist)
     {
+        $this->authorize('update', $project);
+
         abort_if($checklist->project_id !== $project->id, 404);
         $checklist->delete();
 
@@ -949,7 +979,7 @@ class ProjectController extends Controller
         }
 
         if ($attachXlsx) {
-            $spreadsheet = new Spreadsheet();
+            $spreadsheet = new Spreadsheet;
             $sheet = $spreadsheet->getActiveSheet();
             $sheet->fromArray([
                 ['Titolo', 'Responsabile', 'Ruolo', 'Stato', 'Priorita', 'Avanzamento %', 'Scadenza'],
@@ -1016,28 +1046,6 @@ class ProjectController extends Controller
         ];
     }
 
-    private function visibleProjectsQuery(Request $request)
-    {
-        $query = Project::query();
-        $role = $request->user()?->role?->value ?? '';
-
-        if ($role === 'client') {
-            $query->where('client_id', $request->user()?->client_id);
-        }
-
-        return $query;
-    }
-
-    private function canAccessProject(Request $request, Project $project): bool
-    {
-        $role = $request->user()?->role?->value ?? '';
-        if ($role !== 'client') {
-            return true;
-        }
-
-        return (int) $project->client_id === (int) ($request->user()?->client_id ?? 0);
-    }
-
     private function buildContractExecutionOverview(Project $project): array
     {
         $actions = $project->actionPlans
@@ -1095,5 +1103,4 @@ class ProjectController extends Controller
 
         return null;
     }
-
 }

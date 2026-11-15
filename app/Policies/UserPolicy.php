@@ -1,0 +1,48 @@
+<?php
+
+namespace App\Policies;
+
+use App\Models\User;
+
+/**
+ * La gestione degli utenti, dei ruoli e delle assegnazioni è riservata
+ * all'admin, abilitato da Gate::before. Qui tutto è negato: serve come
+ * barriera esplicita se in futuro Gate::before cambiasse.
+ */
+class UserPolicy
+{
+    public function viewAny(User $user): bool
+    {
+        return false;
+    }
+
+    public function view(User $user, User $target): bool
+    {
+        return false;
+    }
+
+    public function create(User $user): bool
+    {
+        return false;
+    }
+
+    public function update(User $user, User $target): bool
+    {
+        return false;
+    }
+
+    public function delete(User $user, User $target): bool
+    {
+        // Il divieto di eliminare il proprio utente resta nel controller:
+        // Gate::before abilita l'admin a prescindere da questa policy.
+        return false;
+    }
+
+    /**
+     * Assegnazione dei clienti a editor e viewer.
+     */
+    public function assignClients(User $user, User $target): bool
+    {
+        return false;
+    }
+}

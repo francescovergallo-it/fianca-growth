@@ -19,6 +19,7 @@ return Application::configure(basePath: dirname(__DIR__))
 
         $middleware->alias([
             'role' => \App\Http\Middleware\EnsureUserRole::class,
+            'resource.access' => \App\Http\Middleware\EnsureProjectAccess::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
