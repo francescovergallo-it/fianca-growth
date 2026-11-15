@@ -1,0 +1,108 @@
+<?php
+
+namespace App\Services\Drive;
+
+use Google\Client as GoogleClient;
+use Google\Service\Drive;
+use Google\Service\Drive\DriveFile;
+use Illuminate\Http\UploadedFile;
+use Throwable;
+
+class GoogleDriveUploader
+{
+    public function uploadToFolder(string $folderId, UploadedFile $file): ?array
+    {
+        if (! class_exists(Drive::class) || $folderId === '') {
+            return null;
+        }
+
+        $drive = $this->buildDriveClient();
+        if (! $drive) {
+            return null;
+        }
+
+        $driveFile = new DriveFile([
+            'name' => $file->getClientOriginalName(),
+            'parents' => [$folderId],
+        ]);
+
+        $created = $drive->files->create($driveFile, [
+            'data' => file_get_contents($file->getRealPath()),
+            'mimeType' => $file->getMimeType() ?: 'application/octet-stream',
+            'uploadType' => 'multipart',
+            'fields' => 'id,name,webViewLink',
+        ]);
+
+        return [
+            'id' => $created->id,
+            'name' => $created->name,
+            'webViewLink' => $created->webViewLink,
+        ];
+    }
+
+    public function uploadContentToFolder(
+        string $folderId,
+        string $filename,
+        string $binaryContent,
+        string $mimeType = 'application/octet-stream'
+    ): ?array {
+        if (! class_exists(Drive::class) || $folderId === '') {
+            return null;
+        }
+
+        $drive = $this->buildDriveClient();
+        if (! $drive) {
+            return null;
+        }
+
+        try {
+            $driveFile = new DriveFile([
+                'name' => $filename,
+                'parents' => [$folderId],
+            ]);
+
+            $created = $drive->files->create($driveFile, [
+                'data' => $binaryContent,
+                'mimeType' => $mimeType,
+                'uploadType' => 'multipart',
+                'fields' => 'id,name,webViewLink',
+            ]);
+
+            return [
+                'id' => $created->id,
+                'name' => $created->name,
+                'webViewLink' => $created->webViewLink,
+            ];
+        } catch (Throwable) {
+            return null;
+        }
+    }
+
+    private function buildDriveClient(): ?Drive
+    {
+        $credentials = (string) config('services.google_drive.service_account_credentials');
+        if ($credentials === '') {
+            return null;
+        }
+
+        $credentialsPath = str_starts_with($credentials, DIRECTORY_SEPARATOR)
+            || preg_match('/^[A-Za-z]:\\\\/', $credentials) === 1
+            ? $credentials
+            : base_path($credentials);
+
+        if (! file_exists($credentialsPath)) {
+            return null;
+        }
+
+        $client = new GoogleClient();
+        $client->setAuthConfig($credentialsPath);
+        $client->setScopes([Drive::DRIVE_FILE]);
+
+        $subject = config('services.google_drive.impersonated_user');
+        if (is_string($subject) && $subject !== '') {
+            $client->setSubject($subject);
+        }
+
+        return new Drive($client);
+    }
+}

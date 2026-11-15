@@ -1,0 +1,136 @@
+<script setup>
+import DangerButton from '@/Components/DangerButton.vue';
+import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
+import { Head, Link, router } from '@inertiajs/vue3';
+
+const props = defineProps({
+    client: {
+        type: Object,
+        required: true,
+    },
+    projects_count: {
+        type: Number,
+        required: true,
+    },
+    associated_projects: {
+        type: Array,
+        required: true,
+    },
+});
+
+const remove = () => {
+    if (confirm('Confermi l\'eliminazione del cliente?')) {
+        router.delete(route('clients.destroy', props.client.id));
+    }
+};
+
+const formatCurrency = (value) => {
+    if (value === null || value === undefined || value === '') {
+        return '-';
+    }
+
+    const numeric = Number.parseFloat(String(value));
+    if (!Number.isFinite(numeric)) {
+        return '-';
+    }
+
+    return `€ ${new Intl.NumberFormat('it-IT', {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2,
+    }).format(numeric)}`;
+};
+</script>
+
+<template>
+    <Head :title="`Cliente ${client.company_name}`" />
+
+    <AuthenticatedLayout>
+        <template #header>
+            <div class="flex items-center justify-between">
+                <h2 class="text-xl font-semibold leading-tight text-gray-800">{{ client.company_name }}</h2>
+                <div class="flex items-center gap-3">
+                    <Link
+                        :href="route('projects.create', { client_id: client.id })"
+                        class="rounded bg-blue-600 px-3 py-2 text-sm font-medium text-white hover:bg-blue-700"
+                    >
+                        Associa Progetto
+                    </Link>
+                    <Link :href="route('clients.edit', client.id)" class="text-sm text-blue-600 hover:underline">Modifica</Link>
+                    <DangerButton @click="remove">Elimina</DangerButton>
+                </div>
+            </div>
+        </template>
+
+        <div class="py-8">
+            <div class="mx-auto max-w-4xl space-y-4 sm:px-6 lg:px-8">
+                <div class="rounded bg-white p-6 shadow">
+                    <dl class="grid grid-cols-1 gap-3 md:grid-cols-2">
+                        <div><dt class="text-sm text-gray-500">Ragione sociale</dt><dd class="text-sm text-gray-900">{{ client.company_name }}</dd></div>
+                        <div><dt class="text-sm text-gray-500">Dimensione</dt><dd class="text-sm text-gray-900">{{ client.company_size }}</dd></div>
+                        <div><dt class="text-sm text-gray-500">Forma giuridica</dt><dd class="text-sm text-gray-900">{{ client.legal_form || '-' }}</dd></div>
+                        <div><dt class="text-sm text-gray-500">Settore</dt><dd class="text-sm text-gray-900">{{ client.sector || '-' }}</dd></div>
+                        <div><dt class="text-sm text-gray-500">P.IVA</dt><dd class="text-sm text-gray-900">{{ client.vat_number || '-' }}</dd></div>
+                        <div><dt class="text-sm text-gray-500">Codice fiscale</dt><dd class="text-sm text-gray-900">{{ client.fiscal_code || '-' }}</dd></div>
+                        <div><dt class="text-sm text-gray-500">REA</dt><dd class="text-sm text-gray-900">{{ client.rea_number || '-' }}</dd></div>
+                        <div><dt class="text-sm text-gray-500">PEC</dt><dd class="text-sm text-gray-900">{{ client.pec || '-' }}</dd></div>
+                        <div><dt class="text-sm text-gray-500">ATECO</dt><dd class="text-sm text-gray-900">{{ client.ateco_code || '-' }}</dd></div>
+                        <div><dt class="text-sm text-gray-500">Descrizione ATECO</dt><dd class="text-sm text-gray-900">{{ client.ateco_description || '-' }}</dd></div>
+                        <div><dt class="text-sm text-gray-500">Capitale sociale</dt><dd class="text-sm text-gray-900">{{ formatCurrency(client.share_capital) }}</dd></div>
+                        <div><dt class="text-sm text-gray-500">Indirizzo</dt><dd class="text-sm text-gray-900">{{ client.address || '-' }}</dd></div>
+                        <div><dt class="text-sm text-gray-500">Citta</dt><dd class="text-sm text-gray-900">{{ client.city || '-' }}</dd></div>
+                        <div><dt class="text-sm text-gray-500">Provincia</dt><dd class="text-sm text-gray-900">{{ client.province || '-' }}</dd></div>
+                        <div><dt class="text-sm text-gray-500">Sede legale</dt><dd class="text-sm text-gray-900">{{ client.registered_office_address || '-' }}</dd></div>
+                        <div><dt class="text-sm text-gray-500">Sede legale citta</dt><dd class="text-sm text-gray-900">{{ client.registered_office_city || '-' }}</dd></div>
+                        <div><dt class="text-sm text-gray-500">Sede legale provincia</dt><dd class="text-sm text-gray-900">{{ client.registered_office_province || '-' }}</dd></div>
+                        <div><dt class="text-sm text-gray-500">Referente</dt><dd class="text-sm text-gray-900">{{ client.contact_name || '-' }}</dd></div>
+                        <div><dt class="text-sm text-gray-500">Email</dt><dd class="text-sm text-gray-900">{{ client.contact_email || '-' }}</dd></div>
+                        <div><dt class="text-sm text-gray-500">Email notifiche/report</dt><dd class="text-sm text-gray-900">{{ client.notification_email || '-' }}</dd></div>
+                        <div><dt class="text-sm text-gray-500">Codice univoco SDI</dt><dd class="text-sm text-gray-900">{{ client.sdi_code || '-' }}</dd></div>
+                        <div><dt class="text-sm text-gray-500">Telefono</dt><dd class="text-sm text-gray-900">{{ client.contact_phone || '-' }}</dd></div>
+                        <div><dt class="text-sm text-gray-500">Multi-sede</dt><dd class="text-sm text-gray-900">{{ client.is_multi_site ? 'Si' : 'No' }}</dd></div>
+                        <div><dt class="text-sm text-gray-500">Numero sedi</dt><dd class="text-sm text-gray-900">{{ client.sites_count ?? '-' }}</dd></div>
+                        <div><dt class="text-sm text-gray-500">ID cartella Google Drive</dt><dd class="text-sm text-gray-900">{{ client.google_drive_folder_id || '-' }}</dd></div>
+                        <div class="md:col-span-2"><dt class="text-sm text-gray-500">Note</dt><dd class="text-sm text-gray-900 whitespace-pre-line">{{ client.notes || '-' }}</dd></div>
+                        <div><dt class="text-sm text-gray-500">Progetti associati</dt><dd class="text-sm text-gray-900">{{ projects_count }}</dd></div>
+                    </dl>
+                </div>
+
+                <div class="rounded bg-white p-6 shadow">
+                    <div class="mb-4 flex items-center justify-between">
+                        <h3 class="text-base font-semibold text-gray-900">Progetti associati</h3>
+                        <span class="text-sm text-gray-500">{{ projects_count }} totali</span>
+                    </div>
+
+                    <div v-if="associated_projects.length === 0" class="rounded border border-dashed border-gray-300 p-4 text-sm text-gray-600">
+                        Nessun progetto associato.
+                    </div>
+
+                    <div v-else class="overflow-x-auto">
+                        <table class="min-w-full divide-y divide-gray-200">
+                            <thead class="bg-gray-50">
+                                <tr>
+                                    <th class="px-4 py-2 text-left text-xs font-medium uppercase tracking-wider text-gray-500">Nome progetto</th>
+                                    <th class="px-4 py-2 text-left text-xs font-medium uppercase tracking-wider text-gray-500">Fase</th>
+                                    <th class="px-4 py-2 text-left text-xs font-medium uppercase tracking-wider text-gray-500">Stato</th>
+                                    <th class="px-4 py-2 text-right text-xs font-medium uppercase tracking-wider text-gray-500">Azioni</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-gray-200 bg-white">
+                                <tr v-for="project in associated_projects" :key="project.id">
+                                    <td class="px-4 py-3 text-sm font-medium text-gray-900">{{ project.name || `Progetto #${project.id}` }}</td>
+                                    <td class="px-4 py-3 text-sm text-gray-700">{{ project.current_phase || '-' }}</td>
+                                    <td class="px-4 py-3 text-sm text-gray-700">{{ project.status || '-' }}</td>
+                                    <td class="px-4 py-3 text-right text-sm">
+                                        <Link :href="route('projects.show', project.id)" class="text-blue-600 hover:underline">
+                                            Apri progetto
+                                        </Link>
+                                    </td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </AuthenticatedLayout>
+</template>
