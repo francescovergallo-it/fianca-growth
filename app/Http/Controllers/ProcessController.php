@@ -14,11 +14,11 @@ use App\Services\Gemini\GeminiSurveyReportService;
 use App\Services\ProcessMapping\HoldingOrgChartContextBuilder;
 use App\Services\ProcessMapping\HoldingOrgChartSvgBuilder;
 use App\Services\ProcessMapping\ProcessValidationExportBuilder;
-use Illuminate\Support\Str;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response as HttpResponse;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Inertia\Inertia;
 use Inertia\Response;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
@@ -304,8 +304,7 @@ class ProcessController extends Controller
     public function uploadOrgChart(
         Request $request,
         Project $project
-    )
-    {
+    ) {
         $validated = $request->validate([
             'document' => ['required', 'file', 'mimes:pdf,png,jpg,jpeg,doc,docx', 'max:20480'],
             'notes' => ['nullable', 'string', 'max:1000'],
@@ -324,6 +323,7 @@ class ProcessController extends Controller
         ]);
 
         RedrawOrgChartWithGemini::dispatch($project->id, $orgChart->id);
+
         return back()->with('success', 'Organigramma caricato. Ridisegno Gemini avviato in background.');
     }
 
@@ -500,6 +500,7 @@ class ProcessController extends Controller
         ]);
 
         RedrawOrgChartWithGemini::dispatch($project->id, $orgChart->id);
+
         return back()->with('success', 'Riprova ridisegno avviata in background.');
     }
 
@@ -821,7 +822,7 @@ class ProcessController extends Controller
                 return;
             }
 
-            $zip = new ZipArchive();
+            $zip = new ZipArchive;
             if ($zip->open($tempZip, ZipArchive::OVERWRITE) !== true) {
                 @unlink($tempZip);
 
@@ -884,7 +885,7 @@ class ProcessController extends Controller
         $operators = $this->resolveOrgChartOperators($project, $orgChart);
 
         return response()->streamDownload(function () use ($project, $orgChart, $operators): void {
-            $spreadsheet = new Spreadsheet();
+            $spreadsheet = new Spreadsheet;
             $sheet = $spreadsheet->getActiveSheet();
             $sheet->setTitle('Organigramma');
 
@@ -1054,6 +1055,7 @@ class ProcessController extends Controller
         }
 
         $raw = (string) $disk->get($chart->redrawn_storage_path);
+
         return $this->sanitizeSvg($raw);
     }
 
@@ -1110,7 +1112,6 @@ class ProcessController extends Controller
             'DIPENDENZE: indicare input precedente e output verso procedura successiva.',
         ]);
     }
-
 
     private function persistGeneratedOrgChart(
         Request $request,
@@ -1204,6 +1205,7 @@ class ProcessController extends Controller
                 if (count($updates) > 1) {
                     $existing->update($updates);
                 }
+
                 continue;
             }
 

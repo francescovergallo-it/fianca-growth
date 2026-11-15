@@ -13,7 +13,7 @@ class GeminiContractPlannerService
     public function extractPlanFromDocument(string $binaryContent, string $mimeType): ?array
     {
         $this->lastErrorMessage = null;
-        $prompt = <<<PROMPT
+        $prompt = <<<'PROMPT'
 Analizza il preventivo/contratto allegato e restituisci SOLO JSON valido con questa struttura:
 {
   "tasks": [
@@ -45,6 +45,7 @@ PROMPT;
         $tasksJson = json_encode($currentTasks, JSON_UNESCAPED_UNICODE);
         if (! is_string($tasksJson)) {
             $this->lastErrorMessage = 'Impossibile serializzare i task correnti.';
+
             return null;
         }
 
@@ -91,6 +92,7 @@ PROMPT;
         $tasksJson = json_encode($contractTasks, JSON_UNESCAPED_UNICODE);
         if (! is_string($tasksJson)) {
             $this->lastErrorMessage = 'Impossibile serializzare i task contrattuali.';
+
             return null;
         }
 
@@ -161,6 +163,7 @@ PROMPT;
         if (! $apiKey) {
             Log::warning('GEMINI_API_KEY non configurata per contract planner.');
             $this->lastErrorMessage = 'GEMINI_API_KEY non configurata.';
+
             return null;
         }
 
@@ -180,6 +183,7 @@ PROMPT;
                 'message' => $message,
             ]);
             $this->lastErrorMessage = $message;
+
             return null;
         }
 
@@ -195,12 +199,14 @@ PROMPT;
                 'status' => $response->status(),
                 'body' => $body,
             ]);
+
             return null;
         }
 
         $text = data_get($response->json(), 'candidates.0.content.parts.0.text');
         if (! is_string($text)) {
             $this->lastErrorMessage = 'Gemini non ha restituito testo nella risposta.';
+
             return null;
         }
 
@@ -210,6 +216,7 @@ PROMPT;
 
         if (! is_array($decoded)) {
             $this->lastErrorMessage = 'Gemini ha restituito JSON non valido.';
+
             return null;
         }
 

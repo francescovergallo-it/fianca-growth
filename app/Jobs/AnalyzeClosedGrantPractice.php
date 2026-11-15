@@ -17,8 +17,7 @@ class AnalyzeClosedGrantPractice implements ShouldQueue
     public function __construct(
         public int $projectId,
         public string $contextNotes = '',
-    ) {
-    }
+    ) {}
 
     public function handle(
         GoogleDriveVisuraFetcher $driveFetcher,
@@ -35,6 +34,7 @@ class AnalyzeClosedGrantPractice implements ShouldQueue
             Log::warning('Analisi pratica evasa saltata: progetto non trovato.', [
                 'project_id' => $this->projectId,
             ]);
+
             return;
         }
 
@@ -50,6 +50,7 @@ class AnalyzeClosedGrantPractice implements ShouldQueue
                     'grant_practice_analysis_status' => 'error',
                     'grant_practice_analysis_error' => 'File ID pratica evasa non configurato nel bando associato.',
                 ]);
+
                 return;
             }
 
@@ -59,6 +60,7 @@ class AnalyzeClosedGrantPractice implements ShouldQueue
                     'grant_practice_analysis_status' => 'error',
                     'grant_practice_analysis_error' => (string) ($driveFetcher->getLastFailureReason() ?? 'Impossibile leggere la pratica evasa da Drive.'),
                 ]);
+
                 return;
             }
 
@@ -88,6 +90,7 @@ class AnalyzeClosedGrantPractice implements ShouldQueue
                     'grant_practice_analysis_status' => 'error',
                     'grant_practice_analysis_error' => (string) ($planner->getLastErrorMessage() ?? 'Gemini non ha prodotto un riepilogo valido.'),
                 ]);
+
                 return;
             }
 
@@ -118,4 +121,3 @@ class AnalyzeClosedGrantPractice implements ShouldQueue
         }
     }
 }
-

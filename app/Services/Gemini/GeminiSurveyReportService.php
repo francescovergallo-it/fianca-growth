@@ -74,6 +74,7 @@ PROMPT;
         $draftJson = json_encode($draft, JSON_UNESCAPED_UNICODE);
         if (! is_string($draftJson)) {
             $this->lastErrorMessage = 'Bozza non serializzabile.';
+
             return null;
         }
 
@@ -130,6 +131,7 @@ PROMPT;
         $draftJson = json_encode($processDraft, JSON_UNESCAPED_UNICODE);
         if (! is_string($draftJson)) {
             $this->lastErrorMessage = 'Bozza processo non serializzabile.';
+
             return null;
         }
 
@@ -230,6 +232,7 @@ PROMPT;
         $contextJson = json_encode($context, JSON_UNESCAPED_UNICODE);
         if (! is_string($contextJson)) {
             $this->lastErrorMessage = 'Contesto progetto non serializzabile.';
+
             return null;
         }
 
@@ -342,6 +345,7 @@ PROMPT;
         if (! $apiKey) {
             Log::warning('GEMINI_API_KEY non configurata per survey report.');
             $this->lastErrorMessage = 'GEMINI_API_KEY non configurata.';
+
             return null;
         }
 
@@ -359,6 +363,7 @@ PROMPT;
             Log::warning('Errore connessione Gemini su survey report.', [
                 'message' => $this->lastErrorMessage,
             ]);
+
             return null;
         }
 
@@ -372,12 +377,14 @@ PROMPT;
                 'status' => $response->status(),
                 'body' => SecretSanitizer::sanitize((string) $response->body()),
             ]);
+
             return null;
         }
 
         $text = data_get($response->json(), 'candidates.0.content.parts.0.text');
         if (! is_string($text)) {
             $this->lastErrorMessage = 'Gemini non ha restituito testo.';
+
             return null;
         }
 
@@ -387,6 +394,7 @@ PROMPT;
 
         if (! is_array($decoded)) {
             $this->lastErrorMessage = 'Gemini ha restituito JSON non valido.';
+
             return null;
         }
 
@@ -412,4 +420,3 @@ PROMPT;
         return $this->lastErrorMessage;
     }
 }
-

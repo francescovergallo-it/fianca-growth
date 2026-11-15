@@ -26,11 +26,13 @@ class VerifyPlatformStorageIntegrity extends Command
         foreach ($requiredFiles as $label => $path) {
             if ($path === '' || $path === base_path('')) {
                 $errors[] = "{$label}: path non configurato";
+
                 continue;
             }
 
             if (! file_exists($path)) {
                 $errors[] = "{$label}: file mancante ({$path})";
+
                 continue;
             }
 
@@ -72,6 +74,7 @@ class VerifyPlatformStorageIntegrity extends Command
 
         $this->newLine();
         $this->info('Verifica completata: configurazione coerente.');
+
         return self::SUCCESS;
     }
 }

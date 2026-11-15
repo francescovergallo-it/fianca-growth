@@ -14,8 +14,7 @@ class VisuraAutomationService
     public function __construct(
         private readonly GoogleDriveVisuraFetcher $driveVisuraFetcher,
         private readonly GeminiVisuraExtractor $geminiVisuraExtractor,
-    ) {
-    }
+    ) {}
 
     public function ingestFromLatestVisura(Project $project, Client $client): ?array
     {
@@ -28,17 +27,20 @@ class VisuraAutomationService
 
         if ($document === null) {
             $this->lastIngestReason = $this->driveVisuraFetcher->getLastFailureReason() ?? 'Nessun documento visura trovato.';
+
             return null;
         }
 
         if (($project->last_visura_drive_file_id ?? null) === ($document['file_id'] ?? null)) {
             $this->lastIngestReason = 'Nessun file nuovo disponibile: la visura piu` recente e` gia` stata elaborata.';
+
             return null;
         }
 
         $census = $this->geminiVisuraExtractor->extractCompanyCensusData($document, $project->id);
         if (! $census) {
             $this->lastIngestReason = 'Documento trovato ma estrazione dati non riuscita (contenuto non interpretabile).';
+
             return null;
         }
 

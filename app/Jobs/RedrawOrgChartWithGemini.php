@@ -17,8 +17,7 @@ class RedrawOrgChartWithGemini implements ShouldQueue
     public function __construct(
         public int $projectId,
         public int $orgChartId,
-    ) {
-    }
+    ) {}
 
     public function handle(GeminiSurveyReportService $surveyReportService): void
     {
@@ -39,6 +38,7 @@ class RedrawOrgChartWithGemini implements ShouldQueue
                 'redraw_status' => 'failed',
                 'redraw_error' => 'File organigramma originale non trovato.',
             ]);
+
             return;
         }
 
@@ -48,6 +48,7 @@ class RedrawOrgChartWithGemini implements ShouldQueue
                 'redraw_status' => 'failed',
                 'redraw_error' => 'File organigramma vuoto o non leggibile.',
             ]);
+
             return;
         }
 
@@ -62,6 +63,7 @@ class RedrawOrgChartWithGemini implements ShouldQueue
                 'redraw_status' => 'failed',
                 'redraw_error' => (string) ($surveyReportService->getLastErrorMessage() ?? 'Ridisegno automatico non disponibile.'),
             ]);
+
             return;
         }
 
@@ -71,6 +73,7 @@ class RedrawOrgChartWithGemini implements ShouldQueue
                 'redraw_status' => 'failed',
                 'redraw_error' => 'SVG generato non valido.',
             ]);
+
             return;
         }
 
@@ -104,6 +107,7 @@ class RedrawOrgChartWithGemini implements ShouldQueue
         $cleaned = preg_replace('/<script\b[^>]*>.*?<\/script>/is', '', $cleaned) ?? $cleaned;
         $cleaned = preg_replace('/on[a-z]+\s*=\s*"[^"]*"/i', '', $cleaned) ?? $cleaned;
         $cleaned = preg_replace("/on[a-z]+\s*=\s*'[^']*'/i", '', $cleaned) ?? $cleaned;
+
         return trim($cleaned);
     }
 
@@ -146,6 +150,7 @@ class RedrawOrgChartWithGemini implements ShouldQueue
                 if (count($updates) > 1) {
                     $existing->update($updates);
                 }
+
                 continue;
             }
 
@@ -159,4 +164,3 @@ class RedrawOrgChartWithGemini implements ShouldQueue
         }
     }
 }
-

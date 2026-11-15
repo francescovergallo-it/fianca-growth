@@ -304,6 +304,7 @@ class HoldingOrgChartContextBuilder
             $key = $this->canonicalNameKey($operator->full_name);
             if (! isset($merged[$key])) {
                 $merged[$key] = $operator;
+
                 continue;
             }
 

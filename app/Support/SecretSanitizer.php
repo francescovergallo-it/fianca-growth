@@ -29,4 +29,3 @@ class SecretSanitizer
         return $text;
     }
 }
-

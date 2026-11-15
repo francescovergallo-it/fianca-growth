@@ -94,7 +94,7 @@ class GoogleDriveUploader
             return null;
         }
 
-        $client = new GoogleClient();
+        $client = new GoogleClient;
         $client->setAuthConfig($credentialsPath);
         $client->setScopes([Drive::DRIVE_FILE]);
 

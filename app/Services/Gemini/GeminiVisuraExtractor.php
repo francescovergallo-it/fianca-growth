@@ -17,10 +17,11 @@ class GeminiVisuraExtractor
             Log::warning('GEMINI_API_KEY non configurata: ingest visura non eseguito.', [
                 'project_id' => $projectId,
             ]);
+
             return null;
         }
 
-        $prompt = <<<PROMPT
+        $prompt = <<<'PROMPT'
 Analizza la visura camerale allegata ed estrai un JSON valido con queste chiavi:
 company_name, vat_number, fiscal_code, rea_number, legal_form,
 ateco_code, ateco_description, share_capital,
@@ -67,6 +68,7 @@ PROMPT;
                 'project_id' => $projectId,
                 'message' => SecretSanitizer::sanitize($exception->getMessage()),
             ]);
+
             return null;
         }
 
@@ -75,6 +77,7 @@ PROMPT;
                 'project_id' => $projectId,
                 'status' => $response->status(),
             ]);
+
             return null;
         }
 

@@ -150,6 +150,7 @@ class HoldingOrgChartSvgBuilder
             if ($operators === []) {
                 $svgParts[] = $this->emptyNoteBlock($x, $contentStartY + $y, self::COLUMN_WIDTH, 'Nessun operatore in questo reparto');
                 $y += 36 + $gap;
+
                 continue;
             }
 
@@ -255,6 +256,7 @@ class HoldingOrgChartSvgBuilder
             $candidate = $current === '' ? $word : $current.' '.$word;
             if (mb_strlen($candidate) <= $maxChars) {
                 $current = $candidate;
+
                 continue;
             }
             if ($current !== '') {

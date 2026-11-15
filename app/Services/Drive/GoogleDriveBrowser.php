@@ -2,12 +2,12 @@
 
 namespace App\Services\Drive;
 
+use App\Models\User;
+use App\Support\SecretSanitizer;
 use Google\Client as GoogleClient;
 use Google\Service\Drive;
 use Google\Service\Exception as GoogleServiceException;
 use GuzzleHttp\Client as GuzzleClient;
-use App\Models\User;
-use App\Support\SecretSanitizer;
 use Illuminate\Support\Facades\Log;
 
 class GoogleDriveBrowser
@@ -147,7 +147,7 @@ class GoogleDriveBrowser
     private function resolveClient(?User $user): ?GoogleClient
     {
         if ($user && is_array($user->google_workspace_token)) {
-            $oauthClient = new GoogleClient();
+            $oauthClient = new GoogleClient;
             $oauthClient->setClientId((string) config('services.google_workspace.client_id'));
             $oauthClient->setClientSecret((string) config('services.google_workspace.client_secret'));
             $oauthClient->setScopes([Drive::DRIVE_READONLY]);
@@ -193,7 +193,7 @@ class GoogleDriveBrowser
             return null;
         }
 
-        $client = new GoogleClient();
+        $client = new GoogleClient;
         $client->setAuthConfig($credentialsPath);
         $client->setScopes([Drive::DRIVE_READONLY]);
         $client->setHttpClient(new GuzzleClient([

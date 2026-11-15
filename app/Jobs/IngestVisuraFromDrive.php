@@ -4,8 +4,8 @@ namespace App\Jobs;
 
 use App\Models\AiInteraction;
 use App\Models\Project;
-use App\Support\SecretSanitizer;
 use App\Services\Automation\VisuraAutomationService;
+use App\Support\SecretSanitizer;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Facades\Log;
@@ -16,8 +16,7 @@ class IngestVisuraFromDrive implements ShouldQueue
 
     public function __construct(
         public int $projectId,
-    ) {
-    }
+    ) {}
 
     public function handle(VisuraAutomationService $automationService): void
     {
@@ -27,6 +26,7 @@ class IngestVisuraFromDrive implements ShouldQueue
             Log::warning('Ingest visura saltato: progetto o cliente non trovato.', [
                 'project_id' => $this->projectId,
             ]);
+
             return;
         }
 
@@ -53,6 +53,7 @@ class IngestVisuraFromDrive implements ShouldQueue
                     'model_used' => config('services.gemini.model', 'gemini-2.5-flash'),
                 ]);
                 $project->update(['visura_sync_status' => 'error']);
+
                 return;
             }
 
@@ -117,6 +118,7 @@ class IngestVisuraFromDrive implements ShouldQueue
         }
 
         $clean = strtoupper(preg_replace('/[^A-Za-z0-9]/', '', $value) ?? '');
+
         return $clean !== '' ? $clean : null;
     }
 
@@ -127,6 +129,7 @@ class IngestVisuraFromDrive implements ShouldQueue
         }
 
         $clean = strtolower(trim($value));
+
         return filter_var($clean, FILTER_VALIDATE_EMAIL) ? $clean : null;
     }
 
@@ -137,6 +140,7 @@ class IngestVisuraFromDrive implements ShouldQueue
         }
 
         $clean = preg_replace('/[^0-9\.]/', '', $value) ?? '';
+
         return $clean !== '' ? $clean : null;
     }
 

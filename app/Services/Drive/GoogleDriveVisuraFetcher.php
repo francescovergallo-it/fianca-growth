@@ -2,12 +2,12 @@
 
 namespace App\Services\Drive;
 
-use GuzzleHttp\Client as GuzzleClient;
+use App\Support\SecretSanitizer;
 use Google\Client as GoogleClient;
 use Google\Service\Drive;
 use Google\Service\Drive\DriveFile;
 use Google\Service\Exception as GoogleServiceException;
-use App\Support\SecretSanitizer;
+use GuzzleHttp\Client as GuzzleClient;
 use Illuminate\Support\Facades\Log;
 
 class GoogleDriveVisuraFetcher
@@ -20,12 +20,14 @@ class GoogleDriveVisuraFetcher
 
         if (! $folderId) {
             $this->lastFailureReason = 'Cartella Drive non configurata.';
+
             return null;
         }
 
         if (! class_exists(Drive::class)) {
             Log::warning('google/apiclient non installato: impossibile leggere visura da Drive.');
             $this->lastFailureReason = 'Libreria Google API client non installata.';
+
             return null;
         }
 
@@ -33,6 +35,7 @@ class GoogleDriveVisuraFetcher
         if (! is_string($credentials) || $credentials === '') {
             Log::warning('Credenziali Google Drive non configurate.');
             $this->lastFailureReason = 'Credenziali Google Drive non configurate.';
+
             return null;
         }
 
@@ -44,11 +47,12 @@ class GoogleDriveVisuraFetcher
         if (! file_exists($credentialsPath)) {
             Log::warning('File credenziali Google Drive non trovato.', ['path' => $credentialsPath]);
             $this->lastFailureReason = 'File credenziali Google Drive non trovato.';
+
             return null;
         }
 
         try {
-            $client = new GoogleClient();
+            $client = new GoogleClient;
             $client->setAuthConfig($credentialsPath);
             $client->setScopes([Drive::DRIVE_READONLY]);
             $client->setHttpClient(new GuzzleClient([
@@ -78,12 +82,14 @@ class GoogleDriveVisuraFetcher
 
             if (empty($files)) {
                 $this->lastFailureReason = 'Nessun file trovato nella cartella Drive selezionata.';
+
                 return null;
             }
 
             $candidate = $this->selectBestCandidate($files, $companyName);
             if (! $candidate) {
                 $this->lastFailureReason = 'Nessun file visura compatibile trovato nella cartella.';
+
                 return null;
             }
 
@@ -93,6 +99,7 @@ class GoogleDriveVisuraFetcher
             if (str_starts_with($mimeType, 'application/vnd.google-apps')) {
                 if ($mimeType !== 'application/vnd.google-apps.document') {
                     $this->lastFailureReason = 'Il file visura selezionato e` un Google file non esportabile come PDF.';
+
                     return null;
                 }
 
@@ -106,6 +113,7 @@ class GoogleDriveVisuraFetcher
 
             if ($content === '') {
                 $this->lastFailureReason = 'Il file visura e` vuoto o non leggibile.';
+
                 return null;
             }
 
@@ -121,6 +129,7 @@ class GoogleDriveVisuraFetcher
                 'message' => $safeMessage,
             ]);
             $this->lastFailureReason = 'Errore Google Drive: '.$safeMessage;
+
             return null;
         }
     }
@@ -135,17 +144,20 @@ class GoogleDriveVisuraFetcher
         $this->lastFailureReason = null;
         if (trim($fileId) === '') {
             $this->lastFailureReason = 'File ID non valorizzato.';
+
             return null;
         }
 
         if (! class_exists(Drive::class)) {
             $this->lastFailureReason = 'Libreria Google API client non installata.';
+
             return null;
         }
 
         $credentials = config('services.google_drive.service_account_credentials');
         if (! is_string($credentials) || $credentials === '') {
             $this->lastFailureReason = 'Credenziali Google Drive non configurate.';
+
             return null;
         }
 
@@ -156,11 +168,12 @@ class GoogleDriveVisuraFetcher
 
         if (! file_exists($credentialsPath)) {
             $this->lastFailureReason = 'File credenziali Google Drive non trovato.';
+
             return null;
         }
 
         try {
-            $client = new GoogleClient();
+            $client = new GoogleClient;
             $client->setAuthConfig($credentialsPath);
             $client->setScopes([Drive::DRIVE_READONLY]);
             $client->setHttpClient(new GuzzleClient([
@@ -184,6 +197,7 @@ class GoogleDriveVisuraFetcher
             if (str_starts_with($mimeType, 'application/vnd.google-apps')) {
                 if ($mimeType !== 'application/vnd.google-apps.document') {
                     $this->lastFailureReason = 'Il file Google selezionato non e` esportabile come PDF.';
+
                     return null;
                 }
 
@@ -197,6 +211,7 @@ class GoogleDriveVisuraFetcher
 
             if ($content === '') {
                 $this->lastFailureReason = 'Il file e` vuoto o non leggibile.';
+
                 return null;
             }
 
@@ -213,12 +228,13 @@ class GoogleDriveVisuraFetcher
                 'message' => $safeMessage,
                 'file_id' => $fileId,
             ]);
+
             return null;
         }
     }
 
     /**
-     * @param DriveFile[] $files
+     * @param  DriveFile[]  $files
      */
     private function selectBestCandidate(array $files, string $companyName): ?DriveFile
     {

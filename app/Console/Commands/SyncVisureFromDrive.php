@@ -21,6 +21,7 @@ class SyncVisureFromDrive extends Command
 
         if ($projects->isEmpty()) {
             $this->info('Nessun progetto candidabile alla sync visura.');
+
             return self::SUCCESS;
         }
 
@@ -30,6 +31,7 @@ class SyncVisureFromDrive extends Command
         }
 
         $this->info("Job di ingest visura accodati: {$projects->count()}");
+
         return self::SUCCESS;
     }
 }

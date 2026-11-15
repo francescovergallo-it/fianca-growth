@@ -4,8 +4,8 @@ namespace App\Jobs;
 
 use App\Models\AiInteraction;
 use App\Models\ProjectContractUpload;
-use App\Support\SecretSanitizer;
 use App\Services\Gemini\GeminiContractPlannerService;
+use App\Support\SecretSanitizer;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Facades\Log;
@@ -35,6 +35,7 @@ class ProcessContractPlanUpload implements ShouldQueue
                         'error_message' => 'File non trovato nello storage locale.',
                     ],
                 ]);
+
                 return;
             }
 
@@ -47,6 +48,7 @@ class ProcessContractPlanUpload implements ShouldQueue
                         'error_message' => (string) ($planner->getLastErrorMessage() ?: 'Gemini non ha prodotto un output valido.'),
                     ],
                 ]);
+
                 return;
             }
 

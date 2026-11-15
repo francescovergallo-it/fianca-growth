@@ -3,8 +3,8 @@
 namespace App\Http\Controllers;
 
 use App\Http\Requests\StoreTechCensusRequest;
-use App\Models\TechCensus;
 use App\Models\Project;
+use App\Models\TechCensus;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
@@ -139,6 +139,7 @@ class TechCensusController extends Controller
         ])->setPaper('a4', 'portrait');
 
         $suffix = $exportMode === 'compact' ? '_sintetico' : '_completo';
+
         return $pdf->download('tecnologie_canali_progetto_'.$project->id.$suffix.'.pdf');
     }
 }

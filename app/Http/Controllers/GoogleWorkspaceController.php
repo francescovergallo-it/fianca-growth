@@ -2,10 +2,11 @@
 
 namespace App\Http\Controllers;
 
+use App\Support\SecretSanitizer;
 use Google\Client as GoogleClient;
 use Google\Service\Drive;
+use Google\Service\Oauth2;
 use GuzzleHttp\Client as GuzzleClient;
-use App\Support\SecretSanitizer;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
@@ -48,7 +49,7 @@ class GoogleWorkspaceController extends Controller
         }
 
         $client->setAccessToken($token);
-        $oauth = new \Google\Service\Oauth2($client);
+        $oauth = new Oauth2($client);
         $profile = $oauth->userinfo->get();
 
         $user = $request->user();
@@ -80,7 +81,7 @@ class GoogleWorkspaceController extends Controller
 
     private function buildClient(): GoogleClient
     {
-        $client = new GoogleClient();
+        $client = new GoogleClient;
         $client->setClientId((string) config('services.google_workspace.client_id'));
         $client->setClientSecret((string) config('services.google_workspace.client_secret'));
 

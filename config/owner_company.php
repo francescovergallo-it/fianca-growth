@@ -13,4 +13,3 @@ return [
     'website_url' => env('OWNER_COMPANY_WEBSITE', 'https://www.pan4a.it/'),
     'personal_website_url' => env('OWNER_PERSONAL_WEBSITE', 'https://www.francescovergallo.it/'),
 ];
-

@@ -5,6 +5,7 @@ namespace App\Services\Intervention;
 use App\Models\Intervention;
 use App\Models\ProcessMap;
 use App\Models\Project;
+use App\Services\InterventionGeneratorService;
 use Illuminate\Support\Carbon;
 
 class MasterInterventionsImporter
@@ -85,6 +86,7 @@ class MasterInterventionsImporter
 
             if ($code === '' || $title === '') {
                 $skipped++;
+
                 continue;
             }
 
@@ -97,6 +99,7 @@ class MasterInterventionsImporter
 
             if ($exists) {
                 $skipped++;
+
                 continue;
             }
 
@@ -126,7 +129,7 @@ class MasterInterventionsImporter
             $inserted++;
         }
 
-        app(\App\Services\InterventionGeneratorService::class)->resequenceProject($project->id);
+        app(InterventionGeneratorService::class)->resequenceProject($project->id);
 
         return [
             'inserted' => $inserted,
