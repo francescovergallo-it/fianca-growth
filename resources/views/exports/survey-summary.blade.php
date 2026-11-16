@@ -38,6 +38,7 @@
             @endforeach
         </div>
     @endforeach
+@include('partials.software-footer')
 </body>
 </html>
 

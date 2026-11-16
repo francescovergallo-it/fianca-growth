@@ -13,7 +13,12 @@ class VerifyPlatformStorageIntegrity extends Command
 {
     public function handle(): int
     {
-        $this->line('Controllo integrita storage/configurazione PAN4A...');
+        // I percorsi `storage/app/pan4a/*` restano invariati: rinominarli
+        // sposterebbe file già presenti sulle installazioni in uso.
+        $this->line(sprintf(
+            'Controllo integrita storage/configurazione %s...',
+            config('fianca.product.name')
+        ));
         $errors = [];
         $warnings = [];
 

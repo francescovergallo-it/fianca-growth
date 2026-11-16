@@ -55,5 +55,6 @@
             @endforelse
         </tbody>
     </table>
+@include('partials.software-footer')
 </body>
 </html>

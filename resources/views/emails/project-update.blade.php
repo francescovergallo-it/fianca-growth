@@ -32,7 +32,7 @@
 @endif
 
 <p>
-    Questo aggiornamento e' stato generato dalla piattaforma {{ config('owner_company.display_name', 'PAN 4A') }}.
+    Questo aggiornamento e' stato generato dalla piattaforma {{ config('fianca.product.name', 'FIANCA Growth') }}.
     @if(config('owner_company.pec'))
         Contatti: {{ config('owner_company.pec') }}
     @elseif(config('owner_company.email'))

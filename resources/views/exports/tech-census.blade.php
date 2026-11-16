@@ -168,5 +168,6 @@
         @endforelse
     </div>
     @endif
+@include('partials.software-footer')
 </body>
 </html>

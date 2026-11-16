@@ -1,4 +1,5 @@
 <script setup>
+import { usePage } from '@inertiajs/vue3';
 import { computed } from 'vue';
 
 const props = defineProps({
@@ -8,17 +9,21 @@ const props = defineProps({
     },
 });
 
-const source = computed(() => {
-    return props.variant === 'horizontal'
+// I percorsi dei file restano quelli attuali: il brand kit FIANCA non è
+// ancora disponibile, quindi si continua a usare il logo dello studio.
+// Quando arriverà basterà sostituire i due file, senza toccare il codice.
+const source = computed(() =>
+    props.variant === 'horizontal'
         ? '/storage/pan4a/branding/logos/logo_pan_small.png'
-        : '/storage/pan4a/branding/logos/logo_pan.png';
-});
+        : '/storage/pan4a/branding/logos/logo_pan.png',
+);
+
+const page = usePage();
+const label = computed(
+    () => page.props.ownerCompany?.display_name || page.props.product?.name || '',
+);
 </script>
 
 <template>
-    <img
-        :src="source"
-        alt="PAN 4A"
-        v-bind="$attrs"
-    >
+    <img :src="source" :alt="label" v-bind="$attrs" >
 </template>

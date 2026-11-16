@@ -135,6 +135,30 @@
         4 => ['PRIORITÀ 4 — STRUTTURALE', 'section-4', 'Entro 6 mesi · Trasformazione e controllo di gestione'],
     ];
     $panLogoSrc = PdfFmt::panLogoDataUri();
+
+    // Dati dello studio che eroga il servizio: prima erano scritti nel
+    // codice di questa vista, quindi il documento era inutilizzabile da un
+    // altro studio.
+    $studioName = trim((string) config('owner_company.display_name', ''));
+    $studioSubtitle = trim((string) config('owner_company.subtitle', ''));
+    $studioAdmin = trim((string) config('owner_company.admin_name', ''));
+    $studioAddress = trim((string) config('owner_company.address', ''));
+    $studioCity = trim((string) config('owner_company.city', ''));
+    $studioProvince = trim((string) config('owner_company.province', ''));
+    $studioVat = trim((string) config('owner_company.vat_number', ''));
+
+    $studioLinks = array_values(array_filter(array_map(
+        fn (?string $url): string => $url === null ? '' : (preg_replace('#^https?://(www\.)?|/$#', '', $url) ?? $url),
+        [
+            config('owner_company.website_url'),
+            config('owner_company.personal_website_url'),
+        ]
+    )));
+
+    $studioPlace = trim(implode(', ', array_filter([
+        $studioAddress,
+        trim($studioCity.($studioProvince !== '' ? ' ('.$studioProvince.')' : '')),
+    ])));
 @endphp
 
 <div class="doc-header">
@@ -147,14 +171,20 @@
       @endif
       <td>
         <div class="doc-produced-label">Documento prodotto da</div>
-        <div class="doc-produced-name">P.A.N. srls — Consulenza Direzionale</div>
-        <div class="doc-links">
-          www.pan4a.it &nbsp;·&nbsp; www.francescovergallo.it
+        <div class="doc-produced-name">
+          {{ $studioName }}@if($studioSubtitle !== '') — {{ $studioSubtitle }}@endif
         </div>
-        <div class="doc-admin">L'amministratore: <strong>Francesco Vergallo</strong></div>
-        <div class="company-line">
-          via Toma 108, Pulsano (TA) · P.IVA 03288020732
-        </div>
+        @if($studioLinks !== [])
+          <div class="doc-links">{!! implode(' &nbsp;·&nbsp; ', $studioLinks) !!}</div>
+        @endif
+        @if($studioAdmin !== '')
+          <div class="doc-admin">L'amministratore: <strong>{{ $studioAdmin }}</strong></div>
+        @endif
+        @if($studioPlace !== '' || $studioVat !== '')
+          <div class="company-line">
+            {{ $studioPlace }}@if($studioPlace !== '' && $studioVat !== '') · @endif@if($studioVat !== '')P.IVA {{ $studioVat }}@endif
+          </div>
+        @endif
       </td>
     </tr>
   </table>
@@ -274,8 +304,10 @@
 </div>
 
 <div class="page-footer">
-  P.A.N. srls per {{ $report->client_name }} · Documento riservato — uso interno · {{ now()->format('d/m/Y H:i') }}
+  {{ $studioName }} per {{ $report->client_name }} · Documento riservato — uso interno · {{ now()->format('d/m/Y H:i') }}
 </div>
+
+@include('partials.software-footer')
 
 </body>
 </html>

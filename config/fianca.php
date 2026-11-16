@@ -4,6 +4,47 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Prodotto
+    |--------------------------------------------------------------------------
+    |
+    | Nome con cui la piattaforma si presenta. Separato da APP_NAME perché
+    | quest'ultimo viene usato anche come mittente delle email.
+    |
+    */
+
+    'product' => [
+        'name' => (string) env('FIANCA_PRODUCT_NAME', 'FIANCA Growth'),
+        'tagline' => (string) env('FIANCA_PRODUCT_TAGLINE', 'Metodo 4A e finanza agevolata'),
+        'suite' => (string) env('FIANCA_PRODUCT_SUITE', 'Ecosistema FIANCA'),
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Titolare del software
+    |--------------------------------------------------------------------------
+    |
+    | Chi sviluppa e possiede la piattaforma. È un soggetto DIVERSO dallo
+    | studio che eroga il servizio al cliente finale (config/owner_company.php):
+    | lo stesso software servirà più studi.
+    |
+    | In pratica:
+    | - owner_company  -> intestazione dei documenti, titolare del rapporto
+    |                     con il cliente, chi fattura la consulenza;
+    | - software_owner -> attribuzione discreta in footer e piè di pagina.
+    |
+    | I campi vuoti non vengono mostrati: niente dati inventati.
+    |
+    */
+
+    'software_owner' => [
+        'name' => (string) env('FIANCA_SOFTWARE_OWNER_NAME', 'Growth Solution Technology'),
+        'vat_number' => (string) env('FIANCA_SOFTWARE_OWNER_VAT', ''),
+        'email' => (string) env('FIANCA_SOFTWARE_OWNER_EMAIL', ''),
+        'website_url' => (string) env('FIANCA_SOFTWARE_OWNER_WEBSITE', ''),
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | Registrazione pubblica
     |--------------------------------------------------------------------------
     |

@@ -71,6 +71,9 @@ const page = usePage();
 const flashSuccess = computed(() => page.props.flash?.success || '');
 const flashError = computed(() => page.props.flash?.error || '');
 const canManage = computed(() => page.props.auth.can.manage);
+// Nome dello studio che eroga il servizio: l'importo dell'intervento è la
+// sua quota, e l'etichetta cambia da studio a studio.
+const studioName = computed(() => page.props.ownerCompany?.display_name || 'studio');
 const contractFocusFilter = ref('all');
 const currencyFormatter = new Intl.NumberFormat('it-IT', {
     minimumFractionDigits: 2,
@@ -425,7 +428,7 @@ onUnmounted(() => {
                         <div><dt class="text-sm text-gray-500">Stato</dt><dd class="text-sm text-gray-900">{{ project.status }}</dd></div>
                         <div><dt class="text-sm text-gray-500">Inizio</dt><dd class="text-sm text-gray-900">{{ project.start_date || '-' }}</dd></div>
                         <div><dt class="text-sm text-gray-500">Investimento complessivo</dt><dd class="text-sm text-gray-900">{{ formatEuro(project.total_investment_amount) }}</dd></div>
-                        <div><dt class="text-sm text-gray-500">Importo intervento PAN 4A</dt><dd class="text-sm text-gray-900">{{ formatEuro(project.intervention_amount) }}</dd></div>
+                        <div><dt class="text-sm text-gray-500">Importo intervento {{ studioName }}</dt><dd class="text-sm text-gray-900">{{ formatEuro(project.intervention_amount) }}</dd></div>
                         <div><dt class="text-sm text-gray-500">Scadenza rendicontazione finale</dt><dd class="text-sm text-gray-900">{{ project.final_reporting_due_date || '-' }}</dd></div>
                         <div><dt class="text-sm text-gray-500">Sync visura</dt><dd class="text-sm text-gray-900">{{ project.visura_sync_status || 'idle' }}</dd></div>
                     </dl>
@@ -476,7 +479,7 @@ onUnmounted(() => {
                                 <InputError class="mt-1" :message="overviewForm.errors.total_investment_amount" />
                             </div>
                             <div>
-                                <label class="text-xs font-medium text-gray-700">Importo intervento PAN 4A (EUR)</label>
+                                <label class="text-xs font-medium text-gray-700">Importo intervento {{ studioName }} (EUR)</label>
                                 <input v-model="overviewForm.intervention_amount" type="number" step="0.01" min="0" class="mt-1 block w-full rounded-md border-gray-300 text-sm" />
                                 <InputError class="mt-1" :message="overviewForm.errors.intervention_amount" />
                             </div>

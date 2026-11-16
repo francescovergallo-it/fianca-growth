@@ -94,8 +94,10 @@ PROMPT;
             return null;
         }
 
+        $product = (string) config('fianca.product.name');
+
         $prompt = <<<PROMPT
-Sei un assistente di compilazione per la sezione "{$section}" del progetto PAN4A.
+Sei un assistente di compilazione per la sezione "{$section}" del progetto {$product}.
 L'utente chiede supporto per correggere e migliorare i contenuti inseriti.
 
 Bozza attuale (JSON):

@@ -107,3 +107,55 @@ l'applicazione parte comunque con i valori del `.env` e scrive un warning.
   studi: filtra tutti i dati per studio di appartenenza.
 - Le chiavi API conviene spostarle dal `.env` al pannello: restano cifrate e
   non compaiono in backup di file o copie della cartella.
+
+## Identità: prodotto, titolare del software, studio
+
+Nella piattaforma convivono tre nomi che non vanno confusi. Sono tutti
+configurabili: **nessuno è scritto nel codice**, e un test
+(`tests/Feature/Branding/ProductBrandingTest.php`) fallisce se qualcuno li
+reintroduce a mano nelle pagine.
+
+| Soggetto | Dove si configura | Dove appare |
+| --- | --- | --- |
+| **Prodotto** — il nome con cui la piattaforma si presenta | `config/fianca.php` → `product` (`FIANCA_PRODUCT_*`) | login, intestazione, titolo del browser, piè di pagina dei documenti |
+| **Titolare del software** — chi sviluppa la piattaforma | `config/fianca.php` → `software_owner` (`FIANCA_SOFTWARE_OWNER_*`) | attribuzione discreta nel footer dell'interfaccia e dei PDF |
+| **Studio** — chi eroga il servizio al cliente finale | `config/owner_company.php` (`OWNER_COMPANY_*`) | intestazione dei documenti, dati fiscali, riferimenti di contatto |
+
+Oggi: prodotto **FIANCA Growth** (ecosistema FIANCA), software di **Growth
+Solution Technology**, servizio erogato da **P.A.N. Srls**.
+
+Perché tenerli separati: lo studio è il soggetto che il cliente vede sui
+documenti e che risponde del servizio; il titolare del software è un soggetto
+giuridico diverso. Tenerli in due config distinte è ciò che permette, il
+giorno in cui la piattaforma serve un secondo studio, di cambiare solo
+`OWNER_COMPANY_*` senza toccare una riga di codice.
+
+`APP_NAME` resta separato da `FIANCA_PRODUCT_NAME` perché viene usato anche
+come nome del mittente delle email: in genere coincidono, ma non devono.
+
+**I campi vuoti non vengono mostrati.** Partita IVA, PEC, sito del titolare
+del software hanno default vuoti: meglio un'informazione assente che una
+inventata su un documento che il cliente archivia.
+
+### Palette
+
+I colori del prodotto stanno in `tailwind.config.js` sotto
+`theme.extend.colors.fianca`. **I valori attuali sono provvisori** (indaco di
+Tailwind) in attesa del brand kit FIANCA. Le pagine usano le classi
+`*-fianca-*`: quando arriva il kit si cambiano i dieci valori in un punto
+solo, senza toccare le pagine.
+
+### Cosa NON è stato rinominato, e perché
+
+Il rename è di facciata, non strutturale. Restano `pan4a`:
+
+- i namespace PHP e la cartella del progetto — rinominarli romperebbe ogni
+  riferimento senza alcun beneficio per l'utente;
+- le tabelle e le colonne del database;
+- i percorsi `storage/app/pan4a/*` e `/storage/pan4a/branding/*` — ci sono
+  dentro file già caricati;
+- la chiave `localStorage` `pan4a_survey_draft_<id>` — rinominarla
+  **scarterebbe le bozze di rilevazione** che gli operatori hanno in corso
+  offline;
+- la nota storica «Ascolto PAN4A giugno 2026» nell'importatore dei processi:
+  è il verbale di un incontro realmente avvenuto con quel nome.

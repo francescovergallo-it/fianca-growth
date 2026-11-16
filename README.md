@@ -1,58 +1,114 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
+# FIANCA Growth
 
-<p align="center">
-<a href="https://github.com/laravel/framework/actions"><img src="https://github.com/laravel/framework/workflows/tests/badge.svg" alt="Build Status"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/dt/laravel/framework" alt="Total Downloads"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/v/laravel/framework" alt="Latest Stable Version"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/l/laravel/framework" alt="License"></a>
-</p>
+Piattaforma per la consulenza direzionale: gestione del **Metodo 4A** (Analisi,
+Assessment, Azione, Avanzamento) e della **finanza agevolata**, con area
+riservata per i clienti dello studio.
 
-## About Laravel
+FIANCA Growth è un modulo dell'**ecosistema FIANCA**, software di **Growth
+Solution Technology**.
 
-Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:
+> Il nome del prodotto, la tagline e il titolare del software sono
+> configurabili (`config/fianca.php`): non sono scritti nel codice. Lo stesso
+> vale per lo studio che eroga il servizio (`config/owner_company.php`), che è
+> un soggetto distinto dal titolare del software.
 
-- [Simple, fast routing engine](https://laravel.com/docs/routing).
-- [Powerful dependency injection container](https://laravel.com/docs/container).
-- Multiple back-ends for [session](https://laravel.com/docs/session) and [cache](https://laravel.com/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/docs/eloquent).
-- Database agnostic [schema migrations](https://laravel.com/docs/migrations).
-- [Robust background job processing](https://laravel.com/docs/queues).
-- [Real-time event broadcasting](https://laravel.com/docs/broadcasting).
+## Stack
 
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
+| Componente | Scelta |
+| --- | --- |
+| Backend | Laravel 13 (PHP 8.3) |
+| Frontend | Inertia.js + Vue 3 + Tailwind CSS |
+| Auth | Laravel Breeze (registrazione pubblica disattivata) |
+| Database | SQLite in locale |
+| Code & queue | database driver |
+| AI | Gemini tramite `AiGateway` (provider sostituibile) |
+| Documenti | Google Drive (service account), PDF via DomPDF |
 
-## Learning Laravel
-
-Laravel has the most extensive and thorough [documentation](https://laravel.com/docs) and video tutorial library of all modern web application frameworks, making it a breeze to get started with the framework.
-
-In addition, [Laracasts](https://laracasts.com) contains thousands of video tutorials on a range of topics including Laravel, modern PHP, unit testing, and JavaScript. Boost your skills by digging into our comprehensive video library.
-
-You can also watch bite-sized lessons with real-world projects on [Laravel Learn](https://laravel.com/learn), where you will be guided through building a Laravel application from scratch while learning PHP fundamentals.
-
-## Agentic Development
-
-Laravel's predictable structure and conventions make it ideal for AI coding agents like Claude Code, Cursor, and GitHub Copilot. Install [Laravel Boost](https://laravel.com/docs/ai) to supercharge your AI workflow:
+## Avvio in locale
 
 ```bash
-composer require laravel/boost --dev
+composer install
+npm install
 
-php artisan boost:install
+cp .env.example .env
+php artisan key:generate
+
+php artisan migrate --seed
+npm run build
+
+php artisan serve
 ```
 
-Boost provides your agent 15+ tools and skills that help agents build Laravel applications while following best practices.
+Il seeder crea l'account amministratore secondo `FIANCA_ADMIN_EMAIL`. Se
+`FIANCA_ADMIN_PASSWORD` è vuoto, genera una password casuale e la stampa **una
+sola volta** in console, con obbligo di cambio al primo accesso.
 
-## Contributing
+Per lo sviluppo con hot reload: `npm run dev` al posto di `npm run build`.
 
-Thank you for considering contributing to the Laravel framework! The contribution guide can be found in the [Laravel documentation](https://laravel.com/docs/contributions).
+Coda (job AI e Google Drive): `php artisan queue:work`.
 
-## Code of Conduct
+## Configurazione
 
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
+Le impostazioni operative — SMTP, chiavi API di Gemini e Claude, parametri AI,
+controllo accessi — si gestiscono dall'**Area Configurazioni** della
+piattaforma (`/settings`, solo amministratore). I valori salvati lì restano
+**cifrati a database** e hanno la precedenza sul file `.env`.
 
-## Security Vulnerabilities
+Precedenza: **database → `.env` → default del file di config**.
 
-If you discover a security vulnerability within Laravel, please send an e-mail to Taylor Otwell via [taylor@laravel.com](mailto:taylor@laravel.com). All security vulnerabilities will be promptly addressed.
+Vedi [docs/CONFIGURAZIONI.md](docs/CONFIGURAZIONI.md).
 
-## License
+## Ruoli
 
-The Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+`admin`, `manager`, `operator`, `viewer`, `client`. Le autorizzazioni sono
+**deny-by-default**: ogni Policy nega salvo permesso esplicito, e il solo
+`admin` passa da `Gate::before`.
+
+Vedi [docs/RUOLI_E_PERMESSI.md](docs/RUOLI_E_PERMESSI.md).
+
+## Sicurezza
+
+- Nessuna registrazione pubblica: gli utenti dello staff si creano da pannello
+  admin, i clienti tramite invito firmato a uso singolo.
+- Ogni rotta che espone una risorsa per id passa dal middleware
+  `resource.access`, con un test strutturale che impedisce di aggiungerne di
+  nuove senza protezione.
+- Verifica TLS mai disattivabile in produzione (vedi
+  [docs/WINDOWS_TLS.md](docs/WINDOWS_TLS.md) per l'alternativa corretta su
+  Windows: il CA bundle).
+- Registro delle azioni sensibili consultabile da `/audit-logs`.
+
+Vedi [docs/SICUREZZA.md](docs/SICUREZZA.md).
+
+## Dati personali e AI
+
+I contenuti inviati al modello passano da un redattore di PII: la
+corrispondenza fra segnaposto e valori reali resta lato server. Il consenso al
+trattamento AI è per cliente e **fail-closed** (assente = negato).
+
+Vedi [docs/AI_E_DATI_PERSONALI.md](docs/AI_E_DATI_PERSONALI.md).
+
+## Test
+
+```bash
+php artisan test
+./vendor/bin/pint --test
+./vendor/bin/phpstan analyse
+```
+
+## Documentazione
+
+| Documento | Contenuto |
+| --- | --- |
+| [SICUREZZA.md](docs/SICUREZZA.md) | Modello di minaccia, autenticazione, isolamento dei clienti |
+| [RUOLI_E_PERMESSI.md](docs/RUOLI_E_PERMESSI.md) | Matrice ruoli / azioni |
+| [CONFIGURAZIONI.md](docs/CONFIGURAZIONI.md) | Area Configurazioni e precedenza dei valori |
+| [AI_E_DATI_PERSONALI.md](docs/AI_E_DATI_PERSONALI.md) | Redazione PII, consenso, retention |
+| [WINDOWS_TLS.md](docs/WINDOWS_TLS.md) | Verifica TLS corretta su Windows |
+| [TODO_HUB_FIANCA.md](docs/TODO_HUB_FIANCA.md) | Punti aperti verso l'hub FIANCA |
+
+## Licenza
+
+Software proprietario di Growth Solution Technology. Tutti i diritti riservati.
+Il framework Laravel su cui è costruito è distribuito con licenza
+[MIT](https://opensource.org/licenses/MIT).

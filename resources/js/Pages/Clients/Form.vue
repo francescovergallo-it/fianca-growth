@@ -141,7 +141,7 @@ const submit = () => {
                             v-model="form.sdi_code"
                             class="mt-1 block w-full"
                             maxlength="20"
-                            placeholder="Es. 66OZKW1"
+                            placeholder="7 caratteri, es. ABC1234"
                         />
                         <InputError class="mt-2" :message="form.errors.sdi_code" />
                     </div>

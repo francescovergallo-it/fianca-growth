@@ -1,5 +1,10 @@
+{{--
+    Intestazione dei documenti: riporta lo STUDIO che eroga il servizio
+    (config/owner_company.php), non il titolare del software. È lo studio il
+    riferimento per il cliente e chi fattura la consulenza.
+--}}
 @php
-    $companyName = config('owner_company.display_name', 'PAN 4A');
+    $companyName = config('owner_company.display_name', '');
     $companyAddress = trim((string) config('owner_company.address', ''));
     $companyCity = trim((string) config('owner_company.city', ''));
     $companyProvince = trim((string) config('owner_company.province', ''));

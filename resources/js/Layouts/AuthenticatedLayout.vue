@@ -278,13 +278,50 @@ const showingNavigationDropdown = ref(false);
             <main>
                 <slot />
             </main>
+            <!--
+                Due soggetti distinti: a sinistra lo studio che eroga il
+                servizio, a destra chi sviluppa il software. I link compaiono
+                solo se configurati.
+            -->
             <footer class="border-t border-gray-200 bg-white">
-                <div class="mx-auto flex max-w-7xl items-center justify-between px-4 py-3 text-xs text-gray-600 sm:px-6 lg:px-8">
-                    <span>{{ $page.props.ownerCompany.display_name || 'PAN 4A' }}</span>
-                    <div class="flex items-center gap-4">
-                        <a :href="$page.props.ownerCompany.website_url || 'https://www.pan4a.it/'" target="_blank" class="text-indigo-600 hover:underline">Sito aziendale</a>
-                        <a :href="$page.props.ownerCompany.personal_website_url || 'https://www.francescovergallo.it/'" target="_blank" class="text-indigo-600 hover:underline">Sito personale</a>
+                <div class="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2 px-4 py-3 text-xs text-gray-600 sm:px-6 lg:px-8">
+                    <div class="flex flex-wrap items-center gap-4">
+                        <span v-if="$page.props.ownerCompany.display_name" class="font-medium">
+                            {{ $page.props.ownerCompany.display_name }}
+                        </span>
+                        <a
+                            v-if="$page.props.ownerCompany.website_url"
+                            :href="$page.props.ownerCompany.website_url"
+                            target="_blank"
+                            rel="noopener"
+                            class="text-indigo-600 hover:underline"
+                        >
+                            Sito aziendale
+                        </a>
+                        <a
+                            v-if="$page.props.ownerCompany.personal_website_url"
+                            :href="$page.props.ownerCompany.personal_website_url"
+                            target="_blank"
+                            rel="noopener"
+                            class="text-indigo-600 hover:underline"
+                        >
+                            Sito personale
+                        </a>
                     </div>
+                    <span class="text-gray-400">
+                        {{ $page.props.product.name }}
+                        <template v-if="$page.props.softwareOwner.name">
+                            —
+                            <a
+                                v-if="$page.props.softwareOwner.website_url"
+                                :href="$page.props.softwareOwner.website_url"
+                                target="_blank"
+                                rel="noopener"
+                                class="hover:underline"
+                            >{{ $page.props.softwareOwner.name }}</a>
+                            <span v-else>{{ $page.props.softwareOwner.name }}</span>
+                        </template>
+                    </span>
                 </div>
             </footer>
         </div>

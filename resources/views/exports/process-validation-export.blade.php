@@ -142,7 +142,7 @@
 
     @if(!empty($for_pdf))
         @php
-            $companyName = config('owner_company.display_name', 'PAN 4A');
+            $companyName = config('owner_company.display_name', '');
             $logoDataUri = null;
             $logoPath = public_path('storage/pan4a/branding/logos/logo_pan_small.png');
             if (is_string($logoPath) && file_exists($logoPath)) {
@@ -344,5 +344,6 @@
             Firma validatore: _____________________________ Data: _______________
         </p>
     </div>
+@include('partials.software-footer')
 </body>
 </html>

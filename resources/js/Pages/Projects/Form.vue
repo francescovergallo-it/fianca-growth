@@ -4,9 +4,15 @@ import InputLabel from '@/Components/InputLabel.vue';
 import PrimaryButton from '@/Components/PrimaryButton.vue';
 import TextInput from '@/Components/TextInput.vue';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
-import { Head, Link, useForm } from '@inertiajs/vue3';
+import { Head, Link, useForm, usePage } from '@inertiajs/vue3';
 import axios from 'axios';
 import { computed, ref } from 'vue';
+
+// Nome dello studio che eroga il servizio: l'importo dell'intervento è la
+// sua quota, e l'etichetta cambia da studio a studio.
+const studioName = computed(
+    () => usePage().props.ownerCompany?.display_name || 'studio',
+);
 
 const props = defineProps({
     project: {
@@ -334,7 +340,7 @@ const selectDriveItem = (item) => {
                             <InputError class="mt-2" :message="form.errors.total_investment_amount" />
                         </div>
                         <div>
-                            <InputLabel for="intervention_amount" value="Importo intervento PAN 4A (EUR)" />
+                            <InputLabel for="intervention_amount" :value="`Importo intervento ${studioName} (EUR)`" />
                             <TextInput
                                 id="intervention_amount"
                                 :model-value="interventionAmountDisplay"

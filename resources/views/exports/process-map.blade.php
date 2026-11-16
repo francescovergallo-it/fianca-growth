@@ -117,7 +117,7 @@
 <body>
     @if(!empty($for_pdf))
         @php
-            $companyName = config('owner_company.display_name', 'PAN 4A');
+            $companyName = config('owner_company.display_name', '');
             $companyAddress = trim((string) config('owner_company.address', ''));
             $companyCity = trim((string) config('owner_company.city', ''));
             $companyProvince = trim((string) config('owner_company.province', ''));
@@ -297,6 +297,7 @@
             <p>Nessun processo registrato.</p>
         </div>
     @endforelse
+@include('partials.software-footer')
 </body>
 </html>
 

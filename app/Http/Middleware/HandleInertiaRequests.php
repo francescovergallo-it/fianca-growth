@@ -61,8 +61,21 @@ class HandleInertiaRequests extends Middleware
                 'success' => fn () => $request->session()->get('success'),
                 'error' => fn () => $request->session()->get('error'),
             ],
+            // Il prodotto con cui la piattaforma si presenta.
+            'product' => [
+                'name' => (string) config('fianca.product.name', 'FIANCA Growth'),
+                'tagline' => (string) config('fianca.product.tagline', ''),
+                'suite' => (string) config('fianca.product.suite', ''),
+            ],
+            // Chi sviluppa il software: soggetto distinto dallo studio che
+            // eroga il servizio. I campi vuoti non vengono mostrati.
+            'softwareOwner' => [
+                'name' => (string) config('fianca.software_owner.name', ''),
+                'website_url' => (string) config('fianca.software_owner.website_url', ''),
+            ],
+            // Lo studio che eroga il servizio al cliente finale.
             'ownerCompany' => [
-                'display_name' => (string) config('owner_company.display_name', 'PAN 4A'),
+                'display_name' => (string) config('owner_company.display_name', ''),
                 'address' => (string) config('owner_company.address', ''),
                 'city' => (string) config('owner_company.city', ''),
                 'province' => (string) config('owner_company.province', ''),
