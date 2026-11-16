@@ -18,6 +18,15 @@ class AiResponse
         public ?int $tokensInput = null,
         public ?int $tokensOutput = null,
         public int $durationMs = 0,
+        /*
+         * Id della riga in `ai_interactions`, scritto dal gateway.
+         *
+         * Serve a chi deve collegare il feedback dell'utente alla richiesta
+         * che lo ha prodotto: senza, l'unico modo sarebbe cercare «l'ultima
+         * interazione di questo utente», che con due richieste in parallelo
+         * attacca il feedback a quella sbagliata.
+         */
+        public ?int $interactionId = null,
     ) {}
 
     /**

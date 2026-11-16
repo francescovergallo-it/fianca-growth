@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\AlertController;
+use App\Http\Controllers\AssistantController;
 use App\Http\Controllers\AuditLogController;
 use App\Http\Controllers\ClientArea\ApplicationController as ClientAreaApplicationController;
 use App\Http\Controllers\ClientArea\DashboardController as ClientAreaDashboardController;
@@ -262,6 +263,33 @@ Route::middleware('auth')->group(function () {
         */
         Route::get('/cruscotto', [GrantDashboardController::class, 'index'])
             ->name('grants.dashboard');
+
+        /*
+        | Assistente «Chiedi a FIANCA Growth».
+        |
+        | Admin, editor e viewer: tutti e tre in sola lettura, perche' gli
+        | strumenti dell'assistente leggono e non scrivono. Il ruolo `client`
+        | e' escluso a tre livelli — dalla rotta, dal gateway AI
+        | (assertActorMayUseAi) e dagli strumenti, che filtrano su visibleTo.
+        | E' ridondante di proposito: questa e' la pagina da cui si legge
+        | tutto.
+        |
+        | Le conversazioni sono di chi le ha fatte: non esiste una rotta per
+        | leggere quelle di un altro utente, nemmeno per l'admin.
+        */
+        Route::get('/assistente', [AssistantController::class, 'index'])
+            ->name('assistant.index');
+        Route::post('/assistente', [AssistantController::class, 'ask'])
+            ->name('assistant.ask');
+        Route::post('/assistente/messaggi/{message}/giudizio', [AssistantController::class, 'feedback'])
+            ->whereNumber('message')
+            ->name('assistant.feedback');
+        Route::get('/assistente/{conversation}/esporta', [AssistantController::class, 'export'])
+            ->whereNumber('conversation')
+            ->name('assistant.export');
+        Route::delete('/assistente/{conversation}', [AssistantController::class, 'destroy'])
+            ->whereNumber('conversation')
+            ->name('assistant.destroy');
         Route::post('/dashboard/preset', [DashboardController::class, 'savePreset'])->name('dashboard.preset.save');
         Route::get('/dashboard/preset', [DashboardController::class, 'applyPreset'])->name('dashboard.preset.apply');
     });

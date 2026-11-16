@@ -446,6 +446,11 @@ da validare». Non sono stati verificati su fonte normativa:
 | **4.B.2** Guida, informativa privacy versionata, consenso AI dal cliente | fatta (i testi li scrive il committente dall'Area Configurazioni) |
 | **4.B.3** Richiesta di approfondimento dal cliente | fatta (diventa un avviso per lo studio, non una email) |
 | **5** Cruscotto staff per ruolo e filtri dell'elenco pratiche | fatta (otto widget, tutti filtrati su `visibleTo`; carico per operatore solo all'admin) |
+| **5-bis.A** PlanVarianceService, ore per azione, inserimento ore | fatta (i conti li fa PHP, non l'AI) |
+| **5-bis.B** Catalogo di 12 strumenti di lettura per l'assistente | fatta (il catalogo e' il limite; isolamento verificato su tutti) |
+| **5-bis.C** Orchestrazione, chat, cronologia, «dati usati», feedback, export | fatta (scelta JSON validata in PHP invece del function calling nativo: vedi docs/ASSISTENTE_AI.md) |
+| **5-bis.D** Livello 2: text-to-SQL su view `ai_v_*` | da fare |
+| **5-bis.E** Report programmati «programmato contro fatto» | da fare |
 
 ### Come si aggiunge una risorsa legata a un cliente
 

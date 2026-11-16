@@ -178,7 +178,7 @@ class AiGateway
                 $summary['documenti_allegati'] = count($request->documents);
             }
 
-            AiInteraction::create([
+            $interaction = AiInteraction::create([
                 'tenant_id' => $request->project->tenant_id ?? config('fianca.default_tenant', 'default'),
                 'project_id' => $request->project?->id,
                 'client_id' => $client?->id,
@@ -197,6 +197,14 @@ class AiGateway
                 'status' => $exception === null ? 'ok' : 'errore',
                 'error_message' => $exception?->getMessage(),
             ]);
+
+            // La risposta si porta dietro il riferimento alla riga appena
+            // scritta: e' l'unico modo di collegare il feedback dell'utente
+            // alla richiesta che lo ha prodotto senza cercare «l'ultima
+            // interazione», che con due richieste in parallelo sbaglia.
+            if ($response !== null) {
+                $response->interactionId = $interaction->id;
+            }
 
             $this->audit->log(
                 action: AuditAction::AiRequestSent,

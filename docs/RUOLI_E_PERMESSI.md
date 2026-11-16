@@ -64,6 +64,11 @@ Legenda: ● consentito · ○ solo sui clienti assegnati · ✗ negato
 | Export PDF/Word di una commessa | ● | ○ | ○ | ✗ |
 | Inviare email al cliente | ● | ○ | ✗ | ✗ |
 | Avviare elaborazioni AI | ● | ○ | ✗ | ✗ |
+| **Assistente AI** | | | | |
+| «Chiedi a FIANCA Growth» | ● | ○ | ○ | ✗ |
+| Leggere le conversazioni di un altro utente | ✗ | ✗ | ✗ | ✗ |
+| **Ore lavorate** | | | | |
+| Registrare, modificare, eliminare ore | ● | ○ | ✗ | ✗ |
 | **Cruscotto finanza agevolata** | | | | |
 | Cruscotto `/cruscotto` | ● | ○ | ○ | ✗ |
 | Carico per operatore | ● | ✗ | ✗ | ✗ |
@@ -226,6 +231,29 @@ puo' procedere. Aprirla richiede di scegliere fra bandi simili, controllare le
 scadenze e decidere da dove partire, e sono decisioni che il cliente non ha
 gli elementi per prendere.
 
+### L'assistente AI non legge il database
+
+Dice il nome di uno strumento e dei parametri; a eseguire la query e' PHP, che
+applica `visibleTo($user)`. Il catalogo (`ToolRegistry::CLASSES`) **e'** il
+limite di cio' che l'assistente sa fare: un nome che non e' li' non fa niente,
+qualunque cosa il prompt chieda.
+
+L'utente con cui le query vengono filtrate arriva dalla **sessione**, mai dal
+prompt: un messaggio che chiede di ignorare le istruzioni non ha niente su cui
+agire. `BaseTool::execute()` attraversa poi il risultato e solleva se ne esce
+un `client_id` non visibile — perche' uno strumento senza filtro produce una
+risposta plausibile, e quella non si nota.
+
+Il ruolo `client` e' escluso a tre livelli: rotta, gateway AI e strumenti.
+
+Le **conversazioni sono di chi le ha fatte**: nessuna rotta legge quelle di un
+altro utente, nemmeno per l'admin. Non e' una questione di permessi — le
+domande di un operatore sono il suo modo di lavorare, e renderle visibili ai
+colleghi trasformerebbe uno strumento in un registro di cosa chiede chi.
+L'audit delle chiamate resta in `ai_interactions`, dove l'admin lo vede.
+
+Dettagli in `docs/ASSISTENTE_AI.md`.
+
 ### Un numero aggregato e' comunque un dato
 
 Il cruscotto di finanza agevolata (`/cruscotto`) e' una pagina separata dalla
@@ -354,6 +382,9 @@ del flag.
 | `Security/UserProvisioningTest` | Assegnazioni, cambio ruolo, password forzata |
 | `Security/UserInvitationTest` | Inviti monouso, scadenza, revoca, manomissione del link |
 | `RoleAuthorizationTest` | Matrice ruolo × azione sui casi principali |
+| `Ai/AssistantToolIsolationTest` | **Assistente**: tutti gli strumenti provati senza parametri e con gli id di un'altra azienda, uno strumento scritto volutamente senza filtro, SQL e prompt injection negli argomenti |
+| `Ai/AssistantConversationTest` | Orchestrazione con provider finto: strumenti inventati scartati, dati filtrati in uscita dal server, conversazioni private, feedback, export |
+| `Monitoring/PlanVarianceTest` | Previsto contro effettivo su dati noti; registrazione ore e isolamento dell'azione |
 | `Grants/GrantDashboardTest` | Cruscotto: ogni contatore confrontato fra admin ed editor assegnato a una sola azienda, operatore senza clienti, carico solo all'admin, filtri e preset dell'elenco pratiche |
 | `ClientArea/ClientRequestTest` | Richieste del cliente: avviso per lo studio, isolamento della pratica indicata, limite alle richieste aperte, sopravvivenza al ricalcolo notturno |
 | `ClientArea/ClientNotificationTest` | Notifiche: deduplica, chiusura all'avviso rientrato, solo gli avvisi con messaggio cliente, digest giornaliero una volta sola, giro completo documento → notifica → caricamento → esito |
