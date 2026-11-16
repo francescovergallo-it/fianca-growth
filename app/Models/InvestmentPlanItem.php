@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
 
 /**
@@ -77,5 +78,31 @@ class InvestmentPlanItem extends Model
     public function quoteDocument(): BelongsTo
     {
         return $this->belongsTo(ClientDocument::class, 'quote_document_id');
+    }
+
+    /**
+     * Spese imputate a questa voce.
+     *
+     * @return HasMany<Expense, $this>
+     */
+    public function expenses(): HasMany
+    {
+        return $this->hasMany(Expense::class);
+    }
+
+    /**
+     * Quanto resta da fatturare su questa voce.
+     *
+     * E' il numero che alimenta le «fatture attese»: preventivo da 70.000,
+     * arrivata la prima fattura da 20.000, ne mancano 50.000. Senza questo,
+     * una voce con una fattura parziale sembrerebbe conclusa.
+     */
+    public function remainingToInvoice(): float
+    {
+        $invoiced = (float) $this->expenses()
+            ->whereNot('status', 'scartata')
+            ->sum('taxable_amount');
+
+        return max(0.0, (float) $this->planned_amount - $invoiced);
     }
 }

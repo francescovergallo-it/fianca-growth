@@ -7,6 +7,7 @@ use App\Http\Controllers\ClientDocumentController;
 use App\Http\Controllers\ComplianceController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DigitalChannelController;
+use App\Http\Controllers\ExpenseController;
 use App\Http\Controllers\GoogleWorkspaceController;
 use App\Http\Controllers\GrantApplicationController;
 use App\Http\Controllers\GrantProgramController;
@@ -254,6 +255,32 @@ Route::middleware('auth')->group(function () {
                 ->name('grant-applications.plan.index');
             Route::get('/pratiche/{grantApplication}/piano/confronto', [InvestmentPlanController::class, 'compare'])
                 ->name('grant-applications.plan.compare');
+        });
+
+        Route::middleware('role:admin,editor,viewer')->group(function () {
+            Route::get('/pratiche/{grantApplication}/spese', [ExpenseController::class, 'index'])
+                ->name('grant-applications.expenses.index');
+            Route::get('/pratiche/{grantApplication}/spese/{expense}/scarica', [ExpenseController::class, 'download'])
+                ->name('grant-applications.expenses.download');
+        });
+
+        Route::middleware('role:admin,editor')->group(function () {
+            Route::post('/pratiche/{grantApplication}/spese', [ExpenseController::class, 'store'])
+                ->name('grant-applications.expenses.store');
+            Route::post('/pratiche/{grantApplication}/spese/importa', [ExpenseController::class, 'importInvoice'])
+                ->name('grant-applications.expenses.import');
+            Route::post('/pratiche/{grantApplication}/spese/suggerimenti', [ExpenseController::class, 'refreshSuggestions'])
+                ->name('grant-applications.expenses.suggestions');
+            Route::put('/pratiche/{grantApplication}/spese/{expense}', [ExpenseController::class, 'update'])
+                ->name('grant-applications.expenses.update');
+            Route::post('/pratiche/{grantApplication}/spese/{expense}/conferma', [ExpenseController::class, 'confirm'])
+                ->name('grant-applications.expenses.confirm');
+            Route::post('/pratiche/{grantApplication}/spese/{expense}/scarta', [ExpenseController::class, 'discard'])
+                ->name('grant-applications.expenses.discard');
+            Route::post('/pratiche/{grantApplication}/spese/{expense}/suggerimento', [ExpenseController::class, 'acceptSuggestion'])
+                ->name('grant-applications.expenses.accept-suggestion');
+            Route::post('/pratiche/{grantApplication}/spese/{expense}/pagamenti', [ExpenseController::class, 'addPayment'])
+                ->name('grant-applications.expenses.payments.store');
         });
 
         Route::middleware('role:admin,editor')->group(function () {

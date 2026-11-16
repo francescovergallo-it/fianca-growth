@@ -56,6 +56,7 @@ use Illuminate\Support\Collection;
  * @property-read Collection<int, GrantApplicationStatusChange> $statusHistory
  * @property-read Collection<int, GrantApplicationDocument> $documents
  * @property-read Collection<int, GrantApplicationCumulation> $cumulations
+ * @property-read Collection<int, Expense> $expenses
  * @property-read Collection<int, InvestmentPlanVersion> $planVersions
  * @property-read InvestmentPlanVersion|null $currentPlanVersion
  */
@@ -156,6 +157,18 @@ class GrantApplication extends Model
     public function cumulations(): HasMany
     {
         return $this->hasMany(GrantApplicationCumulation::class);
+    }
+
+    /**
+     * Spese della pratica, dalla fattura piu' recente.
+     *
+     * @return HasMany<Expense, $this>
+     */
+    public function expenses(): HasMany
+    {
+        return $this->hasMany(Expense::class)
+            ->orderByDesc('invoice_date')
+            ->orderByDesc('id');
     }
 
     /**

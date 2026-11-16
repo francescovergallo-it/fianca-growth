@@ -22,6 +22,8 @@ use App\Models\GrantApplication;
  */
 class GrantApplicationStateMachine
 {
+    public function __construct(private readonly CompassService $compass) {}
+
     /**
      * Mappa delle transizioni ammesse.
      *
@@ -209,16 +211,32 @@ class GrantApplicationStateMachine
      */
     private function blockersForFinalReport(GrantApplication $application): array
     {
+        $blockers = [];
+
         $missing = $this->missingMandatoryDocuments($application, GrantPhase::FinalReport);
 
         if ($missing !== []) {
-            return [
-                'Mancano documenti obbligatori della rendicontazione finale: '
-                    .implode(', ', $missing).'.',
-            ];
+            $blockers[] = 'Mancano documenti obbligatori della rendicontazione finale: '
+                .implode(', ', $missing).'.';
         }
 
-        return [];
+        /*
+         * Le regole BLOCCANTI del bando fermano qui, e solo qui.
+         *
+         * Non alla registrazione di una spesa: una spesa si registra sempre,
+         * anche se sfora, perche' nasconderla renderebbe la bussola inutile
+         * proprio quando serve. E non alla presentazione della domanda: in
+         * quel momento il piano e' un'ipotesi e le spese non esistono ancora.
+         *
+         * E' alla rendicontazione finale che una quota minima violata diventa
+         * un importo non ammissibile: fermarsi prima di inviare e' l'ultimo
+         * momento utile per rimediare.
+         */
+        foreach ($this->compass->blockingViolations($application) as $violation) {
+            $blockers[] = $violation;
+        }
+
+        return $blockers;
     }
 
     /**

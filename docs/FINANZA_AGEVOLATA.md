@@ -410,7 +410,7 @@ da validare». Non sono stati verificati su fonte normativa:
 | 3.2 Pratica, ciclo di vita, migrazione dati | fatta |
 | 3.5 Archivio documentale — tabelle e riuso automatico | tabelle e motore di riuso fatti; caricamento, download e verifica nella parte successiva |
 | 3.3 Piano investimenti e varianti | fatta (import da Excel e estrazione AI dalla domanda: predisposti `source` e bozze, implementazione nella parte successiva) |
-| 3.4 Spese e bussola | da fare |
+| 3.4 Spese e bussola | fatta (import XML/P7M, suggerimento capitolo, pagamenti, verifica regole; estrazione AI da PDF e import massivo da Drive nella parte successiva) |
 | 3.6 Scheda azienda | da fare |
 | 3.7 Avvisi | da fare |
 | 3.8 Rendicontazione | da fare |
@@ -501,3 +501,113 @@ verso chi guarda l'altro.
 capitolo di spesa deve appartenere al bando *di questa pratica* (altrimenti la
 bussola calcolerebbe quote su categorie estranee) e il fornitore deve essere in
 anagrafica *di questa azienda*.
+
+---
+
+## 10. La bussola: come si leggono i numeri
+
+Tre numeri distinti per capitolo, e la distinzione è il punto.
+
+| Numero | Cosa contiene | Perché separato |
+| --- | --- | --- |
+| **Confermato** | spese in stato `confermata` o `rendicontata` | È l'unico su cui si può contare: una persona le ha verificate. |
+| **In verifica** | spese `caricata` o `da_verificare` | Sapere che ci sono cambia la lettura: «siamo al 60%» e «siamo al 60% più un 15% in verifica» portano a decisioni diverse. |
+| **Atteso** | quanto resta da fatturare sulle voci di piano | Un preventivo da 70.000 € con una fattura da 20.000 € non è una voce conclusa: ne mancano 50.000. |
+
+Il **residuo** si calcola sul confermato. Se includesse le spese in verifica,
+una spesa poi scartata farebbe risultare speso un importo che non è
+ammissibile.
+
+L'importo che conta è l'**ammissibile** quando è indicato, altrimenti
+l'imponibile. **Il totale documento non si usa mai**: l'IVA di norma non è
+ammissibile, e sommare i totali gonfierebbe la bussola di circa un quinto.
+
+Le spese **senza capitolo** — quelle appena importate — non entrano in nessun
+capitolo, ma vengono dichiarate a parte: tacerle farebbe sembrare che i totali
+non quadrino senza che nessuno capisca perché.
+
+### Le regole si verificano sulla proiezione, non sul confermato
+
+Al 30% dell'investimento ogni quota minima risulterebbe violata, e l'operatore
+si troverebbe allarmi rossi su una pratica che sta andando bene. Il riferimento
+è il **massimo fra previsto in piano e confermato** per ciascun capitolo: il
+piano quando le spese non sono ancora arrivate, il consuntivo quando il piano
+è già stato superato nei fatti.
+
+### Il numero accanto al messaggio
+
+«Innovazione è sotto soglia» non dice cosa fare. «Mancano circa 8.889 €» sì.
+
+Il mancante si calcola sul totale **proiettato**, tenendo conto che aggiungere
+spesa alza anche il totale:
+
+```
+(importo + x) / (totale + x) = quota   ->   x = (quota * totale - importo) / (1 - quota)
+```
+
+Con 2.000 € su 100.000 € e una quota minima del 10% non bastano 8.000 €:
+servono 8.888,89 €.
+
+### Dove le regole fermano la pratica, e dove no
+
+| Momento | Comportamento | Perché |
+| --- | --- | --- |
+| Registrazione di una spesa | **Non blocca mai** | Una spesa si registra sempre, anche se sfora: nasconderla renderebbe la bussola inutile proprio quando serve. |
+| Presentazione della domanda | **Non blocca** | Il piano è un'ipotesi e le spese non esistono ancora. |
+| Passaggio a rendicontazione finale | **Blocca** se una regola `blocking` è violata | È il momento in cui una quota violata diventa un importo non ammissibile, e l'ultimo utile per rimediare. |
+
+Una regola **senza il suo parametro** non viene ignorata: viene segnalata come
+«non verificata». Tacerla la farebbe sembrare rispettata, che è il caso
+peggiore.
+
+### Il suggerimento del capitolo propone, non decide
+
+`suggested_category_id` e `grant_expense_category_id` sono colonne distinte: la
+prima è ciò che il sistema propone, la seconda ciò che una persona ha
+confermato. Tenerle insieme renderebbe impossibile distinguere una
+classificazione verificata da una indovinata.
+
+Due segnali, in ordine di affidabilità:
+
+1. **Il fornitore previsto in piano** (confidenza 0,8, configurabile). Nessuna
+   AI, nessun dato che esce. Se lo stesso fornitore serve due capitoli diversi,
+   non si indovina: meglio nessun suggerimento che uno sbagliato.
+2. **Le parole delle descrizioni di riga**, confrontate con il nome del
+   capitolo e con le voci di piano. Confidenza limitata a 0,75: una
+   corrispondenza testuale non deve mai sembrare tanto sicura quanto il
+   fornitore previsto.
+
+Sotto `finanza.expense_suggestion.min_confidence` il suggerimento **non si
+mostra**: uno debole porta l'operatore a confermare senza guardare.
+
+Accettare il suggerimento è un'azione esplicita, e **non conferma la spesa**:
+assegnare il capitolo e confermare sono due passaggi separati.
+
+### Import FatturaPA: nessuna AI
+
+Il contenuto di una fattura elettronica è già strutturato. Fornitore, numero,
+data, righe e totali si leggono dall'XML (il `.p7m` viene scompattato con
+OpenSSL dal parser già in uso). Mandare a un modello dati che si leggono con un
+parser significherebbe far uscire la contabilità di un'azienda senza alcun
+guadagno.
+
+L'**originale si conserva** sul disco privato: in sede di controllo l'ente
+chiede il file firmato, non i dati che ne abbiamo estratto.
+
+I **duplicati** si riconoscono per hash del file, oppure per fornitore + numero
++ anno. Si **segnalano senza bloccare**: una nota di credito può portare lo
+stesso numero, e impedirne il salvataggio renderebbe impossibile registrarla.
+
+### Pagamenti
+
+Una fattura non pagata non si rendiconta, e scoprirlo in sede di SAL significa
+rifare il lavoro. I pagamenti sono una tabella e non un flag «pagata sì/no»
+perché i pagamenti rateali sono la norma.
+
+`has_grant_reference` registra se la causale riporta il CUP. Alcuni bandi lo
+pretendono, e scoprirlo in rendicontazione è troppo tardi per rifare il
+bonifico.
+
+Il confronto «fattura saldata» usa il **totale documento**, non l'imponibile:
+il bonifico comprende l'IVA. C'è una tolleranza di un centesimo per gli
+arrotondamenti sulle rate.

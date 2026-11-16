@@ -31,7 +31,7 @@ use Illuminate\Support\Carbon;
  * @property string|null $threshold_group
  * @property int $sort_order
  * @property bool $is_active
- * @property ValidationState $validation_state
+ * @property ValidationState|null $validation_state
  * @property int|null $validated_by
  * @property Carbon|null $validated_at
  * @property-read GrantProgram|null $program

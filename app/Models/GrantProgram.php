@@ -44,7 +44,10 @@ use Illuminate\Support\Collection;
  * @property array<int, string>|null $need_categories
  * @property array<int, string>|null $tags
  * @property string|null $notes
- * @property ValidationState $validation_state
+ * Puo' essere null quando il modello e' stato caricato con un sottoinsieme
+ * di colonne: il codice che la legge deve trattarla come assente, non come
+ * validata.
+ * @property ValidationState|null $validation_state
  * @property int|null $validated_by
  * @property Carbon|null $validated_at
  * @property string|null $google_drive_folder_id
@@ -196,13 +199,16 @@ class GrantProgram extends Model
      */
     public function hasUnvalidatedRules(): bool
     {
-        if (! $this->validation_state->isValidated()) {
+        // Fail-closed: uno stato assente (colonna non caricata, riga vecchia)
+        // vale come «da validare». Il contrario rassicurerebbe su un dato che
+        // nessuno ha verificato.
+        if (! ($this->validation_state?->isValidated() ?? false)) {
             return true;
         }
 
         foreach ([$this->rules, $this->expenseCategories, $this->aidIntensities] as $related) {
             foreach ($related as $item) {
-                if (! $item->validation_state->isValidated()) {
+                if (! ($item->validation_state?->isValidated() ?? false)) {
                     return true;
                 }
             }

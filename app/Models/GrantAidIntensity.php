@@ -23,7 +23,7 @@ use Illuminate\Support\Carbon;
  * @property float|null $percentage
  * @property float|null $max_amount
  * @property string|null $notes
- * @property ValidationState $validation_state
+ * @property ValidationState|null $validation_state
  * @property int|null $validated_by
  * @property Carbon|null $validated_at
  * @property-read GrantProgram|null $program
