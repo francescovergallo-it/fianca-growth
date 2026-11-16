@@ -1,0 +1,707 @@
+<?php
+
+namespace App\Services\Alerts;
+
+use App\Enums\AlertType;
+use App\Enums\ExpenseStatus;
+use App\Enums\GrantApplicationStatus;
+use App\Enums\GrantProgramStatus;
+use App\Enums\RuleSeverity;
+use App\Models\Alert;
+use App\Models\Client;
+use App\Models\ClientDocument;
+use App\Models\GrantApplication;
+use App\Models\GrantApplicationDocument;
+use App\Models\GrantProgram;
+use App\Models\User;
+use App\Services\Grants\CompanyProfileService;
+use App\Services\Grants\CompassService;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
+use RuntimeException;
+
+/**
+ * Generazione e gestione degli avvisi.
+ *
+ * Tre scelte che determinano se la pagina degli avvisi resterà utile o verrà
+ * ignorata dopo una settimana.
+ *
+ * 1. **Deduplica per `dedupe_key`.** Un comando giornaliero senza deduplica
+ *    riempirebbe la pagina di copie dello stesso avviso, e nessuno la
+ *    guarderebbe più. La chiave è unica fra gli avvisi APERTI: un avviso
+ *    risolto e poi ripresentatosi deve poter rinascere, altrimenti un
+ *    documento scaduto di nuovo non verrebbe segnalato.
+ *
+ * 2. **Chiusura automatica degli avvisi rientrati.** Se la condizione che ha
+ *    generato l'avviso non c'è più, l'avviso si chiude da sé. Lasciarlo
+ *    aperto obbligherebbe a chiuderne a mano decine ogni settimana, e il
+ *    primo che si smette di chiudere rende sospetta tutta la lista.
+ *
+ * 3. **Il cliente vede solo ciò che ha un messaggio per lui.** Girare
+ *    «pratica ferma da 50 giorni» al cliente produce ansia senza dargli nulla
+ *    da fare.
+ *
+ * Le soglie — giorni di preavviso, giorni di stallo — stanno in
+ * `config/finanza.php`.
+ */
+class AlertEngine
+{
+    public function __construct(
+        private readonly CompassService $compass,
+        private readonly CompanyProfileService $profile,
+    ) {}
+
+    /**
+     * Crea o aggiorna un avviso.
+     *
+     * Idempotente sulla `dedupe_key`: chiamarlo due volte con la stessa
+     * chiave aggiorna l'avviso esistente invece di crearne un altro.
+     *
+     * @param  array<string, mixed>  $attributes
+     */
+    public function raise(
+        AlertType $type,
+        string $dedupeKey,
+        int $clientId,
+        string $staffMessage,
+        array $attributes = [],
+    ): Alert {
+        return DB::transaction(function () use ($type, $dedupeKey, $clientId, $staffMessage, $attributes): Alert {
+            $existing = Alert::query()
+                ->where('dedupe_key', $dedupeKey)
+                ->open()
+                ->first();
+
+            if ($existing !== null) {
+                // Il messaggio si aggiorna: «mancano 8.000 euro» diventa
+                // «mancano 3.000 euro» mano a mano che la situazione cambia.
+                // Lo stato e l'assegnazione NON si toccano: il lavoro già
+                // fatto su quell'avviso non va perso.
+                $existing->update([
+                    'staff_message' => $staffMessage,
+                    'client_message' => $attributes['client_message'] ?? $existing->client_message,
+                    'severity' => $attributes['severity'] ?? $existing->severity,
+                    'due_date' => $attributes['due_date'] ?? $existing->due_date,
+                    'context' => $attributes['context'] ?? $existing->context,
+                ]);
+
+                return $existing->refresh();
+            }
+
+            return Alert::query()->create([
+                'tenant_id' => $attributes['tenant_id'] ?? 'default',
+                'client_id' => $clientId,
+                'grant_application_id' => $attributes['grant_application_id'] ?? null,
+                'type' => $type,
+                'severity' => $attributes['severity'] ?? $type->defaultSeverity(),
+                'staff_message' => $staffMessage,
+                'client_message' => $attributes['client_message'] ?? null,
+                'due_date' => $attributes['due_date'] ?? null,
+                'status' => Alert::STATUS_OPEN,
+                'assigned_to' => $attributes['assigned_to'] ?? null,
+                'dedupe_key' => $dedupeKey,
+                'context' => $attributes['context'] ?? null,
+            ]);
+        });
+    }
+
+    /**
+     * Chiude gli avvisi la cui condizione è rientrata.
+     *
+     * Si passano le chiavi ANCORA valide: tutto il resto, fra gli avvisi
+     * schedulati aperti, si chiude. È il meccanismo che tiene la lista
+     * credibile senza lavoro manuale.
+     *
+     * @param  array<int, string>  $stillValidKeys
+     * @return int numero di avvisi chiusi
+     */
+    public function closeResolved(array $stillValidKeys, ?int $clientId = null): int
+    {
+        $scheduledTypes = array_map(
+            fn (AlertType $type): string => $type->value,
+            AlertType::scheduled()
+        );
+
+        return Alert::query()
+            ->open()
+            ->whereIn('type', $scheduledTypes)
+            ->when($clientId !== null, fn ($query) => $query->where('client_id', $clientId))
+            ->when($stillValidKeys !== [], fn ($query) => $query->whereNotIn('dedupe_key', $stillValidKeys))
+            ->update([
+                'status' => Alert::STATUS_RESOLVED,
+                'resolution_note' => 'Condizione rientrata: chiuso automaticamente.',
+                'resolved_at' => Carbon::now(),
+            ]);
+    }
+
+    /**
+     * Ricalcola tutti gli avvisi schedulati.
+     *
+     * @return array{raised: int, closed: int}
+     */
+    public function refreshAll(): array
+    {
+        $validKeys = [];
+        $raised = 0;
+
+        foreach (Client::query()->cursor() as $client) {
+            foreach ($this->forClient($client) as $key) {
+                $validKeys[] = $key;
+                $raised++;
+            }
+        }
+
+        // Gli sportelli in chiusura non dipendono da un cliente: si valutano
+        // una volta, sui bandi.
+        foreach ($this->forPrograms() as $key) {
+            $validKeys[] = $key;
+            $raised++;
+        }
+
+        $closed = $this->closeResolved($validKeys);
+
+        return ['raised' => $raised, 'closed' => $closed];
+    }
+
+    /**
+     * Avvisi schedulati per un cliente.
+     *
+     * @return array<int, string> le chiavi di deduplica generate
+     */
+    public function forClient(Client $client): array
+    {
+        $keys = [];
+
+        foreach ($this->documentAlerts($client) as $key) {
+            $keys[] = $key;
+        }
+
+        foreach ($this->deMinimisAlerts($client) as $key) {
+            $keys[] = $key;
+        }
+
+        $applications = GrantApplication::query()
+            ->where('client_id', $client->id)
+            ->with(['program', 'documents', 'owner'])
+            ->get();
+
+        foreach ($applications as $application) {
+            foreach ($this->applicationAlerts($application) as $key) {
+                $keys[] = $key;
+            }
+        }
+
+        return $keys;
+    }
+
+    /**
+     * Documenti in scadenza e scaduti.
+     *
+     * @return array<int, string>
+     */
+    private function documentAlerts(Client $client): array
+    {
+        $keys = [];
+        $leadDays = (int) config('finanza.alerts.lead_days.document_expiry', 30);
+
+        $documents = ClientDocument::query()
+            ->where('client_id', $client->id)
+            ->current()
+            ->whereNotNull('expires_at')
+            ->with('documentType')
+            ->get();
+
+        foreach ($documents as $document) {
+            $days = $document->daysToExpiry();
+
+            if ($days === null) {
+                continue;
+            }
+
+            if ($days < 0) {
+                $key = "document_expired:{$document->id}";
+
+                $this->raise(
+                    AlertType::DocumentExpired,
+                    $key,
+                    (int) $client->id,
+                    sprintf(
+                        '%s è scaduto il %s: i requisiti che lo usano non sono più soddisfatti.',
+                        $document->title,
+                        $document->expires_at?->format('d/m/Y') ?? ''
+                    ),
+                    [
+                        'tenant_id' => $client->tenant_id ?? 'default',
+                        'due_date' => $document->expires_at,
+                        // Il cliente deve agire: un testo per lui ci va.
+                        'client_message' => sprintf(
+                            'Il documento «%s» è scaduto. Ci serve una versione aggiornata.',
+                            $document->title
+                        ),
+                        'context' => ['client_document_id' => $document->id],
+                    ]
+                );
+
+                $keys[] = $key;
+
+                continue;
+            }
+
+            if ($days <= $leadDays) {
+                $key = "document_expiring:{$document->id}";
+
+                $this->raise(
+                    AlertType::DocumentExpiring,
+                    $key,
+                    (int) $client->id,
+                    sprintf(
+                        '%s scade il %s (fra %d giorni).',
+                        $document->title,
+                        $document->expires_at?->format('d/m/Y') ?? '',
+                        $days
+                    ),
+                    [
+                        'tenant_id' => $client->tenant_id ?? 'default',
+                        'due_date' => $document->expires_at,
+                        'client_message' => sprintf(
+                            'Il documento «%s» scade il %s: conviene aggiornarlo prima.',
+                            $document->title,
+                            $document->expires_at?->format('d/m/Y') ?? ''
+                        ),
+                        'context' => ['client_document_id' => $document->id, 'days' => $days],
+                    ]
+                );
+
+                $keys[] = $key;
+            }
+        }
+
+        return $keys;
+    }
+
+    /**
+     * Plafond de minimis.
+     *
+     * @return array<int, string>
+     */
+    private function deMinimisAlerts(Client $client): array
+    {
+        $keys = [];
+
+        foreach ($this->profile->deMinimisStatus($client) as $sector => $status) {
+            if ($status['exceeded']) {
+                $key = "de_minimis_exceeded:{$client->id}:{$sector}";
+
+                $this->raise(
+                    AlertType::DeMinimisExceeded,
+                    $key,
+                    (int) $client->id,
+                    sprintf(
+                        'Plafond de minimis %s superato: %s EUR su un massimale di %s EUR '
+                        .'negli ultimi %d mesi. Verifica il registro degli aiuti.',
+                        $status['sector_label'],
+                        number_format($status['used'], 0, ',', '.'),
+                        number_format($status['ceiling'], 0, ',', '.'),
+                        $status['period_months']
+                    ),
+                    [
+                        'tenant_id' => $client->tenant_id ?? 'default',
+                        'context' => $status,
+                    ]
+                );
+
+                $keys[] = $key;
+
+                continue;
+            }
+
+            if ($status['near_ceiling']) {
+                $key = "de_minimis_near:{$client->id}:{$sector}";
+
+                $this->raise(
+                    AlertType::DeMinimisNearCeiling,
+                    $key,
+                    (int) $client->id,
+                    sprintf(
+                        'Plafond de minimis %s al %s%%: restano circa %s EUR.',
+                        $status['sector_label'],
+                        number_format($status['used_percent'], 1, ',', '.'),
+                        number_format($status['remaining'], 0, ',', '.')
+                    ),
+                    [
+                        'tenant_id' => $client->tenant_id ?? 'default',
+                        'context' => $status,
+                    ]
+                );
+
+                $keys[] = $key;
+            }
+        }
+
+        return $keys;
+    }
+
+    /**
+     * Avvisi su una pratica.
+     *
+     * @return array<int, string>
+     */
+    public function applicationAlerts(GrantApplication $application): array
+    {
+        $keys = [];
+        $clientId = (int) $application->client_id;
+        $tenantId = $application->tenant_id ?? 'default';
+        $code = $application->code ?? ('#'.$application->id);
+
+        // Le pratiche chiuse non generano avvisi: non c'è niente da fare.
+        if ($application->status->isTerminal()) {
+            return [];
+        }
+
+        // --- Scadenze della pratica ---
+        $leadDays = (int) config('finanza.alerts.lead_days.application_deadline', 30);
+
+        $deadlines = [
+            'interim_report_due_date' => 'Scadenza SAL',
+            'final_reporting_due_date' => 'Rendicontazione finale',
+            'investment_end_date' => 'Fine investimento',
+        ];
+
+        foreach ($deadlines as $field => $label) {
+            $date = $application->{$field};
+
+            if ($date === null) {
+                continue;
+            }
+
+            $days = (int) Carbon::today()->diffInDays($date, false);
+
+            if ($days > $leadDays) {
+                continue;
+            }
+
+            $key = "application_deadline:{$application->id}:{$field}";
+
+            $this->raise(
+                AlertType::ApplicationDeadline,
+                $key,
+                $clientId,
+                $days < 0
+                    ? sprintf('%s della pratica %s è passata il %s.', $label, $code, $date->format('d/m/Y'))
+                    : sprintf('%s della pratica %s: %s (fra %d giorni).', $label, $code, $date->format('d/m/Y'), $days),
+                [
+                    'tenant_id' => $tenantId,
+                    'grant_application_id' => $application->id,
+                    'due_date' => $date,
+                    'assigned_to' => $application->owner_user_id,
+                    'severity' => $days < 0 ? RuleSeverity::Blocking : RuleSeverity::Warning,
+                    'context' => ['field' => $field, 'days' => $days],
+                ]
+            );
+
+            $keys[] = $key;
+        }
+
+        // --- Pratica ferma ---
+        $staleDays = (int) config('finanza.alerts.stale_application_days', 45);
+        $daysInStatus = $application->daysInCurrentStatus();
+
+        if ($daysInStatus >= $staleDays) {
+            $key = "stale_application:{$application->id}";
+
+            $this->raise(
+                AlertType::StaleApplication,
+                $key,
+                $clientId,
+                sprintf(
+                    'La pratica %s è nello stato «%s» da %d giorni.',
+                    $code,
+                    $application->status->label(),
+                    $daysInStatus
+                ),
+                [
+                    'tenant_id' => $tenantId,
+                    'grant_application_id' => $application->id,
+                    'assigned_to' => $application->owner_user_id,
+                    // NESSUN messaggio cliente: «la vostra pratica è ferma da
+                    // 50 giorni» produce ansia senza dare nulla da fare, e il
+                    // motivo spesso è l'ente, non lo studio.
+                    'context' => ['days' => $daysInStatus, 'status' => $application->status->value],
+                ]
+            );
+
+            $keys[] = $key;
+        }
+
+        // --- Documenti obbligatori mancanti nella fase corrente ---
+        $phase = $application->status->documentPhase();
+
+        if ($phase !== null) {
+            $missing = $application->documents
+                ->where('phase', $phase)
+                ->where('is_mandatory', true)
+                ->filter(fn (GrantApplicationDocument $document): bool => ! $document->isSatisfied());
+
+            if ($missing->isNotEmpty()) {
+                $key = "missing_documents:{$application->id}:{$phase->value}";
+
+                $titles = $missing->map(
+                    fn (GrantApplicationDocument $document): string => $document->displayTitle()
+                )->all();
+
+                $this->raise(
+                    AlertType::MissingMandatoryDocuments,
+                    $key,
+                    $clientId,
+                    sprintf(
+                        'Pratica %s, fase %s: mancano %s.',
+                        $code,
+                        $phase->label(),
+                        implode(', ', $titles)
+                    ),
+                    [
+                        'tenant_id' => $tenantId,
+                        'grant_application_id' => $application->id,
+                        'assigned_to' => $application->owner_user_id,
+                        // Qui il cliente può agire: i documenti li ha lui.
+                        'client_message' => sprintf(
+                            'Per procedere ci servono questi documenti: %s.',
+                            implode(', ', $titles)
+                        ),
+                        'context' => ['phase' => $phase->value, 'documents' => $titles],
+                    ]
+                );
+
+                $keys[] = $key;
+            }
+        }
+
+        // --- Regole del bando, spese e pagamenti ---
+        // Solo da quando l'ente ha concesso: prima il piano è un'ipotesi, e
+        // segnalare una quota non rispettata su un'ipotesi è rumore.
+        if ($application->status->isGranted()) {
+            foreach ($this->compassAlerts($application, $clientId, $tenantId, $code) as $key) {
+                $keys[] = $key;
+            }
+        }
+
+        return $keys;
+    }
+
+    /**
+     * Avvisi che derivano dalla bussola.
+     *
+     * @return array<int, string>
+     */
+    private function compassAlerts(
+        GrantApplication $application,
+        int $clientId,
+        string $tenantId,
+        string $code,
+    ): array {
+        $keys = [];
+        $compass = $this->compass->forApplication($application);
+
+        foreach ($compass['rules'] as $rule) {
+            if ($rule['satisfied']) {
+                continue;
+            }
+
+            $key = "grant_rule:{$application->id}:{$rule['rule_id']}";
+
+            $this->raise(
+                AlertType::GrantRuleViolated,
+                $key,
+                $clientId,
+                sprintf('Pratica %s: %s %s', $code, $rule['message'], (string) $rule['detail']),
+                [
+                    'tenant_id' => $tenantId,
+                    'grant_application_id' => $application->id,
+                    'assigned_to' => $application->owner_user_id,
+                    'severity' => $rule['blocks_progress'] ? RuleSeverity::Blocking : RuleSeverity::Warning,
+                    'context' => $rule,
+                ]
+            );
+
+            $keys[] = $key;
+        }
+
+        foreach ($compass['payments']['unpaid'] as $unpaid) {
+            $key = "unpaid_invoice:{$unpaid['expense_id']}";
+
+            $this->raise(
+                AlertType::UnpaidInvoice,
+                $key,
+                $clientId,
+                sprintf(
+                    'Pratica %s: la fattura %s non risulta saldata (mancano %s EUR). '
+                    .'Una fattura non pagata non si rendiconta.',
+                    $code,
+                    $unpaid['invoice_number'] ?? '(senza numero)',
+                    number_format($unpaid['missing_amount'], 2, ',', '.')
+                ),
+                [
+                    'tenant_id' => $tenantId,
+                    'grant_application_id' => $application->id,
+                    'assigned_to' => $application->owner_user_id,
+                    'context' => $unpaid,
+                ]
+            );
+
+            $keys[] = $key;
+        }
+
+        // Spese senza capitolo: non entrano nella bussola, e restare senza è
+        // il modo più silenzioso di perdere un importo ammissibile.
+        $unclassified = $application->expenses()
+            ->whereNull('grant_expense_category_id')
+            ->whereNot('status', ExpenseStatus::Scartata->value)
+            ->count();
+
+        if ($unclassified > 0) {
+            $key = "expense_without_category:{$application->id}";
+
+            $this->raise(
+                AlertType::ExpenseWithoutCategory,
+                $key,
+                $clientId,
+                sprintf(
+                    'Pratica %s: %d spese senza capitolo. Non entrano nei totali della bussola.',
+                    $code,
+                    $unclassified
+                ),
+                [
+                    'tenant_id' => $tenantId,
+                    'grant_application_id' => $application->id,
+                    'assigned_to' => $application->owner_user_id,
+                    'context' => ['count' => $unclassified],
+                ]
+            );
+
+            $keys[] = $key;
+        }
+
+        return $keys;
+    }
+
+    /**
+     * Sportelli in chiusura.
+     *
+     * Non dipendono da un cliente: l'avviso serve allo studio per decidere se
+     * presentare domande prima della scadenza. Si attacca comunque a un
+     * client_id perché la tabella lo richiede, quindi si genera per i clienti
+     * con opportunità aperte su quel bando — in questa fase, per nessuno: le
+     * opportunità arrivano con §3.9.
+     *
+     * @return array<int, string>
+     */
+    private function forPrograms(): array
+    {
+        $leadDays = (int) config('finanza.alerts.lead_days.program_window_closing', 15);
+        $keys = [];
+
+        $closing = GrantProgram::query()
+            ->where('is_active', true)
+            ->where('status', GrantProgramStatus::Open->value)
+            ->whereNotNull('window_closes_at')
+            ->whereBetween('window_closes_at', [
+                Carbon::today()->toDateString(),
+                Carbon::today()->addDays($leadDays)->toDateString(),
+            ])
+            ->get();
+
+        foreach ($closing as $program) {
+            // Le pratiche non ancora presentate su quel bando: sono quelle
+            // che rischiano di perdere la finestra.
+            $applications = GrantApplication::query()
+                ->where('grant_program_id', $program->id)
+                ->whereIn('status', [
+                    GrantApplicationStatus::Richiesta->value,
+                    GrantApplicationStatus::ValutazionePreliminare->value,
+                    GrantApplicationStatus::InPreparazione->value,
+                ])
+                ->get();
+
+            foreach ($applications as $application) {
+                $key = "program_window:{$application->id}";
+
+                $this->raise(
+                    AlertType::ProgramWindowClosing,
+                    $key,
+                    (int) $application->client_id,
+                    sprintf(
+                        'Lo sportello del bando %s chiude il %s e la pratica %s non è ancora presentata.',
+                        $program->name,
+                        $program->window_closes_at?->format('d/m/Y') ?? '',
+                        $application->code ?? ('#'.$application->id)
+                    ),
+                    [
+                        'tenant_id' => $application->tenant_id ?? 'default',
+                        'grant_application_id' => $application->id,
+                        'due_date' => $program->window_closes_at,
+                        'assigned_to' => $application->owner_user_id,
+                        'severity' => RuleSeverity::Blocking,
+                        'context' => ['grant_program_id' => $program->id],
+                    ]
+                );
+
+                $keys[] = $key;
+            }
+        }
+
+        return $keys;
+    }
+
+    // ------------------------------------------------------------------
+    // Gestione
+    // ------------------------------------------------------------------
+
+    public function take(Alert $alert, User $actor): Alert
+    {
+        $alert->update([
+            'status' => Alert::STATUS_TAKEN,
+            'assigned_to' => $actor->id,
+        ]);
+
+        return $alert->refresh();
+    }
+
+    public function resolve(Alert $alert, User $actor, ?string $note = null): Alert
+    {
+        $alert->update([
+            'status' => Alert::STATUS_RESOLVED,
+            'resolution_note' => $note,
+            'resolved_by' => $actor->id,
+            'resolved_at' => Carbon::now(),
+        ]);
+
+        return $alert->refresh();
+    }
+
+    /**
+     * Ignora un avviso.
+     *
+     * La motivazione è OBBLIGATORIA: un avviso ignorato senza spiegazione
+     * ricomparirà domani con la stessa faccia, e chi lo trova non saprà che
+     * era già stato valutato.
+     */
+    public function ignore(Alert $alert, User $actor, string $reason): Alert
+    {
+        $reason = trim($reason);
+
+        if ($reason === '') {
+            throw new RuntimeException(
+                'Indica perché l\'avviso si può ignorare: senza, chi lo ritrova non sa che è già stato valutato.'
+            );
+        }
+
+        $alert->update([
+            'status' => Alert::STATUS_IGNORED,
+            'resolution_note' => $reason,
+            'resolved_by' => $actor->id,
+            'resolved_at' => Carbon::now(),
+        ]);
+
+        return $alert->refresh();
+    }
+}

@@ -18,6 +18,18 @@
         </include>
     </source>
     <php>
+        <!--
+            La suite completa supera i 128 MB predefiniti di PHP: con oltre
+            400 test, ciascuno con il suo database in memoria e il container
+            ricostruito, il limite si raggiunge a metà esecuzione e l'errore
+            non somiglia a un problema di memoria.
+
+            Si imposta qui e non con un flag sulla riga di comando perché
+            `php artisan test` deve funzionare per chiunque, senza che debba
+            ricordarselo.
+        -->
+        <ini name="memory_limit" value="512M"/>
+
         <env name="APP_ENV" value="testing"/>
         <env name="APP_MAINTENANCE_DRIVER" value="file"/>
         <env name="BCRYPT_ROUNDS" value="4"/>

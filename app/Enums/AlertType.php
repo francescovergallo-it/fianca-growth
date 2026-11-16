@@ -1,0 +1,134 @@
+<?php
+
+namespace App\Enums;
+
+/**
+ * Tipi di avviso.
+ *
+ * Enum e non stringhe libere: i filtri della pagina si generano da qui, e un
+ * errore di battitura creerebbe un tipo fantasma che nessuno cerca mai.
+ *
+ * Ogni tipo dichiara se è generato da un EVENTO (una spesa confermata, un
+ * documento caricato) o da un controllo SCHEDULATO (scadenze, pratiche ferme).
+ * La distinzione serve al comando giornaliero, che deve rigenerare solo i
+ * secondi: rigenerare quelli a evento li duplicherebbe.
+ */
+enum AlertType: string
+{
+    // Scadenze (schedulati)
+    case DocumentExpiring = 'document_expiring';
+    case DocumentExpired = 'document_expired';
+    case ApplicationDeadline = 'application_deadline';
+    case ProgramWindowClosing = 'program_window_closing';
+
+    // Stato della pratica (schedulati)
+    case StaleApplication = 'stale_application';
+    case MissingMandatoryDocuments = 'missing_mandatory_documents';
+
+    // Regole e importi (schedulati)
+    case GrantRuleViolated = 'grant_rule_violated';
+    case DeMinimisNearCeiling = 'de_minimis_near_ceiling';
+    case DeMinimisExceeded = 'de_minimis_exceeded';
+
+    // Pagamenti e spese (schedulati)
+    case UnpaidInvoice = 'unpaid_invoice';
+    case PaymentWithoutGrantReference = 'payment_without_grant_reference';
+    case ExpenseWithoutCategory = 'expense_without_category';
+
+    // A evento
+    case DocumentRejected = 'document_rejected';
+    case PlanVariantCreated = 'plan_variant_created';
+
+    public function label(): string
+    {
+        return match ($this) {
+            self::DocumentExpiring => 'Documento in scadenza',
+            self::DocumentExpired => 'Documento scaduto',
+            self::ApplicationDeadline => 'Scadenza di pratica',
+            self::ProgramWindowClosing => 'Sportello in chiusura',
+            self::StaleApplication => 'Pratica ferma',
+            self::MissingMandatoryDocuments => 'Documenti obbligatori mancanti',
+            self::GrantRuleViolated => 'Regola del bando non rispettata',
+            self::DeMinimisNearCeiling => 'Plafond de minimis quasi esaurito',
+            self::DeMinimisExceeded => 'Plafond de minimis superato',
+            self::UnpaidInvoice => 'Fattura non pagata',
+            self::PaymentWithoutGrantReference => 'Pagamento senza riferimento al bando',
+            self::ExpenseWithoutCategory => 'Spesa senza capitolo',
+            self::DocumentRejected => 'Documento rifiutato',
+            self::PlanVariantCreated => 'Variante al piano',
+        };
+    }
+
+    /**
+     * Gli avvisi che il comando giornaliero rigenera.
+     *
+     * Quelli a evento restano fuori: rigenerarli li duplicherebbe, perché
+     * l'evento che li ha creati non si ripete.
+     *
+     * @return array<int, self>
+     */
+    public static function scheduled(): array
+    {
+        return [
+            self::DocumentExpiring,
+            self::DocumentExpired,
+            self::ApplicationDeadline,
+            self::ProgramWindowClosing,
+            self::StaleApplication,
+            self::MissingMandatoryDocuments,
+            self::GrantRuleViolated,
+            self::DeMinimisNearCeiling,
+            self::DeMinimisExceeded,
+            self::UnpaidInvoice,
+            self::PaymentWithoutGrantReference,
+            self::ExpenseWithoutCategory,
+        ];
+    }
+
+    public function isScheduled(): bool
+    {
+        return in_array($this, self::scheduled(), true);
+    }
+
+    /**
+     * Severità predefinita del tipo.
+     *
+     * Un documento già scaduto non è un avviso informativo: è un requisito
+     * che non si può soddisfare finché non arriva un documento nuovo.
+     */
+    public function defaultSeverity(): RuleSeverity
+    {
+        return match ($this) {
+            self::DocumentExpired,
+            self::DeMinimisExceeded,
+            self::GrantRuleViolated => RuleSeverity::Blocking,
+
+            self::DocumentExpiring,
+            self::ApplicationDeadline,
+            self::ProgramWindowClosing,
+            self::StaleApplication,
+            self::MissingMandatoryDocuments,
+            self::DeMinimisNearCeiling,
+            self::UnpaidInvoice,
+            self::DocumentRejected => RuleSeverity::Warning,
+
+            self::PaymentWithoutGrantReference,
+            self::ExpenseWithoutCategory,
+            self::PlanVariantCreated => RuleSeverity::Info,
+        };
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public static function options(): array
+    {
+        $options = [];
+
+        foreach (self::cases() as $case) {
+            $options[$case->value] = $case->label();
+        }
+
+        return $options;
+    }
+}

@@ -25,3 +25,19 @@ Schedule::command('app:verify-platform-storage-integrity')
 Schedule::command('fianca:prune-ai-data')
     ->dailyAt('03:15')
     ->withoutOverlapping();
+
+/*
+ * Avvisi di finanza agevolata.
+ *
+ * Gira prima del riepilogo email delle 08:30, cosi' il digest trova gli
+ * avvisi del giorno appena ricalcolati: invertire l'ordine manderebbe ogni
+ * mattina la situazione del giorno prima.
+ */
+Schedule::command('fianca:refresh-grant-alerts')
+    ->dailyAt('07:00')
+    ->withoutOverlapping();
+
+Schedule::command('fianca:send-alert-digest')
+    ->dailyAt('08:00')
+    ->weekdays()
+    ->withoutOverlapping();

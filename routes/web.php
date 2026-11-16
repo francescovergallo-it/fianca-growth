@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\AlertController;
 use App\Http\Controllers\AuditLogController;
 use App\Http\Controllers\ClientAreaController;
 use App\Http\Controllers\ClientController;
@@ -145,6 +146,36 @@ Route::middleware('auth')->group(function () {
 
     Route::middleware(['role:admin,editor', 'resource.access'])->group(function () {
         Route::resource('clients', ClientController::class)->except(['index', 'show']);
+    });
+
+    /*
+    |----------------------------------------------------------------------
+    | Avvisi e scadenze
+    |----------------------------------------------------------------------
+    | Elenco filtrato per cliente assegnato dallo scope visibleTo: non passa
+    | da resource.access perche non ha un id di risorsa nell URL.
+    |
+    | Il ruolo client e ammesso in sola lettura: lo scope gli mostra solo i
+    | propri avvisi, e solo quelli con un messaggio scritto per lui.
+    */
+    Route::middleware('role:admin,editor,viewer,client')->group(function () {
+        Route::get('/avvisi', [AlertController::class, 'index'])->name('alerts.index');
+    });
+
+    Route::middleware('role:admin,editor')->group(function () {
+        Route::post('/avvisi/{alert}/prendi-in-carico', [AlertController::class, 'take'])
+            ->name('alerts.take');
+        Route::post('/avvisi/{alert}/risolvi', [AlertController::class, 'resolve'])
+            ->name('alerts.resolve');
+        Route::post('/avvisi/{alert}/ignora', [AlertController::class, 'ignore'])
+            ->name('alerts.ignore');
+        Route::post('/avvisi/{alert}/assegna', [AlertController::class, 'assign'])
+            ->name('alerts.assign');
+    });
+
+    Route::middleware('role:admin')->group(function () {
+        Route::post('/avvisi/ricalcola', [AlertController::class, 'refresh'])
+            ->name('alerts.refresh');
     });
 
     /*

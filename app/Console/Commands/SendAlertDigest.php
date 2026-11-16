@@ -1,0 +1,74 @@
+<?php
+
+namespace App\Console\Commands;
+
+use App\Enums\UserRole;
+use App\Mail\AlertDigestMail;
+use App\Models\Alert;
+use App\Models\User;
+use Illuminate\Console\Attributes\Description;
+use Illuminate\Console\Attributes\Signature;
+use Illuminate\Console\Command;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Mail;
+use Throwable;
+
+/**
+ * Riepilogo giornaliero degli avvisi, una mail per operatore.
+ *
+ * Una mail per persona con i suoi clienti, non una mail per avviso: dieci mail
+ * al giorno si smette di leggerle dopo una settimana, e a quel punto il
+ * sistema di avvisi non esiste più.
+ *
+ * Chi non ha avvisi non riceve nulla: una mail «nessun avviso» ogni mattina
+ * insegna a ignorare il mittente.
+ */
+#[Signature('fianca:send-alert-digest')]
+#[Description('Invia a ogni operatore il riepilogo degli avvisi sui clienti che segue')]
+class SendAlertDigest extends Command
+{
+    public function handle(): int
+    {
+        $recipients = User::query()
+            ->whereIn('role', [UserRole::Admin->value, UserRole::Editor->value])
+            ->whereNotNull('email')
+            ->get();
+
+        $sent = 0;
+        $skipped = 0;
+
+        foreach ($recipients as $user) {
+            $alerts = Alert::query()
+                ->visibleTo($user)
+                ->open()
+                ->with(['client:id,company_name', 'application:id,code'])
+                ->orderByDesc('severity')
+                ->orderBy('due_date')
+                ->get();
+
+            if ($alerts->isEmpty()) {
+                // Nessuna mail «tutto a posto»: insegnerebbe a ignorare il
+                // mittente proprio nei giorni in cui conta.
+                $skipped++;
+
+                continue;
+            }
+
+            try {
+                Mail::to($user->email)->send(new AlertDigestMail($user, $alerts));
+                $sent++;
+            } catch (Throwable $exception) {
+                // Un indirizzo non valido o un SMTP giù non devono far
+                // fallire l'invio agli altri.
+                Log::warning('[Avvisi] Riepilogo non inviato.', [
+                    'user_id' => $user->id,
+                    'error' => $exception->getMessage(),
+                ]);
+            }
+        }
+
+        $this->info(sprintf('Riepiloghi inviati: %d. Destinatari senza avvisi: %d.', $sent, $skipped));
+
+        return self::SUCCESS;
+    }
+}
