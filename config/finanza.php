@@ -264,6 +264,24 @@ return [
     | Scelte operative dello studio, non norme.
     |
     */
+    /*
+    |--------------------------------------------------------------------------
+    | Cruscotto di finanza agevolata
+    |--------------------------------------------------------------------------
+    |
+    | Quanti giorni avanti guarda il widget delle scadenze. Trenta e' la
+    | finestra chiesta dal committente; e' configurabile perche' su bandi con
+    | tempi lunghi un mese non basta a organizzare il lavoro.
+    |
+    | Le scadenze passate degli ultimi 30 giorni si mostrano comunque: una
+    | scadenza passata e non gestita e' il motivo per cui si guarda un
+    | cruscotto.
+    |
+    */
+    'dashboard' => [
+        'deadline_window_days' => (int) env('FINANZA_DASHBOARD_DEADLINE_DAYS', 30),
+    ],
+
     'alerts' => [
         // Giorni di preavviso per le scadenze di pratica e documenti.
         'lead_days' => [

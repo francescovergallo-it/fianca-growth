@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Enums\GrantApplicationStatus;
+use App\Enums\UserRole;
 use App\Http\Requests\StoreGrantApplicationRequest;
 use App\Http\Requests\TransitionGrantApplicationRequest;
 use App\Http\Requests\UpdateGrantApplicationRequest;
@@ -42,25 +43,56 @@ class GrantApplicationController extends Controller
 
         $user = $request->user();
 
-        $search = trim((string) $request->query('search', ''));
-        $status = (string) $request->query('status', '');
-        $clientId = (int) $request->query('client_id', 0);
-        $onlyOpen = $request->boolean('only_open');
+        $filters = $this->normalizeFilters($request->query());
 
         $applications = GrantApplication::query()
             ->visibleTo($user)
             ->with(['client:id,company_name', 'program:id,name,funding_entity', 'owner:id,name'])
-            ->when($search !== '', fn ($query) => $query->where(function ($inner) use ($search): void {
+            ->when($filters['search'] !== '', fn ($query) => $query->where(function ($inner) use ($filters): void {
+                $search = $filters['search'];
                 $inner->where('code', 'like', "%{$search}%")
                     ->orWhere('cup', 'like', "%{$search}%")
                     ->orWhere('protocol_number', 'like', "%{$search}%");
             }))
             ->when(
-                GrantApplicationStatus::tryFrom($status) !== null,
-                fn ($query) => $query->where('status', $status)
+                GrantApplicationStatus::tryFrom($filters['status']) !== null,
+                fn ($query) => $query->where('status', $filters['status'])
             )
-            ->when($clientId > 0, fn ($query) => $query->where('client_id', $clientId))
-            ->when($onlyOpen, fn ($query) => $query->open())
+            ->when($filters['client_id'] > 0, fn ($query) => $query->where('client_id', $filters['client_id']))
+            ->when($filters['program_id'] > 0, fn ($query) => $query->where('grant_program_id', $filters['program_id']))
+            /*
+             * Responsabile.
+             *
+             * Zero non vuol dire «qualsiasi»: la stringa `nessuno` filtra le
+             * pratiche SENZA responsabile, che e' la domanda piu' utile delle
+             * due (a chi le assegno?). Un filtro numerico da solo non
+             * permetterebbe di esprimerla.
+             */
+            ->when(
+                $filters['owner_id'] === 'nessuno',
+                fn ($query) => $query->whereNull('owner_user_id')
+            )
+            ->when(
+                is_numeric($filters['owner_id']) && (int) $filters['owner_id'] > 0,
+                fn ($query) => $query->where('owner_user_id', (int) $filters['owner_id'])
+            )
+            /*
+             * Scadenza entro N giorni.
+             *
+             * Guarda le tre date di scadenza della pratica, non una sola: una
+             * pratica con il SAL fra dieci giorni e il rendiconto fra un anno
+             * deve comparire, e filtrare solo sul rendiconto la nasconderebbe.
+             */
+            ->when($filters['due_within'] > 0, function ($query) use ($filters): void {
+                $limit = now()->addDays($filters['due_within'])->toDateString();
+
+                $query->where(function ($inner) use ($limit): void {
+                    foreach (['investment_end_date', 'interim_report_due_date', 'final_reporting_due_date'] as $campo) {
+                        $inner->orWhere(fn ($c) => $c->whereNotNull($campo)->where($campo, '<=', $limit));
+                    }
+                });
+            })
+            ->when($filters['only_open'], fn ($query) => $query->open())
             ->orderByDesc('updated_at')
             ->paginate(20)
             ->withQueryString()
@@ -84,15 +116,116 @@ class GrantApplicationController extends Controller
         return Inertia::render('Grants/Applications/Index', [
             'applications' => $applications,
             'filters' => [
-                'search' => $search,
-                'status' => $status,
-                'client_id' => $clientId > 0 ? $clientId : '',
-                'only_open' => $onlyOpen,
+                'search' => $filters['search'],
+                'status' => $filters['status'],
+                'client_id' => $filters['client_id'] > 0 ? $filters['client_id'] : '',
+                'program_id' => $filters['program_id'] > 0 ? $filters['program_id'] : '',
+                'owner_id' => $filters['owner_id'],
+                'due_within' => $filters['due_within'] > 0 ? $filters['due_within'] : '',
+                'only_open' => $filters['only_open'],
             ],
             'statusOptions' => GrantApplicationStatus::options(),
             'clients' => $this->visibleClients($user),
+            'programs' => GrantProgram::query()
+                ->orderBy('name')
+                ->get(['id', 'name'])
+                ->all(),
+            // Solo admin ed editor possono essere responsabili di una pratica.
+            'owners' => User::query()
+                ->whereIn('role', [UserRole::Admin->value, UserRole::Editor->value])
+                ->orderBy('name')
+                ->get(['id', 'name'])
+                ->all(),
+            'hasPreset' => filled($user->grant_filters_preset),
             'can' => ['create' => Gate::allows('create', GrantApplication::class)],
         ]);
+    }
+
+    /**
+     * Salva i filtri correnti come preset dell'utente.
+     *
+     * Stesso meccanismo della dashboard del Metodo 4A, colonna diversa: i
+     * filtri sono altri, e condividere la colonna significherebbe che salvare
+     * il preset di una pagina cancella quello dell'altra.
+     */
+    public function savePreset(Request $request): RedirectResponse
+    {
+        Gate::authorize('viewAny', GrantApplication::class);
+
+        $request->user()->forceFill([
+            'grant_filters_preset' => $this->normalizeFilters($request->all()),
+        ])->save();
+
+        return back()->with('success', 'Filtri salvati: li ritrovi con «Applica i miei filtri».');
+    }
+
+    public function applyPreset(Request $request): RedirectResponse
+    {
+        Gate::authorize('viewAny', GrantApplication::class);
+
+        $preset = $request->user()->grant_filters_preset;
+
+        if (! is_array($preset) || $preset === []) {
+            return redirect()
+                ->route('grant-applications.index')
+                ->with('error', 'Non hai ancora salvato nessun filtro.');
+        }
+
+        $query = $this->normalizeFilters($preset);
+
+        // I valori vuoti non vanno nell'URL: una query string con otto
+        // parametri vuoti e' illeggibile e non si incolla in una chat.
+        $query = array_filter(
+            $query,
+            fn ($value): bool => $value !== '' && $value !== 0 && $value !== false
+        );
+
+        return redirect()->route('grant-applications.index', $query);
+    }
+
+    public function forgetPreset(Request $request): RedirectResponse
+    {
+        Gate::authorize('viewAny', GrantApplication::class);
+
+        $request->user()->forceFill(['grant_filters_preset' => null])->save();
+
+        return back()->with('success', 'Filtri salvati rimossi.');
+    }
+
+    /**
+     * Normalizza i filtri, da query string o da preset.
+     *
+     * Un solo posto, usato sia in lettura dalla pagina sia in scrittura dal
+     * preset: cosi' un preset salvato prima che esistesse un filtro nuovo
+     * continua a funzionare, e un filtro arrivato con un valore assurdo non
+     * arriva alla query.
+     *
+     * @param  array<string, mixed>  $input
+     * @return array{search: string, status: string, client_id: int, program_id: int, owner_id: string, due_within: int, only_open: bool}
+     */
+    private function normalizeFilters(array $input): array
+    {
+        $ownerId = (string) ($input['owner_id'] ?? '');
+
+        if ($ownerId !== 'nessuno' && ! is_numeric($ownerId)) {
+            $ownerId = '';
+        }
+
+        $dueWithin = (int) ($input['due_within'] ?? 0);
+
+        return [
+            'search' => mb_substr(trim((string) ($input['search'] ?? '')), 0, 100),
+            'status' => GrantApplicationStatus::tryFrom((string) ($input['status'] ?? '')) !== null
+                ? (string) $input['status']
+                : '',
+            'client_id' => max(0, (int) ($input['client_id'] ?? 0)),
+            'program_id' => max(0, (int) ($input['program_id'] ?? 0)),
+            'owner_id' => $ownerId,
+            // Limitato a un anno: oltre, il filtro «in scadenza» non
+            // seleziona piu' niente e tanto vale non filtrare.
+            'due_within' => $dueWithin > 0 ? min(365, $dueWithin) : 0,
+            'only_open' => filter_var($input['only_open'] ?? false, FILTER_VALIDATE_BOOLEAN),
+        ];
     }
 
     public function create(Request $request): Response

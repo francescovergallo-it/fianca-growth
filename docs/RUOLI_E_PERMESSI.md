@@ -64,6 +64,10 @@ Legenda: ● consentito · ○ solo sui clienti assegnati · ✗ negato
 | Export PDF/Word di una commessa | ● | ○ | ○ | ✗ |
 | Inviare email al cliente | ● | ○ | ✗ | ✗ |
 | Avviare elaborazioni AI | ● | ○ | ✗ | ✗ |
+| **Cruscotto finanza agevolata** | | | | |
+| Cruscotto `/cruscotto` | ● | ○ | ○ | ✗ |
+| Carico per operatore | ● | ✗ | ✗ | ✗ |
+| Salvare i filtri dell'elenco pratiche | ● | ● | ● | ✗ |
 | **Avvisi** | | | | |
 | Pagina interna `/avvisi` | ● | ○ | ○ | ✗ |
 | **Area Cliente** | | | | |
@@ -222,6 +226,55 @@ puo' procedere. Aprirla richiede di scegliere fra bandi simili, controllare le
 scadenze e decidere da dove partire, e sono decisioni che il cliente non ha
 gli elementi per prendere.
 
+### Un numero aggregato e' comunque un dato
+
+Il cruscotto di finanza agevolata (`/cruscotto`) e' una pagina separata dalla
+dashboard del Metodo 4A, non una scheda in piu' dentro quella: la 4A risponde
+a «come vanno le commesse e chi ci sta lavorando», il cruscotto a «cosa devo
+sbloccare oggi sulle pratiche». Metterle insieme avrebbe prodotto una pagina
+che non risponde bene a nessuna delle due.
+
+**Tutti i conteggi passano da `visibleTo($user)`**, e il motivo e' che un
+totale e' un dato quanto una riga: la somma dei contributi concessi su tutti i
+clienti direbbe a un operatore quanto vale il portafoglio dello studio, e
+«12 pratiche aperte» gli dice quante ne ha lo studio quando le sue sono tre.
+
+Per questo i conteggi stanno in `GrantDashboardService` e non nel controller:
+un elenco di query in un controller e' il posto dove prima o poi ne compare
+una senza filtro, e **un numero sbagliato per eccesso non sembra sbagliato**.
+
+L'errore specifico da cui ci si difende: `visibleClientIds()` restituisce
+`null` per l'admin («nessun limite») e `[]` per chi non ha assegnazioni
+(«nessun cliente»). Trattare `[]` come `null` mostra tutto a chi non deve
+vedere niente; trattare `null` come `[]` nasconde tutto all'admin. C'e' un
+solo metodo privato che applica il filtro, e un test con un operatore senza
+clienti assegnati.
+
+Il **carico per operatore** lo vede solo l'admin: e' un dato sulle persone, e
+a un editor non serve sapere quante pratiche ha in mano un collega. Non conta
+ore lavorate — la domanda e' chi e' sommerso, non quanto ha lavorato.
+
+Il **viewer** apre il cruscotto (sono i suoi clienti) ma non vede i comandi di
+scrittura. `can.manage` nei props serve a nasconderli; il controllo
+vincolante resta sulle policy delle rotte, e un test verifica che la rotta di
+creazione lo respinga comunque.
+
+### Preset dei filtri: stesso meccanismo, colonne diverse
+
+`users.dashboard_filters_preset` (Metodo 4A), `actions_board_filters_preset` e
+`grant_filters_preset` (elenco pratiche) sono tre colonne distinte di
+proposito: i filtri sono diversi, e condividere la colonna significherebbe che
+salvare il preset di una pagina cancella quello dell'altra.
+
+I filtri si normalizzano in un punto solo (`normalizeFilters`), usato sia in
+lettura dalla pagina sia in scrittura dal preset: cosi' un preset salvato
+prima che esistesse un filtro nuovo continua a funzionare, e un valore
+assurdo arrivato dalla query string non raggiunge la query.
+
+Il filtro **responsabile** distingue «qualsiasi» da «senza responsabile»
+(valore `nessuno`): la seconda e' la domanda piu' utile delle due, perche' e'
+quella che fa assegnare una pratica a qualcuno.
+
 ### La richiesta del cliente diventa un avviso
 
 Il form «Chiedete a noi» non manda una email: crea un avviso di tipo
@@ -301,6 +354,7 @@ del flag.
 | `Security/UserProvisioningTest` | Assegnazioni, cambio ruolo, password forzata |
 | `Security/UserInvitationTest` | Inviti monouso, scadenza, revoca, manomissione del link |
 | `RoleAuthorizationTest` | Matrice ruolo × azione sui casi principali |
+| `Grants/GrantDashboardTest` | Cruscotto: ogni contatore confrontato fra admin ed editor assegnato a una sola azienda, operatore senza clienti, carico solo all'admin, filtri e preset dell'elenco pratiche |
 | `ClientArea/ClientRequestTest` | Richieste del cliente: avviso per lo studio, isolamento della pratica indicata, limite alle richieste aperte, sopravvivenza al ricalcolo notturno |
 | `ClientArea/ClientNotificationTest` | Notifiche: deduplica, chiusura all'avviso rientrato, solo gli avvisi con messaggio cliente, digest giornaliero una volta sola, giro completo documento → notifica → caricamento → esito |
 | `ClientArea/ClientAreaTextTest` | Gate dell'informativa (compreso il caso «nessuna pubblicata»), versioni non modificabili, logout sempre raggiungibile, consenso AI che non blocca e che registra l'utente cliente |

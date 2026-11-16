@@ -11,6 +11,9 @@ const props = defineProps({
     filters: { type: Object, required: true },
     statusOptions: { type: Object, required: true },
     clients: { type: Array, required: true },
+    programs: { type: Array, default: () => [] },
+    owners: { type: Array, default: () => [] },
+    hasPreset: { type: Boolean, default: false },
     can: { type: Object, required: true },
 });
 
@@ -21,20 +24,55 @@ const flashError = computed(() => page.props.flash?.error || '');
 const search = ref(props.filters.search || '');
 const status = ref(props.filters.status || '');
 const clientId = ref(props.filters.client_id || '');
+const programId = ref(props.filters.program_id || '');
+const ownerId = ref(props.filters.owner_id || '');
+const dueWithin = ref(props.filters.due_within || '');
 const onlyOpen = ref(Boolean(props.filters.only_open));
 
+// I filtri correnti, in un posto solo: li usano sia «Filtra» sia il
+// salvataggio del preset, e tenerne due copie significherebbe salvare un
+// preset diverso da quello che si sta guardando.
+const currentFilters = () => ({
+    search: search.value || undefined,
+    status: status.value || undefined,
+    client_id: clientId.value || undefined,
+    program_id: programId.value || undefined,
+    owner_id: ownerId.value || undefined,
+    due_within: dueWithin.value || undefined,
+    only_open: onlyOpen.value ? 1 : undefined,
+});
+
 const applyFilters = () => {
-    router.get(
-        route('grant-applications.index'),
-        {
-            search: search.value || undefined,
-            status: status.value || undefined,
-            client_id: clientId.value || undefined,
-            only_open: onlyOpen.value ? 1 : undefined,
-        },
-        { preserveState: true, replace: true },
-    );
+    router.get(route('grant-applications.index'), currentFilters(), {
+        preserveState: true,
+        replace: true,
+    });
 };
+
+const savePreset = () =>
+    router.post(route('grant-applications.preset.save'), currentFilters(), {
+        preserveScroll: true,
+    });
+
+const applyPreset = () => router.get(route('grant-applications.preset.apply'));
+
+const forgetPreset = () =>
+    router.delete(route('grant-applications.preset.forget'), { preserveScroll: true });
+
+const resetFilters = () => {
+    search.value = '';
+    status.value = '';
+    clientId.value = '';
+    programId.value = '';
+    ownerId.value = '';
+    dueWithin.value = '';
+    onlyOpen.value = false;
+    applyFilters();
+};
+
+const hasActiveFilters = computed(() =>
+    Object.values(currentFilters()).some((value) => value !== undefined)
+);
 
 const formatAmount = (value) =>
     value === null || value === undefined
@@ -152,6 +190,71 @@ const stale = (days) => days >= 45;
                                 </option>
                             </select>
                         </div>
+                        <div>
+                            <label
+                                for="program_id"
+                                class="block text-sm font-medium text-gray-700"
+                                >Bando</label
+                            >
+                            <select
+                                id="program_id"
+                                v-model="programId"
+                                class="mt-1 block w-full rounded-md border-gray-300 shadow-sm"
+                            >
+                                <option value="">Tutti</option>
+                                <option
+                                    v-for="program in programs"
+                                    :key="program.id"
+                                    :value="program.id"
+                                >
+                                    {{ program.name }}
+                                </option>
+                            </select>
+                        </div>
+                        <div>
+                            <label
+                                for="owner_id"
+                                class="block text-sm font-medium text-gray-700"
+                                >Responsabile</label
+                            >
+                            <select
+                                id="owner_id"
+                                v-model="ownerId"
+                                class="mt-1 block w-full rounded-md border-gray-300 shadow-sm"
+                            >
+                                <option value="">Tutti</option>
+                                <!--
+                                    «Senza responsabile» e' la domanda piu'
+                                    utile delle due: a chi assegno queste?
+                                -->
+                                <option value="nessuno">Senza responsabile</option>
+                                <option
+                                    v-for="owner in owners"
+                                    :key="owner.id"
+                                    :value="owner.id"
+                                >
+                                    {{ owner.name }}
+                                </option>
+                            </select>
+                        </div>
+                        <div>
+                            <label
+                                for="due_within"
+                                class="block text-sm font-medium text-gray-700"
+                                >Scadenza entro</label
+                            >
+                            <select
+                                id="due_within"
+                                v-model="dueWithin"
+                                class="mt-1 block w-full rounded-md border-gray-300 shadow-sm"
+                            >
+                                <option value="">Qualsiasi</option>
+                                <option value="15">15 giorni</option>
+                                <option value="30">30 giorni</option>
+                                <option value="60">60 giorni</option>
+                                <option value="90">90 giorni</option>
+                            </select>
+                        </div>
                         <label
                             class="flex items-center gap-2 pb-2 text-sm text-gray-700"
                         >
@@ -160,6 +263,54 @@ const stale = (days) => days >= 45;
                         </label>
                         <PrimaryButton type="submit">Filtra</PrimaryButton>
                     </form>
+
+                    <!--
+                        Preset dei filtri.
+
+                        Stesso meccanismo della dashboard del Metodo 4A, su una
+                        colonna propria: «le pratiche di cui sono responsabile,
+                        aperte, con scadenza entro 30 giorni» e' una
+                        combinazione che si rifa' ogni mattina.
+                    -->
+                    <div
+                        class="mt-3 flex flex-wrap items-center gap-3 border-t border-gray-100 pt-3 text-sm"
+                    >
+                        <button
+                            type="button"
+                            class="text-indigo-600 hover:underline disabled:text-gray-400 disabled:no-underline"
+                            :disabled="!hasActiveFilters"
+                            @click="savePreset"
+                        >
+                            Salva questi filtri
+                        </button>
+
+                        <button
+                            v-if="hasPreset"
+                            type="button"
+                            class="text-indigo-600 hover:underline"
+                            @click="applyPreset"
+                        >
+                            Applica i miei filtri
+                        </button>
+
+                        <button
+                            v-if="hasPreset"
+                            type="button"
+                            class="text-gray-500 hover:underline"
+                            @click="forgetPreset"
+                        >
+                            Dimentica
+                        </button>
+
+                        <button
+                            v-if="hasActiveFilters"
+                            type="button"
+                            class="ml-auto text-gray-500 hover:underline"
+                            @click="resetFilters"
+                        >
+                            Azzera i filtri
+                        </button>
+                    </div>
                 </div>
 
                 <div class="overflow-hidden rounded-lg bg-white shadow-sm">

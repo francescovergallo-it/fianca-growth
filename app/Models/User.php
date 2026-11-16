@@ -29,6 +29,7 @@ use Illuminate\Support\Carbon;
  * @property bool $email_digest_enabled
  * @property array<string, mixed>|null $dashboard_filters_preset
  * @property array<string, mixed>|null $actions_board_filters_preset
+ * @property array<string, mixed>|null $grant_filters_preset
  * @property string|null $google_workspace_id
  * @property string|null $google_workspace_email
  * @property array<string, mixed>|null $google_workspace_token
@@ -45,6 +46,7 @@ use Illuminate\Support\Carbon;
     'email_digest_enabled',
     'dashboard_filters_preset',
     'actions_board_filters_preset',
+    'grant_filters_preset',
     'google_workspace_id',
     'google_workspace_email',
     'google_workspace_token',
@@ -86,6 +88,7 @@ class User extends Authenticatable
             'email_digest_enabled' => 'boolean',
             'dashboard_filters_preset' => 'array',
             'actions_board_filters_preset' => 'array',
+            'grant_filters_preset' => 'array',
             'google_workspace_token' => 'encrypted:array',
             'google_workspace_connected_at' => 'datetime',
         ];

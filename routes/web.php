@@ -21,6 +21,7 @@ use App\Http\Controllers\DigitalChannelController;
 use App\Http\Controllers\ExpenseController;
 use App\Http\Controllers\GoogleWorkspaceController;
 use App\Http\Controllers\GrantApplicationController;
+use App\Http\Controllers\GrantDashboardController;
 use App\Http\Controllers\GrantProgramController;
 use App\Http\Controllers\GrantReportController;
 use App\Http\Controllers\InterventionController;
@@ -246,6 +247,20 @@ Route::middleware('auth')->group(function () {
     */
     Route::middleware(['verified', 'role:admin,editor,viewer'])->group(function () {
         Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
+
+        /*
+        | Cruscotto di finanza agevolata.
+        |
+        | Pagina separata dalla dashboard del Metodo 4A, non una scheda in piu'
+        | dentro quella: le due rispondono a domande diverse. La 4A risponde a
+        | «come vanno le commesse e chi ci sta lavorando», questa a «cosa devo
+        | sbloccare oggi sulle pratiche».
+        |
+        | In sola lettura per tutto lo staff, viewer compreso: un conteggio
+        | aggregato sui clienti che gia' vede non gli dice niente di nuovo.
+        */
+        Route::get('/cruscotto', [GrantDashboardController::class, 'index'])
+            ->name('grants.dashboard');
         Route::post('/dashboard/preset', [DashboardController::class, 'savePreset'])->name('dashboard.preset.save');
         Route::get('/dashboard/preset', [DashboardController::class, 'applyPreset'])->name('dashboard.preset.apply');
     });
@@ -481,6 +496,20 @@ Route::middleware('auth')->group(function () {
     });
 
     Route::middleware('role:admin,editor,viewer')->group(function () {
+        /*
+        | Preset dei filtri dell'elenco pratiche.
+        |
+        | Ammessi al viewer come gli altri preset: scrivono sul profilo di chi
+        | li salva, non sui dati di un cliente, e non hanno un id di risorsa
+        | nell'URL su cui ci sia qualcosa da autorizzare.
+        */
+        Route::post('/pratiche/filtri', [GrantApplicationController::class, 'savePreset'])
+            ->name('grant-applications.preset.save');
+        Route::get('/pratiche/filtri', [GrantApplicationController::class, 'applyPreset'])
+            ->name('grant-applications.preset.apply');
+        Route::delete('/pratiche/filtri', [GrantApplicationController::class, 'forgetPreset'])
+            ->name('grant-applications.preset.forget');
+
         Route::get('/pratiche', [GrantApplicationController::class, 'index'])
             ->name('grant-applications.index');
     });

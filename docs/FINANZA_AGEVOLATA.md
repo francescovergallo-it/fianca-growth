@@ -375,6 +375,12 @@ scadenze) sta nel catalogo, non in configurazione.
 
 ---
 
+### Cruscotto
+
+| Chiave | Default | Cosa decide |
+| --- | --- | --- |
+| `finanza.dashboard.deadline_window_days` | 30 | Quanti giorni avanti guarda il widget delle scadenze. Le scadenze passate degli ultimi 30 giorni si mostrano comunque: una scadenza passata e non gestita e' il motivo per cui si guarda un cruscotto. |
+
 ## 6. Da validare con Serena
 
 Questi valori sono presenti nei seeder di esempio e nei default, **marcati
@@ -439,6 +445,7 @@ da validare». Non sono stati verificati su fonte normativa:
 | **4.B.1** Notifiche in-app e digest giornaliero | fatta (nessuna email per evento, per scelta del committente) |
 | **4.B.2** Guida, informativa privacy versionata, consenso AI dal cliente | fatta (i testi li scrive il committente dall'Area Configurazioni) |
 | **4.B.3** Richiesta di approfondimento dal cliente | fatta (diventa un avviso per lo studio, non una email) |
+| **5** Cruscotto staff per ruolo e filtri dell'elenco pratiche | fatta (otto widget, tutti filtrati su `visibleTo`; carico per operatore solo all'admin) |
 
 ### Come si aggiunge una risorsa legata a un cliente
 
