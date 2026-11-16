@@ -57,6 +57,7 @@ use Illuminate\Support\Collection;
  * @property-read Collection<int, GrantApplicationDocument> $documents
  * @property-read Collection<int, GrantApplicationCumulation> $cumulations
  * @property-read Collection<int, Expense> $expenses
+ * @property-read Collection<int, GrantReport> $grantReports
  * @property-read Collection<int, InvestmentPlanVersion> $planVersions
  * @property-read InvestmentPlanVersion|null $currentPlanVersion
  */
@@ -157,6 +158,22 @@ class GrantApplication extends Model
     public function cumulations(): HasMany
     {
         return $this->hasMany(GrantApplicationCumulation::class);
+    }
+
+    /**
+     * SAL e rendicontazioni finali.
+     *
+     * Il nome NON e arbitrario: scopeBindings() sulle rotte
+     * /pratiche/{grantApplication}/rendicontazioni/{grantReport} cerca una
+     * relazione chiamata grantReports. Rinominarla fa rispondere 500.
+     *
+     * @return HasMany<GrantReport, $this>
+     */
+    public function grantReports(): HasMany
+    {
+        return $this->hasMany(GrantReport::class)
+            ->orderByDesc('reference_date')
+            ->orderByDesc('id');
     }
 
     /**

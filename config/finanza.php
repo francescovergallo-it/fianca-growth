@@ -158,11 +158,20 @@ return [
     |--------------------------------------------------------------------------
     */
     'reporting' => [
-        // Convenzione di denominazione dei file nello ZIP. I segnaposto
-        // disponibili sono documentati in docs/FINANZA_AGEVOLATA.md.
+        /*
+         * Convenzione di denominazione dei file negli ZIP di rendicontazione.
+         *
+         * I segnaposto ammessi sono quelli dichiarati in
+         * GrantReportTemplate::availablePlaceholders(): uno inventato viene
+         * rimosso dal nome, non lasciato fra graffe, perche' l'ente
+         * rifiuterebbe il file. Un test lo verifica.
+         *
+         * Vale come default; ogni modello di export puo' avere la sua, perche'
+         * ogni ente ne pretende una diversa.
+         */
         'filename_convention' => (string) env(
             'FINANZA_REPORT_FILENAME_CONVENTION',
-            '{categoria}_{fornitore}_{numero_fattura}_{data}'
+            '{capitolo}_{fornitore}_{numero_fattura}_{data}'
         ),
     ],
 

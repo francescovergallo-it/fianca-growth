@@ -13,6 +13,7 @@ use App\Http\Controllers\ExpenseController;
 use App\Http\Controllers\GoogleWorkspaceController;
 use App\Http\Controllers\GrantApplicationController;
 use App\Http\Controllers\GrantProgramController;
+use App\Http\Controllers\GrantReportController;
 use App\Http\Controllers\InterventionController;
 use App\Http\Controllers\InvestmentPlanController;
 use App\Http\Controllers\ProcessController;
@@ -312,6 +313,35 @@ Route::middleware('auth')->group(function () {
                 ->name('grant-applications.plan.index');
             Route::get('/pratiche/{grantApplication}/piano/confronto', [InvestmentPlanController::class, 'compare'])
                 ->name('grant-applications.plan.compare');
+        });
+
+        /*
+        |------------------------------------------------------------------
+        | Rendicontazione: SAL e rendicontazione finale
+        |------------------------------------------------------------------
+        | ATTENZIONE ALL ORDINE: /rendicontazioni/{grantReport}/file/{index}
+        | e piu specifica e va dichiarata prima delle rotte con il solo
+        | {grantReport}.
+        */
+        Route::middleware('role:admin,editor,viewer')->group(function () {
+            Route::get('/pratiche/{grantApplication}/rendicontazioni', [GrantReportController::class, 'index'])
+                ->name('grant-applications.reports.index');
+            Route::get('/pratiche/{grantApplication}/rendicontazioni/{grantReport}', [GrantReportController::class, 'show'])
+                ->name('grant-applications.reports.show');
+            Route::get('/pratiche/{grantApplication}/rendicontazioni/{grantReport}/file/{index}', [GrantReportController::class, 'download'])
+                ->whereNumber('index')
+                ->name('grant-applications.reports.download');
+        });
+
+        Route::middleware('role:admin,editor')->group(function () {
+            Route::post('/pratiche/{grantApplication}/rendicontazioni', [GrantReportController::class, 'store'])
+                ->name('grant-applications.reports.store');
+            Route::post('/pratiche/{grantApplication}/rendicontazioni/{grantReport}/genera', [GrantReportController::class, 'generate'])
+                ->name('grant-applications.reports.generate');
+            Route::post('/pratiche/{grantApplication}/rendicontazioni/{grantReport}/invia', [GrantReportController::class, 'submit'])
+                ->name('grant-applications.reports.submit');
+            Route::delete('/pratiche/{grantApplication}/rendicontazioni/{grantReport}', [GrantReportController::class, 'destroy'])
+                ->name('grant-applications.reports.destroy');
         });
 
         Route::middleware('role:admin,editor,viewer')->group(function () {

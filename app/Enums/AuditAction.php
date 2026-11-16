@@ -52,6 +52,9 @@ enum AuditAction: string
     case ExpenseConfirmed = 'expense.confirmed';
     case ExpenseDiscarded = 'expense.discarded';
 
+    // Rendicontazione
+    case GrantReportSubmitted = 'grant_report.submitted';
+
     // Export
     case ExportGenerated = 'export.generated';
 
@@ -82,6 +85,7 @@ enum AuditAction: string
             self::GrantApplicationUpdated => 'Pratica modificata',
             self::GrantApplicationStatusChanged => 'Stato pratica modificato',
             self::GrantApplicationDeleted => 'Pratica eliminata',
+            self::GrantReportSubmitted => 'SAL dichiarato inviato',
             self::ExpenseRecorded => 'Spesa registrata',
             self::ExpenseConfirmed => 'Spesa confermata',
             self::ExpenseDiscarded => 'Spesa scartata',
@@ -124,6 +128,8 @@ enum AuditAction: string
 
             self::ExpenseRecorded, self::ExpenseConfirmed,
             self::ExpenseDiscarded => 'Spese',
+
+            self::GrantReportSubmitted => 'Rendicontazione',
 
             self::ExportGenerated => 'Export',
             self::SettingsUpdated => 'Configurazione',

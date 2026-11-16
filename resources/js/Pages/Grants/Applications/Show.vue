@@ -144,6 +144,16 @@ const destroy = () => {
                     <Link
                         :href="
                             route(
+                                'grant-applications.reports.index',
+                                application.id,
+                            )
+                        "
+                    >
+                        <SecondaryButton>Rendicontazione</SecondaryButton>
+                    </Link>
+                    <Link
+                        :href="
+                            route(
                                 'clients.documents.index',
                                 application.client_id,
                             )
