@@ -1,0 +1,235 @@
+<?php
+
+namespace App\Models;
+
+use App\Enums\GrantApplicationStatus;
+use App\Models\Concerns\BelongsToTenant;
+use Illuminate\Database\Eloquent\Attributes\Scope;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
+
+/**
+ * Pratica di finanza agevolata.
+ *
+ * Un cliente può averne più di una aperta insieme: è questa la ragione per cui
+ * la pratica è un'entità a sé e non una colonna sulla commessa.
+ *
+ * `internal_notes` non esce MAI verso il cliente: nessun payload dell'Area
+ * Cliente include quel campo.
+ *
+ * @property int $id
+ * @property string $tenant_id
+ * @property int $client_id
+ * @property int $grant_program_id
+ * @property int|null $project_id
+ * @property string|null $code
+ * @property string|null $cup
+ * @property string|null $cig
+ * @property string|null $protocol_number
+ * @property int|null $owner_user_id
+ * @property Carbon|null $requested_at
+ * @property Carbon|null $submitted_at
+ * @property Carbon|null $granted_at
+ * @property Carbon|null $investment_start_date
+ * @property Carbon|null $investment_end_date
+ * @property Carbon|null $interim_report_due_date
+ * @property Carbon|null $final_reporting_due_date
+ * @property float|null $planned_investment_amount
+ * @property float|null $admitted_investment_amount
+ * @property float|null $requested_aid_amount
+ * @property float|null $granted_aid_amount
+ * @property float|null $disbursed_aid_amount
+ * @property GrantApplicationStatus $status
+ * @property string|null $internal_notes
+ * @property int|null $migrated_from_project_id
+ * @property-read Client|null $client
+ * @property-read GrantProgram|null $program
+ * @property-read Project|null $project
+ * @property-read User|null $owner
+ * @property-read Collection<int, GrantApplicationStatusChange> $statusHistory
+ * @property-read Collection<int, GrantApplicationDocument> $documents
+ * @property-read Collection<int, GrantApplicationCumulation> $cumulations
+ */
+class GrantApplication extends Model
+{
+    use BelongsToTenant;
+    use HasFactory;
+    use SoftDeletes;
+
+    protected $fillable = [
+        'tenant_id',
+        'client_id',
+        'grant_program_id',
+        'project_id',
+        'code',
+        'cup',
+        'cig',
+        'protocol_number',
+        'owner_user_id',
+        'requested_at',
+        'submitted_at',
+        'granted_at',
+        'investment_start_date',
+        'investment_end_date',
+        'interim_report_due_date',
+        'final_reporting_due_date',
+        'planned_investment_amount',
+        'admitted_investment_amount',
+        'requested_aid_amount',
+        'granted_aid_amount',
+        'disbursed_aid_amount',
+        'status',
+        'internal_notes',
+        'created_by',
+        'updated_by',
+    ];
+
+    protected function casts(): array
+    {
+        return [
+            'status' => GrantApplicationStatus::class,
+            'requested_at' => 'date',
+            'submitted_at' => 'date',
+            'granted_at' => 'date',
+            'investment_start_date' => 'date',
+            'investment_end_date' => 'date',
+            'interim_report_due_date' => 'date',
+            'final_reporting_due_date' => 'date',
+            'planned_investment_amount' => 'float',
+            'admitted_investment_amount' => 'float',
+            'requested_aid_amount' => 'float',
+            'granted_aid_amount' => 'float',
+            'disbursed_aid_amount' => 'float',
+        ];
+    }
+
+    /** @return BelongsTo<Client, $this> */
+    public function client(): BelongsTo
+    {
+        return $this->belongsTo(Client::class);
+    }
+
+    /** @return BelongsTo<GrantProgram, $this> */
+    public function program(): BelongsTo
+    {
+        return $this->belongsTo(GrantProgram::class, 'grant_program_id');
+    }
+
+    /** @return BelongsTo<Project, $this> */
+    public function project(): BelongsTo
+    {
+        return $this->belongsTo(Project::class);
+    }
+
+    /** @return BelongsTo<User, $this> */
+    public function owner(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'owner_user_id');
+    }
+
+    /** @return HasMany<GrantApplicationStatusChange, $this> */
+    public function statusHistory(): HasMany
+    {
+        return $this->hasMany(GrantApplicationStatusChange::class)
+            ->orderByDesc('changed_at')
+            ->orderByDesc('id');
+    }
+
+    /** @return HasMany<GrantApplicationDocument, $this> */
+    public function documents(): HasMany
+    {
+        return $this->hasMany(GrantApplicationDocument::class)
+            ->orderBy('sort_order')
+            ->orderBy('id');
+    }
+
+    /** @return HasMany<GrantApplicationCumulation, $this> */
+    public function cumulations(): HasMany
+    {
+        return $this->hasMany(GrantApplicationCumulation::class);
+    }
+
+    /**
+     * Da quanti giorni la pratica è nello stato attuale.
+     *
+     * Serve al motore di avvisi: una pratica ferma da troppo tempo nello
+     * stesso stato è una pratica dimenticata, non una pratica lenta.
+     */
+    public function daysInCurrentStatus(): int
+    {
+        $lastChange = $this->statusHistory()->value('changed_at')
+            ?? $this->updated_at
+            ?? $this->created_at;
+
+        if ($lastChange === null) {
+            return 0;
+        }
+
+        return (int) Carbon::parse($lastChange)->startOfDay()->diffInDays(Carbon::today());
+    }
+
+    /**
+     * Importo su cui si misura l'avanzamento.
+     *
+     * L'ammesso vince sul previsto: dal momento in cui l'ente ha deciso, è
+     * quello il piano da rispettare, e confrontare le spese con il previsto
+     * darebbe percentuali che non significano nulla.
+     */
+    public function referenceInvestmentAmount(): ?float
+    {
+        return $this->admitted_investment_amount ?? $this->planned_investment_amount;
+    }
+
+    /**
+     * Pratiche visibili a un utente.
+     *
+     * Delega a Client::visibleTo-style: un operatore vede le pratiche delle
+     * aziende che gli sono assegnate, un cliente solo le proprie.
+     *
+     * @param  Builder<GrantApplication>  $query
+     */
+    #[Scope]
+    protected function visibleTo(Builder $query, ?User $user): void
+    {
+        if ($user === null) {
+            // Nessun utente: nessuna pratica. Mai una query senza filtro.
+            $query->whereRaw('1 = 0');
+
+            return;
+        }
+
+        if ($user->isClientUser()) {
+            $query->where('client_id', $user->client_id);
+
+            return;
+        }
+
+        $visible = $user->visibleClientIds();
+
+        // null = nessun limite (admin).
+        if ($visible !== null) {
+            $query->whereIn('client_id', $visible);
+        }
+    }
+
+    /**
+     * @param  Builder<GrantApplication>  $query
+     */
+    #[Scope]
+    protected function open(Builder $query): void
+    {
+        $query->whereIn(
+            'status',
+            array_map(
+                fn (GrantApplicationStatus $status): string => $status->value,
+                GrantApplicationStatus::open()
+            )
+        );
+    }
+}

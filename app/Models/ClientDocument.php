@@ -1,0 +1,269 @@
+<?php
+
+namespace App\Models;
+
+use App\Models\Concerns\BelongsToTenant;
+use Illuminate\Database\Eloquent\Attributes\Scope;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Support\Carbon;
+
+/**
+ * Documento nell'archivio di un'azienda.
+ *
+ * Archivio UNICO per cliente, non per pratica: è questo che permette a un
+ * cliente con cinque bandi aperti di caricare la visura una volta sola.
+ *
+ * Il file sta sul disco privato. Il percorso non è mai esposto al frontend: si
+ * scarica solo attraverso il controller che verifica la policy e registra
+ * l'accesso.
+ *
+ * @property int $id
+ * @property string $tenant_id
+ * @property int $client_id
+ * @property int $document_type_id
+ * @property string $title
+ * @property int|null $reference_year
+ * @property Carbon|null $document_date
+ * @property Carbon|null $expires_at
+ * @property int $version
+ * @property int|null $supersedes_id
+ * @property bool $is_current
+ * @property string $disk
+ * @property string $path
+ * @property string $original_filename
+ * @property string|null $mime_type
+ * @property int|null $size_bytes
+ * @property string|null $file_hash
+ * @property string $source
+ * @property int|null $uploaded_by
+ * @property string $verification_status
+ * @property string|null $verification_note
+ * @property int|null $verified_by
+ * @property Carbon|null $verified_at
+ * @property string $scan_status
+ * @property string|null $scan_result
+ * @property string|null $google_drive_file_id
+ * @property string|null $google_drive_file_url
+ * @property string|null $notes
+ * @property-read Client|null $client
+ * @property-read DocumentType|null $documentType
+ */
+class ClientDocument extends Model
+{
+    use BelongsToTenant;
+    use HasFactory;
+    use SoftDeletes;
+
+    /** In attesa di controllo da parte dello staff. */
+    public const VERIFICATION_PENDING = 'da_verificare';
+
+    /** Controllato e utilizzabile sulle pratiche. */
+    public const VERIFICATION_VERIFIED = 'verificato';
+
+    /** Rifiutato: il motivo in verification_note è ciò che legge il cliente. */
+    public const VERIFICATION_REJECTED = 'rifiutato';
+
+    public const SOURCE_STAFF = 'staff_upload';
+
+    public const SOURCE_CLIENT = 'client_upload';
+
+    public const SOURCE_DRIVE = 'drive_import';
+
+    public const SCAN_NOT_RUN = 'non_eseguita';
+
+    public const SCAN_CLEAN = 'pulito';
+
+    public const SCAN_INFECTED = 'infetto';
+
+    public const SCAN_FAILED = 'non_riuscita';
+
+    protected $fillable = [
+        'tenant_id',
+        'client_id',
+        'document_type_id',
+        'title',
+        'reference_year',
+        'document_date',
+        'expires_at',
+        'version',
+        'supersedes_id',
+        'is_current',
+        'disk',
+        'path',
+        'original_filename',
+        'mime_type',
+        'size_bytes',
+        'file_hash',
+        'source',
+        'uploaded_by',
+        'verification_status',
+        'verification_note',
+        'verified_by',
+        'verified_at',
+        'scan_status',
+        'scan_result',
+        'google_drive_file_id',
+        'google_drive_file_url',
+        'notes',
+    ];
+
+    /**
+     * Il percorso sul disco non va mai serializzato verso il frontend: è
+     * un'informazione che serve solo al server.
+     *
+     * @var list<string>
+     */
+    protected $hidden = ['path', 'disk'];
+
+    protected function casts(): array
+    {
+        return [
+            'document_date' => 'date',
+            'expires_at' => 'date',
+            'verified_at' => 'datetime',
+            'is_current' => 'boolean',
+            'reference_year' => 'integer',
+            'version' => 'integer',
+            'size_bytes' => 'integer',
+        ];
+    }
+
+    /** @return BelongsTo<Client, $this> */
+    public function client(): BelongsTo
+    {
+        return $this->belongsTo(Client::class);
+    }
+
+    /** @return BelongsTo<DocumentType, $this> */
+    public function documentType(): BelongsTo
+    {
+        return $this->belongsTo(DocumentType::class);
+    }
+
+    /** @return BelongsTo<ClientDocument, $this> */
+    public function supersedes(): BelongsTo
+    {
+        return $this->belongsTo(self::class, 'supersedes_id');
+    }
+
+    /** @return BelongsTo<User, $this> */
+    public function uploader(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'uploaded_by');
+    }
+
+    /** @return BelongsTo<User, $this> */
+    public function verifier(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'verified_by');
+    }
+
+    public function isVerified(): bool
+    {
+        return $this->verification_status === self::VERIFICATION_VERIFIED;
+    }
+
+    public function isRejected(): bool
+    {
+        return $this->verification_status === self::VERIFICATION_REJECTED;
+    }
+
+    /**
+     * Scaduto.
+     *
+     * Un documento senza `expires_at` NON è scaduto: è un documento che non
+     * scade. Trattare null come scaduto renderebbe metà dell'archivio
+     * perennemente da rifare.
+     */
+    public function isExpired(?Carbon $at = null): bool
+    {
+        if ($this->expires_at === null) {
+            return false;
+        }
+
+        return $this->expires_at->lessThan($at ?? Carbon::today());
+    }
+
+    /**
+     * Utilizzabile su una pratica: verificato, non scaduto, non infetto.
+     */
+    public function isUsable(?Carbon $at = null): bool
+    {
+        return $this->isVerified()
+            && ! $this->isExpired($at)
+            && $this->scan_status !== self::SCAN_INFECTED;
+    }
+
+    /**
+     * Giorni che restano alla scadenza. Negativo se già scaduto, null se il
+     * documento non scade.
+     */
+    public function daysToExpiry(?Carbon $at = null): ?int
+    {
+        if ($this->expires_at === null) {
+            return null;
+        }
+
+        return (int) ($at ?? Carbon::today())->startOfDay()
+            ->diffInDays($this->expires_at->copy()->startOfDay(), false);
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public static function verificationOptions(): array
+    {
+        return [
+            self::VERIFICATION_PENDING => 'Da verificare',
+            self::VERIFICATION_VERIFIED => 'Verificato',
+            self::VERIFICATION_REJECTED => 'Rifiutato',
+        ];
+    }
+
+    /**
+     * Solo la versione corrente: le precedenti si conservano ma non si
+     * propongono.
+     *
+     * @param  Builder<ClientDocument>  $query
+     */
+    #[Scope]
+    protected function current(Builder $query): void
+    {
+        $query->where('is_current', true);
+    }
+
+    /**
+     * Documenti che si possono collegare a una pratica.
+     *
+     * @param  Builder<ClientDocument>  $query
+     */
+    #[Scope]
+    protected function usable(Builder $query): void
+    {
+        $query->where('is_current', true)
+            ->where('verification_status', self::VERIFICATION_VERIFIED)
+            ->where('scan_status', '!=', self::SCAN_INFECTED)
+            ->where(function (Builder $inner): void {
+                $inner->whereNull('expires_at')
+                    ->orWhere('expires_at', '>=', Carbon::today()->toDateString());
+            });
+    }
+
+    /**
+     * @param  Builder<ClientDocument>  $query
+     */
+    #[Scope]
+    protected function expiringWithin(Builder $query, int $days): void
+    {
+        $query->where('is_current', true)
+            ->whereNotNull('expires_at')
+            ->whereBetween('expires_at', [
+                Carbon::today()->toDateString(),
+                Carbon::today()->addDays($days)->toDateString(),
+            ]);
+    }
+}

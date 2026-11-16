@@ -399,3 +399,59 @@ da validare». Non sono stati verificati su fonte normativa:
   campi dati. Quali categorie esattamente, e chi le assegna?
 - **Google Calendar per gli appuntamenti di onboarding:** l'integrazione
   Workspace esiste già. Va attivata la creazione dell'evento?
+
+---
+
+## 8. Stato dell'implementazione
+
+| Parte | Stato |
+| --- | --- |
+| 3.1 Catalogo bandi (capitoli, intensità, regole, documenti richiesti) | fatta |
+| 3.2 Pratica, ciclo di vita, migrazione dati | fatta |
+| 3.5 Archivio documentale — tabelle e riuso automatico | tabelle e motore di riuso fatti; caricamento, download e verifica nella parte successiva |
+| 3.3 Piano investimenti e varianti | da fare |
+| 3.4 Spese e bussola | da fare |
+| 3.6 Scheda azienda | da fare |
+| 3.7 Avvisi | da fare |
+| 3.8 Rendicontazione | da fare |
+| 3.9 Bisogni e abbinamento | da fare |
+| 3.10 Onboarding | da fare |
+| 3.11 Predisposizioni per integrazioni | da fare |
+
+### Come si aggiunge una risorsa legata a un cliente
+
+Due punti vanno aggiornati insieme, e un test lo verifica:
+
+1. `App\Http\Middleware\EnsureProjectAccess::GUARDED_PARAMETERS` — il
+   parametro di rotta e la classe del modello;
+2. `Tests\Feature\Security\RouteCoverageTest::PARAMETRI_RISORSA` — lo stesso
+   parametro.
+
+Se i due elenchi divergono,
+`test_i_parametri_sorvegliati_coincidono_con_il_middleware` fallisce. Senza
+quel controllo, aggiungere il parametro a uno solo dei due lascerebbe un buco
+silenzioso: il test resterebbe verde senza controllare la risorsa nuova.
+
+### Precondizioni delle transizioni
+
+Stanno in `GrantApplicationStateMachine`, non nei controller, perché le
+transizioni si attraversano da più punti — pagina pratica, conversione di
+un'opportunità, azione del cliente, comando schedulato — e un solo punto
+dimenticato basterebbe per avere una pratica «presentata» senza i documenti
+obbligatori.
+
+| Transizione | Cosa serve |
+| --- | --- |
+| → `presentata` | tutti i documenti obbligatori della fase Domanda verificati, e almeno un importo fra investimento previsto e agevolazione richiesta |
+| → `ammessa` | data di concessione e agevolazione concessa |
+| → `in_realizzazione` | data di inizio investimento o di concessione |
+| → `rendicontazione_finale` | documenti obbligatori della rendicontazione finale verificati |
+| → `erogata` | importo erogato |
+
+`provided` (documento caricato) **non** soddisfa un requisito: solo
+`verified`. Un documento caricato ma non controllato potrebbe essere la pagina
+sbagliata.
+
+Lo `status` non è fra i campi accettati dai FormRequest della pratica: si
+cambia solo attraverso le transizioni. Accettarlo in un form permetterebbe di
+aggirare le precondizioni.

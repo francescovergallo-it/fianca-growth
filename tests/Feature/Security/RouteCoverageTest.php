@@ -2,11 +2,14 @@
 
 namespace Tests\Feature\Security;
 
+use App\Http\Middleware\EnsureProjectAccess;
 use App\Models\ActionPlan;
 use App\Models\Client;
 use App\Models\ClientOperator;
 use App\Models\ClientUserAssignment;
 use App\Models\DigitalChannel;
+use App\Models\GrantApplication;
+use App\Models\GrantProgram;
 use App\Models\Intervention;
 use App\Models\ProcessMap;
 use App\Models\Project;
@@ -39,11 +42,23 @@ class RouteCoverageTest extends TestCase
 {
     use RefreshDatabase;
 
+    /**
+     * Parametri di rotta che identificano una risorsa appartenente a un
+     * cliente. Devono coincidere con quelli sorvegliati da
+     * App\Http\Middleware\EnsureProjectAccess: se qui ne manca uno, il test
+     * non lo controlla e il middleware non lo sa.
+     *
+     * @var array<int, string>
+     */
+    private const PARAMETRI_RISORSA = ['project', 'client', 'grantApplication'];
+
     private Client $clientA;
 
     private Client $clientB;
 
     private Project $projectB;
+
+    private GrantProgram $grantProgram;
 
     /** @var array<string, int|string> */
     private array $paramsB = [];
@@ -65,6 +80,12 @@ class RouteCoverageTest extends TestCase
 
         $this->clientA = $this->makeClient('Azienda A');
         $this->clientB = $this->makeClient('Azienda B');
+
+        // Un solo bando condiviso: il catalogo non appartiene a un cliente.
+        $this->grantProgram = GrantProgram::query()->create([
+            'name' => 'Bando per il test di copertura',
+            'slug' => 'bando-copertura',
+        ]);
 
         $this->projectB = Project::query()->create([
             'tenant_id' => 'default',
@@ -111,6 +132,28 @@ class RouteCoverageTest extends TestCase
             "Queste rotte espongono una risorsa tramite ID nell'URL senza passare da 'resource.access':\n- "
             .implode("\n- ", $scoperte)
             ."\nAggiungile al gruppo protetto in routes/web.php."
+        );
+    }
+
+    /**
+     * L'elenco dei parametri sorvegliati deve coincidere fra questo test e il
+     * middleware.
+     *
+     * Senza questo controllo, aggiungere un parametro al middleware e
+     * dimenticarlo qui — o viceversa — lascerebbe un buco silenzioso: il test
+     * resterebbe verde senza controllare la risorsa nuova.
+     */
+    public function test_i_parametri_sorvegliati_coincidono_con_il_middleware(): void
+    {
+        $reflection = new \ReflectionClass(EnsureProjectAccess::class);
+
+        /** @var array<string, class-string> $guarded */
+        $guarded = $reflection->getConstant('GUARDED_PARAMETERS');
+
+        $this->assertEqualsCanonicalizing(
+            self::PARAMETRI_RISORSA,
+            array_keys($guarded),
+            'I parametri sorvegliati dal middleware e quelli controllati da questo test divergono.'
         );
     }
 
@@ -274,7 +317,17 @@ class RouteCoverageTest extends TestCase
         foreach (Route::getRoutes() as $route) {
             $uri = $route->uri();
 
-            if (! str_contains($uri, '{project}') && ! str_contains($uri, '{client}')) {
+            $esponeRisorsa = false;
+
+            foreach (self::PARAMETRI_RISORSA as $parametro) {
+                if (str_contains($uri, '{'.$parametro.'}')) {
+                    $esponeRisorsa = true;
+
+                    break;
+                }
+            }
+
+            if (! $esponeRisorsa) {
                 continue;
             }
 
@@ -386,7 +439,18 @@ class RouteCoverageTest extends TestCase
             'body' => 'Corpo intervento',
         ]);
 
+        // La pratica è una risorsa del cliente come le altre: serve
+        // nell'elenco perché gli URL con {grantApplication} si risolvano su
+        // una pratica REALE dell'azienda B.
+        $grantApplication = GrantApplication::query()->create([
+            'tenant_id' => 'default',
+            'client_id' => $client->id,
+            'grant_program_id' => $this->grantProgram->id,
+            'code' => 'Pratica di '.$client->company_name,
+        ]);
+
         return [
+            'grantApplication' => $grantApplication->id,
             'actionPlan' => $actionPlan->id,
             'checklist' => $checklist->id,
             'contractUpload' => $contractUpload->id,

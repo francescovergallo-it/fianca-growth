@@ -41,6 +41,12 @@ enum AuditAction: string
     case GrantProgramValidated = 'grant_program.validated';
     case GrantProgramDeleted = 'grant_program.deleted';
 
+    // Pratiche di finanza agevolata.
+    case GrantApplicationCreated = 'grant_application.created';
+    case GrantApplicationUpdated = 'grant_application.updated';
+    case GrantApplicationStatusChanged = 'grant_application.status_changed';
+    case GrantApplicationDeleted = 'grant_application.deleted';
+
     // Export
     case ExportGenerated = 'export.generated';
 
@@ -67,6 +73,10 @@ enum AuditAction: string
             self::GrantProgramUpdated => 'Bando modificato',
             self::GrantProgramValidated => 'Bando validato',
             self::GrantProgramDeleted => 'Bando eliminato',
+            self::GrantApplicationCreated => 'Pratica creata',
+            self::GrantApplicationUpdated => 'Pratica modificata',
+            self::GrantApplicationStatusChanged => 'Stato pratica modificato',
+            self::GrantApplicationDeleted => 'Pratica eliminata',
             self::InvitationSent => 'Invito inviato',
             self::InvitationAccepted => 'Invito accettato',
             self::InvitationRevoked => 'Invito annullato',
@@ -99,6 +109,10 @@ enum AuditAction: string
 
             self::GrantProgramCreated, self::GrantProgramUpdated,
             self::GrantProgramValidated, self::GrantProgramDeleted => 'Catalogo bandi',
+
+            self::GrantApplicationCreated, self::GrantApplicationUpdated,
+            self::GrantApplicationStatusChanged,
+            self::GrantApplicationDeleted => 'Pratiche',
 
             self::ExportGenerated => 'Export',
             self::SettingsUpdated => 'Configurazione',

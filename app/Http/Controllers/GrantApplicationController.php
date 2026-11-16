@@ -1,0 +1,386 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Enums\GrantApplicationStatus;
+use App\Http\Requests\StoreGrantApplicationRequest;
+use App\Http\Requests\TransitionGrantApplicationRequest;
+use App\Http\Requests\UpdateGrantApplicationRequest;
+use App\Models\Client;
+use App\Models\GrantApplication;
+use App\Models\GrantApplicationDocument;
+use App\Models\GrantProgram;
+use App\Models\Project;
+use App\Models\User;
+use App\Services\Grants\GrantApplicationService;
+use App\Services\Grants\GrantApplicationStateMachine;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Gate;
+use Inertia\Inertia;
+use Inertia\Response;
+use RuntimeException;
+
+/**
+ * Pratiche di finanza agevolata.
+ *
+ * Controller sottile. La visibilità per cliente è garantita a due livelli: il
+ * middleware `resource.access` sulle rotte con {grantApplication}, e lo scope
+ * `visibleTo` su ogni elenco. Il doppio controllo è voluto: un elenco non
+ * passa dal middleware, perché non ha un id nell'URL.
+ */
+class GrantApplicationController extends Controller
+{
+    public function __construct(
+        private readonly GrantApplicationService $applications,
+        private readonly GrantApplicationStateMachine $stateMachine,
+    ) {}
+
+    public function index(Request $request): Response
+    {
+        Gate::authorize('viewAny', GrantApplication::class);
+
+        $user = $request->user();
+
+        $search = trim((string) $request->query('search', ''));
+        $status = (string) $request->query('status', '');
+        $clientId = (int) $request->query('client_id', 0);
+        $onlyOpen = $request->boolean('only_open');
+
+        $applications = GrantApplication::query()
+            ->visibleTo($user)
+            ->with(['client:id,company_name', 'program:id,name,funding_entity', 'owner:id,name'])
+            ->when($search !== '', fn ($query) => $query->where(function ($inner) use ($search): void {
+                $inner->where('code', 'like', "%{$search}%")
+                    ->orWhere('cup', 'like', "%{$search}%")
+                    ->orWhere('protocol_number', 'like', "%{$search}%");
+            }))
+            ->when(
+                GrantApplicationStatus::tryFrom($status) !== null,
+                fn ($query) => $query->where('status', $status)
+            )
+            ->when($clientId > 0, fn ($query) => $query->where('client_id', $clientId))
+            ->when($onlyOpen, fn ($query) => $query->open())
+            ->orderByDesc('updated_at')
+            ->paginate(20)
+            ->withQueryString()
+            ->through(fn (GrantApplication $application): array => [
+                'id' => $application->id,
+                'code' => $application->code,
+                'client_id' => $application->client_id,
+                'client_name' => $application->client?->company_name,
+                'program_name' => $application->program?->name,
+                'funding_entity' => $application->program?->funding_entity,
+                'owner_name' => $application->owner?->name,
+                'status' => $application->status->value,
+                'status_label' => $application->status->label(),
+                'status_classes' => $application->status->badgeClasses(),
+                'days_in_status' => $application->daysInCurrentStatus(),
+                'planned_investment_amount' => $application->planned_investment_amount,
+                'granted_aid_amount' => $application->granted_aid_amount,
+                'final_reporting_due_date' => $application->final_reporting_due_date?->toDateString(),
+            ]);
+
+        return Inertia::render('Grants/Applications/Index', [
+            'applications' => $applications,
+            'filters' => [
+                'search' => $search,
+                'status' => $status,
+                'client_id' => $clientId > 0 ? $clientId : '',
+                'only_open' => $onlyOpen,
+            ],
+            'statusOptions' => GrantApplicationStatus::options(),
+            'clients' => $this->visibleClients($user),
+            'can' => ['create' => Gate::allows('create', GrantApplication::class)],
+        ]);
+    }
+
+    public function create(Request $request): Response
+    {
+        Gate::authorize('create', GrantApplication::class);
+
+        return Inertia::render('Grants/Applications/Form', [
+            'application' => null,
+            ...$this->formOptions($request->user(), null),
+        ]);
+    }
+
+    public function store(StoreGrantApplicationRequest $request): RedirectResponse
+    {
+        Gate::authorize('create', GrantApplication::class);
+
+        // La policy di creazione non conosce l'azienda: va verificata a parte,
+        // altrimenti un operatore potrebbe aprire una pratica su un cliente
+        // che non gli è assegnato.
+        $client = Client::query()->findOrFail($request->validated('client_id'));
+        Gate::authorize('view', $client);
+
+        $application = $this->applications->create($request->validated(), $request->user());
+
+        return redirect()
+            ->route('grant-applications.show', $application)
+            ->with('success', 'Pratica creata. I documenti richiesti dal bando sono già in elenco.');
+    }
+
+    public function show(GrantApplication $grantApplication): Response
+    {
+        Gate::authorize('view', $grantApplication);
+
+        // Le scadenze dei documenti passano senza che nessuno tocchi la
+        // pratica: ricontrollarle all'apertura evita che un requisito
+        // soddisfatto da una visura scaduta continui a sembrare completo.
+        $this->applications->refreshDocumentStatuses($grantApplication);
+
+        $grantApplication->load([
+            'client:id,company_name,vat_number',
+            'program',
+            'program.rules',
+            'project:id,name',
+            'owner:id,name',
+            'documents.documentType',
+            'documents.clientDocument',
+            'documents.requirement',
+            'statusHistory.user:id,name',
+            'cumulations',
+        ]);
+
+        return Inertia::render('Grants/Applications/Show', [
+            'application' => $this->payload($grantApplication),
+            'completeness' => $this->applications->documentCompleteness($grantApplication),
+            'transitions' => $this->stateMachine->availableTransitions($grantApplication),
+            'can' => [
+                'update' => Gate::allows('update', $grantApplication),
+                'transition' => Gate::allows('transition', $grantApplication),
+                'delete' => Gate::allows('delete', $grantApplication),
+            ],
+        ]);
+    }
+
+    public function edit(Request $request, GrantApplication $grantApplication): Response
+    {
+        Gate::authorize('update', $grantApplication);
+
+        $grantApplication->load(['client:id,company_name', 'program:id,name']);
+
+        return Inertia::render('Grants/Applications/Form', [
+            'application' => $this->payload($grantApplication),
+            ...$this->formOptions($request->user(), $grantApplication),
+        ]);
+    }
+
+    public function update(
+        UpdateGrantApplicationRequest $request,
+        GrantApplication $grantApplication
+    ): RedirectResponse {
+        Gate::authorize('update', $grantApplication);
+
+        $this->applications->update($grantApplication, $request->validated(), $request->user());
+
+        return redirect()
+            ->route('grant-applications.show', $grantApplication)
+            ->with('success', 'Pratica aggiornata.');
+    }
+
+    /**
+     * Passaggio di stato.
+     *
+     * Le precondizioni le verifica la state machine: il controller si limita a
+     * riportare all'operatore cosa manca.
+     */
+    public function transition(
+        TransitionGrantApplicationRequest $request,
+        GrantApplication $grantApplication
+    ): RedirectResponse {
+        Gate::authorize('transition', $grantApplication);
+
+        try {
+            $this->applications->transition(
+                $grantApplication,
+                $request->targetStatus(),
+                $request->user(),
+                $request->input('note')
+            );
+        } catch (RuntimeException $exception) {
+            return back()->with('error', $exception->getMessage());
+        }
+
+        return back()->with('success', 'Stato della pratica aggiornato.');
+    }
+
+    public function destroy(Request $request, GrantApplication $grantApplication): RedirectResponse
+    {
+        Gate::authorize('delete', $grantApplication);
+
+        $grantApplication->delete();
+
+        return redirect()
+            ->route('grant-applications.index')
+            ->with('success', 'Pratica eliminata.');
+    }
+
+    /**
+     * Ricontrolla i documenti richiesti dal bando.
+     *
+     * Serve quando il catalogo cambia dopo l'apertura della pratica: senza
+     * un'azione esplicita, i requisiti aggiunti al bando non comparirebbero
+     * sulle pratiche già aperte.
+     */
+    public function syncDocuments(Request $request, GrantApplication $grantApplication): RedirectResponse
+    {
+        Gate::authorize('update', $grantApplication);
+
+        $created = $this->applications->syncRequiredDocuments($grantApplication, $request->user());
+        $this->applications->refreshDocumentStatuses($grantApplication);
+
+        return back()->with(
+            'success',
+            $created > 0
+                ? "Aggiunti {$created} documenti richiesti dal bando."
+                : 'Nessun documento nuovo richiesto dal bando.'
+        );
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function payload(GrantApplication $application): array
+    {
+        return [
+            'id' => $application->id,
+            'client_id' => $application->client_id,
+            'client_name' => $application->client?->company_name,
+            'client_vat_number' => $application->client?->vat_number,
+            'grant_program_id' => $application->grant_program_id,
+            'program_name' => $application->program?->name,
+            'program_funding_entity' => $application->program?->funding_entity,
+            'program_has_unvalidated_rules' => $application->program?->hasUnvalidatedRules() ?? false,
+            'project_id' => $application->project_id,
+            'project_name' => $application->project?->name,
+
+            'code' => $application->code,
+            'cup' => $application->cup,
+            'cig' => $application->cig,
+            'protocol_number' => $application->protocol_number,
+            'owner_user_id' => $application->owner_user_id,
+            'owner_name' => $application->owner?->name,
+
+            'requested_at' => $application->requested_at?->toDateString(),
+            'submitted_at' => $application->submitted_at?->toDateString(),
+            'granted_at' => $application->granted_at?->toDateString(),
+            'investment_start_date' => $application->investment_start_date?->toDateString(),
+            'investment_end_date' => $application->investment_end_date?->toDateString(),
+            'interim_report_due_date' => $application->interim_report_due_date?->toDateString(),
+            'final_reporting_due_date' => $application->final_reporting_due_date?->toDateString(),
+
+            'planned_investment_amount' => $application->planned_investment_amount,
+            'admitted_investment_amount' => $application->admitted_investment_amount,
+            'requested_aid_amount' => $application->requested_aid_amount,
+            'granted_aid_amount' => $application->granted_aid_amount,
+            'disbursed_aid_amount' => $application->disbursed_aid_amount,
+            'reference_investment_amount' => $application->referenceInvestmentAmount(),
+
+            'status' => $application->status->value,
+            'status_label' => $application->status->label(),
+            'status_client_label' => $application->status->clientLabel(),
+            'status_client_description' => $application->status->clientDescription(),
+            'status_classes' => $application->status->badgeClasses(),
+            'days_in_status' => $application->daysInCurrentStatus(),
+
+            // Note interne: visibili allo staff, mai all'Area Cliente.
+            'internal_notes' => $application->internal_notes,
+            'migrated_from_project_id' => $application->migrated_from_project_id,
+
+            'documents' => $application->documents->map(fn ($document): array => [
+                'id' => $document->id,
+                'title' => $document->displayTitle(),
+                'phase' => $document->phase->value,
+                'phase_label' => $document->phase->label(),
+                'is_mandatory' => $document->is_mandatory,
+                'status' => $document->status,
+                // Lo staff e il cliente leggono due vocabolari distinti: «Rifiutato»
+                // da una parte, «Da rifare» dall'altra.
+                'status_label' => GrantApplicationDocument::statusOptions()[$document->status]
+                    ?? $document->status,
+                'client_status_label' => $document->clientStatusLabel(),
+                'client_document_id' => $document->client_document_id,
+                'client_document_title' => $document->clientDocument?->title,
+                'expires_at' => $document->clientDocument?->expires_at?->toDateString(),
+                'due_date' => $document->due_date?->toDateString(),
+                'delivered_at' => $document->delivered_at?->toDateString(),
+                'client_instructions' => $document->requirement?->client_instructions,
+                'is_reusable' => $document->requirement?->isReusableFromArchive() ?? false,
+                'google_drive_file_url' => $document->google_drive_file_url,
+                'note' => $document->note,
+            ])->values()->all(),
+
+            'status_history' => $application->statusHistory->map(fn ($change): array => [
+                'id' => $change->id,
+                'from_label' => $change->from_status?->label(),
+                'to_label' => $change->to_status->label(),
+                'user_name' => $change->user?->name,
+                'note' => $change->note,
+                'changed_at' => $change->changed_at->toDateTimeString(),
+            ])->values()->all(),
+
+            'cumulations' => $application->cumulations->map(fn ($cumulation): array => [
+                'id' => $cumulation->id,
+                'description' => $cumulation->description,
+                'authority' => $cumulation->authority,
+                'aid_scheme_label' => $cumulation->aid_scheme->label(),
+                'amount' => $cumulation->amount,
+                'overlapping_costs_note' => $cumulation->overlapping_costs_note,
+            ])->values()->all(),
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function formOptions(?User $user, ?GrantApplication $application): array
+    {
+        $clientId = $application?->client_id;
+
+        return [
+            'options' => [
+                'clients' => $this->visibleClients($user),
+                'programs' => GrantProgram::query()
+                    ->active()
+                    ->orderBy('name')
+                    ->get(['id', 'name', 'funding_entity', 'status'])
+                    ->all(),
+                // Solo le commesse dell'azienda della pratica: proporre quelle
+                // di altri clienti sarebbe un invito a sbagliare.
+                'projects' => $clientId === null
+                    ? []
+                    : Project::query()
+                        ->where('client_id', $clientId)
+                        ->orderBy('name')
+                        ->get(['id', 'name'])
+                        ->all(),
+                'owners' => User::query()
+                    ->whereIn('role', ['admin', 'editor'])
+                    ->orderBy('name')
+                    ->get(['id', 'name'])
+                    ->all(),
+            ],
+        ];
+    }
+
+    /**
+     * @return array<int, Client>
+     */
+    private function visibleClients(?User $user): array
+    {
+        if ($user === null) {
+            return [];
+        }
+
+        $visible = $user->visibleClientIds();
+
+        return Client::query()
+            ->when($visible !== null, fn ($query) => $query->whereIn('id', $visible))
+            ->orderBy('company_name')
+            ->get(['id', 'company_name'])
+            ->all();
+    }
+}

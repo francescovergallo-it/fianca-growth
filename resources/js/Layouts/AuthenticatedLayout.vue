@@ -56,6 +56,13 @@ const showingNavigationDropdown = ref(false);
                                 </NavLink>
                                 <NavLink
                                     v-if="$page.props.auth.user.role !== 'client'"
+                                    :href="route('grant-applications.index')"
+                                    :active="route().current('grant-applications.*')"
+                                >
+                                    Pratiche
+                                </NavLink>
+                                <NavLink
+                                    v-if="$page.props.auth.user.role !== 'client'"
                                     :href="route('grant-programs.index')"
                                     :active="route().current('grant-programs.*')"
                                 >
@@ -209,6 +216,13 @@ const showingNavigationDropdown = ref(false);
                             :active="route().current('projects.*')"
                         >
                             Progetti
+                        </ResponsiveNavLink>
+                        <ResponsiveNavLink
+                            v-if="$page.props.auth.user.role !== 'client'"
+                            :href="route('grant-applications.index')"
+                            :active="route().current('grant-applications.*')"
+                        >
+                            Pratiche
                         </ResponsiveNavLink>
                         <ResponsiveNavLink
                             v-if="$page.props.auth.user.role !== 'client'"

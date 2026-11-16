@@ -1,0 +1,471 @@
+<?php
+
+namespace App\Services\Grants;
+
+use App\Enums\AuditAction;
+use App\Enums\GrantApplicationStatus;
+use App\Models\ClientDocument;
+use App\Models\GrantApplication;
+use App\Models\GrantApplicationDocument;
+use App\Models\GrantDocumentRequirement;
+use App\Models\GrantProgram;
+use App\Models\User;
+use App\Services\Audit\AuditLogger;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
+use RuntimeException;
+
+/**
+ * Creazione, aggiornamento e avanzamento delle pratiche.
+ *
+ * Due comportamenti meritano attenzione perché sono quelli che fanno
+ * risparmiare lavoro allo studio:
+ *
+ * 1. Alla creazione, la pratica si porta dietro l'elenco dei documenti che il
+ *    bando chiede. Senza, qualcuno dovrebbe riscriverlo a mano per ogni
+ *    pratica, e lo riscriverebbe diverso ogni volta.
+ *
+ * 2. I documenti «aziendali» (visura, bilancio, statuto) si collegano da soli
+ *    se in archivio ce n'è uno valido. È il motivo per cui un cliente con
+ *    cinque bandi aperti carica la visura una volta sola.
+ */
+class GrantApplicationService
+{
+    public function __construct(
+        private readonly GrantApplicationStateMachine $stateMachine,
+        private readonly AuditLogger $audit,
+    ) {}
+
+    /**
+     * @param  array<string, mixed>  $data
+     */
+    public function create(array $data, User $actor): GrantApplication
+    {
+        return DB::transaction(function () use ($data, $actor): GrantApplication {
+            $application = new GrantApplication;
+            $application->fill($this->attributes($data));
+
+            // Una pratica nasce sempre allo stato iniziale: lo stato lo si
+            // fa avanzare dalle transizioni, che hanno le precondizioni.
+            $application->status = GrantApplicationStatus::Richiesta;
+            $application->requested_at = $data['requested_at'] ?? Carbon::today();
+            $application->created_by = $actor->id;
+            $application->updated_by = $actor->id;
+            $application->save();
+
+            $this->recordStatusChange(
+                $application,
+                null,
+                GrantApplicationStatus::Richiesta,
+                $actor,
+                'Pratica creata.'
+            );
+
+            $this->syncRequiredDocuments($application, $actor);
+
+            $this->audit->log(
+                action: AuditAction::GrantApplicationCreated,
+                subject: $application,
+                meta: [
+                    'code' => $application->code,
+                    'program' => $application->program?->name,
+                ],
+                actor: $actor,
+                clientId: $application->client_id,
+            );
+
+            return $application->fresh() ?? $application;
+        });
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     */
+    public function update(GrantApplication $application, array $data, User $actor): GrantApplication
+    {
+        return DB::transaction(function () use ($application, $data, $actor): GrantApplication {
+            $programChanged = array_key_exists('grant_program_id', $data)
+                && (int) $data['grant_program_id'] !== (int) $application->grant_program_id;
+
+            $application->fill($this->attributes($data));
+            $application->updated_by = $actor->id;
+            $application->save();
+
+            // Cambiare bando cambia l'elenco dei documenti richiesti. I
+            // documenti già consegnati NON si perdono: la sincronizzazione
+            // aggiunge i nuovi requisiti e lascia stare le righe collegate a
+            // un documento.
+            if ($programChanged) {
+                $this->syncRequiredDocuments($application, $actor);
+            }
+
+            $this->audit->log(
+                action: AuditAction::GrantApplicationUpdated,
+                subject: $application,
+                meta: ['code' => $application->code],
+                actor: $actor,
+                clientId: $application->client_id,
+            );
+
+            return $application->fresh() ?? $application;
+        });
+    }
+
+    /**
+     * Fa avanzare la pratica, se le precondizioni sono soddisfatte.
+     *
+     * @throws RuntimeException con i motivi, quando la transizione è bloccata
+     */
+    public function transition(
+        GrantApplication $application,
+        GrantApplicationStatus $to,
+        User $actor,
+        ?string $note = null,
+    ): GrantApplication {
+        $blockers = $this->stateMachine->blockers($application, $to);
+
+        if ($blockers !== []) {
+            throw new RuntimeException(implode(' ', $blockers));
+        }
+
+        return DB::transaction(function () use ($application, $to, $actor, $note): GrantApplication {
+            $from = $application->status;
+
+            $application->status = $to;
+            $application->updated_by = $actor->id;
+
+            // Le date che l'operatore si dimenticherebbe di compilare le
+            // riempie il passaggio di stato, se sono ancora vuote: una data
+            // dedotta dal passaggio è meglio di nessuna data, e resta
+            // modificabile.
+            $this->stampDate($application, $to);
+
+            $application->save();
+
+            $this->recordStatusChange($application, $from, $to, $actor, $note);
+
+            // Entrando in una fase nuova, i documenti di quella fase vanno
+            // chiesti: se l'elenco arrivasse solo alla creazione, i documenti
+            // di SAL e rendicontazione non comparirebbero mai.
+            $this->syncRequiredDocuments($application, $actor);
+
+            $this->audit->log(
+                action: AuditAction::GrantApplicationStatusChanged,
+                subject: $application,
+                meta: [
+                    'from' => $from->value,
+                    'to' => $to->value,
+                    'note' => $note,
+                ],
+                actor: $actor,
+                clientId: $application->client_id,
+            );
+
+            return $application->fresh() ?? $application;
+        });
+    }
+
+    /**
+     * Allinea l'elenco dei documenti della pratica ai requisiti del bando.
+     *
+     * Idempotente e non distruttiva: aggiunge i requisiti mancanti, non
+     * rimuove righe già collegate a un documento. Un requisito sparito dal
+     * catalogo lascia la sua riga, perché il documento potrebbe essere già
+     * stato allegato a una domanda presentata.
+     *
+     * @return int numero di righe create
+     */
+    public function syncRequiredDocuments(GrantApplication $application, ?User $actor = null): int
+    {
+        $program = $application->program;
+
+        if ($program === null) {
+            return 0;
+        }
+
+        $requirements = $program->documentRequirements()
+            ->where('is_active', true)
+            ->with('documentType')
+            ->get();
+
+        $existingRequirementIds = $application->documents()
+            ->whereNotNull('grant_document_requirement_id')
+            ->pluck('grant_document_requirement_id')
+            ->map(fn ($id): int => (int) $id)
+            ->all();
+
+        $created = 0;
+
+        foreach ($requirements as $requirement) {
+            if (in_array((int) $requirement->id, $existingRequirementIds, true)) {
+                continue;
+            }
+
+            $document = $application->documents()->create([
+                'grant_document_requirement_id' => $requirement->id,
+                'document_type_id' => $requirement->document_type_id,
+                'phase' => $requirement->phase->value,
+                'is_mandatory' => $requirement->is_mandatory,
+                'status' => GrantApplicationDocument::STATUS_MISSING,
+                'title' => $requirement->documentType?->name,
+                'note' => null,
+                'sort_order' => $requirement->sort_order,
+            ]);
+
+            $created++;
+
+            // Documento aziendale: se in archivio ce n'è uno valido, si
+            // collega subito e il cliente non se lo vede chiedere.
+            if ($requirement->isReusableFromArchive()) {
+                $this->linkFromArchive($document, $actor);
+            }
+        }
+
+        return $created;
+    }
+
+    /**
+     * Cerca in archivio un documento valido del tipo richiesto e lo collega.
+     *
+     * Collega SOLO documenti verificati e non scaduti: collegare un documento
+     * da verificare farebbe risultare soddisfatto un requisito su cui nessuno
+     * ha ancora guardato.
+     */
+    public function linkFromArchive(GrantApplicationDocument $document, ?User $actor = null): bool
+    {
+        $typeId = $document->document_type_id
+            ?? $document->requirement?->document_type_id;
+
+        if ($typeId === null) {
+            return false;
+        }
+
+        $application = $document->application;
+
+        if ($application === null) {
+            return false;
+        }
+
+        $candidate = ClientDocument::query()
+            ->where('client_id', $application->client_id)
+            ->where('document_type_id', $typeId)
+            ->usable()
+            ->orderByDesc('document_date')
+            ->orderByDesc('id')
+            ->first();
+
+        if ($candidate === null) {
+            return false;
+        }
+
+        $document->update([
+            'client_document_id' => $candidate->id,
+            'status' => GrantApplicationDocument::STATUS_VERIFIED,
+            'delivered_at' => $candidate->document_date ?? Carbon::today(),
+            'linked_by' => $actor?->id,
+            'linked_at' => Carbon::now(),
+            'note' => trim((string) $document->note."\nCollegato dall'archivio aziendale."),
+        ]);
+
+        return true;
+    }
+
+    /**
+     * Rivaluta lo stato dei documenti collegati.
+     *
+     * Un documento scade nel tempo senza che nessuno tocchi la pratica: senza
+     * questo controllo una visura scaduta continuerebbe a far sembrare
+     * completo un requisito.
+     *
+     * @return int numero di righe aggiornate
+     */
+    public function refreshDocumentStatuses(GrantApplication $application): int
+    {
+        $updated = 0;
+
+        $documents = $application->documents()->with('clientDocument')->get();
+
+        foreach ($documents as $document) {
+            $linked = $document->clientDocument;
+
+            $status = match (true) {
+                $linked === null => GrantApplicationDocument::STATUS_MISSING,
+                $linked->isRejected() => GrantApplicationDocument::STATUS_REJECTED,
+                $linked->isExpired() => GrantApplicationDocument::STATUS_EXPIRED,
+                $linked->isVerified() => GrantApplicationDocument::STATUS_VERIFIED,
+                default => GrantApplicationDocument::STATUS_PROVIDED,
+            };
+
+            if ($document->status !== $status) {
+                $document->update(['status' => $status]);
+                $updated++;
+            }
+        }
+
+        return $updated;
+    }
+
+    /**
+     * Stato di completezza documentale, per fase.
+     *
+     * @return array<string, array<string, mixed>>
+     */
+    public function documentCompleteness(GrantApplication $application): array
+    {
+        $summary = [];
+
+        foreach ($application->documents as $document) {
+            $phase = $document->phase->value;
+
+            if (! isset($summary[$phase])) {
+                $summary[$phase] = [
+                    'label' => $document->phase->label(),
+                    'total' => 0,
+                    'mandatory' => 0,
+                    'satisfied' => 0,
+                    'mandatory_satisfied' => 0,
+                    'missing_mandatory' => [],
+                ];
+            }
+
+            $summary[$phase]['total']++;
+
+            if ($document->isSatisfied()) {
+                $summary[$phase]['satisfied']++;
+            }
+
+            if ($document->is_mandatory) {
+                $summary[$phase]['mandatory']++;
+
+                if ($document->isSatisfied()) {
+                    $summary[$phase]['mandatory_satisfied']++;
+                } else {
+                    $summary[$phase]['missing_mandatory'][] = $document->displayTitle();
+                }
+            }
+        }
+
+        return $summary;
+    }
+
+    /**
+     * Converte un'opportunità accettata in una pratica.
+     *
+     * Esiste come metodo e non come codice nel controller perché la
+     * conversione dovrà avvenire anche da un'azione del cliente nell'Area
+     * Cliente, e le due strade devono produrre la stessa pratica.
+     *
+     * @param  array<string, mixed>  $extra
+     */
+    public function createFromProgram(
+        int $clientId,
+        GrantProgram $program,
+        User $actor,
+        array $extra = [],
+    ): GrantApplication {
+        return $this->create(array_merge([
+            'client_id' => $clientId,
+            'grant_program_id' => $program->id,
+            'owner_user_id' => $actor->id,
+        ], $extra), $actor);
+    }
+
+    private function recordStatusChange(
+        GrantApplication $application,
+        ?GrantApplicationStatus $from,
+        GrantApplicationStatus $to,
+        ?User $actor,
+        ?string $note,
+    ): void {
+        $application->statusHistory()->create([
+            'from_status' => $from?->value,
+            'to_status' => $to->value,
+            'user_id' => $actor?->id,
+            'note' => $note,
+            'changed_at' => Carbon::now(),
+        ]);
+    }
+
+    /**
+     * Riempie la data corrispondente allo stato, se è ancora vuota.
+     */
+    private function stampDate(GrantApplication $application, GrantApplicationStatus $to): void
+    {
+        $field = match ($to) {
+            GrantApplicationStatus::Presentata => 'submitted_at',
+            GrantApplicationStatus::Ammessa => 'granted_at',
+            GrantApplicationStatus::InRealizzazione => 'investment_start_date',
+            default => null,
+        };
+
+        if ($field !== null && $application->{$field} === null) {
+            $application->{$field} = Carbon::today();
+        }
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    private function attributes(array $data): array
+    {
+        $keys = [
+            'client_id',
+            'grant_program_id',
+            'project_id',
+            'code',
+            'cup',
+            'cig',
+            'protocol_number',
+            'owner_user_id',
+            'requested_at',
+            'submitted_at',
+            'granted_at',
+            'investment_start_date',
+            'investment_end_date',
+            'interim_report_due_date',
+            'final_reporting_due_date',
+            'planned_investment_amount',
+            'admitted_investment_amount',
+            'requested_aid_amount',
+            'granted_aid_amount',
+            'disbursed_aid_amount',
+            'internal_notes',
+        ];
+
+        $attributes = [];
+
+        foreach ($keys as $key) {
+            if (array_key_exists($key, $data)) {
+                $attributes[$key] = $data[$key] === '' ? null : $data[$key];
+            }
+        }
+
+        return $attributes;
+    }
+
+    /**
+     * Requisiti del bando per cui la pratica non ha ancora una riga.
+     *
+     * @return array<int, GrantDocumentRequirement>
+     */
+    public function pendingRequirements(GrantApplication $application): array
+    {
+        $program = $application->program;
+
+        if ($program === null) {
+            return [];
+        }
+
+        $linked = $application->documents()
+            ->whereNotNull('grant_document_requirement_id')
+            ->pluck('grant_document_requirement_id')
+            ->all();
+
+        return $program->documentRequirements()
+            ->where('is_active', true)
+            ->whereNotIn('id', $linked)
+            ->get()
+            ->all();
+    }
+}

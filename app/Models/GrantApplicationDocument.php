@@ -1,0 +1,192 @@
+<?php
+
+namespace App\Models;
+
+use App\Enums\GrantPhase;
+use Illuminate\Database\Eloquent\Attributes\Scope;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\Carbon;
+
+/**
+ * Un documento che una pratica deve avere.
+ *
+ * La riga nasce `missing` quando la pratica viene creata, dall'elenco dei
+ * requisiti del bando. Si collega a un `client_document` quando il documento
+ * arriva — o quando se ne trova uno già valido in archivio.
+ *
+ * Questa è la tabella che evita al cliente di ricaricare la visura per ogni
+ * bando.
+ *
+ * @property int $id
+ * @property int $grant_application_id
+ * @property int|null $grant_document_requirement_id
+ * @property int|null $client_document_id
+ * @property int|null $document_type_id
+ * @property GrantPhase $phase
+ * @property bool $is_mandatory
+ * @property string $status
+ * @property string|null $title
+ * @property Carbon|null $due_date
+ * @property Carbon|null $delivered_at
+ * @property string|null $note
+ * @property string|null $google_drive_file_id
+ * @property string|null $google_drive_file_url
+ * @property int|null $migrated_from_checklist_id
+ * @property int $sort_order
+ * @property-read GrantApplication|null $application
+ * @property-read ClientDocument|null $clientDocument
+ * @property-read DocumentType|null $documentType
+ * @property-read GrantDocumentRequirement|null $requirement
+ */
+class GrantApplicationDocument extends Model
+{
+    use HasFactory;
+
+    /** Nessun documento collegato. */
+    public const STATUS_MISSING = 'missing';
+
+    /** Documento presente, in attesa di verifica. */
+    public const STATUS_PROVIDED = 'provided';
+
+    /** Documento presente e verificato. */
+    public const STATUS_VERIFIED = 'verified';
+
+    /** Documento presente ma rifiutato: il cliente ne deve caricare un altro. */
+    public const STATUS_REJECTED = 'rejected';
+
+    /** Documento presente ma scaduto: va aggiornato. */
+    public const STATUS_EXPIRED = 'expired';
+
+    protected $fillable = [
+        'grant_application_id',
+        'grant_document_requirement_id',
+        'client_document_id',
+        'document_type_id',
+        'phase',
+        'is_mandatory',
+        'status',
+        'title',
+        'due_date',
+        'delivered_at',
+        'note',
+        'google_drive_file_id',
+        'google_drive_file_url',
+        'linked_by',
+        'linked_at',
+        'sort_order',
+    ];
+
+    protected function casts(): array
+    {
+        return [
+            'phase' => GrantPhase::class,
+            'is_mandatory' => 'boolean',
+            'due_date' => 'date',
+            'delivered_at' => 'date',
+            'linked_at' => 'datetime',
+        ];
+    }
+
+    /** @return BelongsTo<GrantApplication, $this> */
+    public function application(): BelongsTo
+    {
+        return $this->belongsTo(GrantApplication::class, 'grant_application_id');
+    }
+
+    /** @return BelongsTo<ClientDocument, $this> */
+    public function clientDocument(): BelongsTo
+    {
+        return $this->belongsTo(ClientDocument::class, 'client_document_id');
+    }
+
+    /** @return BelongsTo<DocumentType, $this> */
+    public function documentType(): BelongsTo
+    {
+        return $this->belongsTo(DocumentType::class);
+    }
+
+    /** @return BelongsTo<GrantDocumentRequirement, $this> */
+    public function requirement(): BelongsTo
+    {
+        return $this->belongsTo(GrantDocumentRequirement::class, 'grant_document_requirement_id');
+    }
+
+    /**
+     * Soddisfatto: il documento c'è ed è utilizzabile.
+     *
+     * `provided` NON basta per i controlli di avanzamento: un documento
+     * caricato ma non verificato potrebbe essere la pagina sbagliata.
+     */
+    public function isSatisfied(): bool
+    {
+        return $this->status === self::STATUS_VERIFIED;
+    }
+
+    /**
+     * Blocca l'avanzamento della pratica.
+     */
+    public function blocksProgress(): bool
+    {
+        return $this->is_mandatory && ! $this->isSatisfied();
+    }
+
+    /**
+     * Etichetta leggibile dal cliente.
+     */
+    public function clientStatusLabel(): string
+    {
+        return match ($this->status) {
+            self::STATUS_MISSING => 'Da caricare',
+            self::STATUS_PROVIDED => 'Ricevuto, in verifica',
+            self::STATUS_VERIFIED => 'Verificato',
+            self::STATUS_REJECTED => 'Da rifare',
+            self::STATUS_EXPIRED => 'Scaduto, da aggiornare',
+            default => 'Da caricare',
+        };
+    }
+
+    public function displayTitle(): string
+    {
+        // `??` ha semantica isset: valuta l'accesso senza errore anche se
+        // la relazione e' nulla, quindi `?->` qui sarebbe ridondante.
+        return $this->title
+            ?? $this->documentType->name
+            ?? $this->requirement->documentType->name
+            ?? 'Documento';
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public static function statusOptions(): array
+    {
+        return [
+            self::STATUS_MISSING => 'Mancante',
+            self::STATUS_PROVIDED => 'Consegnato',
+            self::STATUS_VERIFIED => 'Verificato',
+            self::STATUS_REJECTED => 'Rifiutato',
+            self::STATUS_EXPIRED => 'Scaduto',
+        ];
+    }
+
+    /**
+     * @param  Builder<GrantApplicationDocument>  $query
+     */
+    #[Scope]
+    protected function mandatory(Builder $query): void
+    {
+        $query->where('is_mandatory', true);
+    }
+
+    /**
+     * @param  Builder<GrantApplicationDocument>  $query
+     */
+    #[Scope]
+    protected function outstanding(Builder $query): void
+    {
+        $query->whereNot('status', self::STATUS_VERIFIED);
+    }
+}

@@ -7,6 +7,7 @@ use App\Http\Controllers\ComplianceController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DigitalChannelController;
 use App\Http\Controllers\GoogleWorkspaceController;
+use App\Http\Controllers\GrantApplicationController;
 use App\Http\Controllers\GrantProgramController;
 use App\Http\Controllers\InterventionController;
 use App\Http\Controllers\ProcessController;
@@ -29,11 +30,12 @@ use Inertia\Inertia;
 | SCRITTURA  = role:admin,editor         -> creazione e modifica
 | ADMIN      = role:admin                -> utenti, ruoli, configurazioni
 |
-| Tutte le rotte con parametro {project} o {client} stanno dentro il gruppo
-| `resource.access`, che verifica la visibilità della risorsa con le policy.
+| Tutte le rotte con parametro {project}, {client} o {grantApplication}
+| stanno dentro il gruppo `resource.access`, che verifica la visibilità della
+| risorsa con le policy.
 | Il ruolo `client` non entra in nessuna pagina interna: usa /area-cliente.
 |
-| Non aggiungere rotte con {project} fuori da quel gruppo: il test
+| Non aggiungere rotte con quei parametri fuori da quel gruppo: il test
 | Tests\Feature\Security\RouteCoverageTest fallisce se succede.
 |
 */
@@ -176,6 +178,48 @@ Route::middleware('auth')->group(function () {
             ->name('grant-programs.destroy');
         Route::post('/bandi/{grantProgram}/valida', [GrantProgramController::class, 'validateProgram'])
             ->name('grant-programs.validate');
+    });
+
+    /*
+    |----------------------------------------------------------------------
+    | Pratiche di finanza agevolata
+    |----------------------------------------------------------------------
+    | La pratica È una risorsa del cliente: tutte le rotte con
+    | {grantApplication} passano da `resource.access`, come quelle con
+    | {project} e {client}. RouteCoverageTest fallisce se una resta fuori.
+    |
+    | ATTENZIONE ALL'ORDINE: /pratiche/crea prima di /pratiche/{grantApplication}.
+    */
+    Route::middleware('role:admin,editor')->group(function () {
+        Route::get('/pratiche/crea', [GrantApplicationController::class, 'create'])
+            ->name('grant-applications.create');
+        Route::post('/pratiche', [GrantApplicationController::class, 'store'])
+            ->name('grant-applications.store');
+    });
+
+    Route::middleware('role:admin,editor,viewer')->group(function () {
+        Route::get('/pratiche', [GrantApplicationController::class, 'index'])
+            ->name('grant-applications.index');
+    });
+
+    Route::middleware('resource.access')->group(function () {
+        Route::middleware('role:admin,editor,viewer')->group(function () {
+            Route::get('/pratiche/{grantApplication}', [GrantApplicationController::class, 'show'])
+                ->name('grant-applications.show');
+        });
+
+        Route::middleware('role:admin,editor')->group(function () {
+            Route::get('/pratiche/{grantApplication}/modifica', [GrantApplicationController::class, 'edit'])
+                ->name('grant-applications.edit');
+            Route::put('/pratiche/{grantApplication}', [GrantApplicationController::class, 'update'])
+                ->name('grant-applications.update');
+            Route::delete('/pratiche/{grantApplication}', [GrantApplicationController::class, 'destroy'])
+                ->name('grant-applications.destroy');
+            Route::post('/pratiche/{grantApplication}/stato', [GrantApplicationController::class, 'transition'])
+                ->name('grant-applications.transition');
+            Route::post('/pratiche/{grantApplication}/documenti/allinea', [GrantApplicationController::class, 'syncDocuments'])
+                ->name('grant-applications.documents.sync');
+        });
     });
 
     /*

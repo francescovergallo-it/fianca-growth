@@ -4,10 +4,12 @@ namespace App\Providers;
 
 use App\Listeners\RecordAuthenticationAudit;
 use App\Models\Client;
+use App\Models\GrantApplication;
 use App\Models\GrantProgram;
 use App\Models\Project;
 use App\Models\User;
 use App\Policies\ClientPolicy;
+use App\Policies\GrantApplicationPolicy;
 use App\Policies\GrantProgramPolicy;
 use App\Policies\ProjectPolicy;
 use App\Policies\UserPolicy;
@@ -53,6 +55,7 @@ class AppServiceProvider extends ServiceProvider
 
         Gate::policy(Client::class, ClientPolicy::class);
         Gate::policy(GrantProgram::class, GrantProgramPolicy::class);
+        Gate::policy(GrantApplication::class, GrantApplicationPolicy::class);
         Gate::policy(Project::class, ProjectPolicy::class);
         Gate::policy(User::class, UserPolicy::class);
 
