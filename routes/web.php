@@ -4,6 +4,7 @@ use App\Http\Controllers\AuditLogController;
 use App\Http\Controllers\ClientAreaController;
 use App\Http\Controllers\ClientController;
 use App\Http\Controllers\ClientDocumentController;
+use App\Http\Controllers\CompanyProfileController;
 use App\Http\Controllers\ComplianceController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DigitalChannelController;
@@ -217,6 +218,31 @@ Route::middleware('auth')->group(function () {
                 ->name('clients.documents.reject');
             Route::delete('/clients/{client}/documenti/{clientDocument}', [ClientDocumentController::class, 'destroy'])
                 ->name('clients.documents.destroy');
+        });
+
+        /*
+        |------------------------------------------------------------------
+        | Scheda azienda: bilanci, dimensione d'impresa, registro aiuti
+        |------------------------------------------------------------------
+        | I due calcoli di questa pagina — dimensione d'impresa e plafond de
+        | minimis — sono avvisi con un numero, non decisioni.
+        */
+        Route::middleware('role:admin,editor,viewer')->group(function () {
+            Route::get('/clients/{client}/scheda', [CompanyProfileController::class, 'show'])
+                ->name('clients.profile.show');
+        });
+
+        Route::middleware('role:admin,editor')->group(function () {
+            Route::post('/clients/{client}/scheda/bilanci', [CompanyProfileController::class, 'storeFinancial'])
+                ->name('clients.profile.financials.store');
+            Route::post('/clients/{client}/scheda/bilanci/{financial}/conferma', [CompanyProfileController::class, 'confirmFinancial'])
+                ->name('clients.profile.financials.confirm');
+            Route::post('/clients/{client}/scheda/dimensione/conferma', [CompanyProfileController::class, 'confirmCompanySize'])
+                ->name('clients.profile.size.confirm');
+            Route::post('/clients/{client}/scheda/aiuti', [CompanyProfileController::class, 'storeStateAid'])
+                ->name('clients.profile.aids.store');
+            Route::delete('/clients/{client}/scheda/aiuti/{stateAid}', [CompanyProfileController::class, 'destroyStateAid'])
+                ->name('clients.profile.aids.destroy');
         });
     });
 

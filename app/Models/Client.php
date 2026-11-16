@@ -24,6 +24,16 @@ use Illuminate\Support\Carbon;
  * @property string|null $ateco_code
  * @property string|null $ateco_description
  * @property string $company_size
+ *                                Classe dimensionale CALCOLATA dai bilanci, distinta da $company_size che e'
+ *                                il valore dichiarato in anagrafica e ammette anche startup.
+ * @property string|null $company_size_computed
+ * @property int|null $company_size_computed_year
+ * @property bool $company_size_verified_by_operator
+ * @property int|null $company_size_verified_by
+ * @property Carbon|null $company_size_verified_at
+ * @property string|null $company_size_note
+ *                                          Identificativo del soggetto negli altri moduli FIANCA (nessuna logica oggi).
+ * @property string|null $external_ref
  * @property string|null $legal_form
  * @property string|null $share_capital
  * @property string|null $address
@@ -66,6 +76,8 @@ class Client extends Model
         'ateco_code',
         'ateco_description',
         'company_size',
+        'company_size_note',
+        'external_ref',
         'legal_form',
         'share_capital',
         'address',
@@ -108,6 +120,9 @@ class Client extends Model
             'is_multi_site' => 'boolean',
             'share_capital' => 'decimal:2',
             'ai_processing_consent' => 'boolean',
+            'company_size_verified_by_operator' => 'boolean',
+            'company_size_verified_at' => 'datetime',
+            'company_size_computed_year' => 'integer',
             'ai_processing_consent_at' => 'datetime',
         ];
     }
@@ -210,6 +225,36 @@ class Client extends Model
     public function grantApplications(): HasMany
     {
         return $this->hasMany(GrantApplication::class);
+    }
+
+    /**
+     * Dati economici per esercizio, dal piu' recente.
+     *
+     * @return HasMany<ClientFinancial, $this>
+     */
+    public function financials(): HasMany
+    {
+        return $this->hasMany(ClientFinancial::class)->orderByDesc('year');
+    }
+
+    /**
+     * Registro degli aiuti ricevuti, dal piu' recente.
+     *
+     * @return HasMany<ClientStateAid, $this>
+     */
+    public function stateAids(): HasMany
+    {
+        return $this->hasMany(ClientStateAid::class)->orderByDesc('granted_at');
+    }
+
+    /**
+     * Fornitori dell'azienda.
+     *
+     * @return HasMany<Supplier, $this>
+     */
+    public function suppliers(): HasMany
+    {
+        return $this->hasMany(Supplier::class)->orderBy('name');
     }
 
     /** @return BelongsTo<User, $this> */

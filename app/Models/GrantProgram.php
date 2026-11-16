@@ -44,9 +44,9 @@ use Illuminate\Support\Collection;
  * @property array<int, string>|null $need_categories
  * @property array<int, string>|null $tags
  * @property string|null $notes
- * Puo' essere null quando il modello e' stato caricato con un sottoinsieme
- * di colonne: il codice che la legge deve trattarla come assente, non come
- * validata.
+ *                              Puo' essere null quando il modello e' stato caricato con un sottoinsieme
+ *                              di colonne: il codice che la legge deve trattarla come assente, non come
+ *                              validata.
  * @property ValidationState|null $validation_state
  * @property int|null $validated_by
  * @property Carbon|null $validated_at
