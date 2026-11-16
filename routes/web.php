@@ -16,6 +16,7 @@ use App\Http\Controllers\GrantProgramController;
 use App\Http\Controllers\GrantReportController;
 use App\Http\Controllers\InterventionController;
 use App\Http\Controllers\InvestmentPlanController;
+use App\Http\Controllers\OnboardingController;
 use App\Http\Controllers\OpportunityController;
 use App\Http\Controllers\ProcessController;
 use App\Http\Controllers\ProfileController;
@@ -251,6 +252,30 @@ Route::middleware('auth')->group(function () {
                 ->name('clients.documents.reject');
             Route::delete('/clients/{client}/documenti/{clientDocument}', [ClientDocumentController::class, 'destroy'])
                 ->name('clients.documents.destroy');
+        });
+
+        /*
+        |------------------------------------------------------------------
+        | Onboarding del nuovo cliente
+        |------------------------------------------------------------------
+        | L'appuntamento ha due date: quella proposta dal cliente (dall'Area
+        | Cliente, fase 4) e quella confermata dallo studio. Con un solo
+        | campo una proposta sembrerebbe un appuntamento preso.
+        */
+        Route::middleware('role:admin,editor,viewer')->group(function () {
+            Route::get('/clients/{client}/avvio', [OnboardingController::class, 'show'])
+                ->name('clients.onboarding.show');
+        });
+
+        Route::middleware('role:admin,editor')->group(function () {
+            Route::post('/clients/{client}/avvio', [OnboardingController::class, 'start'])
+                ->name('clients.onboarding.start');
+            Route::post('/clients/{client}/avvio/{onboarding}/avanza', [OnboardingController::class, 'advance'])
+                ->name('clients.onboarding.advance');
+            Route::post('/clients/{client}/avvio/{onboarding}/appuntamento', [OnboardingController::class, 'confirmAppointment'])
+                ->name('clients.onboarding.appointment');
+            Route::post('/clients/{client}/avvio/{onboarding}/documenti', [OnboardingController::class, 'refreshDocuments'])
+                ->name('clients.onboarding.documents');
         });
 
         /*

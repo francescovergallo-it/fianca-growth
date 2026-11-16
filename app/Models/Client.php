@@ -248,6 +248,20 @@ class Client extends Model
     }
 
     /**
+     * Percorso di avvio.
+     *
+     * Plurale nel nome della relazione perche' scopeBindings() sulle rotte
+     * /clients/{client}/avvio/{onboarding} cerca `onboardings`, anche se a
+     * database l'indice unico ne ammette uno solo per azienda.
+     *
+     * @return HasMany<ClientOnboarding, $this>
+     */
+    public function onboardings(): HasMany
+    {
+        return $this->hasMany(ClientOnboarding::class);
+    }
+
+    /**
      * Bisogni dell'azienda.
      *
      * Il nome NON e' arbitrario: scopeBindings() sulle rotte

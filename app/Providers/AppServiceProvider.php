@@ -17,6 +17,8 @@ use App\Policies\ProjectPolicy;
 use App\Policies\UserPolicy;
 use App\Services\Documents\Contracts\FileScanner;
 use App\Services\Documents\Scanners\NullFileScanner;
+use App\Services\Invoices\Contracts\InvoiceSourceConnector;
+use App\Services\Invoices\Sources\ManualUploadInvoiceSource;
 use App\Services\Settings\SettingsApplier;
 use App\Services\Settings\SettingsManager;
 use Illuminate\Auth\Events\Failed;
@@ -50,6 +52,17 @@ class AppServiceProvider extends ServiceProvider
          * caricamento.
          */
         $this->app->bind(FileScanner::class, NullFileScanner::class);
+
+        /*
+         * Sorgente delle fatture passive (§3.11).
+         *
+         * Oggi l'unica implementazione e' il caricamento manuale. Il giorno in
+         * cui si collega il gestionale del cliente, un intermediario o il
+         * cassetto fiscale, si registra qui un'altra implementazione e il
+         * resto della piattaforma non cambia: ExpenseService non sa da dove
+         * arrivano le fatture, e non deve saperlo.
+         */
+        $this->app->bind(InvoiceSourceConnector::class, ManualUploadInvoiceSource::class);
     }
 
     /**

@@ -415,8 +415,8 @@ da validare». Non sono stati verificati su fonte normativa:
 | 3.7 Avvisi | fatta (scadenze, stalli, regole, plafond, pagamenti; deduplica, chiusura automatica, digest giornaliero) |
 | 3.8 Rendicontazione | fatta (quadro spese XLSX, elenco pagamenti, ZIP allegati con convenzione per bando; i moduli dei portali restano manuali) |
 | 3.9 Bisogni e abbinamento | fatta (import espliciti, matcher settimanale, flusso con approvazione umana, partner tecnologici come soli dati) |
-| 3.10 Onboarding | da fare |
-| 3.11 Predisposizioni per integrazioni | da fare |
+| 3.10 Onboarding | fatta (percorso, appuntamento con doppia data, checklist documenti base; evento Google Calendar predisposto ma non attivo) |
+| 3.11 Predisposizioni per integrazioni | fatta (InvoiceSourceConnector, clients.external_ref, technology_partners come soli dati) |
 
 ### Come si aggiunge una risorsa legata a un cliente
 
