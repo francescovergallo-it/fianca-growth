@@ -106,6 +106,23 @@ class AlertEngine
     }
 
     /**
+     * Quante richieste del cliente sono ancora aperte.
+     *
+     * Serve all'Area Cliente per non lasciare che la stessa persona apra
+     * dieci richieste sullo stesso tema: diventerebbero dieci avvisi che
+     * nessuno riesce a lavorare, e il cliente concluderebbe che non lo
+     * ascoltiamo.
+     */
+    public function openClientRequestsFor(int $clientId): int
+    {
+        return Alert::query()
+            ->where('client_id', $clientId)
+            ->where('type', AlertType::ClientRequest->value)
+            ->open()
+            ->count();
+    }
+
+    /**
      * Chiude gli avvisi la cui condizione è rientrata.
      *
      * Si passano le chiavi ANCORA valide: tutto il resto, fra gli avvisi

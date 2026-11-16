@@ -39,6 +39,16 @@ enum AlertType: string
     case DocumentRejected = 'document_rejected';
     case PlanVariantCreated = 'plan_variant_created';
 
+    /*
+     * Richiesta scritta dal cliente dall'Area Cliente.
+     *
+     * A evento, e non deve mai diventare schedulato: il comando giornaliero
+     * chiude gli avvisi schedulati che non ricalcola, e una richiesta di un
+     * cliente verrebbe chiusa la mattina dopo senza che nessuno l'abbia
+     * letta.
+     */
+    case ClientRequest = 'client_request';
+
     public function label(): string
     {
         return match ($this) {
@@ -56,6 +66,7 @@ enum AlertType: string
             self::ExpenseWithoutCategory => 'Spesa senza capitolo',
             self::DocumentRejected => 'Documento rifiutato',
             self::PlanVariantCreated => 'Variante al piano',
+            self::ClientRequest => 'Richiesta del cliente',
         };
     }
 
@@ -110,7 +121,10 @@ enum AlertType: string
             self::MissingMandatoryDocuments,
             self::DeMinimisNearCeiling,
             self::UnpaidInvoice,
-            self::DocumentRejected => RuleSeverity::Warning,
+            self::DocumentRejected,
+            // Una richiesta del cliente non e' informativa: qualcuno deve
+            // risponderle, e un avviso informativo si scorre senza leggerlo.
+            self::ClientRequest => RuleSeverity::Warning,
 
             self::PaymentWithoutGrantReference,
             self::ExpenseWithoutCategory,

@@ -11,6 +11,7 @@ import { computed, ref } from 'vue';
 import { Link, router, useForm } from '@inertiajs/vue3';
 import { Head } from '@inertiajs/vue3';
 import ClientLayout from '@/Layouts/ClientLayout.vue';
+import RequestForm from '@/Components/ClientArea/RequestForm.vue';
 
 const props = defineProps({
     companyName: { type: String, default: null },
@@ -355,7 +356,10 @@ const goToDocuments = () => router.visit(route('client-area.documents.index'));
                 </div>
             </section>
 
-            <!-- 6. Le opportunità già decise, chiuse in un dettaglio. -->
+            <!-- 6. Chiedete a noi. -->
+            <RequestForm />
+
+            <!-- 7. Le opportunità già decise, chiuse in un dettaglio. -->
             <details v-if="decidedOpportunities.length" class="rounded-xl border border-gray-200 bg-white">
                 <summary class="cursor-pointer px-4 py-3 text-sm font-medium text-gray-700">
                     Bandi su cui avete già risposto ({{ decidedOpportunities.length }})

@@ -10,6 +10,7 @@ use App\Http\Controllers\ClientArea\GuideController as ClientAreaGuideController
 use App\Http\Controllers\ClientArea\NotificationController as ClientAreaNotificationController;
 use App\Http\Controllers\ClientArea\OpportunityController as ClientAreaOpportunityController;
 use App\Http\Controllers\ClientArea\PrivacyController as ClientAreaPrivacyController;
+use App\Http\Controllers\ClientArea\RequestController as ClientAreaRequestController;
 use App\Http\Controllers\ClientAreaTextController;
 use App\Http\Controllers\ClientController;
 use App\Http\Controllers\ClientDocumentController;
@@ -128,6 +129,17 @@ Route::middleware('auth')->group(function () {
                 ->name('notifications.read-all');
             Route::post('/notifiche/riepilogo-email', [ClientAreaNotificationController::class, 'updateDigestPreference'])
                 ->name('notifications.digest');
+
+            /*
+        | Richiesta di approfondimento.
+        |
+        | Diventa un avviso per lo studio, non una email: un avviso si
+        | assegna, si prende in carico e si chiude. Una richiesta arrivata per
+        | email la legge chi c'e', e se quel giorno non c'e' nessuno non la
+        | legge nessuno.
+        */
+            Route::post('/richieste', [ClientAreaRequestController::class, 'store'])
+                ->name('requests.store');
 
             // Guida «Come funziona»: testi scritti dall'admin, non nel codice.
             Route::get('/come-funziona', [ClientAreaGuideController::class, 'index'])

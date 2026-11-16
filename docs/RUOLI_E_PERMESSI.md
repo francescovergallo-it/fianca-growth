@@ -69,6 +69,7 @@ Legenda: ● consentito · ○ solo sui clienti assegnati · ✗ negato
 | **Area Cliente** | | | | |
 | Home `/area-cliente` | ✗ | ✗ | ✗ | ● |
 | Centro notifiche, guida, privacy | ✗ | ✗ | ✗ | ● |
+| Richiesta di approfondimento | ✗ | ✗ | ✗ | ● |
 | Prestare o revocare il consenso AI | ✗ | ○ | ✗ | ● (per la propria azienda) |
 | Testi dell'Area Cliente (guida, informativa, consenso) | ● | ✗ | ✗ | ✗ |
 | Dettaglio pratica | ✗ | ✗ | ✗ | ● (solo le proprie) |
@@ -221,6 +222,22 @@ puo' procedere. Aprirla richiede di scegliere fra bandi simili, controllare le
 scadenze e decidere da dove partire, e sono decisioni che il cliente non ha
 gli elementi per prendere.
 
+### La richiesta del cliente diventa un avviso
+
+Il form «Chiedete a noi» non manda una email: crea un avviso di tipo
+`client_request`. Un avviso si assegna, si prende in carico e si chiude; una
+richiesta arrivata per email la legge chi c'è, e se quel giorno non c'è
+nessuno non la legge nessuno.
+
+Il testo del cliente va in `staff_message`, in `client_message` va la
+conferma: così il cliente la vede nella sua campanella finché qualcuno non
+chiude l'avviso, ed è la risposta a «l'avete letta?» senza telefonata.
+
+`ClientRequest` è **a evento** e non deve mai diventare schedulato:
+`AlertEngine::closeResolved()` chiude gli avvisi schedulati che non ricalcola,
+e una richiesta sparirebbe la mattina dopo senza che nessuno l'abbia letta. Un
+test lo presidia.
+
 ### Notifiche, guida e privacy
 
 **Le notifiche non sono un secondo motore di regole.** Scadenze, documenti
@@ -284,6 +301,7 @@ del flag.
 | `Security/UserProvisioningTest` | Assegnazioni, cambio ruolo, password forzata |
 | `Security/UserInvitationTest` | Inviti monouso, scadenza, revoca, manomissione del link |
 | `RoleAuthorizationTest` | Matrice ruolo × azione sui casi principali |
+| `ClientArea/ClientRequestTest` | Richieste del cliente: avviso per lo studio, isolamento della pratica indicata, limite alle richieste aperte, sopravvivenza al ricalcolo notturno |
 | `ClientArea/ClientNotificationTest` | Notifiche: deduplica, chiusura all'avviso rientrato, solo gli avvisi con messaggio cliente, digest giornaliero una volta sola, giro completo documento → notifica → caricamento → esito |
 | `ClientArea/ClientAreaTextTest` | Gate dell'informativa (compreso il caso «nessuna pubblicata»), versioni non modificabili, logout sempre raggiungibile, consenso AI che non blocca e che registra l'utente cliente |
 | `ClientArea/ClientAreaIsolationTest` | **Area Cliente**: attraversa ricorsivamente ogni payload cercando le chiavi vietate e sentinelle piantate nel database; isolamento fra due aziende su pratiche, documenti, fatture e opportunità; il cliente fuori da tutte le pagine interne |

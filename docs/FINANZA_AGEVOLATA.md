@@ -438,6 +438,7 @@ da validare». Non sono stati verificati su fonte normativa:
 | **4.A** Area Cliente: perimetro, allowlist dei campi, layout mobile-first | fatta |
 | **4.B.1** Notifiche in-app e digest giornaliero | fatta (nessuna email per evento, per scelta del committente) |
 | **4.B.2** Guida, informativa privacy versionata, consenso AI dal cliente | fatta (i testi li scrive il committente dall'Area Configurazioni) |
+| **4.B.3** Richiesta di approfondimento dal cliente | fatta (diventa un avviso per lo studio, non una email) |
 
 ### Come si aggiunge una risorsa legata a un cliente
 

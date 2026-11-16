@@ -9,6 +9,7 @@
 import { computed, ref } from 'vue';
 import { Head, Link, useForm } from '@inertiajs/vue3';
 import ClientLayout from '@/Layouts/ClientLayout.vue';
+import RequestForm from '@/Components/ClientArea/RequestForm.vue';
 
 const props = defineProps({
     application: { type: Object, required: true },
@@ -402,6 +403,12 @@ const submitInvoices = () => {
                     </li>
                 </ul>
             </details>
+
+            <!-- Chiedete a noi, su questa pratica. -->
+            <RequestForm
+                :application-id="application.id"
+                label="Avete una domanda su questa pratica?"
+            />
 
             <!-- Cosa è già stato fatto -->
             <section v-if="timeline.length" class="rounded-xl border border-gray-200 bg-white p-4 sm:p-5">
