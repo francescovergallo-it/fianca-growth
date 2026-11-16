@@ -187,6 +187,31 @@ class Client extends Model
         return $this->hasMany(ClientOperator::class);
     }
 
+    /**
+     * Archivio documentale dell'azienda.
+     *
+     * Il nome NON è arbitrario: `scopeBindings()` sulle rotte
+     * `/clients/{client}/documenti/{clientDocument}` cerca una relazione
+     * chiamata `clientDocuments` per verificare che il documento appartenga
+     * davvero a questa azienda. Rinominarla fa rispondere 500 a quelle rotte.
+     *
+     * @return HasMany<ClientDocument, $this>
+     */
+    public function clientDocuments(): HasMany
+    {
+        return $this->hasMany(ClientDocument::class);
+    }
+
+    /**
+     * Pratiche di finanza agevolata dell'azienda.
+     *
+     * @return HasMany<GrantApplication, $this>
+     */
+    public function grantApplications(): HasMany
+    {
+        return $this->hasMany(GrantApplication::class);
+    }
+
     /** @return BelongsTo<User, $this> */
     public function creator(): BelongsTo
     {

@@ -3,6 +3,7 @@
 use App\Http\Controllers\AuditLogController;
 use App\Http\Controllers\ClientAreaController;
 use App\Http\Controllers\ClientController;
+use App\Http\Controllers\ClientDocumentController;
 use App\Http\Controllers\ComplianceController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DigitalChannelController;
@@ -178,6 +179,43 @@ Route::middleware('auth')->group(function () {
             ->name('grant-programs.destroy');
         Route::post('/bandi/{grantProgram}/valida', [GrantProgramController::class, 'validateProgram'])
             ->name('grant-programs.validate');
+    });
+
+    /*
+    |----------------------------------------------------------------------
+    | Archivio documentale del cliente
+    |----------------------------------------------------------------------
+    | Il download NON e' un link statico: passa dal controller, che verifica
+    | la policy e registra l'accesso. In archivio ci sono documenti d'identita'
+    | e bilanci.
+    |
+    | Queste sono rotte INTERNE: solo staff. Il cliente non entra da qui, come
+    | per ogni altra pagina interna: il suo accesso all'archivio passera'
+    | dall'Area Cliente (fase 4), che chiamera' lo stesso service.
+    | ClientDocumentPolicy e' gia' scritta per riconoscere l'utente cliente.
+    */
+    Route::middleware('resource.access')->scopeBindings()->group(function () {
+        Route::middleware('role:admin,editor,viewer')->group(function () {
+            Route::get('/clients/{client}/documenti', [ClientDocumentController::class, 'index'])
+                ->name('clients.documents.index');
+            Route::get('/clients/{client}/documenti/{clientDocument}/scarica', [ClientDocumentController::class, 'download'])
+                ->name('clients.documents.download');
+        });
+
+        // Il viewer legge e scarica, ma non carica: e' sola lettura.
+        Route::middleware('role:admin,editor')->group(function () {
+            Route::post('/clients/{client}/documenti', [ClientDocumentController::class, 'store'])
+                ->name('clients.documents.store');
+        });
+
+        Route::middleware('role:admin,editor')->group(function () {
+            Route::post('/clients/{client}/documenti/{clientDocument}/verifica', [ClientDocumentController::class, 'verify'])
+                ->name('clients.documents.verify');
+            Route::post('/clients/{client}/documenti/{clientDocument}/rifiuta', [ClientDocumentController::class, 'reject'])
+                ->name('clients.documents.reject');
+            Route::delete('/clients/{client}/documenti/{clientDocument}', [ClientDocumentController::class, 'destroy'])
+                ->name('clients.documents.destroy');
+        });
     });
 
     /*

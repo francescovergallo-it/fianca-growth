@@ -196,3 +196,62 @@ protetti. Esiste anche la versione PowerShell (`deploy-check.ps1 -Production`).
 - **`vendor/` e `node_modules/`** erano corrotti all'inizio del lavoro (file
   mancanti): reinstallati da `composer.lock` e `package-lock.json`. Se
   ricapita, è il primo sospetto davanti a errori inspiegabili.
+
+## Archivio documentale dei clienti
+
+In archivio ci sono documenti d'identità di legali rappresentanti, bilanci e
+dichiarazioni fiscali di aziende che non sono nostre. Le scelte qui sotto
+seguono da quel fatto.
+
+**I file stanno sul disco privato.** `storage/app/private/clients/{id}/`,
+percorso configurabile in `config/finanza.php`. Non esiste nessuna rotta che
+serva quella cartella come contenuto statico, e il percorso sul disco non
+viene mai serializzato verso il frontend (`$hidden` sul modello, e un test lo
+verifica sulla pagina dell'archivio). Un documento d'identità raggiungibile da
+URL pubblico è un incidente, non un disservizio.
+
+**Il download passa da un controller.** Verifica la policy e registra
+l'accesso in `audit_logs` **prima** di inviare il contenuto: se la
+registrazione avvenisse dopo, un errore in mezzo lascerebbe un download non
+tracciato. Ogni download è attribuito a un utente, con data e nome del file.
+
+**Il tipo MIME si verifica sul contenuto.** `getMimeType()` annusa il file,
+non si fida dell'estensione né dell'header del browser: qui i file li carica
+il cliente dal suo computer, e un eseguibile rinominato `.pdf` resta un
+eseguibile. L'elenco dei tipi ammessi e la dimensione massima sono in
+`config/finanza.php`, e il controllo sta nel **service** e non solo nella
+validazione del form, perché gli import da Drive e i connettori futuri non
+passano da un form.
+
+**Il nome del file viene normalizzato.** Sul disco il nome è un ULID: quello
+originale, che può contenere spazi, accenti e a volte frammenti di percorso,
+resta in `original_filename` e si riusa solo al momento del download.
+
+**Scansione antivirus: interfaccia pronta, nessuna implementazione attiva.**
+`App\Services\Documents\Contracts\FileScanner` ha oggi una sola
+implementazione, `NullFileScanner`, che non esamina niente e restituisce
+**«non eseguita»**, non «pulito». La distinzione non è formale: l'interfaccia
+dice all'operatore che il file non è stato controllato da nessuno, invece di
+rassicurarlo. Un guasto dello scanner vale `failed`, anch'esso diverso da
+`clean`. Un file segnalato come infetto non si può verificare, quindi non può
+finire su una pratica. Attivare ClamAV significa registrare un'altra
+implementazione in `AppServiceProvider`, senza toccare il flusso di
+caricamento.
+
+**Verifica e rifiuto sono atti con un responsabile.** Nessun documento nasce
+verificato, nemmeno se lo carica lo staff: `verified_by` e `verified_at`
+restano scritti. Il rifiuto pretende una motivazione, perché è il testo che il
+cliente legge: senza, un documento rifiutato è un vicolo cieco e il cliente
+ricarica lo stesso file.
+
+**Niente si cancella davvero.** L'eliminazione è un soft delete e il file
+resta sul disco: un documento potrebbe essere quello allegato a una domanda
+già presentata, e cancellarlo renderebbe quella domanda non più
+ricostruibile. Lo stesso vale per le versioni: caricare di nuovo un documento
+crea una versione nuova e sposta la precedente a `is_current = false`.
+
+**Il cliente non entra dalle rotte interne.** `/clients/{client}/documenti` è
+riservata allo staff, come ogni pagina interna. `ClientDocumentPolicy`
+riconosce già l'utente cliente sui propri documenti — carica e scarica, non
+verifica né elimina — ma quei permessi serviranno all'Area Cliente, su rotte
+proprie.

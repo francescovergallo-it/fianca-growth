@@ -4,15 +4,19 @@ namespace App\Providers;
 
 use App\Listeners\RecordAuthenticationAudit;
 use App\Models\Client;
+use App\Models\ClientDocument;
 use App\Models\GrantApplication;
 use App\Models\GrantProgram;
 use App\Models\Project;
 use App\Models\User;
+use App\Policies\ClientDocumentPolicy;
 use App\Policies\ClientPolicy;
 use App\Policies\GrantApplicationPolicy;
 use App\Policies\GrantProgramPolicy;
 use App\Policies\ProjectPolicy;
 use App\Policies\UserPolicy;
+use App\Services\Documents\Contracts\FileScanner;
+use App\Services\Documents\Scanners\NullFileScanner;
 use App\Services\Settings\SettingsApplier;
 use App\Services\Settings\SettingsManager;
 use Illuminate\Auth\Events\Failed;
@@ -35,6 +39,17 @@ class AppServiceProvider extends ServiceProvider
         // Una sola istanza per richiesta: la cache interna delle impostazioni
         // evita di rileggere la tabella a ogni accesso.
         $this->app->singleton(SettingsManager::class);
+
+        /*
+         * Scansione antivirus dei file caricati dai clienti.
+         *
+         * L'implementazione predefinita non scansiona: registra una riga di
+         * log e restituisce "non eseguita", che e' diverso da "pulito".
+         * Attivare ClamAV in futuro significa registrare qui un'altra
+         * implementazione di FileScanner, senza toccare il flusso di
+         * caricamento.
+         */
+        $this->app->bind(FileScanner::class, NullFileScanner::class);
     }
 
     /**
@@ -54,6 +69,7 @@ class AppServiceProvider extends ServiceProvider
         $this->registerAuditListeners();
 
         Gate::policy(Client::class, ClientPolicy::class);
+        Gate::policy(ClientDocument::class, ClientDocumentPolicy::class);
         Gate::policy(GrantProgram::class, GrantProgramPolicy::class);
         Gate::policy(GrantApplication::class, GrantApplicationPolicy::class);
         Gate::policy(Project::class, ProjectPolicy::class);
