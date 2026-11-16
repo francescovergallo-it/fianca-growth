@@ -16,6 +16,7 @@ use App\Http\Controllers\GrantProgramController;
 use App\Http\Controllers\GrantReportController;
 use App\Http\Controllers\InterventionController;
 use App\Http\Controllers\InvestmentPlanController;
+use App\Http\Controllers\OpportunityController;
 use App\Http\Controllers\ProcessController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\ProjectController;
@@ -250,6 +251,43 @@ Route::middleware('auth')->group(function () {
                 ->name('clients.documents.reject');
             Route::delete('/clients/{client}/documenti/{clientDocument}', [ClientDocumentController::class, 'destroy'])
                 ->name('clients.documents.destroy');
+        });
+
+        /*
+        |------------------------------------------------------------------
+        | Bisogni e opportunita' di finanziamento
+        |------------------------------------------------------------------
+        | Il flusso ha un'approvazione umana obbligatoria: nessuna
+        | opportunita' raggiunge il cliente senza che una persona l'abbia
+        | approvata e abbia scritto il messaggio. Vedi OpportunityStatus.
+        */
+        Route::middleware('role:admin,editor,viewer')->group(function () {
+            Route::get('/clients/{client}/opportunita', [OpportunityController::class, 'index'])
+                ->name('clients.opportunities.index');
+        });
+
+        Route::middleware('role:admin,editor')->group(function () {
+            Route::post('/clients/{client}/bisogni', [OpportunityController::class, 'storeNeed'])
+                ->name('clients.needs.store');
+            Route::put('/clients/{client}/bisogni/{need}', [OpportunityController::class, 'updateNeed'])
+                ->name('clients.needs.update');
+            Route::delete('/clients/{client}/bisogni/{need}', [OpportunityController::class, 'destroyNeed'])
+                ->name('clients.needs.destroy');
+            Route::post('/clients/{client}/bisogni/importa', [OpportunityController::class, 'importNeeds'])
+                ->name('clients.needs.import');
+
+            Route::post('/clients/{client}/opportunita/abbina', [OpportunityController::class, 'match'])
+                ->name('clients.opportunities.match');
+            Route::post('/clients/{client}/opportunita/{opportunity}/approva', [OpportunityController::class, 'approve'])
+                ->name('clients.opportunities.approve');
+            Route::post('/clients/{client}/opportunita/{opportunity}/scarta', [OpportunityController::class, 'discard'])
+                ->name('clients.opportunities.discard');
+            Route::post('/clients/{client}/opportunita/{opportunity}/invia', [OpportunityController::class, 'send'])
+                ->name('clients.opportunities.send');
+            Route::post('/clients/{client}/opportunita/{opportunity}/decisione', [OpportunityController::class, 'decide'])
+                ->name('clients.opportunities.decide');
+            Route::post('/clients/{client}/opportunita/{opportunity}/converti', [OpportunityController::class, 'convert'])
+                ->name('clients.opportunities.convert');
         });
 
         /*

@@ -248,6 +248,32 @@ class Client extends Model
     }
 
     /**
+     * Bisogni dell'azienda.
+     *
+     * Il nome NON e' arbitrario: scopeBindings() sulle rotte
+     * /clients/{client}/bisogni/{need} cerca una relazione chiamata `needs`.
+     *
+     * @return HasMany<ClientNeed, $this>
+     */
+    public function needs(): HasMany
+    {
+        return $this->hasMany(ClientNeed::class);
+    }
+
+    /**
+     * Opportunita' di finanziamento.
+     *
+     * Stesso vincolo sul nome: le rotte
+     * /clients/{client}/opportunita/{opportunity} cercano `opportunities`.
+     *
+     * @return HasMany<GrantOpportunity, $this>
+     */
+    public function opportunities(): HasMany
+    {
+        return $this->hasMany(GrantOpportunity::class)->orderByDesc('score');
+    }
+
+    /**
      * Fornitori dell'azienda.
      *
      * @return HasMany<Supplier, $this>

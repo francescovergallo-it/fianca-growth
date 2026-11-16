@@ -132,6 +132,9 @@ const showAidForm = ref(false);
                     <Link :href="route('clients.documents.index', client.id)">
                         <SecondaryButton>Archivio documenti</SecondaryButton>
                     </Link>
+                    <Link :href="route('clients.opportunities.index', client.id)">
+                        <SecondaryButton>Bisogni e opportunità</SecondaryButton>
+                    </Link>
                     <Link :href="route('clients.show', client.id)">
                         <SecondaryButton>Anagrafica</SecondaryButton>
                     </Link>

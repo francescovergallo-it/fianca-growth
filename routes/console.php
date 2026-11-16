@@ -41,3 +41,14 @@ Schedule::command('fianca:send-alert-digest')
     ->dailyAt('08:00')
     ->weekdays()
     ->withoutOverlapping();
+
+/*
+ * Abbinamento bisogni / bandi.
+ *
+ * Settimanale e non giornaliero: i bandi aperti cambiano con quella cadenza,
+ * e un ricalcolo quotidiano produrrebbe rumore senza proposte nuove.
+ * Genera proposte da valutare, mai invii al cliente.
+ */
+Schedule::command('fianca:match-opportunities')
+    ->weeklyOn(1, '06:30')
+    ->withoutOverlapping();
