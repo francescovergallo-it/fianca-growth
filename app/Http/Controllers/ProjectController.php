@@ -10,7 +10,7 @@ use App\Jobs\ProcessContractPlanUpload;
 use App\Mail\ProjectUpdateMail;
 use App\Models\ActionPlan;
 use App\Models\Client;
-use App\Models\GrantReference;
+use App\Models\GrantProgram;
 use App\Models\Project;
 use App\Models\ProjectContractUpload;
 use App\Models\ProjectEmailLog;
@@ -74,7 +74,7 @@ class ProjectController extends Controller
             'preselectedClientId' => $clientExists ? $preselectedClientId : null,
             'clients' => Client::query()->visibleTo($request->user())->orderBy('company_name')->get(['id', 'company_name']),
             'parentProjects' => Project::query()->visibleTo($request->user())->orderBy('name')->get(['id', 'name']),
-            'grantReferences' => GrantReference::query()
+            'grantReferences' => GrantProgram::query()
                 ->where('is_active', true)
                 ->orderBy('name')
                 ->get(['id', 'name']),
@@ -699,7 +699,7 @@ class ProjectController extends Controller
                 ->where('id', '!=', $project->id)
                 ->orderBy('name')
                 ->get(['id', 'name']),
-            'grantReferences' => GrantReference::query()
+            'grantReferences' => GrantProgram::query()
                 ->where('is_active', true)
                 ->orderBy('name')
                 ->get(['id', 'name']),
@@ -868,7 +868,7 @@ class ProjectController extends Controller
         if ($newName === '') {
             // Se e' selezionato un bando esistente e sono stati compilati campi dettagli, aggiorna il bando.
             if ($existingGrantReferenceId !== null && $existingGrantReferenceId > 0) {
-                $grant = GrantReference::query()->find($existingGrantReferenceId);
+                $grant = GrantProgram::query()->find($existingGrantReferenceId);
                 if ($grant) {
                     $updates = array_filter([
                         'funding_entity' => $payload['new_grant_funding_entity'] ?? null,
@@ -887,7 +887,7 @@ class ProjectController extends Controller
             return $existingGrantReferenceId;
         }
 
-        $grant = GrantReference::create([
+        $grant = GrantProgram::create([
             'name' => $newName,
             'funding_entity' => $payload['new_grant_funding_entity'] ?? null,
             'description' => $payload['new_grant_description'] ?? null,

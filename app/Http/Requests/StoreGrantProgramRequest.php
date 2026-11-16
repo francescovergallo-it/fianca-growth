@@ -1,0 +1,259 @@
+<?php
+
+namespace App\Http\Requests;
+
+use App\Enums\AidForm;
+use App\Enums\AidScheme;
+use App\Enums\CompanySizeClass;
+use App\Enums\GrantPhase;
+use App\Enums\GrantProgramStatus;
+use App\Enums\GrantRuleType;
+use App\Enums\RuleSeverity;
+use App\Models\GrantDocumentRequirement;
+use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\Validator;
+
+/**
+ * Validazione del bando e di tutte le sue righe figlie.
+ *
+ * La validazione qui non riguarda il merito normativo — quello non è
+ * verificabile da codice e resta compito di una persona — ma la coerenza
+ * interna: una quota minima maggiore della massima, una regola senza il
+ * parametro che la rende verificabile, una finestra che chiude prima di
+ * aprirsi. Sono errori che altrimenti si scoprirebbero mesi dopo, sulla
+ * bussola di una pratica.
+ */
+class StoreGrantProgramRequest extends FormRequest
+{
+    public function authorize(): bool
+    {
+        // L'autorizzazione vera è sulla rotta (policy GrantProgram).
+        return true;
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function rules(): array
+    {
+        return [
+            'name' => ['required', 'string', 'max:255'],
+            'slug' => ['nullable', 'string', 'max:255'],
+            'funding_entity' => ['nullable', 'string', 'max:255'],
+            'measure' => ['nullable', 'string', 'max:255'],
+            'territory' => ['nullable', 'string', 'max:255'],
+            'description' => ['nullable', 'string', 'max:5000'],
+            'official_url' => ['nullable', 'url', 'max:500'],
+
+            'aid_scheme' => ['required', Rule::enum(AidScheme::class)],
+            'aid_forms' => ['nullable', 'array'],
+            'aid_forms.*' => [Rule::enum(AidForm::class)],
+            'cumulation_notes' => ['nullable', 'string', 'max:5000'],
+
+            'window_opens_at' => ['nullable', 'date'],
+            'window_closes_at' => ['nullable', 'date'],
+            'status' => ['required', Rule::enum(GrantProgramStatus::class)],
+
+            'eligible_company_sizes' => ['nullable', 'array'],
+            'eligible_company_sizes.*' => ['string', Rule::in(CompanySizeClass::values())],
+            'ateco_included' => ['nullable', 'array'],
+            'ateco_included.*' => ['string', 'max:20'],
+            'ateco_excluded' => ['nullable', 'array'],
+            'ateco_excluded.*' => ['string', 'max:20'],
+            'need_categories' => ['nullable', 'array'],
+            'need_categories.*' => ['string', 'max:60'],
+            'tags' => ['nullable', 'array'],
+            'tags.*' => ['string', 'max:60'],
+
+            'notes' => ['nullable', 'string', 'max:5000'],
+            'google_drive_folder_id' => ['nullable', 'string', 'max:255'],
+            'awarded_practice_drive_file_id' => ['nullable', 'string', 'max:255'],
+            'closed_practice_drive_file_id' => ['nullable', 'string', 'max:255'],
+            'is_active' => ['boolean'],
+
+            // Capitoli di spesa.
+            'expense_categories' => ['array'],
+            'expense_categories.*.code' => ['required', 'string', 'max:50'],
+            'expense_categories.*.name' => ['required', 'string', 'max:255'],
+            'expense_categories.*.description' => ['nullable', 'string', 'max:2000'],
+            'expense_categories.*.min_share_percent' => ['nullable', 'numeric', 'min:0', 'max:100'],
+            'expense_categories.*.max_share_percent' => ['nullable', 'numeric', 'min:0', 'max:100'],
+            'expense_categories.*.max_amount' => ['nullable', 'numeric', 'min:0'],
+            'expense_categories.*.counts_toward_threshold' => ['boolean'],
+            'expense_categories.*.threshold_group' => ['nullable', 'string', 'max:255'],
+            'expense_categories.*.sort_order' => ['nullable', 'integer', 'min:0'],
+            'expense_categories.*.is_active' => ['boolean'],
+
+            // Intensità di aiuto.
+            'aid_intensities' => ['array'],
+            'aid_intensities.*.id' => ['nullable', 'integer'],
+            'aid_intensities.*.category_code' => ['nullable', 'string', 'max:50'],
+            'aid_intensities.*.company_size' => ['nullable', 'string', Rule::in(CompanySizeClass::values())],
+            'aid_intensities.*.percentage' => ['nullable', 'numeric', 'min:0', 'max:100'],
+            'aid_intensities.*.max_amount' => ['nullable', 'numeric', 'min:0'],
+            'aid_intensities.*.notes' => ['nullable', 'string', 'max:2000'],
+
+            // Regole parametriche.
+            'rules' => ['array'],
+            'rules.*.id' => ['nullable', 'integer'],
+            'rules.*.type' => ['required', Rule::enum(GrantRuleType::class)],
+            'rules.*.message' => ['required', 'string', 'max:1000'],
+            'rules.*.severity' => ['required', Rule::enum(RuleSeverity::class)],
+            'rules.*.scope' => ['nullable', 'array'],
+            'rules.*.params' => ['nullable', 'array'],
+            'rules.*.is_active' => ['boolean'],
+            'rules.*.sort_order' => ['nullable', 'integer', 'min:0'],
+
+            // Documenti richiesti.
+            'document_requirements' => ['array'],
+            'document_requirements.*.document_type_id' => ['required', 'integer', 'exists:document_types,id'],
+            'document_requirements.*.phase' => ['required', Rule::enum(GrantPhase::class)],
+            'document_requirements.*.is_mandatory' => ['boolean'],
+            'document_requirements.*.scope' => [
+                'required',
+                Rule::in([GrantDocumentRequirement::SCOPE_BASE, GrantDocumentRequirement::SCOPE_SPECIFIC]),
+            ],
+            'document_requirements.*.client_instructions' => ['nullable', 'string', 'max:2000'],
+            'document_requirements.*.template_path' => ['nullable', 'string', 'max:500'],
+            'document_requirements.*.template_url' => ['nullable', 'url', 'max:500'],
+            'document_requirements.*.sort_order' => ['nullable', 'integer', 'min:0'],
+            'document_requirements.*.is_active' => ['boolean'],
+        ];
+    }
+
+    public function withValidator(Validator $validator): void
+    {
+        $validator->after(function (Validator $validator): void {
+            $this->validateWindow($validator);
+            $this->validateCategoryCodesAreUnique($validator);
+            $this->validateCategoryShares($validator);
+            $this->validateRuleParams($validator);
+        });
+    }
+
+    private function validateWindow(Validator $validator): void
+    {
+        $opens = $this->input('window_opens_at');
+        $closes = $this->input('window_closes_at');
+
+        if (is_string($opens) && is_string($closes) && $opens !== '' && $closes !== '' && $closes < $opens) {
+            $validator->errors()->add(
+                'window_closes_at',
+                'La chiusura dello sportello non può precedere l\'apertura.'
+            );
+        }
+    }
+
+    /**
+     * Il codice del capitolo è la chiave con cui si riconosce una riga fra un
+     * salvataggio e il successivo: due codici uguali farebbero perdere una
+     * delle due righe senza dirlo.
+     */
+    private function validateCategoryCodesAreUnique(Validator $validator): void
+    {
+        $codes = [];
+
+        foreach ((array) $this->input('expense_categories', []) as $index => $row) {
+            $code = is_array($row) ? trim((string) ($row['code'] ?? '')) : '';
+
+            if ($code === '') {
+                continue;
+            }
+
+            if (in_array($code, $codes, true)) {
+                $validator->errors()->add(
+                    "expense_categories.{$index}.code",
+                    "Il codice «{$code}» è già usato da un altro capitolo di questo bando."
+                );
+            }
+
+            $codes[] = $code;
+        }
+    }
+
+    private function validateCategoryShares(Validator $validator): void
+    {
+        foreach ((array) $this->input('expense_categories', []) as $index => $row) {
+            if (! is_array($row)) {
+                continue;
+            }
+
+            $min = $row['min_share_percent'] ?? null;
+            $max = $row['max_share_percent'] ?? null;
+
+            if (is_numeric($min) && is_numeric($max) && (float) $min > (float) $max) {
+                $validator->errors()->add(
+                    "expense_categories.{$index}.max_share_percent",
+                    'La quota massima non può essere inferiore alla quota minima.'
+                );
+            }
+        }
+    }
+
+    /**
+     * Una regola senza il suo parametro non verifica niente: resterebbe muta
+     * sulla bussola senza che nessuno se ne accorga. È il peggiore dei casi,
+     * perché somiglia a una regola rispettata.
+     */
+    private function validateRuleParams(Validator $validator): void
+    {
+        foreach ((array) $this->input('rules', []) as $index => $row) {
+            if (! is_array($row)) {
+                continue;
+            }
+
+            $type = GrantRuleType::tryFrom((string) ($row['type'] ?? ''));
+
+            if ($type === null) {
+                continue;
+            }
+
+            $params = is_array($row['params'] ?? null) ? $row['params'] : [];
+
+            foreach ($type->requiredParams() as $key) {
+                $value = $params[$key] ?? null;
+
+                if ($value === null || $value === '') {
+                    $validator->errors()->add(
+                        "rules.{$index}.params.{$key}",
+                        sprintf(
+                            'La regola «%s» richiede il parametro "%s", altrimenti non verifica nulla.',
+                            $type->label(),
+                            $key
+                        )
+                    );
+                }
+            }
+
+            // Le regole di quota lavorano su un ambito: senza ambito non si sa
+            // di quali capitoli calcolare la percentuale.
+            if (in_array($type, [GrantRuleType::MinShare, GrantRuleType::MaxShare], true)) {
+                $scope = is_array($row['scope'] ?? null) ? $row['scope'] : [];
+                $codes = $scope['category_codes'] ?? [];
+                $group = $scope['threshold_group'] ?? null;
+
+                if ((! is_array($codes) || $codes === []) && ! is_string($group)) {
+                    $validator->errors()->add(
+                        "rules.{$index}.scope",
+                        'Indica i capitoli di spesa o il gruppo su cui si calcola la quota.'
+                    );
+                }
+            }
+        }
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public function attributes(): array
+    {
+        return [
+            'name' => 'nome del bando',
+            'aid_scheme' => 'regime di aiuto',
+            'status' => 'stato dello sportello',
+            'window_opens_at' => 'apertura dello sportello',
+            'window_closes_at' => 'chiusura dello sportello',
+        ];
+    }
+}

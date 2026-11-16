@@ -47,7 +47,8 @@ use Illuminate\Support\Carbon;
  * stata eliminata, quindi va sempre trattata come nullable.
  * @property-read Client|null $client
  * @property-read Project|null $parentProject
- * @property-read GrantReference|null $grantReference
+ * @property-read GrantProgram|null $grantProgram
+ * @property-read GrantProgram|null $grantReference
  * @property-read User|null $creator
  * @property-read User|null $updater
  */
@@ -139,10 +140,30 @@ class Project extends Model
         return $this->belongsTo(Project::class, 'parent_project_id');
     }
 
-    /** @return BelongsTo<GrantReference, $this> */
+    /**
+     * Bando collegato alla commessa.
+     *
+     * Il nome della relazione e della colonna restano `grantReference` /
+     * `grant_reference_id` finché la fase 3 non è validata in esercizio: il
+     * collegamento verrà sostituito dalle pratiche e la colonna rimossa in
+     * una migrazione separata.
+     *
+     * @return BelongsTo<GrantProgram, $this>
+     */
+    public function grantProgram(): BelongsTo
+    {
+        return $this->belongsTo(GrantProgram::class, 'grant_reference_id');
+    }
+
+    /**
+     * Alias storico di grantProgram(): resta perché viste e controller
+     * esistenti lo usano.
+     *
+     * @return BelongsTo<GrantProgram, $this>
+     */
     public function grantReference(): BelongsTo
     {
-        return $this->belongsTo(GrantReference::class, 'grant_reference_id');
+        return $this->grantProgram();
     }
 
     /** @return HasMany<Project, $this> */

@@ -7,6 +7,7 @@ use App\Http\Controllers\ComplianceController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DigitalChannelController;
 use App\Http\Controllers\GoogleWorkspaceController;
+use App\Http\Controllers\GrantProgramController;
 use App\Http\Controllers\InterventionController;
 use App\Http\Controllers\ProcessController;
 use App\Http\Controllers\ProfileController;
@@ -138,6 +139,43 @@ Route::middleware('auth')->group(function () {
 
     Route::middleware(['role:admin,editor', 'resource.access'])->group(function () {
         Route::resource('clients', ClientController::class)->except(['index', 'show']);
+    });
+
+    /*
+    |----------------------------------------------------------------------
+    | Catalogo bandi
+    |----------------------------------------------------------------------
+    | Non è una risorsa di un cliente: il catalogo è condiviso, quindi non
+    | passa da `resource.access` (che verifica l'appartenenza di progetti e
+    | clienti). L'autorizzazione è nella GrantProgramPolicy: lo staff legge,
+    | solo l'admin scrive.
+    */
+    // ATTENZIONE ALL'ORDINE: /bandi/crea va dichiarata PRIMA di
+    // /bandi/{grantProgram}, altrimenti "crea" viene interpretato come id di
+    // un bando e la pagina risponde 404.
+    Route::middleware('role:admin')->group(function () {
+        Route::get('/bandi/crea', [GrantProgramController::class, 'create'])
+            ->name('grant-programs.create');
+        Route::post('/bandi', [GrantProgramController::class, 'store'])
+            ->name('grant-programs.store');
+    });
+
+    Route::middleware('role:admin,editor,viewer')->group(function () {
+        Route::get('/bandi', [GrantProgramController::class, 'index'])
+            ->name('grant-programs.index');
+        Route::get('/bandi/{grantProgram}', [GrantProgramController::class, 'show'])
+            ->name('grant-programs.show');
+    });
+
+    Route::middleware('role:admin')->group(function () {
+        Route::get('/bandi/{grantProgram}/modifica', [GrantProgramController::class, 'edit'])
+            ->name('grant-programs.edit');
+        Route::put('/bandi/{grantProgram}', [GrantProgramController::class, 'update'])
+            ->name('grant-programs.update');
+        Route::delete('/bandi/{grantProgram}', [GrantProgramController::class, 'destroy'])
+            ->name('grant-programs.destroy');
+        Route::post('/bandi/{grantProgram}/valida', [GrantProgramController::class, 'validateProgram'])
+            ->name('grant-programs.validate');
     });
 
     /*

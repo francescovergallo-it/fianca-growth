@@ -30,7 +30,7 @@ class StoreProjectRequest extends FormRequest
             // all'utente: non basta che esistano.
             'client_id' => ['required', 'integer', $this->visibleClientIdRule()],
             'parent_project_id' => ['nullable', 'integer', $this->visibleProjectIdRule()],
-            'grant_reference_id' => ['nullable', 'integer', 'exists:grant_references,id'],
+            'grant_reference_id' => ['nullable', 'integer', 'exists:grant_programs,id'],
             'name' => ['required', 'string', 'max:255'],
             'cig_code' => ['nullable', 'string', 'max:20'],
             'description' => ['nullable', 'string'],

@@ -34,6 +34,13 @@ enum AuditAction: string
     case DocumentDownloaded = 'document.downloaded';
     case DocumentDeleted = 'document.deleted';
 
+    // Catalogo bandi: una percentuale sbagliata qui si propaga su tutte
+    // le pratiche collegate, quindi ogni modifica resta tracciata.
+    case GrantProgramCreated = 'grant_program.created';
+    case GrantProgramUpdated = 'grant_program.updated';
+    case GrantProgramValidated = 'grant_program.validated';
+    case GrantProgramDeleted = 'grant_program.deleted';
+
     // Export
     case ExportGenerated = 'export.generated';
 
@@ -56,6 +63,10 @@ enum AuditAction: string
             self::UserRoleChanged => 'Ruolo modificato',
             self::UserDeleted => 'Utente eliminato',
             self::UserClientsAssigned => 'Clienti assegnati',
+            self::GrantProgramCreated => 'Bando creato',
+            self::GrantProgramUpdated => 'Bando modificato',
+            self::GrantProgramValidated => 'Bando validato',
+            self::GrantProgramDeleted => 'Bando eliminato',
             self::InvitationSent => 'Invito inviato',
             self::InvitationAccepted => 'Invito accettato',
             self::InvitationRevoked => 'Invito annullato',
@@ -85,6 +96,9 @@ enum AuditAction: string
 
             self::DocumentUploaded, self::DocumentDownloaded,
             self::DocumentDeleted => 'Documenti',
+
+            self::GrantProgramCreated, self::GrantProgramUpdated,
+            self::GrantProgramValidated, self::GrantProgramDeleted => 'Catalogo bandi',
 
             self::ExportGenerated => 'Export',
             self::SettingsUpdated => 'Configurazione',

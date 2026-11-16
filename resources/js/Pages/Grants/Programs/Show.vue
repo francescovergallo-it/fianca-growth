@@ -1,0 +1,549 @@
+<script setup>
+import DangerButton from '@/Components/DangerButton.vue';
+import PrimaryButton from '@/Components/PrimaryButton.vue';
+import SecondaryButton from '@/Components/SecondaryButton.vue';
+import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
+import { Head, Link, router, usePage } from '@inertiajs/vue3';
+import { computed } from 'vue';
+
+const props = defineProps({
+    program: { type: Object, required: true },
+    can: { type: Object, required: true },
+});
+
+const page = usePage();
+const flashSuccess = computed(() => page.props.flash?.success || '');
+const flashError = computed(() => page.props.flash?.error || '');
+
+const formatDate = (value) =>
+    value ? new Date(value).toLocaleDateString('it-IT') : '—';
+
+const formatAmount = (value) =>
+    value === null || value === undefined
+        ? '—'
+        : new Intl.NumberFormat('it-IT', {
+              style: 'currency',
+              currency: 'EUR',
+          }).format(value);
+
+const formatPercent = (value) =>
+    value === null || value === undefined ? '—' : `${value}%`;
+
+// Le fasi si presentano in ordine, con i documenti raggruppati: è l'ordine in
+// cui l'operatore li chiede al cliente.
+const requirementsByPhase = computed(() => {
+    const groups = new Map();
+
+    props.program.document_requirements.forEach((requirement) => {
+        if (!groups.has(requirement.phase)) {
+            groups.set(requirement.phase, {
+                label: requirement.phase_label,
+                items: [],
+            });
+        }
+        groups.get(requirement.phase).items.push(requirement);
+    });
+
+    return [...groups.values()];
+});
+
+const thresholdGroups = computed(() => {
+    const groups = new Map();
+
+    props.program.expense_categories
+        .filter((category) => category.threshold_group)
+        .forEach((category) => {
+            if (!groups.has(category.threshold_group)) {
+                groups.set(category.threshold_group, []);
+            }
+            groups.get(category.threshold_group).push(category.code);
+        });
+
+    return [...groups.entries()].map(([name, codes]) => ({ name, codes }));
+});
+
+const markValidated = () => {
+    router.post(route('grant-programs.validate', props.program.id), {},
+        { preserveScroll: true });
+};
+
+const destroy = () => {
+    router.delete(route('grant-programs.destroy', props.program.id));
+};
+</script>
+
+<template>
+    <Head :title="program.name" />
+
+    <AuthenticatedLayout>
+        <template #header>
+            <div class="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                    <p class="text-xs uppercase tracking-wide text-gray-500">
+                        Catalogo bandi
+                    </p>
+                    <h2 class="text-xl font-semibold leading-tight text-gray-800">
+                        {{ program.name }}
+                    </h2>
+                    <p class="mt-1 text-sm text-gray-500">
+                        {{ program.funding_entity || 'Ente non indicato' }}
+                        <span v-if="program.measure"> · {{ program.measure }}</span>
+                    </p>
+                </div>
+                <div class="flex flex-wrap items-center gap-2">
+                    <Link :href="route('grant-programs.index')">
+                        <SecondaryButton>Torna al catalogo</SecondaryButton>
+                    </Link>
+                    <Link
+                        v-if="can.update"
+                        :href="route('grant-programs.edit', program.id)"
+                    >
+                        <PrimaryButton>Modifica</PrimaryButton>
+                    </Link>
+                </div>
+            </div>
+        </template>
+
+        <div class="py-8">
+            <div class="mx-auto max-w-7xl space-y-6 px-4 sm:px-6 lg:px-8">
+                <div
+                    v-if="flashSuccess"
+                    class="rounded-md bg-emerald-50 px-4 py-3 text-sm text-emerald-800 ring-1 ring-emerald-200"
+                >
+                    {{ flashSuccess }}
+                </div>
+                <div
+                    v-if="flashError"
+                    class="rounded-md bg-rose-50 px-4 py-3 text-sm text-rose-800 ring-1 ring-rose-200"
+                >
+                    {{ flashError }}
+                </div>
+
+                <!--
+                    L'avviso di validazione sta in cima e non si può non
+                    vedere: un massimale non verificato usato come certo è il
+                    modo più diretto per sbagliare una pratica.
+                -->
+                <div
+                    v-if="program.has_unvalidated_rules"
+                    class="rounded-lg border border-amber-200 bg-amber-50 p-4"
+                >
+                    <h3 class="text-sm font-semibold text-amber-900">
+                        Regole da validare
+                    </h3>
+                    <p class="mt-1 text-sm text-amber-800">
+                        Questo bando contiene dati non ancora verificati su
+                        fonte normativa. Controllali sul bando ufficiale prima
+                        di usarli su una pratica.
+                    </p>
+                    <div v-if="can.validate" class="mt-3">
+                        <PrimaryButton @click="markValidated">
+                            Dichiara verificato su fonte
+                        </PrimaryButton>
+                    </div>
+                </div>
+
+                <div
+                    v-else
+                    class="rounded-lg border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900"
+                >
+                    Dati validati
+                    <span v-if="program.validated_by_name">
+                        da {{ program.validated_by_name }}
+                    </span>
+                    <span v-if="program.validated_at">
+                        il {{ formatDate(program.validated_at) }}
+                    </span>.
+                </div>
+
+                <!-- Anagrafica del bando -->
+                <div class="rounded-lg bg-white p-6 shadow-sm">
+                    <h3 class="text-base font-semibold text-gray-800">
+                        Dati del bando
+                    </h3>
+                    <dl
+                        class="mt-4 grid grid-cols-1 gap-4 text-sm sm:grid-cols-2 lg:grid-cols-3"
+                    >
+                        <div>
+                            <dt class="text-gray-500">Territorio</dt>
+                            <dd class="font-medium text-gray-800">
+                                {{ program.territory || '—' }}
+                            </dd>
+                        </div>
+                        <div>
+                            <dt class="text-gray-500">Regime di aiuto</dt>
+                            <dd class="font-medium text-gray-800">
+                                {{ program.aid_scheme_label }}
+                            </dd>
+                        </div>
+                        <div>
+                            <dt class="text-gray-500">Forma</dt>
+                            <dd class="font-medium text-gray-800">
+                                {{
+                                    program.aid_form_labels.length
+                                        ? program.aid_form_labels.join(', ')
+                                        : '—'
+                                }}
+                            </dd>
+                        </div>
+                        <div>
+                            <dt class="text-gray-500">Sportello</dt>
+                            <dd class="font-medium text-gray-800">
+                                {{ program.status_label }}
+                                <span class="font-normal text-gray-500">
+                                    ({{ formatDate(program.window_opens_at) }} –
+                                    {{ formatDate(program.window_closes_at) }})
+                                </span>
+                            </dd>
+                            <dd
+                                v-if="
+                                    program.suggested_status !== program.status
+                                "
+                                class="mt-1 text-xs text-amber-700"
+                            >
+                                Le date suggerirebbero un altro stato: verifica
+                                se lo sportello è stato forzato a mano.
+                            </dd>
+                        </div>
+                        <div>
+                            <dt class="text-gray-500">Dimensioni ammesse</dt>
+                            <dd class="font-medium text-gray-800">
+                                {{
+                                    program.eligible_company_sizes.length
+                                        ? program.eligible_company_sizes.join(
+                                              ', ',
+                                          )
+                                        : 'Non limitate'
+                                }}
+                            </dd>
+                        </div>
+                        <div>
+                            <dt class="text-gray-500">Link ufficiale</dt>
+                            <dd class="font-medium">
+                                <a
+                                    v-if="program.official_url"
+                                    :href="program.official_url"
+                                    target="_blank"
+                                    rel="noopener"
+                                    class="text-indigo-600 hover:underline"
+                                >
+                                    Apri il bando
+                                </a>
+                                <span v-else class="text-gray-800">—</span>
+                            </dd>
+                        </div>
+                    </dl>
+
+                    <div v-if="program.description" class="mt-4">
+                        <dt class="text-sm text-gray-500">Descrizione</dt>
+                        <p class="mt-1 whitespace-pre-line text-sm text-gray-700">
+                            {{ program.description }}
+                        </p>
+                    </div>
+
+                    <div v-if="program.cumulation_notes" class="mt-4">
+                        <dt class="text-sm text-gray-500">Cumulabilità</dt>
+                        <p class="mt-1 whitespace-pre-line text-sm text-gray-700">
+                            {{ program.cumulation_notes }}
+                        </p>
+                    </div>
+                </div>
+
+                <!-- Capitoli di spesa -->
+                <div class="rounded-lg bg-white p-6 shadow-sm">
+                    <h3 class="text-base font-semibold text-gray-800">
+                        Capitoli di spesa
+                    </h3>
+                    <p class="mt-1 text-sm text-gray-500">
+                        Sono l'unità su cui si rendiconta: il fornitore può
+                        cambiare, il capitolo no.
+                    </p>
+
+                    <div class="mt-4 overflow-x-auto">
+                        <table class="min-w-full divide-y divide-gray-200 text-sm">
+                            <thead class="bg-gray-50 text-xs uppercase text-gray-500">
+                                <tr>
+                                    <th class="px-3 py-2 text-left">Codice</th>
+                                    <th class="px-3 py-2 text-left">Capitolo</th>
+                                    <th class="px-3 py-2 text-right">Quota min.</th>
+                                    <th class="px-3 py-2 text-right">Quota max.</th>
+                                    <th class="px-3 py-2 text-right">Massimale</th>
+                                    <th class="px-3 py-2 text-left">Gruppo soglia</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-gray-100">
+                                <tr
+                                    v-for="category in program.expense_categories"
+                                    :key="category.id"
+                                    :class="
+                                        category.is_active ? '' : 'text-gray-400'
+                                    "
+                                >
+                                    <td class="px-3 py-2 font-mono text-xs">
+                                        {{ category.code }}
+                                    </td>
+                                    <td class="px-3 py-2">
+                                        {{ category.name }}
+                                        <span
+                                            v-if="!category.is_active"
+                                            class="ml-1 text-xs"
+                                            >(disattivato)</span
+                                        >
+                                        <p
+                                            v-if="category.description"
+                                            class="text-xs text-gray-500"
+                                        >
+                                            {{ category.description }}
+                                        </p>
+                                    </td>
+                                    <td class="px-3 py-2 text-right">
+                                        {{
+                                            formatPercent(
+                                                category.min_share_percent,
+                                            )
+                                        }}
+                                    </td>
+                                    <td class="px-3 py-2 text-right">
+                                        {{
+                                            formatPercent(
+                                                category.max_share_percent,
+                                            )
+                                        }}
+                                    </td>
+                                    <td class="px-3 py-2 text-right">
+                                        {{ formatAmount(category.max_amount) }}
+                                    </td>
+                                    <td class="px-3 py-2 text-xs text-gray-600">
+                                        {{ category.threshold_group || '—' }}
+                                    </td>
+                                </tr>
+                                <tr v-if="program.expense_categories.length === 0">
+                                    <td
+                                        colspan="6"
+                                        class="px-3 py-6 text-center text-gray-500"
+                                    >
+                                        Nessun capitolo configurato.
+                                    </td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <div
+                        v-if="thresholdGroups.length"
+                        class="mt-3 text-xs text-gray-600"
+                    >
+                        <p
+                            v-for="group in thresholdGroups"
+                            :key="group.name"
+                        >
+                            Gruppo «{{ group.name }}»:
+                            {{ group.codes.join(' + ') }} — le regole di quota
+                            sommano questi capitoli.
+                        </p>
+                    </div>
+                </div>
+
+                <!-- Intensità -->
+                <div class="rounded-lg bg-white p-6 shadow-sm">
+                    <h3 class="text-base font-semibold text-gray-800">
+                        Intensità di aiuto
+                    </h3>
+                    <div class="mt-4 overflow-x-auto">
+                        <table class="min-w-full divide-y divide-gray-200 text-sm">
+                            <thead class="bg-gray-50 text-xs uppercase text-gray-500">
+                                <tr>
+                                    <th class="px-3 py-2 text-left">Capitolo</th>
+                                    <th class="px-3 py-2 text-left">Dimensione</th>
+                                    <th class="px-3 py-2 text-right">Percentuale</th>
+                                    <th class="px-3 py-2 text-right">Massimale</th>
+                                    <th class="px-3 py-2 text-left">Note</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-gray-100">
+                                <tr
+                                    v-for="intensity in program.aid_intensities"
+                                    :key="intensity.id"
+                                >
+                                    <td class="px-3 py-2">
+                                        {{
+                                            intensity.category_name ||
+                                            'Tutti i capitoli'
+                                        }}
+                                    </td>
+                                    <td class="px-3 py-2">
+                                        {{
+                                            intensity.company_size_label ||
+                                            'Tutte le dimensioni'
+                                        }}
+                                    </td>
+                                    <td class="px-3 py-2 text-right">
+                                        {{ formatPercent(intensity.percentage) }}
+                                    </td>
+                                    <td class="px-3 py-2 text-right">
+                                        {{ formatAmount(intensity.max_amount) }}
+                                    </td>
+                                    <td class="px-3 py-2 text-xs text-gray-600">
+                                        {{ intensity.notes || '—' }}
+                                    </td>
+                                </tr>
+                                <tr v-if="program.aid_intensities.length === 0">
+                                    <td
+                                        colspan="5"
+                                        class="px-3 py-6 text-center text-gray-500"
+                                    >
+                                        Nessuna intensità configurata.
+                                    </td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <!-- Regole -->
+                <div class="rounded-lg bg-white p-6 shadow-sm">
+                    <h3 class="text-base font-semibold text-gray-800">
+                        Regole verificate sulle pratiche
+                    </h3>
+                    <p class="mt-1 text-sm text-gray-500">
+                        I numeri stanno in queste righe, non nel codice:
+                        modificarli non richiede un rilascio.
+                    </p>
+
+                    <ul class="mt-4 space-y-3">
+                        <li
+                            v-for="rule in program.rules"
+                            :key="rule.id"
+                            class="rounded-md border border-gray-200 p-3"
+                        >
+                            <div class="flex flex-wrap items-center gap-2">
+                                <span
+                                    class="inline-flex rounded-full px-2 py-0.5 text-xs font-medium ring-1"
+                                    :class="rule.severity_classes"
+                                >
+                                    {{ rule.severity_label }}
+                                </span>
+                                <span class="text-xs text-gray-500">
+                                    {{ rule.type_label }}
+                                </span>
+                                <span
+                                    v-if="rule.validation_state !== 'validata'"
+                                    class="inline-flex rounded-full bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-800 ring-1 ring-amber-200"
+                                >
+                                    Regola da validare
+                                </span>
+                                <span
+                                    v-if="rule.is_incomplete"
+                                    class="inline-flex rounded-full bg-rose-50 px-2 py-0.5 text-xs font-medium text-rose-700 ring-1 ring-rose-200"
+                                    title="Senza questo parametro la regola non verifica nulla"
+                                >
+                                    Parametro mancante
+                                </span>
+                                <span
+                                    v-if="!rule.is_active"
+                                    class="text-xs text-gray-400"
+                                    >disattivata</span
+                                >
+                            </div>
+                            <p class="mt-2 text-sm text-gray-800">
+                                {{ rule.message }}
+                            </p>
+                            <p class="mt-1 font-mono text-xs text-gray-500">
+                                params: {{ JSON.stringify(rule.params) }} ·
+                                scope: {{ JSON.stringify(rule.scope) }}
+                            </p>
+                        </li>
+                        <li
+                            v-if="program.rules.length === 0"
+                            class="py-6 text-center text-sm text-gray-500"
+                        >
+                            Nessuna regola configurata.
+                        </li>
+                    </ul>
+                </div>
+
+                <!-- Documenti richiesti -->
+                <div class="rounded-lg bg-white p-6 shadow-sm">
+                    <h3 class="text-base font-semibold text-gray-800">
+                        Documenti richiesti
+                    </h3>
+                    <p class="mt-1 text-sm text-gray-500">
+                        I documenti marcati «aziendale» si cercano
+                        nell'archivio del cliente prima di chiederglieli di
+                        nuovo.
+                    </p>
+
+                    <div class="mt-4 space-y-5">
+                        <div
+                            v-for="group in requirementsByPhase"
+                            :key="group.label"
+                        >
+                            <h4
+                                class="text-sm font-semibold uppercase tracking-wide text-gray-600"
+                            >
+                                {{ group.label }}
+                            </h4>
+                            <ul class="mt-2 space-y-2">
+                                <li
+                                    v-for="requirement in group.items"
+                                    :key="requirement.id"
+                                    class="rounded-md border border-gray-200 p-3 text-sm"
+                                >
+                                    <div class="flex flex-wrap items-center gap-2">
+                                        <span class="font-medium text-gray-800">
+                                            {{ requirement.document_type_name }}
+                                        </span>
+                                        <span
+                                            v-if="requirement.is_mandatory"
+                                            class="inline-flex rounded-full bg-gray-100 px-2 py-0.5 text-xs text-gray-700"
+                                            >obbligatorio</span
+                                        >
+                                        <span
+                                            v-else
+                                            class="inline-flex rounded-full bg-gray-50 px-2 py-0.5 text-xs text-gray-500"
+                                            >facoltativo</span
+                                        >
+                                        <span
+                                            v-if="requirement.scope === 'base'"
+                                            class="inline-flex rounded-full bg-sky-50 px-2 py-0.5 text-xs text-sky-700 ring-1 ring-sky-200"
+                                            >aziendale, riusabile</span
+                                        >
+                                    </div>
+                                    <p
+                                        v-if="requirement.client_instructions"
+                                        class="mt-1 text-xs text-gray-600"
+                                    >
+                                        Testo per il cliente:
+                                        {{ requirement.client_instructions }}
+                                    </p>
+                                </li>
+                            </ul>
+                        </div>
+                        <p
+                            v-if="requirementsByPhase.length === 0"
+                            class="py-6 text-center text-sm text-gray-500"
+                        >
+                            Nessun documento configurato.
+                        </p>
+                    </div>
+                </div>
+
+                <div
+                    v-if="can.delete"
+                    class="rounded-lg border border-rose-200 bg-rose-50 p-4"
+                >
+                    <h3 class="text-sm font-semibold text-rose-900">
+                        Elimina il bando
+                    </h3>
+                    <p class="mt-1 text-sm text-rose-800">
+                        Se il bando è collegato a commesse non viene eliminato:
+                        in quel caso disattivalo dalla modifica.
+                    </p>
+                    <DangerButton class="mt-3" @click="destroy">
+                        Elimina
+                    </DangerButton>
+                </div>
+            </div>
+        </div>
+    </AuthenticatedLayout>
+</template>

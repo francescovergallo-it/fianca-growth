@@ -1,0 +1,105 @@
+<?php
+
+namespace App\Models;
+
+use App\Enums\GrantPhase;
+use Illuminate\Database\Eloquent\Attributes\Scope;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+
+/**
+ * Documento richiesto da un bando in una certa fase.
+ *
+ * `scope` distingue i documenti dell'azienda, riusabili dall'archivio (visura,
+ * bilancio, statuto), da quelli della singola pratica. È questa colonna che
+ * permette a un cliente con cinque bandi aperti di caricare la visura una
+ * volta sola.
+ *
+ * @property int $id
+ * @property int $grant_program_id
+ * @property int $document_type_id
+ * @property GrantPhase $phase
+ * @property bool $is_mandatory
+ * @property string $scope
+ * @property string|null $client_instructions
+ * @property string|null $template_path
+ * @property string|null $template_url
+ * @property int $sort_order
+ * @property bool $is_active
+ * @property-read GrantProgram|null $program
+ * @property-read DocumentType|null $documentType
+ */
+class GrantDocumentRequirement extends Model
+{
+    /** Documento dell'azienda: si cerca in archivio prima di chiederlo. */
+    public const SCOPE_BASE = 'base';
+
+    /** Documento che vale solo per questa pratica. */
+    public const SCOPE_SPECIFIC = 'specific';
+
+    use HasFactory;
+
+    protected $fillable = [
+        'grant_program_id',
+        'document_type_id',
+        'phase',
+        'is_mandatory',
+        'scope',
+        'client_instructions',
+        'template_path',
+        'template_url',
+        'sort_order',
+        'is_active',
+    ];
+
+    protected function casts(): array
+    {
+        return [
+            'phase' => GrantPhase::class,
+            'is_mandatory' => 'boolean',
+            'is_active' => 'boolean',
+        ];
+    }
+
+    /** @return BelongsTo<GrantProgram, $this> */
+    public function program(): BelongsTo
+    {
+        return $this->belongsTo(GrantProgram::class, 'grant_program_id');
+    }
+
+    /** @return BelongsTo<DocumentType, $this> */
+    public function documentType(): BelongsTo
+    {
+        return $this->belongsTo(DocumentType::class);
+    }
+
+    public function isReusableFromArchive(): bool
+    {
+        return $this->scope === self::SCOPE_BASE;
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public static function scopeOptions(): array
+    {
+        return [
+            self::SCOPE_BASE => 'Documento aziendale (riusabile)',
+            self::SCOPE_SPECIFIC => 'Specifico della pratica',
+        ];
+    }
+
+    #[Scope]
+    protected function active(Builder $query): void
+    {
+        $query->where('is_active', true);
+    }
+
+    #[Scope]
+    protected function mandatory(Builder $query): void
+    {
+        $query->where('is_mandatory', true);
+    }
+}

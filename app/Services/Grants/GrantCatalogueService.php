@@ -1,0 +1,494 @@
+<?php
+
+namespace App\Services\Grants;
+
+use App\Enums\AuditAction;
+use App\Enums\ValidationState;
+use App\Models\GrantProgram;
+use App\Models\User;
+use App\Services\Audit\AuditLogger;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use RuntimeException;
+
+/**
+ * Punto unico di scrittura del catalogo dei bandi.
+ *
+ * Il catalogo è la fonte di tutte le regole che la piattaforma verifica: se un
+ * massimale è sbagliato qui, è sbagliato su tutte le pratiche collegate, e lo
+ * si scopre in rendicontazione. Per questo la scrittura passa da un solo
+ * posto, scrive sempre in transazione e registra chi ha toccato cosa.
+ *
+ * Le righe figlie (capitoli, intensità, regole, documenti) si sincronizzano
+ * per chiave stabile — il `code` per i capitoli, l'`id` per le altre — invece
+ * di essere cancellate e ricreate: un capitolo ricreato cambierebbe id e
+ * staccherebbe le spese già classificate.
+ */
+class GrantCatalogueService
+{
+    public function __construct(private readonly AuditLogger $audit) {}
+
+    /**
+     * @param  array<string, mixed>  $data
+     */
+    public function create(array $data, User $actor): GrantProgram
+    {
+        return DB::transaction(function () use ($data, $actor): GrantProgram {
+            $program = new GrantProgram;
+            $program->fill($this->programAttributes($data));
+            $program->slug = $this->uniqueSlug($data['slug'] ?? null, (string) $data['name']);
+            $program->created_by = $actor->id;
+            $program->updated_by = $actor->id;
+
+            // Un bando appena inserito non è un dato verificato.
+            $program->validation_state = ValidationState::DaValidare;
+            $program->save();
+
+            $this->syncChildren($program, $data);
+
+            $this->audit->log(
+                action: AuditAction::GrantProgramCreated,
+                subject: $program,
+                meta: [
+                    'name' => $program->name,
+                    'slug' => $program->slug,
+                ],
+                actor: $actor,
+            );
+
+            return $program->fresh() ?? $program;
+        });
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     */
+    public function update(GrantProgram $program, array $data, User $actor): GrantProgram
+    {
+        return DB::transaction(function () use ($program, $data, $actor): GrantProgram {
+            $program->fill($this->programAttributes($data));
+
+            if (array_key_exists('slug', $data) || $program->slug === null) {
+                $program->slug = $this->uniqueSlug(
+                    $data['slug'] ?? null,
+                    (string) ($data['name'] ?? $program->name),
+                    $program->id
+                );
+            }
+
+            $program->updated_by = $actor->id;
+
+            // Modificare un bando già validato lo rimette in discussione: i
+            // numeri cambiati non sono stati verificati da nessuno.
+            if ($program->isDirty() && $program->validation_state->isValidated()) {
+                $program->validation_state = ValidationState::DaValidare;
+                $program->validated_by = null;
+                $program->validated_at = null;
+            }
+
+            $program->save();
+
+            $this->syncChildren($program, $data);
+
+            $this->audit->log(
+                action: AuditAction::GrantProgramUpdated,
+                subject: $program,
+                meta: [
+                    'name' => $program->name,
+                ],
+                actor: $actor,
+            );
+
+            return $program->fresh() ?? $program;
+        });
+    }
+
+    /**
+     * Dichiara che i dati normativi del bando sono stati verificati su fonte.
+     *
+     * È un atto con un responsabile: resta scritto chi e quando. Marca anche
+     * le righe figlie, perché una regola «da validare» dentro un bando
+     * «validato» sarebbe una contraddizione che l'interfaccia non sa mostrare.
+     */
+    public function markValidated(GrantProgram $program, User $actor): GrantProgram
+    {
+        return DB::transaction(function () use ($program, $actor): GrantProgram {
+            $stamp = [
+                'validation_state' => ValidationState::Validata->value,
+                'validated_by' => $actor->id,
+                'validated_at' => Carbon::now(),
+            ];
+
+            $program->forceFill($stamp)->save();
+
+            $program->expenseCategories()->update($stamp);
+            $program->aidIntensities()->update($stamp);
+            $program->rules()->update($stamp);
+
+            $this->audit->log(
+                action: AuditAction::GrantProgramValidated,
+                subject: $program,
+                meta: [
+                    'name' => $program->name,
+                ],
+                actor: $actor,
+            );
+
+            return $program->fresh() ?? $program;
+        });
+    }
+
+    /**
+     * Un bando collegato a commesse o pratiche non si elimina: si disattiva.
+     *
+     * Eliminarlo scollegherebbe silenziosamente le pratiche dal loro bando, e
+     * una pratica senza bando non ha regole da verificare.
+     */
+    public function delete(GrantProgram $program, User $actor): void
+    {
+        $linkedProjects = $program->projects()->count();
+
+        if ($linkedProjects > 0) {
+            throw new RuntimeException(
+                "Il bando è collegato a {$linkedProjects} commesse: disattivalo invece di eliminarlo."
+            );
+        }
+
+        DB::transaction(function () use ($program, $actor): void {
+            $this->audit->log(
+                action: AuditAction::GrantProgramDeleted,
+                subject: $program,
+                meta: [
+                    'name' => $program->name,
+                ],
+                actor: $actor,
+            );
+
+            $program->delete();
+        });
+    }
+
+    /**
+     * Attributi del bando, esclusi quelli gestiti dal service.
+     *
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    private function programAttributes(array $data): array
+    {
+        $keys = [
+            'name',
+            'funding_entity',
+            'measure',
+            'territory',
+            'description',
+            'official_url',
+            'aid_scheme',
+            'aid_forms',
+            'cumulation_notes',
+            'window_opens_at',
+            'window_closes_at',
+            'status',
+            'eligible_company_sizes',
+            'ateco_included',
+            'ateco_excluded',
+            'need_categories',
+            'tags',
+            'notes',
+            'google_drive_folder_id',
+            'awarded_practice_drive_file_id',
+            'closed_practice_drive_file_id',
+            'is_active',
+        ];
+
+        $attributes = [];
+
+        foreach ($keys as $key) {
+            if (array_key_exists($key, $data)) {
+                $attributes[$key] = $data[$key];
+            }
+        }
+
+        return $attributes;
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     */
+    private function syncChildren(GrantProgram $program, array $data): void
+    {
+        if (array_key_exists('expense_categories', $data)) {
+            $this->syncExpenseCategories($program, (array) $data['expense_categories']);
+        }
+
+        if (array_key_exists('rules', $data)) {
+            $this->syncRules($program, (array) $data['rules']);
+        }
+
+        if (array_key_exists('aid_intensities', $data)) {
+            $this->syncAidIntensities($program, (array) $data['aid_intensities']);
+        }
+
+        if (array_key_exists('document_requirements', $data)) {
+            $this->syncDocumentRequirements($program, (array) $data['document_requirements']);
+        }
+    }
+
+    /**
+     * I capitoli si riconoscono dal `code`, non dalla posizione nel form.
+     *
+     * Ricrearli cambierebbe il loro id e staccherebbe le spese già
+     * classificate e le voci di piano: la rendicontazione perderebbe la
+     * classificazione fatta a mano dall'operatore.
+     *
+     * @param  array<int, array<string, mixed>>  $rows
+     */
+    private function syncExpenseCategories(GrantProgram $program, array $rows): void
+    {
+        $seen = [];
+
+        foreach (array_values($rows) as $index => $row) {
+            $code = trim((string) ($row['code'] ?? ''));
+
+            if ($code === '') {
+                continue;
+            }
+
+            $seen[] = $code;
+
+            $program->expenseCategories()->updateOrCreate(
+                ['code' => $code],
+                [
+                    'name' => (string) ($row['name'] ?? $code),
+                    'description' => $row['description'] ?? null,
+                    'min_share_percent' => $this->nullableFloat($row['min_share_percent'] ?? null),
+                    'max_share_percent' => $this->nullableFloat($row['max_share_percent'] ?? null),
+                    'max_amount' => $this->nullableFloat($row['max_amount'] ?? null),
+                    'counts_toward_threshold' => (bool) ($row['counts_toward_threshold'] ?? false),
+                    'threshold_group' => $this->nullableString($row['threshold_group'] ?? null),
+                    'sort_order' => (int) ($row['sort_order'] ?? $index),
+                    'is_active' => (bool) ($row['is_active'] ?? true),
+                ]
+            );
+        }
+
+        // I capitoli rimossi dal form si disattivano, non si cancellano: le
+        // spese già imputate devono continuare a sapere a cosa appartengono.
+        $program->expenseCategories()
+            ->when($seen !== [], fn ($query) => $query->whereNotIn('code', $seen))
+            ->update(['is_active' => false]);
+    }
+
+    /**
+     * @param  array<int, array<string, mixed>>  $rows
+     */
+    private function syncRules(GrantProgram $program, array $rows): void
+    {
+        $keptIds = [];
+
+        foreach (array_values($rows) as $index => $row) {
+            $message = trim((string) ($row['message'] ?? ''));
+
+            if ($message === '') {
+                continue;
+            }
+
+            $attributes = [
+                'type' => (string) ($row['type'] ?? ''),
+                'scope' => $this->nullableArray($row['scope'] ?? null),
+                'params' => $this->nullableArray($row['params'] ?? null),
+                'message' => $message,
+                'severity' => (string) ($row['severity'] ?? 'warning'),
+                'is_active' => (bool) ($row['is_active'] ?? true),
+                'sort_order' => (int) ($row['sort_order'] ?? $index),
+            ];
+
+            $id = isset($row['id']) ? (int) $row['id'] : 0;
+            $existing = $id > 0 ? $program->rules()->whereKey($id)->first() : null;
+
+            if ($existing !== null) {
+                $existing->fill($attributes);
+
+                // Cambiare i numeri di una regola validata la riporta a
+                // «da validare»: nessuno ha verificato il valore nuovo.
+                if ($existing->isDirty() && $existing->validation_state->isValidated()) {
+                    $existing->validation_state = ValidationState::DaValidare;
+                    $existing->validated_by = null;
+                    $existing->validated_at = null;
+                }
+
+                $existing->save();
+                $keptIds[] = (int) $existing->id;
+
+                continue;
+            }
+
+            $created = $program->rules()->create($attributes + [
+                'validation_state' => ValidationState::DaValidare->value,
+            ]);
+
+            $keptIds[] = (int) $created->id;
+        }
+
+        $program->rules()
+            ->when($keptIds !== [], fn ($query) => $query->whereNotIn('id', $keptIds))
+            ->delete();
+    }
+
+    /**
+     * @param  array<int, array<string, mixed>>  $rows
+     */
+    private function syncAidIntensities(GrantProgram $program, array $rows): void
+    {
+        $keptIds = [];
+        $categoryIdsByCode = $program->expenseCategories()->pluck('id', 'code')->all();
+
+        foreach (array_values($rows) as $row) {
+            $percentage = $this->nullableFloat($row['percentage'] ?? null);
+            $maxAmount = $this->nullableFloat($row['max_amount'] ?? null);
+
+            // Una riga senza né percentuale né massimale non dice nulla.
+            if ($percentage === null && $maxAmount === null) {
+                continue;
+            }
+
+            $categoryId = null;
+
+            if (isset($row['category_code']) && $row['category_code'] !== '') {
+                $categoryId = $categoryIdsByCode[(string) $row['category_code']] ?? null;
+            } elseif (isset($row['grant_expense_category_id']) && $row['grant_expense_category_id'] !== '') {
+                $categoryId = (int) $row['grant_expense_category_id'];
+            }
+
+            $attributes = [
+                'grant_expense_category_id' => $categoryId,
+                'company_size' => $this->nullableString($row['company_size'] ?? null),
+                'percentage' => $percentage,
+                'max_amount' => $maxAmount,
+                'notes' => $row['notes'] ?? null,
+            ];
+
+            $id = isset($row['id']) ? (int) $row['id'] : 0;
+            $existing = $id > 0 ? $program->aidIntensities()->whereKey($id)->first() : null;
+
+            if ($existing !== null) {
+                $existing->fill($attributes);
+
+                if ($existing->isDirty() && $existing->validation_state->isValidated()) {
+                    $existing->validation_state = ValidationState::DaValidare;
+                    $existing->validated_by = null;
+                    $existing->validated_at = null;
+                }
+
+                $existing->save();
+                $keptIds[] = (int) $existing->id;
+
+                continue;
+            }
+
+            $created = $program->aidIntensities()->create($attributes + [
+                'validation_state' => ValidationState::DaValidare->value,
+            ]);
+
+            $keptIds[] = (int) $created->id;
+        }
+
+        $program->aidIntensities()
+            ->when($keptIds !== [], fn ($query) => $query->whereNotIn('id', $keptIds))
+            ->delete();
+    }
+
+    /**
+     * @param  array<int, array<string, mixed>>  $rows
+     */
+    private function syncDocumentRequirements(GrantProgram $program, array $rows): void
+    {
+        $keptIds = [];
+
+        foreach (array_values($rows) as $index => $row) {
+            $documentTypeId = isset($row['document_type_id']) ? (int) $row['document_type_id'] : 0;
+            $phase = (string) ($row['phase'] ?? '');
+
+            if ($documentTypeId <= 0 || $phase === '') {
+                continue;
+            }
+
+            $requirement = $program->documentRequirements()->updateOrCreate(
+                [
+                    'document_type_id' => $documentTypeId,
+                    'phase' => $phase,
+                ],
+                [
+                    'is_mandatory' => (bool) ($row['is_mandatory'] ?? true),
+                    'scope' => (string) ($row['scope'] ?? 'specific'),
+                    'client_instructions' => $this->nullableString($row['client_instructions'] ?? null),
+                    'template_path' => $this->nullableString($row['template_path'] ?? null),
+                    'template_url' => $this->nullableString($row['template_url'] ?? null),
+                    'sort_order' => (int) ($row['sort_order'] ?? $index),
+                    'is_active' => (bool) ($row['is_active'] ?? true),
+                ]
+            );
+
+            $keptIds[] = (int) $requirement->id;
+        }
+
+        $program->documentRequirements()
+            ->when($keptIds !== [], fn ($query) => $query->whereNotIn('id', $keptIds))
+            ->delete();
+    }
+
+    private function uniqueSlug(?string $candidate, string $name, ?int $ignoreId = null): string
+    {
+        $base = Str::slug((string) ($candidate !== null && $candidate !== '' ? $candidate : $name));
+        $base = $base !== '' ? $base : 'bando';
+        $slug = $base;
+        $suffix = 2;
+
+        while (
+            GrantProgram::query()
+                ->where('slug', $slug)
+                ->when($ignoreId !== null, fn ($query) => $query->whereKeyNot($ignoreId))
+                ->exists()
+        ) {
+            $slug = $base.'-'.$suffix;
+            $suffix++;
+        }
+
+        return $slug;
+    }
+
+    private function nullableFloat(mixed $value): ?float
+    {
+        return is_numeric($value) ? (float) $value : null;
+    }
+
+    private function nullableString(mixed $value): ?string
+    {
+        if (! is_scalar($value)) {
+            return null;
+        }
+
+        $string = trim((string) $value);
+
+        return $string === '' ? null : $string;
+    }
+
+    /**
+     * @return array<string, mixed>|null
+     */
+    private function nullableArray(mixed $value): ?array
+    {
+        if (is_array($value)) {
+            return $value === [] ? null : $value;
+        }
+
+        if (is_string($value) && $value !== '') {
+            $decoded = json_decode($value, true);
+
+            return is_array($decoded) ? $decoded : null;
+        }
+
+        return null;
+    }
+}

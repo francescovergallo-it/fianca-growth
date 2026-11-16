@@ -1,0 +1,321 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Enums\AidForm;
+use App\Enums\AidScheme;
+use App\Enums\CompanySizeClass;
+use App\Enums\GrantPhase;
+use App\Enums\GrantProgramStatus;
+use App\Enums\GrantRuleType;
+use App\Enums\RuleSeverity;
+use App\Http\Requests\StoreGrantProgramRequest;
+use App\Http\Requests\UpdateGrantProgramRequest;
+use App\Models\DocumentType;
+use App\Models\GrantDocumentRequirement;
+use App\Models\GrantProgram;
+use App\Services\Grants\GrantCatalogueService;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Gate;
+use Inertia\Inertia;
+use Inertia\Response;
+use RuntimeException;
+
+/**
+ * Catalogo dei bandi.
+ *
+ * Controller sottile: la scrittura sta in GrantCatalogueService, la
+ * validazione nei FormRequest, l'autorizzazione nella GrantProgramPolicy.
+ */
+class GrantProgramController extends Controller
+{
+    public function __construct(private readonly GrantCatalogueService $catalogue) {}
+
+    public function index(Request $request): Response
+    {
+        Gate::authorize('viewAny', GrantProgram::class);
+
+        $search = trim((string) $request->query('search', ''));
+        $status = (string) $request->query('status', '');
+
+        $programs = GrantProgram::query()
+            ->withCount(['expenseCategories', 'rules', 'documentRequirements', 'projects'])
+            ->when($search !== '', fn ($query) => $query->where(function ($inner) use ($search): void {
+                $inner->where('name', 'like', "%{$search}%")
+                    ->orWhere('funding_entity', 'like', "%{$search}%")
+                    ->orWhere('measure', 'like', "%{$search}%");
+            }))
+            ->when(
+                GrantProgramStatus::tryFrom($status) !== null,
+                fn ($query) => $query->where('status', $status)
+            )
+            ->orderByDesc('is_active')
+            ->orderBy('name')
+            ->paginate(20)
+            ->withQueryString()
+            ->through(fn (GrantProgram $program): array => [
+                'id' => $program->id,
+                'name' => $program->name,
+                'slug' => $program->slug,
+                'funding_entity' => $program->funding_entity,
+                'measure' => $program->measure,
+                'territory' => $program->territory,
+                'aid_scheme_label' => $program->aid_scheme->label(),
+                'status' => $program->status->value,
+                'status_label' => $program->status->label(),
+                'window_opens_at' => $program->window_opens_at?->toDateString(),
+                'window_closes_at' => $program->window_closes_at?->toDateString(),
+                'is_active' => $program->is_active,
+                'validation_state' => $program->validation_state->value,
+                'validation_notice' => $program->validation_state->notice(),
+                'expense_categories_count' => $program->expense_categories_count,
+                'rules_count' => $program->rules_count,
+                'document_requirements_count' => $program->document_requirements_count,
+                'projects_count' => $program->projects_count,
+            ]);
+
+        return Inertia::render('Grants/Programs/Index', [
+            'programs' => $programs,
+            'filters' => ['search' => $search, 'status' => $status],
+            'statusOptions' => GrantProgramStatus::options(),
+            'can' => [
+                'create' => Gate::allows('create', GrantProgram::class),
+            ],
+        ]);
+    }
+
+    public function create(): Response
+    {
+        Gate::authorize('create', GrantProgram::class);
+
+        return Inertia::render('Grants/Programs/Form', [
+            'program' => null,
+            ...$this->formOptions(),
+        ]);
+    }
+
+    public function store(StoreGrantProgramRequest $request): RedirectResponse
+    {
+        Gate::authorize('create', GrantProgram::class);
+
+        $program = $this->catalogue->create($request->validated(), $request->user());
+
+        return redirect()
+            ->route('grant-programs.show', $program)
+            ->with('success', 'Bando creato. Le regole restano «da validare» finché non le confermi.');
+    }
+
+    public function show(GrantProgram $grantProgram): Response
+    {
+        Gate::authorize('view', $grantProgram);
+
+        $grantProgram->load([
+            'expenseCategories',
+            'aidIntensities.expenseCategory',
+            'rules',
+            'documentRequirements.documentType',
+            'validatedBy',
+        ]);
+
+        return Inertia::render('Grants/Programs/Show', [
+            'program' => $this->programPayload($grantProgram),
+            'can' => [
+                'update' => Gate::allows('update', $grantProgram),
+                'delete' => Gate::allows('delete', $grantProgram),
+                'validate' => Gate::allows('validate', $grantProgram),
+            ],
+        ]);
+    }
+
+    public function edit(GrantProgram $grantProgram): Response
+    {
+        Gate::authorize('update', $grantProgram);
+
+        $grantProgram->load([
+            'expenseCategories',
+            'aidIntensities.expenseCategory',
+            'rules',
+            'documentRequirements',
+        ]);
+
+        return Inertia::render('Grants/Programs/Form', [
+            'program' => $this->programPayload($grantProgram),
+            ...$this->formOptions(),
+        ]);
+    }
+
+    public function update(UpdateGrantProgramRequest $request, GrantProgram $grantProgram): RedirectResponse
+    {
+        Gate::authorize('update', $grantProgram);
+
+        $this->catalogue->update($grantProgram, $request->validated(), $request->user());
+
+        return redirect()
+            ->route('grant-programs.show', $grantProgram)
+            ->with('success', 'Bando aggiornato.');
+    }
+
+    public function destroy(Request $request, GrantProgram $grantProgram): RedirectResponse
+    {
+        Gate::authorize('delete', $grantProgram);
+
+        try {
+            $this->catalogue->delete($grantProgram, $request->user());
+        } catch (RuntimeException $exception) {
+            return back()->with('error', $exception->getMessage());
+        }
+
+        return redirect()->route('grant-programs.index')->with('success', 'Bando eliminato.');
+    }
+
+    /**
+     * Dichiara verificate su fonte normativa le regole del bando.
+     */
+    public function validateProgram(Request $request, GrantProgram $grantProgram): RedirectResponse
+    {
+        Gate::authorize('validate', $grantProgram);
+
+        $this->catalogue->markValidated($grantProgram, $request->user());
+
+        return back()->with('success', 'Bando marcato come validato.');
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function programPayload(GrantProgram $program): array
+    {
+        return [
+            'id' => $program->id,
+            'name' => $program->name,
+            'slug' => $program->slug,
+            'funding_entity' => $program->funding_entity,
+            'measure' => $program->measure,
+            'territory' => $program->territory,
+            'description' => $program->description,
+            'official_url' => $program->official_url,
+            'aid_scheme' => $program->aid_scheme->value,
+            'aid_scheme_label' => $program->aid_scheme->label(),
+            'aid_forms' => $program->aid_forms ?? [],
+            'aid_form_labels' => $program->aidFormLabels(),
+            'cumulation_notes' => $program->cumulation_notes,
+            'window_opens_at' => $program->window_opens_at?->toDateString(),
+            'window_closes_at' => $program->window_closes_at?->toDateString(),
+            'status' => $program->status->value,
+            'status_label' => $program->status->label(),
+            'suggested_status' => GrantProgramStatus::suggestFromWindow(
+                $program->window_opens_at,
+                $program->window_closes_at
+            )->value,
+            'eligible_company_sizes' => $program->eligible_company_sizes ?? [],
+            'ateco_included' => $program->ateco_included ?? [],
+            'ateco_excluded' => $program->ateco_excluded ?? [],
+            'need_categories' => $program->need_categories ?? [],
+            'tags' => $program->tags ?? [],
+            'notes' => $program->notes,
+            'google_drive_folder_id' => $program->google_drive_folder_id,
+            'awarded_practice_drive_file_id' => $program->awarded_practice_drive_file_id,
+            'closed_practice_drive_file_id' => $program->closed_practice_drive_file_id,
+            'is_active' => $program->is_active,
+
+            'validation_state' => $program->validation_state->value,
+            'validation_notice' => $program->validation_state->notice(),
+            'validated_by_name' => $program->validatedBy?->name,
+            'validated_at' => $program->validated_at?->toDateTimeString(),
+            'has_unvalidated_rules' => $program->hasUnvalidatedRules(),
+
+            'expense_categories' => $program->expenseCategories->map(fn ($category): array => [
+                'id' => $category->id,
+                'code' => $category->code,
+                'name' => $category->name,
+                'description' => $category->description,
+                'min_share_percent' => $category->min_share_percent,
+                'max_share_percent' => $category->max_share_percent,
+                'max_amount' => $category->max_amount,
+                'counts_toward_threshold' => $category->counts_toward_threshold,
+                'threshold_group' => $category->threshold_group,
+                'sort_order' => $category->sort_order,
+                'is_active' => $category->is_active,
+                'validation_state' => $category->validation_state->value,
+            ])->values()->all(),
+
+            'aid_intensities' => $program->aidIntensities->map(fn ($intensity): array => [
+                'id' => $intensity->id,
+                'category_code' => $intensity->expenseCategory?->code,
+                'category_name' => $intensity->expenseCategory?->name,
+                'company_size' => $intensity->company_size?->value,
+                'company_size_label' => $intensity->company_size?->label(),
+                'percentage' => $intensity->percentage,
+                'max_amount' => $intensity->max_amount,
+                'description' => $intensity->describe(),
+                'notes' => $intensity->notes,
+                'validation_state' => $intensity->validation_state->value,
+            ])->values()->all(),
+
+            'rules' => $program->rules->map(fn ($rule): array => [
+                'id' => $rule->id,
+                'type' => $rule->type->value,
+                'type_label' => $rule->type->label(),
+                'required_params' => $rule->type->requiredParams(),
+                'scope' => $rule->scope ?? [],
+                'params' => $rule->params ?? [],
+                'message' => $rule->message,
+                'severity' => $rule->severity->value,
+                'severity_label' => $rule->severity->label(),
+                'severity_classes' => $rule->severity->badgeClasses(),
+                'is_active' => $rule->is_active,
+                'sort_order' => $rule->sort_order,
+                'validation_state' => $rule->validation_state->value,
+                'is_incomplete' => $rule->isIncomplete(),
+            ])->values()->all(),
+
+            'document_requirements' => $program->documentRequirements->map(fn ($requirement): array => [
+                'id' => $requirement->id,
+                'document_type_id' => $requirement->document_type_id,
+                'document_type_name' => $requirement->documentType?->name,
+                'phase' => $requirement->phase->value,
+                'phase_label' => $requirement->phase->label(),
+                'is_mandatory' => $requirement->is_mandatory,
+                'scope' => $requirement->scope,
+                'client_instructions' => $requirement->client_instructions,
+                'template_path' => $requirement->template_path,
+                'template_url' => $requirement->template_url,
+                'sort_order' => $requirement->sort_order,
+                'is_active' => $requirement->is_active,
+            ])->values()->all(),
+        ];
+    }
+
+    /**
+     * Opzioni delle tendine, prese dagli enum: così l'interfaccia non può
+     * offrire un valore che il database non accetta.
+     *
+     * @return array<string, mixed>
+     */
+    private function formOptions(): array
+    {
+        return [
+            'options' => [
+                'aid_schemes' => AidScheme::options(),
+                'aid_forms' => AidForm::options(),
+                'statuses' => GrantProgramStatus::options(),
+                'company_sizes' => CompanySizeClass::options(),
+                'rule_types' => GrantRuleType::options(),
+                'rule_required_params' => collect(GrantRuleType::cases())
+                    ->mapWithKeys(fn (GrantRuleType $type): array => [
+                        $type->value => $type->requiredParams(),
+                    ])->all(),
+                'severities' => RuleSeverity::options(),
+                'phases' => GrantPhase::options(),
+                'requirement_scopes' => GrantDocumentRequirement::scopeOptions(),
+                'document_types' => DocumentType::query()
+                    ->active()
+                    ->orderBy('sort_order')
+                    ->orderBy('name')
+                    ->get(['id', 'name', 'is_base_document', 'default_validity_days'])
+                    ->all(),
+            ],
+        ];
+    }
+}
