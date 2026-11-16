@@ -6,6 +6,7 @@ use App\Http\Controllers\ClientArea\ApplicationController as ClientAreaApplicati
 use App\Http\Controllers\ClientArea\DashboardController as ClientAreaDashboardController;
 use App\Http\Controllers\ClientArea\DocumentController as ClientAreaDocumentController;
 use App\Http\Controllers\ClientArea\ExpenseController as ClientAreaExpenseController;
+use App\Http\Controllers\ClientArea\NotificationController as ClientAreaNotificationController;
 use App\Http\Controllers\ClientArea\OpportunityController as ClientAreaOpportunityController;
 use App\Http\Controllers\ClientController;
 use App\Http\Controllers\ClientDocumentController;
@@ -104,6 +105,23 @@ Route::middleware('auth')->group(function () {
         Route::post('/opportunita/{opportunity}/decisione', [ClientAreaOpportunityController::class, 'decide'])
             ->whereNumber('opportunity')
             ->name('opportunities.decide');
+
+        /*
+        | Centro notifiche.
+        |
+        | Non c'e' una rotta per cancellare: una notifica eliminata porta via
+        | la traccia di quando il cliente e' stato avvisato, e «non me l'avete
+        | mai detto» e' la discussione che questa pagina deve poter chiudere.
+        */
+        Route::get('/notifiche', [ClientAreaNotificationController::class, 'index'])
+            ->name('notifications.index');
+        Route::get('/notifiche/{notification}/apri', [ClientAreaNotificationController::class, 'open'])
+            ->whereNumber('notification')
+            ->name('notifications.open');
+        Route::post('/notifiche/segna-lette', [ClientAreaNotificationController::class, 'markAllRead'])
+            ->name('notifications.read-all');
+        Route::post('/notifiche/riepilogo-email', [ClientAreaNotificationController::class, 'updateDigestPreference'])
+            ->name('notifications.digest');
     });
 
     /*

@@ -1,0 +1,316 @@
+<?php
+
+namespace App\Services\Notifications;
+
+use App\Enums\ClientNotificationType;
+use App\Enums\UserRole;
+use App\Models\Alert;
+use App\Models\Client;
+use App\Models\ClientNotification;
+use App\Models\GrantApplication;
+use App\Models\User;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * Unico punto da cui nasce una notifica per il cliente.
+ *
+ * Unico di proposito: la regola che conta — **il cliente non vede nulla che
+ * una persona non abbia scritto per lui** — si può garantire solo se esiste un
+ * solo posto in cui il testo viene composto. Sparso in sei controller, prima o
+ * poi uno interpola un campo interno nel messaggio.
+ *
+ * Tre proprietà, tutte e tre necessarie.
+ *
+ * **Idempotenza.** `dedupe_key` + destinatario sono unici. Il comando degli
+ * avvisi gira ogni mattina: senza la chiave, dopo un mese la campanella
+ * mostrerebbe trenta volte «manca la visura» e il cliente smetterebbe di
+ * aprirla.
+ *
+ * **Fan-out per destinatario.** Una riga per utente, non una riga per evento:
+ * `read_at` è un fatto di quella persona.
+ *
+ * **Non solleva mai.** Una notifica che non si salva non deve far fallire la
+ * transizione di una pratica o il caricamento di un documento. L'operazione
+ * che il cliente o l'operatore stava facendo vale più della notifica.
+ */
+class ClientNotifier
+{
+    /**
+     * Crea una notifica per tutti gli utenti dell'azienda.
+     *
+     * @param  array{alert_id?: int|null, application_id?: int|null, route?: string|null, parameter?: int|null}  $context
+     * @return int quante notifiche sono state create (0 se già esistevano)
+     */
+    public function notify(
+        Client $client,
+        ClientNotificationType $type,
+        string $title,
+        string $body,
+        string $dedupeKey,
+        array $context = [],
+    ): int {
+        $recipients = $this->recipients($client);
+
+        if ($recipients->isEmpty()) {
+            // Nessun utente cliente abilitato: non è un errore. Molte
+            // aziende sono seguite senza che nessuno entri in piattaforma.
+            return 0;
+        }
+
+        $created = 0;
+
+        foreach ($recipients as $user) {
+            $notification = ClientNotification::query()->firstOrCreate(
+                [
+                    'dedupe_key' => $dedupeKey,
+                    'user_id' => $user->id,
+                ],
+                [
+                    'tenant_id' => $client->tenant_id ?? 'default',
+                    'client_id' => $client->id,
+                    'alert_id' => $context['alert_id'] ?? null,
+                    'grant_application_id' => $context['application_id'] ?? null,
+                    'type' => $type->value,
+                    'title' => $title,
+                    'body' => $body,
+                    'action_route' => $context['route'] ?? null,
+                    'action_parameter' => $context['parameter'] ?? null,
+                ]
+            );
+
+            if ($notification->wasRecentlyCreated) {
+                $created++;
+            }
+        }
+
+        return $created;
+    }
+
+    /**
+     * Allinea le notifiche agli avvisi aperti con un messaggio per il cliente.
+     *
+     * Le notifiche NON sono un secondo motore di regole: le scadenze, i
+     * documenti mancanti e le violazioni delle regole le calcola già
+     * `AlertEngine`. Duplicare quella logica qui vorrebbe dire averne due
+     * versioni che col tempo dicono cose diverse, e il cliente vedrebbe la
+     * versione sbagliata.
+     *
+     * Chiuso l'avviso, la notifica si segna come letta: un cliente che ha
+     * mandato la visura non deve trovare ancora «manca la visura».
+     *
+     * @return array{created: int, closed: int}
+     */
+    public function syncFromAlerts(?int $clientId = null): array
+    {
+        $alerts = Alert::query()
+            ->whereNotNull('client_message')
+            ->whereIn('status', [Alert::STATUS_OPEN, Alert::STATUS_TAKEN])
+            ->when($clientId !== null, fn ($query) => $query->where('client_id', $clientId))
+            ->with('client')
+            ->get();
+
+        $created = 0;
+
+        foreach ($alerts as $alert) {
+            if ($alert->client === null) {
+                continue;
+            }
+
+            $created += $this->notify(
+                client: $alert->client,
+                type: $alert->severity->blocksProgress()
+                    ? ClientNotificationType::AzioneRichiesta
+                    : ClientNotificationType::Scadenza,
+                title: $alert->type->label(),
+                // Il testo è quello che un operatore ha scritto per lui.
+                // `staff_message` non entra qui in nessun caso.
+                body: $alert->client_message,
+                dedupeKey: 'alert:'.$alert->id,
+                context: [
+                    'alert_id' => $alert->id,
+                    'application_id' => $alert->grant_application_id,
+                    'route' => $alert->grant_application_id === null
+                        ? 'client-area.documents.index'
+                        : 'client-area.applications.show',
+                    'parameter' => $alert->grant_application_id,
+                ],
+            );
+        }
+
+        $closed = $this->closeNotificationsOfResolvedAlerts($clientId);
+
+        return ['created' => $created, 'closed' => $closed];
+    }
+
+    /**
+     * Segna come lette le notifiche il cui avviso non è più aperto.
+     */
+    private function closeNotificationsOfResolvedAlerts(?int $clientId = null): int
+    {
+        return ClientNotification::query()
+            ->unread()
+            ->whereNotNull('alert_id')
+            ->when($clientId !== null, fn ($query) => $query->where('client_id', $clientId))
+            ->whereHas(
+                'alert',
+                fn ($query) => $query->whereNotIn(
+                    'status',
+                    [Alert::STATUS_OPEN, Alert::STATUS_TAKEN]
+                )
+            )
+            ->update(['read_at' => now()]);
+    }
+
+    /**
+     * La pratica è cambiata.
+     *
+     * Non per ogni stato: solo per quelli che il cliente riconosce. «In
+     * istruttoria» → «valutazione preliminare» è movimento interno, e
+     * notificarlo insegna a ignorare le notifiche.
+     */
+    public function applicationStatusChanged(GrantApplication $application): int
+    {
+        if ($application->client === null) {
+            return 0;
+        }
+
+        if (! $application->status->isClientFacingMilestone()) {
+            return 0;
+        }
+
+        return $this->notify(
+            client: $application->client,
+            type: ClientNotificationType::PraticaAggiornata,
+            title: $application->status->clientLabel(),
+            body: $application->status->clientDescription(),
+            dedupeKey: sprintf('application:%d:status:%s', $application->id, $application->status->value),
+            context: [
+                'application_id' => $application->id,
+                'route' => 'client-area.applications.show',
+                'parameter' => $application->id,
+            ],
+        );
+    }
+
+    /**
+     * Un bando è stato proposto al cliente.
+     */
+    public function opportunitySent(Client $client, int $opportunityId, string $programName): int
+    {
+        return $this->notify(
+            client: $client,
+            type: ClientNotificationType::Opportunita,
+            title: 'Un bando da valutare',
+            body: sprintf(
+                'Abbiamo trovato un bando che potrebbe interessarvi: %s. '
+                .'Trovate la spiegazione nella home e due bottoni per dirci se vi interessa.',
+                $programName
+            ),
+            dedupeKey: 'opportunity:'.$opportunityId,
+            context: ['route' => 'client-area.index'],
+        );
+    }
+
+    /**
+     * Esito della verifica di un documento.
+     *
+     * Il rifiuto porta il motivo: senza, il cliente ricarica lo stesso file e
+     * nessuno dei due capisce perché.
+     */
+    public function documentVerdict(
+        Client $client,
+        int $documentId,
+        string $documentTitle,
+        bool $accepted,
+        ?string $reason = null,
+    ): int {
+        $body = $accepted
+            ? sprintf('Il documento «%s» è a posto: non serve fare altro.', $documentTitle)
+            : sprintf(
+                'Il documento «%s» va rifatto.%s',
+                $documentTitle,
+                $reason === null ? '' : ' '.$reason
+            );
+
+        return $this->notify(
+            client: $client,
+            type: ClientNotificationType::EsitoDocumento,
+            title: $accepted ? 'Documento verificato' : 'Documento da rifare',
+            body: $body,
+            dedupeKey: sprintf('document:%d:%s', $documentId, $accepted ? 'ok' : 'ko'),
+            context: ['route' => 'client-area.documents.index'],
+        );
+    }
+
+    /**
+     * Un messaggio scritto a mano da un operatore.
+     *
+     * `$dedupeKey` lo passa il chiamante perché un messaggio libero non ha
+     * una chiave naturale: due messaggi diversi lo stesso giorno sono due
+     * notifiche.
+     */
+    public function message(Client $client, string $title, string $body, string $dedupeKey): int
+    {
+        return $this->notify(
+            client: $client,
+            type: ClientNotificationType::Messaggio,
+            title: $title,
+            body: $body,
+            dedupeKey: $dedupeKey,
+            context: ['route' => 'client-area.index'],
+        );
+    }
+
+    /**
+     * Segna come letta una notifica dell'utente.
+     */
+    public function markRead(User $user, int $notificationId): void
+    {
+        ClientNotification::query()
+            ->forUser($user)
+            ->whereKey($notificationId)
+            ->update(['read_at' => now()]);
+    }
+
+    public function markAllRead(User $user): int
+    {
+        return ClientNotification::query()
+            ->forUser($user)
+            ->unread()
+            ->update(['read_at' => now()]);
+    }
+
+    public function unreadCountFor(User $user): int
+    {
+        if (! $user->isClientUser() || $user->client_id === null) {
+            return 0;
+        }
+
+        return ClientNotification::query()->forUser($user)->unread()->count();
+    }
+
+    /**
+     * Gli utenti cliente abilitati di un'azienda.
+     *
+     * Solo chi ha un ruolo: un utente creato e non ancora abilitato non entra
+     * in piattaforma, e riempirgli la campanella non serve a nessuno.
+     *
+     * @return Collection<int, User>
+     */
+    private function recipients(Client $client): Collection
+    {
+        return User::query()
+            ->where('client_id', $client->id)
+            ->where('role', UserRole::Client->value)
+            ->get();
+    }
+
+    /**
+     * Elimina le notifiche di un'azienda. Serve solo ai test e alla pulizia.
+     */
+    public function purgeFor(Client $client): int
+    {
+        return DB::table('client_notifications')->where('client_id', $client->id)->delete();
+    }
+}

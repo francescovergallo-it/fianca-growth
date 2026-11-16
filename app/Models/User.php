@@ -26,6 +26,7 @@ use Illuminate\Support\Carbon;
  * @property int|null $client_id
  * @property ClientSubRole|null $client_sub_role
  * @property bool $must_change_password
+ * @property bool $email_digest_enabled
  * @property array<string, mixed>|null $dashboard_filters_preset
  * @property array<string, mixed>|null $actions_board_filters_preset
  * @property string|null $google_workspace_id
@@ -41,6 +42,7 @@ use Illuminate\Support\Carbon;
     'client_id',
     'client_sub_role',
     'must_change_password',
+    'email_digest_enabled',
     'dashboard_filters_preset',
     'actions_board_filters_preset',
     'google_workspace_id',
@@ -55,6 +57,20 @@ class User extends Authenticatable
     use HasFactory, Notifiable;
 
     /**
+     * Valori di partenza sulle istanze nuove.
+     *
+     * Rispecchia il default della colonna. Senza, un utente appena creato ha
+     * l'attributo a null in memoria finche' qualcuno non ricarica il modello:
+     * il comando del riepilogo leggerebbe null, lo tratterebbe come «spento»
+     * e il cliente non riceverebbe mai la prima email.
+     *
+     * @var array<string, mixed>
+     */
+    protected $attributes = [
+        'email_digest_enabled' => true,
+    ];
+
+    /**
      * Get the attributes that should be cast.
      *
      * @return array<string, string>
@@ -67,6 +83,7 @@ class User extends Authenticatable
             'role' => UserRole::class,
             'client_sub_role' => ClientSubRole::class,
             'must_change_password' => 'boolean',
+            'email_digest_enabled' => 'boolean',
             'dashboard_filters_preset' => 'array',
             'actions_board_filters_preset' => 'array',
             'google_workspace_token' => 'encrypted:array',

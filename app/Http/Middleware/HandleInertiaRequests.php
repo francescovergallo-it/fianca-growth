@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Services\Notifications\ClientNotifier;
 use Illuminate\Http\Request;
 use Inertia\Middleware;
 
@@ -61,6 +62,17 @@ class HandleInertiaRequests extends Middleware
                 'success' => fn () => $request->session()->get('success'),
                 'error' => fn () => $request->session()->get('error'),
             ],
+            /*
+             * Notifiche non lette, per la campanella dell'Area Cliente.
+             *
+             * In una closure: così la query non parte sulle visite parziali
+             * che non la chiedono, e non parte affatto per gli operatori —
+             * `unreadCountFor()` restituisce 0 senza interrogare il database
+             * quando l'utente non è un utente cliente.
+             */
+            'unreadNotifications' => fn (): int => $user === null
+                ? 0
+                : app(ClientNotifier::class)->unreadCountFor($user),
             // Il prodotto con cui la piattaforma si presenta.
             'product' => [
                 'name' => (string) config('fianca.product.name', 'FIANCA Growth'),

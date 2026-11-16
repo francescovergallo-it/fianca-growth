@@ -43,6 +43,22 @@ Schedule::command('fianca:send-alert-digest')
     ->withoutOverlapping();
 
 /*
+ * Riepilogo giornaliero per i clienti.
+ *
+ * Alle 08:45, dopo il ricalcolo degli avvisi delle 07:00 (che allinea anche le
+ * notifiche) e dopo il digest degli operatori delle 08:00: se lo studio riceve
+ * la sua mail prima, un cliente che risponde subito trova qualcuno che sa di
+ * cosa sta parlando.
+ *
+ * Solo nei giorni lavorativi: una richiesta di documenti che arriva sabato
+ * mattina non la si puo' seguire fino a lunedi'.
+ */
+Schedule::command('fianca:send-client-digest')
+    ->dailyAt('08:45')
+    ->weekdays()
+    ->withoutOverlapping();
+
+/*
  * Abbinamento bisogni / bandi.
  *
  * Settimanale e non giornaliero: i bandi aperti cambiano con quella cadenza,

@@ -9,6 +9,7 @@ use App\Models\DocumentType;
 use App\Models\User;
 use App\Services\Audit\AuditLogger;
 use App\Services\Documents\Contracts\FileScanner;
+use App\Services\Notifications\ClientNotifier;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Carbon;
@@ -39,6 +40,7 @@ class ClientDocumentService
     public function __construct(
         private readonly FileScanner $scanner,
         private readonly AuditLogger $audit,
+        private readonly ClientNotifier $notifier,
     ) {}
 
     /**
@@ -147,6 +149,8 @@ class ClientDocumentService
             'verified_at' => Carbon::now(),
         ]);
 
+        $this->notifyVerdict($document, true);
+
         return $document->refresh();
     }
 
@@ -171,7 +175,37 @@ class ClientDocumentService
             'verified_at' => Carbon::now(),
         ]);
 
+        $this->notifyVerdict($document, false, $reason);
+
         return $document->refresh();
+    }
+
+    /**
+     * Avvisa il cliente dell'esito.
+     *
+     * Il rifiuto porta il motivo, perché è scritto per lui: `verification_note`
+     * è l'unico campo di questa tabella che esce dall'Area Cliente, ed esce
+     * solo quando il documento è rifiutato. Su un documento verificato
+     * quella colonna contiene appunti interni, e non deve uscire.
+     */
+    private function notifyVerdict(
+        ClientDocument $document,
+        bool $accepted,
+        ?string $reason = null,
+    ): void {
+        $client = $document->client;
+
+        if ($client === null) {
+            return;
+        }
+
+        $this->notifier->documentVerdict(
+            client: $client,
+            documentId: $document->id,
+            documentTitle: $document->title ?? ($document->documentType->name ?? 'documento'),
+            accepted: $accepted,
+            reason: $reason,
+        );
     }
 
     /**

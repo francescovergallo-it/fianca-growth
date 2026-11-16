@@ -27,12 +27,20 @@ const page = usePage();
 const product = computed(() => page.props.product ?? {});
 const flash = computed(() => page.props.flash ?? {});
 const user = computed(() => page.props.auth?.user ?? null);
+const unread = computed(() => page.props.unreadNotifications ?? 0);
 
 const dismissed = ref({ success: false, error: false });
 
 const navigation = [
     { label: 'Home', icon: 'home', route: 'client-area.index', pattern: 'client-area.index' },
     { label: 'Documenti', icon: 'documents', route: 'client-area.documents.index', pattern: 'client-area.documents.*' },
+    {
+        label: 'Notifiche',
+        icon: 'bell',
+        route: 'client-area.notifications.index',
+        pattern: 'client-area.notifications.*',
+        badge: true,
+    },
 ];
 
 const isCurrent = (pattern) => route().current(pattern);
@@ -71,6 +79,12 @@ const isCurrent = (pattern) => route().current(pattern);
                         "
                     >
                         {{ item.label }}
+                        <span
+                            v-if="item.badge && unread > 0"
+                            class="ml-1 inline-flex min-w-5 justify-center rounded-full bg-indigo-600 px-1.5 py-0.5 text-xs font-semibold text-white"
+                        >
+                            {{ unread }}
+                        </span>
                     </Link>
 
                     <Link
@@ -178,13 +192,27 @@ const isCurrent = (pattern) => route().current(pattern);
                             d="M2.25 12l8.954-8.955a1.126 1.126 0 011.591 0L21.75 12M4.5 9.75v10.125c0 .621.504 1.125 1.125 1.125H9.75v-4.875c0-.621.504-1.125 1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125V21h4.125c.621 0 1.125-.504 1.125-1.125V9.75"
                         />
                         <path
-                            v-else
+                            v-else-if="item.icon === 'documents'"
                             stroke-linecap="round"
                             stroke-linejoin="round"
                             d="M19.5 14.25v-2.625a3.375 3.375 0 00-3.375-3.375h-1.5A1.125 1.125 0 0113.5 7.125v-1.5A3.375 3.375 0 0010.125 2.25H8.25m2.25 0H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 00-9-9z"
                         />
+                        <path
+                            v-else
+                            stroke-linecap="round"
+                            stroke-linejoin="round"
+                            d="M14.857 17.082a23.848 23.848 0 005.454-1.31A8.967 8.967 0 0118 9.75V9A6 6 0 006 9v.75a8.967 8.967 0 01-2.312 6.022c1.733.64 3.56 1.085 5.455 1.31m5.714 0a24.255 24.255 0 01-5.714 0m5.714 0a3 3 0 11-5.714 0"
+                        />
                     </svg>
-                    {{ item.label }}
+                    <span class="relative">
+                        {{ item.label }}
+                        <span
+                            v-if="item.badge && unread > 0"
+                            class="absolute -right-4 -top-7 inline-flex min-w-5 justify-center rounded-full bg-indigo-600 px-1.5 py-0.5 text-xs font-semibold text-white"
+                        >
+                            {{ unread }}
+                        </span>
+                    </span>
                 </Link>
 
                 <Link

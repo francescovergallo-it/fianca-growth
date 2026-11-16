@@ -14,6 +14,7 @@ use App\Models\SurveyResponse;
 use App\Models\TechCensus;
 use App\Models\User;
 use App\Services\Audit\AuditLogger;
+use App\Services\Notifications\ClientNotifier;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use RuntimeException;
@@ -33,7 +34,10 @@ use RuntimeException;
  */
 class OpportunityService
 {
-    public function __construct(private readonly AuditLogger $audit) {}
+    public function __construct(
+        private readonly AuditLogger $audit,
+        private readonly ClientNotifier $notifier,
+    ) {}
 
     // ------------------------------------------------------------------
     // Bisogni
@@ -282,6 +286,14 @@ class OpportunityService
             actor: $actor,
             clientId: $opportunity->client_id,
         );
+
+        if ($opportunity->client !== null) {
+            $this->notifier->opportunitySent(
+                client: $opportunity->client,
+                opportunityId: $opportunity->id,
+                programName: $opportunity->program->name ?? 'un bando',
+            );
+        }
 
         return $opportunity->refresh();
     }

@@ -12,6 +12,7 @@ use App\Http\Resources\ClientArea\ClientAreaResource;
 use App\Models\Alert;
 use App\Models\Client;
 use App\Models\ClientDocument;
+use App\Models\ClientNotification;
 use App\Models\DocumentType;
 use App\Models\Expense;
 use App\Models\GrantApplication;
@@ -81,6 +82,8 @@ class ClientAreaIsolationTest extends TestCase
 
     private User $clientUser;
 
+    private User $otherClientUser;
+
     private GrantProgram $program;
 
     private GrantApplication $application;
@@ -113,6 +116,18 @@ class ClientAreaIsolationTest extends TestCase
 
         $this->clientUser = User::factory()->clientUser($this->mine->id)->create([
             'must_change_password' => false,
+        ]);
+
+        /*
+         * Un utente anche per l'altra azienda.
+         *
+         * Non e' un dettaglio di allestimento: le notifiche nascono solo se
+         * l'azienda ha almeno un utente abilitato, e senza questo utente
+         * mezzo test sull'isolamento delle notifiche girerebbe a vuoto.
+         */
+        $this->otherClientUser = User::factory()->clientUser($this->other->id)->create([
+            'must_change_password' => false,
+            'name' => 'SENTINELLA-ALTRO-CLIENTE',
         ]);
 
         $this->program = GrantProgram::factory()->create([
@@ -401,6 +416,7 @@ class ClientAreaIsolationTest extends TestCase
             'home' => route('client-area.index'),
             'pratica' => route('client-area.applications.show', $application->id),
             'documenti' => route('client-area.documents.index'),
+            'notifiche' => route('client-area.notifications.index'),
         ];
 
         foreach ($pages as $name => $url) {
@@ -456,11 +472,18 @@ class ClientAreaIsolationTest extends TestCase
         $otherDocument = $this->makeDocument($this->other);
         $otherOpportunity = $this->sendOpportunity($this->other);
 
+        // Le notifiche dell'altra azienda nascono dall'invio dell'opportunita'
+        // appena fatto: le crea il ClientNotifier.
+        $otherNotification = ClientNotification::query()
+            ->where('client_id', $this->other->id)
+            ->firstOrFail();
+
         // Parametro della rotta => id di una risorsa dell'ALTRA azienda.
         $altrui = [
             'application' => $otherGranted->id,
             'document' => $otherDocument->id,
             'opportunity' => $otherOpportunity->id,
+            'notification' => $otherNotification->id,
         ];
 
         $verificate = 0;

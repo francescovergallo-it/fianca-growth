@@ -172,6 +172,30 @@ enum GrantApplicationStatus: string
         ], true);
     }
 
+    /**
+     * Lo stato merita una notifica al cliente?
+     *
+     * Solo i passaggi che il cliente riconosce come fatti della **sua**
+     * vicenda: la domanda è partita, l'ente ha deciso, i soldi sono arrivati.
+     *
+     * «Valutazione preliminare» e «in preparazione» sono movimento interno
+     * dello studio, e notificarli insegnerebbe al cliente a ignorare le
+     * notifiche proprio quando una conta. Anche `NonAmmessa` c'è: una brutta
+     * notizia che arriva per telefono tre settimane dopo è peggio della
+     * notizia.
+     */
+    public function isClientFacingMilestone(): bool
+    {
+        return in_array($this, [
+            self::Presentata,
+            self::Ammessa,
+            self::NonAmmessa,
+            self::RendicontazioneFinale,
+            self::Erogata,
+            self::Chiusa,
+        ], true);
+    }
+
     public function badgeClasses(): string
     {
         return match ($this) {

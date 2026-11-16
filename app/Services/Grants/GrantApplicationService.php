@@ -11,6 +11,7 @@ use App\Models\GrantDocumentRequirement;
 use App\Models\GrantProgram;
 use App\Models\User;
 use App\Services\Audit\AuditLogger;
+use App\Services\Notifications\ClientNotifier;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use RuntimeException;
@@ -34,6 +35,7 @@ class GrantApplicationService
     public function __construct(
         private readonly GrantApplicationStateMachine $stateMachine,
         private readonly AuditLogger $audit,
+        private readonly ClientNotifier $notifier,
     ) {}
 
     /**
@@ -128,7 +130,7 @@ class GrantApplicationService
             throw new RuntimeException(implode(' ', $blockers));
         }
 
-        return DB::transaction(function () use ($application, $to, $actor, $note): GrantApplication {
+        $updated = DB::transaction(function () use ($application, $to, $actor, $note): GrantApplication {
             $from = $application->status;
 
             $application->status = $to;
@@ -163,6 +165,18 @@ class GrantApplicationService
 
             return $application->fresh() ?? $application;
         });
+
+        /*
+         * La notifica al cliente sta FUORI dalla transazione.
+         *
+         * Dentro, un errore nel salvare la notifica annullerebbe il
+         * passaggio di stato: la pratica è avanzata davvero, e il fatto
+         * che la campanella del cliente non si sia accesa non può
+         * disfarlo. Il notifier non solleva, ma non deve nemmeno poterlo.
+         */
+        $this->notifier->applicationStatusChanged($updated);
+
+        return $updated;
     }
 
     /**
