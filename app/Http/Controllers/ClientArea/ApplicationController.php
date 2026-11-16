@@ -1,0 +1,123 @@
+<?php
+
+namespace App\Http\Controllers\ClientArea;
+
+use App\Http\Controllers\Controller;
+use App\Http\Resources\ClientArea\ApplicationSummaryResource;
+use App\Http\Resources\ClientArea\CompassResource;
+use App\Http\Resources\ClientArea\RequiredDocumentResource;
+use App\Models\GrantApplication;
+use App\Services\Grants\CompassService;
+use App\Services\Grants\GrantApplicationService;
+use Illuminate\Http\Request;
+use Inertia\Inertia;
+use Inertia\Response;
+
+/**
+ * Dettaglio di una pratica, lato cliente.
+ *
+ * La pratica si cerca SEMPRE filtrando su `client_id` dell'utente: non si
+ * carica con route binding e poi si verifica, perché un `findOrFail` seguito
+ * da un controllo è una riga che qualcuno può dimenticare. Qui la query non
+ * può restituire la pratica di un altro.
+ */
+class ApplicationController extends Controller
+{
+    public function __construct(
+        private readonly CompassService $compass,
+        private readonly GrantApplicationService $applications,
+    ) {}
+
+    public function show(Request $request, int $application): Response
+    {
+        $user = $request->user();
+
+        /*
+         * Il filtro è nella QUERY, non in un controllo successivo.
+         *
+         * `findOrFail($id)` seguito da `abort_unless($model->client_id === ...)`
+         * funziona identicamente, ma è una riga separata che si può
+         * dimenticare aggiungendo un metodo nuovo. Qui la pratica di un altro
+         * cliente semplicemente non esiste.
+         */
+        $model = GrantApplication::query()
+            ->where('client_id', $user->client_id)
+            ->whereKey($application)
+            ->with([
+                'program:id,name,funding_entity',
+                'documents.documentType',
+                'documents.clientDocument',
+                'documents.requirement',
+                'statusHistory',
+            ])
+            ->firstOrFail();
+
+        // Le scadenze dei documenti passano senza che nessuno tocchi la
+        // pratica: ricontrollarle qui evita di dire al cliente che un
+        // requisito è a posto quando la visura è scaduta ieri.
+        $this->applications->refreshDocumentStatuses($model);
+        $model->load(['documents.documentType', 'documents.clientDocument', 'documents.requirement']);
+
+        return Inertia::render('ClientArea/Application', [
+            'application' => (new ApplicationSummaryResource($model))->resolve(),
+
+            // Timeline con le descrizioni per il cliente.
+            'timeline' => $model->statusHistory
+                ->sortBy('changed_at')
+                ->map(fn ($change): array => [
+                    'label' => $change->to_status->clientLabel(),
+                    'description' => $change->to_status->clientDescription(),
+                    'changed_at' => $change->changed_at->toDateString(),
+                ])
+                ->values()
+                ->all(),
+
+            'documents' => RequiredDocumentResource::collection($model->documents)->resolve(),
+
+            'compass' => (new CompassResource($this->compass->forApplication($model)))->resolve(),
+
+            /*
+             * Le fatture si mostrano e si caricano solo da quando la pratica è
+             * ammessa: prima di allora non c'è un piano su cui imputarle, e il
+             * cliente che carica una fattura in istruttoria si aspetta che
+             * valga per la rendicontazione quando invece non vale.
+             */
+            'canUploadInvoices' => $model->status->isGranted(),
+            'expenses' => $model->status->isGranted()
+                ? ExpenseController::payloadFor($model)
+                : [],
+
+            'nextStep' => $this->nextStep($model),
+        ]);
+    }
+
+    /**
+     * Il prossimo passo, detto al cliente.
+     *
+     * Una frase, non un elenco di stati: «cosa devo fare adesso» è l'unica
+     * domanda a cui questa pagina deve rispondere senza far scorrere.
+     */
+    private function nextStep(GrantApplication $application): ?string
+    {
+        $missing = $application->documents
+            ->filter(fn ($document): bool => $document->blocksProgress())
+            ->map(fn ($document): string => $document->displayTitle())
+            ->values()
+            ->all();
+
+        if ($missing !== []) {
+            return sprintf(
+                'Ci servono questi documenti per andare avanti: %s.',
+                implode(', ', $missing)
+            );
+        }
+
+        if ($application->status->isGranted()) {
+            return 'Mano a mano che arrivano le fatture degli acquisti, caricatele qui con la prova del pagamento.';
+        }
+
+        // Nessuna azione richiesta: si dice, invece di lasciare la pagina
+        // muta. Il silenzio il cliente lo legge come «qualcosa non va».
+        return null;
+    }
+}

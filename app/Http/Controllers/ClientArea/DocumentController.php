@@ -1,0 +1,203 @@
+<?php
+
+namespace App\Http\Controllers\ClientArea;
+
+use App\Http\Controllers\Controller;
+use App\Models\ClientDocument;
+use App\Models\DocumentType;
+use App\Models\GrantApplicationDocument;
+use App\Services\Documents\ClientDocumentService;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Storage;
+use Inertia\Inertia;
+use Inertia\Response;
+use RuntimeException;
+use Symfony\Component\HttpFoundation\StreamedResponse;
+
+/**
+ * Documenti, lato cliente: archivio e percorso guidato.
+ *
+ * Il cliente carica e scarica i propri documenti, ma non li verifica: la
+ * verifica è l'atto con cui lo studio si assume la responsabilità che il
+ * documento sia quello giusto, e non può essere un'autocertificazione.
+ *
+ * Tutto passa dallo stesso `ClientDocumentService` usato dallo staff: la
+ * verifica del tipo MIME reale, il limite di dimensione, l'hash e il
+ * versionamento sono già lì, e duplicarli qui vorrebbe dire averne due
+ * versioni che divergono.
+ */
+class DocumentController extends Controller
+{
+    public function __construct(private readonly ClientDocumentService $documents) {}
+
+    /**
+     * Archivio dell'azienda.
+     */
+    public function index(Request $request): Response
+    {
+        $user = $request->user();
+        $clientId = (int) $user->client_id;
+
+        $documents = ClientDocument::query()
+            ->where('client_id', $clientId)
+            ->current()
+            ->with('documentType')
+            ->orderBy('document_type_id')
+            ->get()
+            ->map(fn (ClientDocument $document): array => [
+                'id' => $document->id,
+                'title' => $document->title,
+                'type_name' => $document->documentType->name ?? null,
+                'reference_year' => $document->reference_year,
+                'document_date' => $document->document_date?->toDateString(),
+                'expires_at' => $document->expires_at?->toDateString(),
+                'days_to_expiry' => $document->daysToExpiry(),
+                'is_expired' => $document->isExpired(),
+                'status_label' => $this->statusLabel($document),
+                // Il motivo del rifiuto: senza, il cliente ricarica lo stesso
+                // file e nessuno dei due capisce perché.
+                'rejection_reason' => $document->isRejected()
+                    ? $document->verification_note
+                    : null,
+                'original_filename' => $document->original_filename,
+            ])
+            ->values()
+            ->all();
+
+        return Inertia::render('ClientArea/Documents', [
+            'companyName' => $user->client->company_name ?? null,
+            'documents' => $documents,
+            'documentTypes' => DocumentType::query()
+                ->active()
+                ->base()
+                ->orderBy('sort_order')
+                ->get(['id', 'name', 'requires_year', 'default_validity_days', 'description'])
+                ->map(fn (DocumentType $type): array => [
+                    'id' => $type->id,
+                    'name' => $type->name,
+                    'requires_year' => $type->requires_year,
+                    'validity_days' => $type->default_validity_days,
+                    'description' => $type->description,
+                ])->values()->all(),
+        ]);
+    }
+
+    /**
+     * Caricamento di un documento dall'Area Cliente.
+     */
+    public function store(Request $request): RedirectResponse
+    {
+        $user = $request->user();
+        $client = $user->client;
+
+        abort_if($client === null, 403);
+
+        $maxKb = (int) config('finanza.documents.max_file_size_kb', 20480);
+
+        $validated = $request->validate([
+            'document_type_id' => ['required', 'integer', 'exists:document_types,id'],
+            'file' => ['required', 'file', 'max:'.$maxKb],
+            'title' => ['nullable', 'string', 'max:255'],
+            'reference_year' => ['nullable', 'integer', 'min:1900', 'max:2100'],
+            'document_date' => ['nullable', 'date'],
+            // Il requisito di pratica a cui il documento risponde, se il
+            // cliente arriva dal percorso guidato.
+            'requirement_id' => ['nullable', 'integer'],
+        ]);
+
+        $type = DocumentType::query()->findOrFail($validated['document_type_id']);
+
+        try {
+            $document = $this->documents->store(
+                client: $client,
+                type: $type,
+                file: $request->file('file'),
+                data: $validated,
+                actor: $user,
+                source: ClientDocument::SOURCE_CLIENT,
+            );
+        } catch (RuntimeException $exception) {
+            return back()->with('error', $exception->getMessage());
+        }
+
+        $this->linkToRequirement($request, $document);
+
+        return back()->with(
+            'success',
+            'Documento ricevuto. Lo controlliamo noi e vi aggiorniamo: non serve fare altro.'
+        );
+    }
+
+    /**
+     * Scarica un proprio documento.
+     *
+     * Come per lo staff, il download passa da qui e viene registrato: il
+     * cliente scarica i propri documenti, e sapere chi ha scaricato cosa vale
+     * anche per lui.
+     */
+    public function download(Request $request, int $document): StreamedResponse
+    {
+        $user = $request->user();
+
+        // Filtro nella query: il documento di un altro cliente non esiste.
+        $model = ClientDocument::query()
+            ->where('client_id', $user->client_id)
+            ->whereKey($document)
+            ->firstOrFail();
+
+        $this->documents->recordDownload($model, $user);
+
+        return Storage::disk($model->disk)
+            ->download($model->path, $model->original_filename);
+    }
+
+    /**
+     * Collega il documento appena caricato al requisito della pratica.
+     *
+     * Il requisito deve appartenere a una pratica DI QUESTO cliente: senza il
+     * controllo, un id manipolato collegherebbe un documento alla pratica di
+     * un'altra azienda.
+     */
+    private function linkToRequirement(Request $request, ClientDocument $document): void
+    {
+        $requirementId = $request->integer('requirement_id');
+
+        if ($requirementId <= 0) {
+            return;
+        }
+
+        $requirement = GrantApplicationDocument::query()
+            ->whereKey($requirementId)
+            ->whereHas(
+                'application',
+                fn ($query) => $query->where('client_id', $request->user()->client_id)
+            )
+            ->first();
+
+        if ($requirement === null) {
+            return;
+        }
+
+        $requirement->update([
+            'client_document_id' => $document->id,
+            // `provided` e non `verified`: lo stato verificato lo assegna lo
+            // studio, dopo aver guardato il file.
+            'status' => GrantApplicationDocument::STATUS_PROVIDED,
+            'delivered_at' => now()->toDateString(),
+        ]);
+    }
+
+    private function statusLabel(ClientDocument $document): string
+    {
+        if ($document->isRejected()) {
+            return 'Da rifare';
+        }
+
+        if ($document->isExpired()) {
+            return 'Scaduto';
+        }
+
+        return $document->isVerified() ? 'Verificato' : 'In verifica';
+    }
+}

@@ -1,0 +1,238 @@
+<script setup>
+/*
+ * Archivio documenti, lato cliente.
+ *
+ * L'archivio serve a una cosa sola: non far ricaricare dieci volte la stessa
+ * visura. Quindi in cima stanno i documenti da rifare e quelli in scadenza, e
+ * sotto l'elenco di quello che c'è già.
+ */
+import { computed, ref } from 'vue';
+import { Head, useForm } from '@inertiajs/vue3';
+import ClientLayout from '@/Layouts/ClientLayout.vue';
+
+const props = defineProps({
+    companyName: { type: String, default: null },
+    documents: { type: Array, default: () => [] },
+    documentTypes: { type: Array, default: () => [] },
+});
+
+const formatDate = (value) =>
+    value ? new Date(value).toLocaleDateString('it-IT') : '—';
+
+const toRedo = computed(() =>
+    props.documents.filter(
+        (document) => document.status_label === 'Da rifare' || document.is_expired
+    )
+);
+
+const current = computed(() =>
+    props.documents.filter(
+        (document) => document.status_label !== 'Da rifare' && !document.is_expired
+    )
+);
+
+const showForm = ref(false);
+
+const form = useForm({
+    document_type_id: null,
+    file: null,
+    title: '',
+    reference_year: null,
+    document_date: null,
+});
+
+const selectedType = computed(() =>
+    props.documentTypes.find((type) => type.id === Number(form.document_type_id))
+);
+
+const submit = () => {
+    form.post(route('client-area.documents.store'), {
+        preserveScroll: true,
+        forceFormData: true,
+        onSuccess: () => {
+            showForm.value = false;
+            form.reset();
+        },
+    });
+};
+</script>
+
+<template>
+    <Head title="I vostri documenti" />
+
+    <ClientLayout title="I vostri documenti" :company-name="companyName">
+        <div class="space-y-6">
+            <!-- Carica un documento -->
+            <section class="rounded-xl border border-gray-200 bg-white p-4 sm:p-5">
+                <button
+                    v-if="!showForm"
+                    type="button"
+                    class="w-full rounded-lg bg-indigo-600 px-4 py-3 font-semibold text-white transition hover:bg-indigo-700 sm:w-auto"
+                    @click="showForm = true"
+                >
+                    Carica un documento
+                </button>
+
+                <form v-else class="space-y-4" @submit.prevent="submit">
+                    <div>
+                        <label for="type" class="block text-sm font-medium text-gray-700">
+                            Che documento è
+                        </label>
+                        <select
+                            id="type"
+                            v-model="form.document_type_id"
+                            class="mt-1 block w-full rounded-lg border-gray-300 py-3 shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
+                            required
+                        >
+                            <option :value="null" disabled>Scegliete dall'elenco</option>
+                            <option v-for="type in documentTypes" :key="type.id" :value="type.id">
+                                {{ type.name }}
+                            </option>
+                        </select>
+                        <p
+                            v-if="selectedType?.description"
+                            class="mt-1 text-sm text-gray-600"
+                        >
+                            {{ selectedType.description }}
+                        </p>
+                        <p v-if="form.errors.document_type_id" class="mt-1 text-sm text-red-600">
+                            {{ form.errors.document_type_id }}
+                        </p>
+                    </div>
+
+                    <!-- L'anno si chiede solo se il tipo lo richiede. -->
+                    <div v-if="selectedType?.requires_year">
+                        <label for="year" class="block text-sm font-medium text-gray-700">
+                            Anno di riferimento
+                        </label>
+                        <input
+                            id="year"
+                            v-model="form.reference_year"
+                            type="number"
+                            inputmode="numeric"
+                            min="1900"
+                            max="2100"
+                            class="mt-1 block w-full rounded-lg border-gray-300 py-3 shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
+                        />
+                        <p v-if="form.errors.reference_year" class="mt-1 text-sm text-red-600">
+                            {{ form.errors.reference_year }}
+                        </p>
+                    </div>
+
+                    <div>
+                        <label for="file" class="block text-sm font-medium text-gray-700">
+                            Il file
+                        </label>
+                        <input
+                            id="file"
+                            type="file"
+                            class="mt-1 block w-full text-sm text-gray-700 file:mr-3 file:rounded-lg file:border-0 file:bg-indigo-50 file:px-4 file:py-2 file:text-sm file:font-medium file:text-indigo-700"
+                            required
+                            @change="form.file = $event.target.files[0]"
+                        />
+                        <p v-if="form.errors.file" class="mt-1 text-sm text-red-600">
+                            {{ form.errors.file }}
+                        </p>
+                    </div>
+
+                    <div class="flex flex-col gap-2 sm:flex-row">
+                        <button
+                            type="submit"
+                            :disabled="form.processing || !form.file || !form.document_type_id"
+                            class="rounded-lg bg-indigo-600 px-4 py-3 font-semibold text-white transition hover:bg-indigo-700 disabled:opacity-50"
+                        >
+                            {{ form.processing ? 'Invio…' : 'Invia' }}
+                        </button>
+                        <button
+                            type="button"
+                            class="rounded-lg border border-gray-300 px-4 py-3 font-medium text-gray-700"
+                            @click="showForm = false"
+                        >
+                            Annulla
+                        </button>
+                    </div>
+                </form>
+            </section>
+
+            <!-- Da rifare o scaduti: in cima, perché sono le azioni. -->
+            <section v-if="toRedo.length" class="space-y-3">
+                <h2 class="text-base font-semibold text-gray-900 sm:text-lg">
+                    Documenti da rifare
+                </h2>
+
+                <article
+                    v-for="document in toRedo"
+                    :key="document.id"
+                    class="rounded-xl border-2 border-amber-300 bg-amber-50 p-4"
+                >
+                    <h3 class="font-medium text-gray-900">{{ document.title }}</h3>
+                    <p class="text-xs text-gray-600">{{ document.type_name }}</p>
+
+                    <p
+                        v-if="document.rejection_reason"
+                        class="mt-2 rounded-lg bg-white p-3 text-sm text-gray-800"
+                    >
+                        {{ document.rejection_reason }}
+                    </p>
+                    <p v-else-if="document.is_expired" class="mt-2 text-sm text-amber-900">
+                        È scaduto il {{ formatDate(document.expires_at) }}: ce ne serve uno nuovo.
+                    </p>
+                </article>
+            </section>
+
+            <!-- Quello che c'è -->
+            <section class="space-y-3">
+                <h2 class="text-base font-semibold text-gray-900 sm:text-lg">
+                    Documenti in archivio
+                </h2>
+
+                <p
+                    v-if="current.length === 0"
+                    class="rounded-lg bg-white p-4 text-sm text-gray-600"
+                >
+                    L'archivio è ancora vuoto. Quello che caricate resta qui e non ve lo chiediamo
+                    più finché è valido.
+                </p>
+
+                <ul
+                    v-else
+                    class="divide-y divide-gray-100 overflow-hidden rounded-xl border border-gray-200 bg-white"
+                >
+                    <li
+                        v-for="document in current"
+                        :key="document.id"
+                        class="flex items-start justify-between gap-3 px-4 py-3"
+                    >
+                        <div class="min-w-0">
+                            <p class="truncate font-medium text-gray-900">{{ document.title }}</p>
+                            <p class="text-xs text-gray-500">
+                                {{ document.type_name }}
+                                <span v-if="document.reference_year">
+                                    · {{ document.reference_year }}</span
+                                >
+                            </p>
+                            <p
+                                v-if="document.days_to_expiry !== null && document.days_to_expiry <= 60"
+                                class="mt-1 text-xs text-amber-700"
+                            >
+                                Scade fra {{ document.days_to_expiry }} giorni
+                            </p>
+                        </div>
+
+                        <div class="flex shrink-0 flex-col items-end gap-1">
+                            <span class="text-xs font-medium text-gray-600">
+                                {{ document.status_label }}
+                            </span>
+                            <a
+                                :href="route('client-area.documents.download', document.id)"
+                                class="text-sm text-indigo-600 hover:underline"
+                            >
+                                Scarica
+                            </a>
+                        </div>
+                    </li>
+                </ul>
+            </section>
+        </div>
+    </ClientLayout>
+</template>

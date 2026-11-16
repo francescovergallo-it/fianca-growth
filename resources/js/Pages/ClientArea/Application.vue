@@ -1,0 +1,423 @@
+<script setup>
+/*
+ * Dettaglio di una pratica, lato cliente.
+ *
+ * Tre cose, in quest'ordine: cosa devo fare, come va il progetto, cosa è già
+ * stato fatto. La timeline sta in fondo perché è la parte che rassicura, non
+ * quella che serve.
+ */
+import { computed, ref } from 'vue';
+import { Head, Link, useForm } from '@inertiajs/vue3';
+import ClientLayout from '@/Layouts/ClientLayout.vue';
+
+const props = defineProps({
+    application: { type: Object, required: true },
+    timeline: { type: Array, default: () => [] },
+    documents: { type: Array, default: () => [] },
+    compass: { type: Object, required: true },
+    expenses: { type: Array, default: () => [] },
+    canUploadInvoices: { type: Boolean, default: false },
+    nextStep: { type: String, default: null },
+});
+
+const formatMoney = (value) =>
+    value === null || value === undefined
+        ? '—'
+        : new Intl.NumberFormat('it-IT', {
+              style: 'currency',
+              currency: 'EUR',
+              maximumFractionDigits: 0,
+          }).format(value);
+
+const formatDate = (value) =>
+    value ? new Date(value).toLocaleDateString('it-IT') : '—';
+
+const outstandingDocuments = computed(() =>
+    props.documents.filter((document) => !document.is_satisfied)
+);
+
+const satisfiedDocuments = computed(() =>
+    props.documents.filter((document) => document.is_satisfied)
+);
+
+// Caricamento di un documento direttamente dal requisito: il tipo lo decide
+// il catalogo del bando, al cliente resta da scegliere il file.
+const uploadingRequirement = ref(null);
+
+const documentForm = useForm({
+    document_type_id: null,
+    requirement_id: null,
+    file: null,
+    title: '',
+});
+
+const startUpload = (document) => {
+    uploadingRequirement.value = document.id;
+    documentForm.document_type_id = document.document_type_id;
+    documentForm.requirement_id = document.id;
+    documentForm.title = document.title;
+    documentForm.file = null;
+};
+
+const submitDocument = () => {
+    documentForm.post(route('client-area.documents.store'), {
+        preserveScroll: true,
+        forceFormData: true,
+        onSuccess: () => {
+            uploadingRequirement.value = null;
+            documentForm.reset();
+        },
+    });
+};
+
+// Caricamento delle fatture: più file in una volta, perché è così che
+// arrivano dal commercialista.
+const invoiceForm = useForm({ files: [], note: '' });
+
+const onInvoiceFiles = (event) => {
+    invoiceForm.files = Array.from(event.target.files ?? []);
+};
+
+const submitInvoices = () => {
+    invoiceForm.post(
+        route('client-area.applications.expenses.store', props.application.id),
+        {
+            preserveScroll: true,
+            forceFormData: true,
+            onSuccess: () => invoiceForm.reset(),
+        }
+    );
+};
+</script>
+
+<template>
+    <Head :title="application.program_name || application.code" />
+
+    <ClientLayout>
+        <div class="space-y-6">
+            <!-- Intestazione della pratica -->
+            <header class="rounded-xl border border-gray-200 bg-white p-4 sm:p-5">
+                <Link
+                    :href="route('client-area.index')"
+                    class="text-sm text-indigo-600 hover:underline"
+                >
+                    &larr; Torna alla home
+                </Link>
+
+                <h1 class="mt-2 text-lg font-semibold text-gray-900 sm:text-xl">
+                    {{ application.program_name || application.code }}
+                </h1>
+                <p v-if="application.funding_entity" class="text-sm text-gray-500">
+                    {{ application.funding_entity }}
+                </p>
+
+                <div class="mt-3 flex flex-wrap items-center gap-2">
+                    <span
+                        class="rounded-full bg-indigo-50 px-3 py-1 text-xs font-medium text-indigo-700"
+                    >
+                        {{ application.status_label }}
+                    </span>
+                </div>
+
+                <p class="mt-2 text-sm text-gray-700">{{ application.status_description }}</p>
+            </header>
+
+            <!-- Il prossimo passo: una frase, in cima. -->
+            <section
+                v-if="nextStep"
+                class="rounded-xl border-2 border-amber-300 bg-amber-50 p-4 sm:p-5"
+            >
+                <h2 class="text-base font-semibold text-amber-900">Prossimo passo</h2>
+                <p class="mt-1 text-sm text-amber-900">{{ nextStep }}</p>
+            </section>
+
+            <!-- Gli importi -->
+            <section class="rounded-xl border border-gray-200 bg-white p-4 sm:p-5">
+                <h2 class="text-base font-semibold text-gray-900">Gli importi</h2>
+                <dl class="mt-3 grid grid-cols-2 gap-4 text-sm sm:grid-cols-3">
+                    <div>
+                        <dt class="text-xs text-gray-500">Investimento previsto</dt>
+                        <dd class="text-base font-semibold text-gray-900">
+                            {{ formatMoney(application.planned_investment_amount) }}
+                        </dd>
+                    </div>
+                    <div>
+                        <dt class="text-xs text-gray-500">Contributo concesso</dt>
+                        <dd class="text-base font-semibold text-gray-900">
+                            {{ formatMoney(application.granted_aid_amount) }}
+                        </dd>
+                    </div>
+                    <div>
+                        <dt class="text-xs text-gray-500">Già incassato</dt>
+                        <dd class="text-base font-semibold text-gray-900">
+                            {{ formatMoney(application.disbursed_aid_amount) }}
+                        </dd>
+                    </div>
+                </dl>
+
+                <dl class="mt-4 grid grid-cols-2 gap-4 border-t border-gray-100 pt-4 text-sm">
+                    <div v-if="application.submitted_at">
+                        <dt class="text-xs text-gray-500">Domanda presentata il</dt>
+                        <dd class="text-gray-900">{{ formatDate(application.submitted_at) }}</dd>
+                    </div>
+                    <div v-if="application.investment_end_date">
+                        <dt class="text-xs text-gray-500">Gli acquisti vanno fatti entro</dt>
+                        <dd class="font-medium text-gray-900">
+                            {{ formatDate(application.investment_end_date) }}
+                        </dd>
+                    </div>
+                    <div v-if="application.final_reporting_due_date">
+                        <dt class="text-xs text-gray-500">Rendiconto finale entro</dt>
+                        <dd class="font-medium text-gray-900">
+                            {{ formatDate(application.final_reporting_due_date) }}
+                        </dd>
+                    </div>
+                </dl>
+            </section>
+
+            <!-- I documenti che mancano -->
+            <section v-if="outstandingDocuments.length" class="space-y-3">
+                <h2 class="text-base font-semibold text-gray-900 sm:text-lg">
+                    Documenti da mandare
+                </h2>
+
+                <article
+                    v-for="document in outstandingDocuments"
+                    :key="document.id"
+                    class="rounded-xl border border-gray-200 bg-white p-4"
+                >
+                    <div class="flex items-start justify-between gap-3">
+                        <div class="min-w-0">
+                            <h3 class="font-medium text-gray-900">{{ document.title }}</h3>
+                            <p class="text-xs text-gray-500">
+                                {{ document.phase_label }}
+                                <span v-if="!document.is_mandatory"> · facoltativo</span>
+                            </p>
+                        </div>
+                        <span class="shrink-0 text-xs font-medium text-gray-600">
+                            {{ document.status_label }}
+                        </span>
+                    </div>
+
+                    <p v-if="document.instructions" class="mt-2 text-sm text-gray-700">
+                        {{ document.instructions }}
+                    </p>
+
+                    <!-- Il motivo del rifiuto: senza, si ricarica lo stesso file. -->
+                    <p
+                        v-if="document.rejection_reason"
+                        class="mt-2 rounded-lg bg-red-50 p-3 text-sm text-red-900"
+                    >
+                        {{ document.rejection_reason }}
+                    </p>
+
+                    <a
+                        v-if="document.template_url"
+                        :href="document.template_url"
+                        target="_blank"
+                        rel="noopener"
+                        class="mt-2 inline-block text-sm text-indigo-600 hover:underline"
+                    >
+                        Scarica il modulo da compilare
+                    </a>
+
+                    <p v-if="document.due_date" class="mt-2 text-sm text-gray-600">
+                        Serve entro il {{ formatDate(document.due_date) }}.
+                    </p>
+
+                    <button
+                        v-if="uploadingRequirement !== document.id"
+                        type="button"
+                        class="mt-3 w-full rounded-lg bg-indigo-600 px-4 py-3 font-semibold text-white transition hover:bg-indigo-700 sm:w-auto"
+                        @click="startUpload(document)"
+                    >
+                        Carica questo documento
+                    </button>
+
+                    <form v-else class="mt-3 space-y-3" @submit.prevent="submitDocument">
+                        <input
+                            type="file"
+                            class="block w-full text-sm text-gray-700 file:mr-3 file:rounded-lg file:border-0 file:bg-indigo-50 file:px-4 file:py-2 file:text-sm file:font-medium file:text-indigo-700"
+                            @change="documentForm.file = $event.target.files[0]"
+                        />
+                        <p v-if="documentForm.errors.file" class="text-sm text-red-600">
+                            {{ documentForm.errors.file }}
+                        </p>
+
+                        <div class="flex flex-col gap-2 sm:flex-row">
+                            <button
+                                type="submit"
+                                :disabled="documentForm.processing || !documentForm.file"
+                                class="rounded-lg bg-indigo-600 px-4 py-3 font-semibold text-white transition hover:bg-indigo-700 disabled:opacity-50"
+                            >
+                                {{ documentForm.processing ? 'Invio…' : 'Invia' }}
+                            </button>
+                            <button
+                                type="button"
+                                class="rounded-lg border border-gray-300 px-4 py-3 font-medium text-gray-700"
+                                @click="uploadingRequirement = null"
+                            >
+                                Annulla
+                            </button>
+                        </div>
+                    </form>
+                </article>
+            </section>
+
+            <!-- Come va il progetto: la bussola, semplificata. -->
+            <section
+                v-if="compass.has_plan"
+                class="rounded-xl border border-gray-200 bg-white p-4 sm:p-5"
+            >
+                <h2 class="text-base font-semibold text-gray-900">Come va il progetto</h2>
+
+                <div class="mt-3">
+                    <div class="flex items-baseline justify-between text-sm">
+                        <span class="text-gray-600">Fatture ricevute</span>
+                        <span class="font-semibold text-gray-900">
+                            {{ formatMoney(compass.spent) }} su {{ formatMoney(compass.planned) }}
+                        </span>
+                    </div>
+                    <div class="mt-2 h-3 overflow-hidden rounded-full bg-gray-100">
+                        <div
+                            class="h-full rounded-full bg-indigo-600"
+                            :style="{ width: `${Math.min(compass.progress_percent ?? 0, 100)}%` }"
+                        />
+                    </div>
+                </div>
+
+                <ul v-if="compass.categories.length" class="mt-4 space-y-3">
+                    <li v-for="category in compass.categories" :key="category.name">
+                        <div class="flex items-baseline justify-between text-sm">
+                            <span class="text-gray-700">{{ category.name }}</span>
+                            <span class="text-gray-600">
+                                {{ formatMoney(category.spent) }} /
+                                {{ formatMoney(category.planned) }}
+                            </span>
+                        </div>
+                        <div class="mt-1 h-2 overflow-hidden rounded-full bg-gray-100">
+                            <div
+                                class="h-full rounded-full bg-indigo-400"
+                                :style="{
+                                    width: `${Math.min(category.progress_percent ?? 0, 100)}%`,
+                                }"
+                            />
+                        </div>
+                    </li>
+                </ul>
+
+                <!-- Cosa manca per chiudere, in frasi. -->
+                <div v-if="compass.todo_messages.length" class="mt-4 rounded-lg bg-amber-50 p-3">
+                    <p class="text-sm font-medium text-amber-900">Per completare il progetto</p>
+                    <ul class="mt-2 list-inside list-disc space-y-1 text-sm text-amber-900">
+                        <li v-for="(message, index) in compass.todo_messages" :key="index">
+                            {{ message }}
+                        </li>
+                    </ul>
+                </div>
+            </section>
+
+            <!-- Le fatture -->
+            <section v-if="canUploadInvoices" class="rounded-xl border border-gray-200 bg-white p-4 sm:p-5">
+                <h2 class="text-base font-semibold text-gray-900">Le fatture degli acquisti</h2>
+                <p class="mt-1 text-sm text-gray-600">
+                    Caricate le fatture mano a mano che arrivano: le fatture elettroniche (XML o
+                    P7M) le leggiamo automaticamente, i PDF li completiamo noi.
+                </p>
+
+                <form class="mt-3 space-y-3" @submit.prevent="submitInvoices">
+                    <input
+                        type="file"
+                        multiple
+                        class="block w-full text-sm text-gray-700 file:mr-3 file:rounded-lg file:border-0 file:bg-indigo-50 file:px-4 file:py-2 file:text-sm file:font-medium file:text-indigo-700"
+                        @change="onInvoiceFiles"
+                    />
+                    <p v-if="invoiceForm.errors.files" class="text-sm text-red-600">
+                        {{ invoiceForm.errors.files }}
+                    </p>
+
+                    <button
+                        type="submit"
+                        :disabled="invoiceForm.processing || invoiceForm.files.length === 0"
+                        class="w-full rounded-lg bg-indigo-600 px-4 py-3 font-semibold text-white transition hover:bg-indigo-700 disabled:opacity-50 sm:w-auto"
+                    >
+                        {{ invoiceForm.processing ? 'Carico…' : 'Carica le fatture' }}
+                    </button>
+                </form>
+
+                <ul v-if="expenses.length" class="mt-4 divide-y divide-gray-100 border-t border-gray-100">
+                    <li v-for="expense in expenses" :key="expense.id" class="py-3 text-sm">
+                        <div class="flex items-start justify-between gap-3">
+                            <div class="min-w-0">
+                                <p class="truncate font-medium text-gray-900">
+                                    {{ expense.supplier_name || expense.original_filename }}
+                                </p>
+                                <p class="text-xs text-gray-500">
+                                    <span v-if="expense.invoice_number"
+                                        >n. {{ expense.invoice_number }} ·
+                                    </span>
+                                    {{ formatDate(expense.invoice_date) }}
+                                </p>
+                            </div>
+                            <div class="shrink-0 text-right">
+                                <p class="font-medium text-gray-900">
+                                    {{ formatMoney(expense.taxable_amount) }}
+                                </p>
+                                <p
+                                    class="text-xs"
+                                    :class="expense.is_discarded ? 'text-red-600' : 'text-gray-500'"
+                                >
+                                    {{ expense.status_label }}
+                                </p>
+                            </div>
+                        </div>
+                        <p v-if="!expense.is_fully_paid" class="mt-1 text-xs text-amber-700">
+                            Manca la prova del pagamento.
+                        </p>
+                    </li>
+                </ul>
+            </section>
+
+            <!-- I documenti già a posto -->
+            <details
+                v-if="satisfiedDocuments.length"
+                class="rounded-xl border border-gray-200 bg-white"
+            >
+                <summary class="cursor-pointer px-4 py-3 text-sm font-medium text-gray-700">
+                    Documenti già consegnati ({{ satisfiedDocuments.length }})
+                </summary>
+                <ul class="divide-y divide-gray-100 border-t border-gray-100">
+                    <li
+                        v-for="document in satisfiedDocuments"
+                        :key="document.id"
+                        class="px-4 py-3 text-sm"
+                    >
+                        <p class="font-medium text-gray-900">{{ document.title }}</p>
+                        <p class="text-xs text-gray-500">
+                            {{ document.status_label }}
+                            <span v-if="document.expires_at">
+                                · scade il {{ formatDate(document.expires_at) }}</span
+                            >
+                        </p>
+                    </li>
+                </ul>
+            </details>
+
+            <!-- Cosa è già stato fatto -->
+            <section v-if="timeline.length" class="rounded-xl border border-gray-200 bg-white p-4 sm:p-5">
+                <h2 class="text-base font-semibold text-gray-900">Cosa è stato fatto</h2>
+                <ol class="mt-3 space-y-4">
+                    <li
+                        v-for="(step, index) in timeline"
+                        :key="index"
+                        class="border-l-2 border-indigo-200 pl-4"
+                    >
+                        <p class="text-sm font-medium text-gray-900">{{ step.label }}</p>
+                        <p class="text-xs text-gray-500">{{ formatDate(step.changed_at) }}</p>
+                        <p class="mt-1 text-sm text-gray-600">{{ step.description }}</p>
+                    </li>
+                </ol>
+            </section>
+        </div>
+    </ClientLayout>
+</template>

@@ -1,0 +1,214 @@
+<script setup>
+/*
+ * Layout dell'Area Cliente.
+ *
+ * Mobile-first per una ragione concreta: il cliente apre l'area quando riceve
+ * una mail che gli chiede un documento, e quasi sempre la riceve sul telefono.
+ * Quindi la navigazione sta in basso (dove arriva il pollice) sotto i 640px e
+ * passa in alto da tablet in su, non il contrario.
+ *
+ * Non riusa AuthenticatedLayout di proposito: quel layout ha nel menu le voci
+ * interne (clienti, pratiche, audit, impostazioni). Il cliente non deve
+ * nemmeno vederle nominate.
+ */
+import { computed, ref } from 'vue';
+import { Link, usePage } from '@inertiajs/vue3';
+import ApplicationLogo from '@/Components/ApplicationLogo.vue';
+
+defineProps({
+    // Il titolo della schermata. Sempre visibile: su telefono, senza, non si
+    // capisce dove si è.
+    title: { type: String, default: null },
+    companyName: { type: String, default: null },
+});
+
+const page = usePage();
+
+const product = computed(() => page.props.product ?? {});
+const flash = computed(() => page.props.flash ?? {});
+const user = computed(() => page.props.auth?.user ?? null);
+
+const dismissed = ref({ success: false, error: false });
+
+const navigation = [
+    { label: 'Home', icon: 'home', route: 'client-area.index', pattern: 'client-area.index' },
+    { label: 'Documenti', icon: 'documents', route: 'client-area.documents.index', pattern: 'client-area.documents.*' },
+];
+
+const isCurrent = (pattern) => route().current(pattern);
+</script>
+
+<template>
+    <div class="flex min-h-screen flex-col bg-gray-50">
+        <!-- Intestazione -->
+        <header class="sticky top-0 z-20 border-b border-gray-200 bg-white">
+            <div class="mx-auto flex max-w-4xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
+                <Link :href="route('client-area.index')" class="flex items-center gap-3">
+                    <ApplicationLogo variant="icon" class="h-8 w-auto object-contain" />
+                    <span class="sr-only">{{ product.name }}</span>
+                </Link>
+
+                <div class="min-w-0 flex-1 text-right">
+                    <p v-if="companyName" class="truncate text-sm font-semibold text-gray-900">
+                        {{ companyName }}
+                    </p>
+                    <p class="truncate text-xs text-gray-500">{{ user?.name }}</p>
+                </div>
+            </div>
+
+            <!-- Navigazione da tablet in su: in alto, come su qualsiasi sito. -->
+            <nav class="hidden border-t border-gray-100 sm:block">
+                <div class="mx-auto flex max-w-4xl gap-1 px-4 sm:px-6">
+                    <Link
+                        v-for="item in navigation"
+                        :key="item.route"
+                        :href="route(item.route)"
+                        class="border-b-2 px-3 py-3 text-sm font-medium transition"
+                        :class="
+                            isCurrent(item.pattern)
+                                ? 'border-indigo-600 text-indigo-700'
+                                : 'border-transparent text-gray-600 hover:border-gray-300 hover:text-gray-900'
+                        "
+                    >
+                        {{ item.label }}
+                    </Link>
+
+                    <Link
+                        :href="route('profile.edit')"
+                        class="ml-auto border-b-2 border-transparent px-3 py-3 text-sm font-medium text-gray-600 transition hover:text-gray-900"
+                    >
+                        Il mio profilo
+                    </Link>
+
+                    <Link
+                        :href="route('logout')"
+                        method="post"
+                        as="button"
+                        class="border-b-2 border-transparent px-3 py-3 text-sm font-medium text-gray-600 transition hover:text-gray-900"
+                    >
+                        Esci
+                    </Link>
+                </div>
+            </nav>
+        </header>
+
+        <!--
+            Messaggi di esito.
+
+            In cima al contenuto e non in un toast che scompare: su telefono un
+            avviso che svanisce dopo tre secondi, mentre l'utente sta ancora
+            guardando la tastiera che si chiude, non lo legge nessuno.
+        -->
+        <div
+            v-if="flash.success && !dismissed.success"
+            class="mx-auto mt-4 w-full max-w-4xl px-4 sm:px-6"
+        >
+            <div class="flex items-start gap-3 rounded-lg border border-green-200 bg-green-50 p-4">
+                <p class="flex-1 text-sm text-green-900">{{ flash.success }}</p>
+                <button
+                    type="button"
+                    class="text-green-700 hover:text-green-900"
+                    aria-label="Chiudi"
+                    @click="dismissed.success = true"
+                >
+                    &times;
+                </button>
+            </div>
+        </div>
+
+        <div
+            v-if="flash.error && !dismissed.error"
+            class="mx-auto mt-4 w-full max-w-4xl px-4 sm:px-6"
+        >
+            <div class="flex items-start gap-3 rounded-lg border border-red-200 bg-red-50 p-4">
+                <p class="flex-1 text-sm text-red-900">{{ flash.error }}</p>
+                <button
+                    type="button"
+                    class="text-red-700 hover:text-red-900"
+                    aria-label="Chiudi"
+                    @click="dismissed.error = true"
+                >
+                    &times;
+                </button>
+            </div>
+        </div>
+
+        <main class="mx-auto w-full max-w-4xl flex-1 px-4 py-6 pb-28 sm:px-6 sm:pb-10">
+            <h1 v-if="title" class="mb-5 text-xl font-semibold text-gray-900 sm:text-2xl">
+                {{ title }}
+            </h1>
+
+            <slot />
+        </main>
+
+        <footer class="hidden border-t border-gray-200 bg-white py-4 sm:block">
+            <div class="mx-auto max-w-4xl px-4 text-xs text-gray-500 sm:px-6">
+                {{ product.name }}<span v-if="product.suite"> — {{ product.suite }}</span>
+            </div>
+        </footer>
+
+        <!--
+            Navigazione sotto i 640px: barra in basso, bersagli da 44px.
+            `pb-28` sul main lascia lo spazio perché l'ultima riga di contenuto
+            non finisca sotto la barra.
+        -->
+        <nav
+            class="fixed inset-x-0 bottom-0 z-20 border-t border-gray-200 bg-white pb-[env(safe-area-inset-bottom)] sm:hidden"
+        >
+            <div class="flex">
+                <Link
+                    v-for="item in navigation"
+                    :key="item.route"
+                    :href="route(item.route)"
+                    class="flex flex-1 flex-col items-center gap-1 px-2 py-3 text-xs font-medium"
+                    :class="isCurrent(item.pattern) ? 'text-indigo-700' : 'text-gray-500'"
+                >
+                    <svg
+                        class="h-6 w-6"
+                        fill="none"
+                        viewBox="0 0 24 24"
+                        stroke-width="1.8"
+                        stroke="currentColor"
+                        aria-hidden="true"
+                    >
+                        <path
+                            v-if="item.icon === 'home'"
+                            stroke-linecap="round"
+                            stroke-linejoin="round"
+                            d="M2.25 12l8.954-8.955a1.126 1.126 0 011.591 0L21.75 12M4.5 9.75v10.125c0 .621.504 1.125 1.125 1.125H9.75v-4.875c0-.621.504-1.125 1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125V21h4.125c.621 0 1.125-.504 1.125-1.125V9.75"
+                        />
+                        <path
+                            v-else
+                            stroke-linecap="round"
+                            stroke-linejoin="round"
+                            d="M19.5 14.25v-2.625a3.375 3.375 0 00-3.375-3.375h-1.5A1.125 1.125 0 0113.5 7.125v-1.5A3.375 3.375 0 0010.125 2.25H8.25m2.25 0H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 00-9-9z"
+                        />
+                    </svg>
+                    {{ item.label }}
+                </Link>
+
+                <Link
+                    :href="route('profile.edit')"
+                    class="flex flex-1 flex-col items-center gap-1 px-2 py-3 text-xs font-medium"
+                    :class="isCurrent('profile.*') ? 'text-indigo-700' : 'text-gray-500'"
+                >
+                    <svg
+                        class="h-6 w-6"
+                        fill="none"
+                        viewBox="0 0 24 24"
+                        stroke-width="1.8"
+                        stroke="currentColor"
+                        aria-hidden="true"
+                    >
+                        <path
+                            stroke-linecap="round"
+                            stroke-linejoin="round"
+                            d="M15.75 6a3.75 3.75 0 11-7.5 0 3.75 3.75 0 017.5 0zM4.501 20.118a7.5 7.5 0 0114.998 0A17.933 17.933 0 0112 21.75c-2.676 0-5.216-.584-7.499-1.632z"
+                        />
+                    </svg>
+                    Profilo
+                </Link>
+            </div>
+        </nav>
+    </div>
+</template>

@@ -400,6 +400,26 @@ da validare». Non sono stati verificati su fonte normativa:
 - **Google Calendar per gli appuntamenti di onboarding:** l'integrazione
   Workspace esiste già. Va attivata la creazione dell'evento?
 
+### Area Cliente (fase 4)
+
+- **Il `client_owner` può invitare i colleghi?** La colonna
+  `users.client_sub_role` esiste e distingue `client_owner` da
+  `client_member`, ma oggi i due sotto-ruoli sono equivalenti e l'invito di un
+  utente passa sempre dall'admin. Aprirlo al cliente significa che un suo
+  dipendente vede importi, scadenze e documenti dell'azienda senza che lo
+  studio lo abbia autorizzato: è una decisione tua, non deducibile.
+  *(stato attuale: invita solo l'admin)*
+- **Informativa privacy e consenso al trattamento AI nell'Area Cliente.** Il
+  meccanismo (data, versione dell'informativa, utente che accetta) si
+  implementa in mezza giornata, ma il **testo** deve arrivare dal legale o dal
+  DPO. Non lo scriviamo noi: un'informativa sbagliata è peggio di una
+  assente.
+- **Notifiche: quali eventi, con che frequenza, e chi può disattivarle.**
+  Un'email per ogni documento richiesto è utile la prima settimana e
+  insopportabile al terzo mese. *(proposta: digest giornaliero per i documenti
+  mancanti, email immediata solo per scadenze entro 7 giorni e per
+  l'ammissione della domanda)*
+
 ---
 
 ## 8. Stato dell'implementazione
@@ -408,9 +428,9 @@ da validare». Non sono stati verificati su fonte normativa:
 | --- | --- |
 | 3.1 Catalogo bandi (capitoli, intensità, regole, documenti richiesti) | fatta |
 | 3.2 Pratica, ciclo di vita, migrazione dati | fatta |
-| 3.5 Archivio documentale — tabelle e riuso automatico | tabelle e motore di riuso fatti; caricamento, download e verifica nella parte successiva |
 | 3.3 Piano investimenti e varianti | fatta (import da Excel e estrazione AI dalla domanda: predisposti `source` e bozze, implementazione nella parte successiva) |
 | 3.4 Spese e bussola | fatta (import XML/P7M, suggerimento capitolo, pagamenti, verifica regole; estrazione AI da PDF e import massivo da Drive nella parte successiva) |
+| 3.5 Archivio documentale | fatta (caricamento con verifica MIME reale, download tracciato, versioni, verifica/rifiuto, riuso fra pratiche, hook antivirus) |
 | 3.6 Scheda azienda | fatta (dimensione d impresa, plafond de minimis, registro aiuti, cumulo; estrazione AI dal bilancio nella parte successiva) |
 | 3.7 Avvisi | fatta (scadenze, stalli, regole, plafond, pagamenti; deduplica, chiusura automatica, digest giornaliero) |
 | 3.8 Rendicontazione | fatta (quadro spese XLSX, elenco pagamenti, ZIP allegati con convenzione per bando; i moduli dei portali restano manuali) |

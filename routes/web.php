@@ -2,7 +2,11 @@
 
 use App\Http\Controllers\AlertController;
 use App\Http\Controllers\AuditLogController;
-use App\Http\Controllers\ClientAreaController;
+use App\Http\Controllers\ClientArea\ApplicationController as ClientAreaApplicationController;
+use App\Http\Controllers\ClientArea\DashboardController as ClientAreaDashboardController;
+use App\Http\Controllers\ClientArea\DocumentController as ClientAreaDocumentController;
+use App\Http\Controllers\ClientArea\ExpenseController as ClientAreaExpenseController;
+use App\Http\Controllers\ClientArea\OpportunityController as ClientAreaOpportunityController;
 use App\Http\Controllers\ClientController;
 use App\Http\Controllers\ClientDocumentController;
 use App\Http\Controllers\CompanyProfileController;
@@ -70,10 +74,37 @@ Route::middleware('auth')->group(function () {
     |----------------------------------------------------------------------
     | Area Cliente
     |----------------------------------------------------------------------
+    | Rotte separate, controller dedicati in App\Http\Controllers\ClientArea,
+    | layout proprio, mobile-first.
+    |
+    | NESSUN id di cliente negli URL, di proposito: ogni query filtra su
+    | `auth()->user()->client_id`, e cio' che appartiene a un'altra azienda
+    | semplicemente non esiste. Non c'e' niente da manipolare.
+    |
+    | Ogni risposta passa da una API Resource con ALLOWLIST dei campi: una
+    | colonna aggiunta domani non esce finche' qualcuno non la nomina.
     */
-    Route::get('/area-cliente', [ClientAreaController::class, 'index'])
-        ->middleware('role:client')
-        ->name('client-area.index');
+    Route::middleware('role:client')->prefix('area-cliente')->name('client-area.')->group(function () {
+        Route::get('/', [ClientAreaDashboardController::class, 'index'])->name('index');
+
+        Route::get('/pratiche/{application}', [ClientAreaApplicationController::class, 'show'])
+            ->whereNumber('application')
+            ->name('applications.show');
+
+        Route::post('/pratiche/{application}/fatture', [ClientAreaExpenseController::class, 'store'])
+            ->whereNumber('application')
+            ->name('applications.expenses.store');
+
+        Route::get('/documenti', [ClientAreaDocumentController::class, 'index'])->name('documents.index');
+        Route::post('/documenti', [ClientAreaDocumentController::class, 'store'])->name('documents.store');
+        Route::get('/documenti/{document}/scarica', [ClientAreaDocumentController::class, 'download'])
+            ->whereNumber('document')
+            ->name('documents.download');
+
+        Route::post('/opportunita/{opportunity}/decisione', [ClientAreaOpportunityController::class, 'decide'])
+            ->whereNumber('opportunity')
+            ->name('opportunities.decide');
+    });
 
     /*
     |----------------------------------------------------------------------
@@ -158,10 +189,15 @@ Route::middleware('auth')->group(function () {
     | Elenco filtrato per cliente assegnato dallo scope visibleTo: non passa
     | da resource.access perche non ha un id di risorsa nell URL.
     |
-    | Il ruolo client e ammesso in sola lettura: lo scope gli mostra solo i
-    | propri avvisi, e solo quelli con un messaggio scritto per lui.
+    | Il ruolo client NON e ammesso: questa e una pagina interna, con i
+    | contatori di lavoro dello studio e i filtri per operatore. Il cliente
+    | vede i propri avvisi nell Area Cliente, dove passano da AlertResource e
+    | arrivano solo quelli con un messaggio scritto per lui.
+    |
+    | Lo scope visibleTo lo prevede ancora, e deve: la stessa query serve
+    | l Area Cliente.
     */
-    Route::middleware('role:admin,editor,viewer,client')->group(function () {
+    Route::middleware('role:admin,editor,viewer')->group(function () {
         Route::get('/avvisi', [AlertController::class, 'index'])->name('alerts.index');
     });
 

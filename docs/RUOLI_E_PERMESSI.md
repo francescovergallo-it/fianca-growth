@@ -18,8 +18,9 @@ comportamento voluto (`App\Http\Middleware\EnsureUserIsActivated`).
 
 `users.client_sub_role` può valere `client_owner` o `client_member`. La
 colonna esiste e le policy la prevedono, ma **in questa fase tutti gli utenti
-cliente sono equivalenti**. L'invito dei colleghi da parte del
-`client_owner` si attiverà con l'Area Cliente (Fase 4).
+cliente sono equivalenti**: l'Area Cliente della Fase 4 non distingue i due
+sotto-ruoli. L'invito dei colleghi da parte del `client_owner` è una
+decisione aperta — vedi **[CHIEDERE]** in `docs/FINANZA_AGEVOLATA.md`.
 
 ## Come si decide la visibilità
 
@@ -63,8 +64,15 @@ Legenda: ● consentito · ○ solo sui clienti assegnati · ✗ negato
 | Export PDF/Word di una commessa | ● | ○ | ○ | ✗ |
 | Inviare email al cliente | ● | ○ | ✗ | ✗ |
 | Avviare elaborazioni AI | ● | ○ | ✗ | ✗ |
+| **Avvisi** | | | | |
+| Pagina interna `/avvisi` | ● | ○ | ○ | ✗ |
 | **Area Cliente** | | | | |
-| `/area-cliente` | ✗ | ✗ | ✗ | ● |
+| Home `/area-cliente` | ✗ | ✗ | ✗ | ● |
+| Dettaglio pratica | ✗ | ✗ | ✗ | ● (solo le proprie) |
+| Archivio documenti, caricamento e download | ✗ | ✗ | ✗ | ● (solo i propri) |
+| Caricare fatture su una pratica ammessa | ✗ | ✗ | ✗ | ● (solo le proprie) |
+| Rispondere a un'opportunità inviata | ✗ | ✗ | ✗ | ● (solo le proprie) |
+| **Verificare** un documento | ● | ○ | ✗ | ✗ |
 | **Amministrazione** | | | | |
 | Gestione utenti e ruoli | ● | ✗ | ✗ | ✗ |
 | Assegnare clienti a editor/viewer | ● | ✗ | ✗ | ✗ |
@@ -134,6 +142,82 @@ Due comportamenti da conoscere:
 - **Cambiando ruolo le assegnazioni vengono rimosse** se il nuovo ruolo non
   le prevede (admin o client), per non lasciarle appese.
 
+## Area Cliente: perche' e' un perimetro separato
+
+L'Area Cliente non e' l'interfaccia interna con meno voci di menu. E' un
+perimetro a se', e le tre scelte che lo rendono tale sono queste.
+
+**Rotte, controller e layout separati.** Tutto sta sotto `/area-cliente/*`, in
+`App\Http\Controllers\ClientArea\*`, con `ClientLayout.vue`. Il cliente non
+apre mai una pagina interna: nessuna rotta interna lo ammette, e un test
+automatico lo verifica su tutte.
+
+**Nessun id di cliente negli URL.** Non c'e' `/area-cliente/clienti/{client}`:
+ogni query filtra su `auth()->user()->client_id`. E il filtro sta **nella
+query**, non in un controllo successivo:
+
+```php
+// Cosi':
+$model = GrantApplication::query()
+    ->where('client_id', $user->client_id)
+    ->whereKey($application)
+    ->firstOrFail();
+
+// E non cosi':
+$model = GrantApplication::findOrFail($application);
+abort_unless($model->client_id === $user->client_id, 403);
+```
+
+Le due versioni si comportano identicamente **oggi**. La differenza e' che la
+seconda ha il controllo su una riga separata, che si puo' dimenticare
+aggiungendo un metodo nuovo. Nella prima, la pratica di un'altra azienda
+semplicemente non esiste: la risposta e' 404, che fra l'altro non conferma
+nemmeno che quell'id esista.
+
+**Allowlist dei campi, non denylist.** Ogni risposta passa da una API Resource
+che estende `App\Http\Resources\ClientArea\ClientAreaResource` e costruisce
+il payload da un elenco esplicito.
+
+Con una denylist, ogni colonna aggiunta in futuro a `grant_applications` o a
+`expenses` finirebbe automaticamente sotto gli occhi del cliente, e nessuno se
+ne accorgerebbe: il giorno in cui si aggiunge `internal_margin`, quel dato
+esce. Con un'allowlist, una colonna nuova non esce finche' qualcuno non la
+nomina.
+
+`ClientAreaResource::forbiddenKeys()` e' la seconda rete: elenca cio' che non
+deve comparire in **nessuna** risposta dell'Area Cliente, e il controllo gira
+anche in produzione, non solo nei test. Una resource che esponesse una di
+quelle chiavi solleva un'eccezione invece di rispondere: in produzione una
+risposta mancante si nota subito, un dato uscito di troppo no.
+
+### Cosa non arriva al cliente, e perche'
+
+| Dato | Perche' resta dentro |
+|---|---|
+| Note interne (`internal_notes`, `notes`, `discard_reason`) | Sono il ragionamento dello studio, scritto per lo studio |
+| `staff_message` degli avvisi | «Pratica ferma da 50 giorni» produce ansia senza dare niente da fare, e spesso la causa e' l'ente |
+| Ore lavorate e importo dell'intervento | Il cliente ha un contratto, non un tariffario a consuntivo |
+| Analisi AI e stato delle elaborazioni | E' materiale di lavoro non rivisto da una persona |
+| `score` e `reasons` del matcher | «Compatibilita' 7,5» non significa niente per un imprenditore; arriva il messaggio scritto da un operatore |
+| Percorsi su disco, `disk`, `file_hash`, id di Google Drive | Servono solo a chi volesse aggirare il controllo di accesso |
+| Opportunita' non approvate e inviate | Il cliente non vede nulla che una persona non abbia letto e scritto per lui |
+| Avvisi senza `client_message` | Idem: un avviso interno non e' una comunicazione |
+| Distinzione confermato / in verifica nella bussola | E' lavoro dello studio; mostrarla porta a domande sul nostro processo, non sul suo progetto |
+
+### Cosa il cliente puo' fare, e cosa resta allo studio
+
+Il cliente **carica**; lo studio **verifica**. Un documento caricato
+dall'Area Cliente passa a `provided`, non a `verified`: la verifica e' l'atto
+con cui lo studio si assume la responsabilita' che il documento sia quello
+giusto, e non puo' essere un'autocertificazione. Vale anche per le fatture: la
+classificazione nel capitolo di spesa e la conferma sono atti dello studio,
+perche' una spesa classificata male non si nota fino alla rendicontazione.
+
+«Mi interessa» su un'opportunita' **non apre una pratica**: segnala che si
+puo' procedere. Aprirla richiede di scegliere fra bandi simili, controllare le
+scadenze e decidere da dove partire, e sono decisioni che il cliente non ha
+gli elementi per prendere.
+
 ## Multi-tenant (predisposizione)
 
 `fianca.tenancy_enforced` (default `false`) accende un global scope che filtra
@@ -151,3 +235,4 @@ del flag.
 | `Security/UserProvisioningTest` | Assegnazioni, cambio ruolo, password forzata |
 | `Security/UserInvitationTest` | Inviti monouso, scadenza, revoca, manomissione del link |
 | `RoleAuthorizationTest` | Matrice ruolo × azione sui casi principali |
+| `ClientArea/ClientAreaIsolationTest` | **Area Cliente**: attraversa ricorsivamente ogni payload cercando le chiavi vietate e sentinelle piantate nel database; isolamento fra due aziende su pratiche, documenti, fatture e opportunità; il cliente fuori da tutte le pagine interne |
