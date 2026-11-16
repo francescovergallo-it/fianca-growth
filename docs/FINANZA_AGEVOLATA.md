@@ -402,23 +402,21 @@ da validare». Non sono stati verificati su fonte normativa:
 
 ### Area Cliente (fase 4)
 
-- **Il `client_owner` può invitare i colleghi?** La colonna
-  `users.client_sub_role` esiste e distingue `client_owner` da
-  `client_member`, ma oggi i due sotto-ruoli sono equivalenti e l'invito di un
-  utente passa sempre dall'admin. Aprirlo al cliente significa che un suo
-  dipendente vede importi, scadenze e documenti dell'azienda senza che lo
-  studio lo abbia autorizzato: è una decisione tua, non deducibile.
-  *(stato attuale: invita solo l'admin)*
-- **Informativa privacy e consenso al trattamento AI nell'Area Cliente.** Il
-  meccanismo (data, versione dell'informativa, utente che accetta) si
-  implementa in mezza giornata, ma il **testo** deve arrivare dal legale o dal
-  DPO. Non lo scriviamo noi: un'informativa sbagliata è peggio di una
-  assente.
-- **Notifiche: quali eventi, con che frequenza, e chi può disattivarle.**
-  Un'email per ogni documento richiesto è utile la prima settimana e
-  insopportabile al terzo mese. *(proposta: digest giornaliero per i documenti
-  mancanti, email immediata solo per scadenze entro 7 giorni e per
-  l'ammissione della domanda)*
+- ~~**Notifiche: quali eventi e con che frequenza?**~~ **Risposto dal
+  committente (16/11/2026):** notifiche in piattaforma, **nessuna email per
+  evento**, un solo **digest giornaliero**. Implementato in fase 4.B.1.
+- ~~**Chi scrive l'informativa privacy?**~~ **Risposto dal committente
+  (16/11/2026):** il DPO è il committente stesso. Il testo si scrive
+  dall'Area Configurazioni («Testi dell'Area Cliente»), versionato; il gate
+  della presa d'atto si accende solo quando esiste una versione pubblicata, e
+  nessun testo segnaposto viene mai mostrato come informativa. **Azione a
+  carico del committente: scrivere e pubblicare l'informativa prima del
+  go-live.**
+- ~~**Il `client_owner` invita i colleghi?**~~ **Risposto dal committente
+  (16/11/2026):** l'invito resta all'admin e copre entrambe le categorie,
+  colleghi interni (editor/viewer) e utenti cliente. Il `client_owner` non
+  invita, e i due sotto-ruoli restano equivalenti.
+
 
 ---
 
@@ -437,6 +435,9 @@ da validare». Non sono stati verificati su fonte normativa:
 | 3.9 Bisogni e abbinamento | fatta (import espliciti, matcher settimanale, flusso con approvazione umana, partner tecnologici come soli dati) |
 | 3.10 Onboarding | fatta (percorso, appuntamento con doppia data, checklist documenti base; evento Google Calendar predisposto ma non attivo) |
 | 3.11 Predisposizioni per integrazioni | fatta (InvoiceSourceConnector, clients.external_ref, technology_partners come soli dati) |
+| **4.A** Area Cliente: perimetro, allowlist dei campi, layout mobile-first | fatta |
+| **4.B.1** Notifiche in-app e digest giornaliero | fatta (nessuna email per evento, per scelta del committente) |
+| **4.B.2** Guida, informativa privacy versionata, consenso AI dal cliente | fatta (i testi li scrive il committente dall'Area Configurazioni) |
 
 ### Come si aggiunge una risorsa legata a un cliente
 

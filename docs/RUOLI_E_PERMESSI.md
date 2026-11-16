@@ -68,6 +68,9 @@ Legenda: ● consentito · ○ solo sui clienti assegnati · ✗ negato
 | Pagina interna `/avvisi` | ● | ○ | ○ | ✗ |
 | **Area Cliente** | | | | |
 | Home `/area-cliente` | ✗ | ✗ | ✗ | ● |
+| Centro notifiche, guida, privacy | ✗ | ✗ | ✗ | ● |
+| Prestare o revocare il consenso AI | ✗ | ○ | ✗ | ● (per la propria azienda) |
+| Testi dell'Area Cliente (guida, informativa, consenso) | ● | ✗ | ✗ | ✗ |
 | Dettaglio pratica | ✗ | ✗ | ✗ | ● (solo le proprie) |
 | Archivio documenti, caricamento e download | ✗ | ✗ | ✗ | ● (solo i propri) |
 | Caricare fatture su una pratica ammessa | ✗ | ✗ | ✗ | ● (solo le proprie) |
@@ -218,6 +221,52 @@ puo' procedere. Aprirla richiede di scegliere fra bandi simili, controllare le
 scadenze e decidere da dove partire, e sono decisioni che il cliente non ha
 gli elementi per prendere.
 
+### Notifiche, guida e privacy
+
+**Le notifiche non sono un secondo motore di regole.** Scadenze, documenti
+mancanti e violazioni delle regole le calcola `AlertEngine`;
+`ClientNotifier::syncFromAlerts()` le proietta sui clienti, e diventano
+notifiche solo gli avvisi che hanno un `client_message`. Due motori
+produrrebbero col tempo due verita' diverse, e il cliente vedrebbe quella
+sbagliata.
+
+Tabella propria (`client_notifications`) e non la `notifications` di Laravel:
+quella conserva un blob JSON serializzato da un modello, che e' il modo in cui
+un campo interno finisce sotto gli occhi del cliente. Qui le colonne sono
+esplicite e il testo e' gia' scritto per il cliente quando viene salvato.
+
+**Una sola email al giorno**, per scelta del committente
+(`fianca:send-client-digest`, 08:45 nei giorni lavorativi). Nessuna email per
+evento. Chi non ha niente non riceve niente: una mail «nessun
+aggiornamento» ogni mattina insegna a ignorare il mittente proprio nei giorni
+in cui conta.
+
+**I testi li scrive l'amministratore**, non sono nel codice. Guida,
+informativa privacy e consenso AI vivono in `client_area_texts`, versionati.
+Le ragioni sono due e diverse: le spiegazioni della guida cambiano dopo un
+mese di telefonate coi clienti, e l'informativa la scrive il titolare del
+trattamento, non chi scrive il software.
+
+Una versione pubblicata **non si modifica**: si pubblica una versione nuova.
+Fra due anni la domanda non sara' «il cliente ha accettato», sara'
+«cosa aveva accettato».
+
+**Il gate blocca solo l'informativa.** `EnsurePrivacyAcknowledged` reindirizza
+alla pagina privacy finche' l'utente non ha preso atto dell'informativa
+pubblicata; non esiste alcun gate sul consenso AI, perche' un consenso
+necessario per usare il servizio non e' liberamente prestato e quindi non e'
+valido.
+
+Il middleware e' scritto per **non bloccare quando non deve**:
+
+- senza informativa pubblicata non fa nulla (ed e' il caso normale finche' il
+  titolare non ha scritto la sua: nessun testo segnaposto viene mai mostrato
+  come informativa);
+- `EnsurePrivacyAcknowledged::ALWAYS_ALLOWED` elenca le rotte sempre
+  raggiungibili — pagina privacy, presa d'atto, profilo e **logout** — e un
+  test verifica che esistano tutte: un'omissione li' produce un giro infinito
+  di redirect, e restare chiusi dentro senza poter uscire non e' accettabile.
+
 ## Multi-tenant (predisposizione)
 
 `fianca.tenancy_enforced` (default `false`) accende un global scope che filtra
@@ -235,4 +284,6 @@ del flag.
 | `Security/UserProvisioningTest` | Assegnazioni, cambio ruolo, password forzata |
 | `Security/UserInvitationTest` | Inviti monouso, scadenza, revoca, manomissione del link |
 | `RoleAuthorizationTest` | Matrice ruolo × azione sui casi principali |
+| `ClientArea/ClientNotificationTest` | Notifiche: deduplica, chiusura all'avviso rientrato, solo gli avvisi con messaggio cliente, digest giornaliero una volta sola, giro completo documento → notifica → caricamento → esito |
+| `ClientArea/ClientAreaTextTest` | Gate dell'informativa (compreso il caso «nessuna pubblicata»), versioni non modificabili, logout sempre raggiungibile, consenso AI che non blocca e che registra l'utente cliente |
 | `ClientArea/ClientAreaIsolationTest` | **Area Cliente**: attraversa ricorsivamente ogni payload cercando le chiavi vietate e sentinelle piantate nel database; isolamento fra due aziende su pratiche, documenti, fatture e opportunità; il cliente fuori da tutte le pagine interne |

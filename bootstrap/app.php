@@ -1,8 +1,15 @@
 <?php
 
+use App\Http\Middleware\EnsurePrivacyAcknowledged;
+use App\Http\Middleware\EnsureProjectAccess;
+use App\Http\Middleware\EnsureUserIsActivated;
+use App\Http\Middleware\EnsureUserRole;
+use App\Http\Middleware\ForcePasswordChange;
+use App\Http\Middleware\HandleInertiaRequests;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
+use Illuminate\Http\Middleware\AddLinkHeadersForPreloadedAssets;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
@@ -12,15 +19,26 @@ return Application::configure(basePath: dirname(__DIR__))
     )
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->web(append: [
-            \App\Http\Middleware\HandleInertiaRequests::class,
-            \Illuminate\Http\Middleware\AddLinkHeadersForPreloadedAssets::class,
-            \App\Http\Middleware\EnsureUserIsActivated::class,
-            \App\Http\Middleware\ForcePasswordChange::class,
+            HandleInertiaRequests::class,
+            AddLinkHeadersForPreloadedAssets::class,
+            EnsureUserIsActivated::class,
+            ForcePasswordChange::class,
         ]);
 
         $middleware->alias([
-            'role' => \App\Http\Middleware\EnsureUserRole::class,
-            'resource.access' => \App\Http\Middleware\EnsureProjectAccess::class,
+            'role' => EnsureUserRole::class,
+            'resource.access' => EnsureProjectAccess::class,
+
+            /*
+             * Presa d'atto dell'informativa privacy, sulle sole rotte
+             * dell'Area Cliente.
+             *
+             * Alias e non middleware globale: applicato a tutto il `web`
+             * intercetterebbe anche il login e le pagine interne, e un gate
+             * che blocca più di quanto deve su una pagina legale è il modo
+             * più diretto per chiudere fuori qualcuno senza accorgersene.
+             */
+            'privacy.ack' => EnsurePrivacyAcknowledged::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

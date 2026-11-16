@@ -80,6 +80,41 @@ Il consenso parte sempre negato, anche su un'istanza appena creata e non
 ricaricata (`$attributes` sul modello): il comportamento in caso di dubbio è
 non inviare.
 
+### Il consenso prestato dal cliente (fase 4.B)
+
+Dall'Area Cliente il consenso lo presta **il cliente stesso**, non lo studio
+in sua vece. Il meccanismo è lo stesso flag, ma cambia chi lo accende:
+`ai_processing_consent_by` contiene l'id dell'**utente cliente**, e la nota
+dice da dove arriva e quale versione del testo è stata mostrata.
+
+La differenza fra «lo studio ha registrato il consenso» e «il cliente lo ha
+dato» è esattamente quello che serve dimostrare, e con una colonna sola si
+distingue solo guardando chi è l'autore.
+
+Il testo del consenso vive in `client_area_texts` (kind `consenso_ai`),
+versionato, e la decisione in `client_area_text_acceptances` con data,
+versione e utente.
+
+**Il consenso non può bloccare l'accesso all'Area Cliente**, e il middleware
+`EnsurePrivacyAcknowledged` blocca solo l'informativa. La ragione è
+giuridica, non tecnica: un consenso necessario per usare il servizio non è
+liberamente prestato, e quindi non è un consenso valido. Chi dice no usa
+l'area esattamente come prima, e un test lo verifica.
+
+Per lo stesso motivo `requires_acceptance` non è un campo che l'operatore
+può impostare dal form: lo decide il tipo di testo. Lasciarlo modificabile
+permetterebbe di rendere obbligatorio il consenso AI, invalidandolo.
+
+### Cosa non registriamo, e perché
+
+Indirizzo IP e user agent dell'accettazione **non** sono registrati. Il
+committente ha chiesto data, versione e utente, e sono registrati: IP e user
+agent sono dati personali ulteriori, raccolti su iniziativa di chi scrive il
+codice invece che su decisione del titolare.
+
+Se il DPO li vuole come prova, sono due colonne e una migrazione. Il
+contrario — raccoglierli e poi doverli giustificare — non si disfa.
+
 ## Fatture elettroniche: nessuna AI
 
 `App\Services\Invoices\FatturaPaParser` legge le fatture FatturaPA

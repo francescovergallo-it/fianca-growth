@@ -5,7 +5,7 @@ import PrimaryButton from '@/Components/PrimaryButton.vue';
 import SecondaryButton from '@/Components/SecondaryButton.vue';
 import TextInput from '@/Components/TextInput.vue';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
-import { Head, router, useForm, usePage } from '@inertiajs/vue3';
+import { Head, Link, router, useForm, usePage } from '@inertiajs/vue3';
 import { computed } from 'vue';
 
 const props = defineProps({
@@ -103,6 +103,20 @@ const testAi = (provider) => {
                 <div v-if="flashError" class="rounded border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
                     {{ flashError }}
                 </div>
+
+                <!--
+                    I testi dell'Area Cliente stanno in una pagina a parte: non
+                    sono chiavi di configurazione, sono documenti con versioni e
+                    accettazioni, e mischiarli con SMTP e API key renderebbe
+                    illeggibili entrambe le cose.
+                -->
+                <Link
+                    :href="route('settings.client-area-texts.index')"
+                    class="block rounded border border-indigo-200 bg-indigo-50 px-4 py-3 text-sm text-indigo-900 shadow-sm transition hover:border-indigo-300"
+                >
+                    <strong>Testi dell'Area Cliente</strong> — guida «Come funziona»,
+                    informativa privacy e consenso al trattamento tramite AI &rarr;
+                </Link>
 
                 <div class="rounded border border-gray-200 bg-white px-4 py-3 text-sm text-gray-600 shadow-sm">
                     <p>

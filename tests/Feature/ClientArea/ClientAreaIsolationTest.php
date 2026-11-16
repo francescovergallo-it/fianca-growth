@@ -417,6 +417,8 @@ class ClientAreaIsolationTest extends TestCase
             'pratica' => route('client-area.applications.show', $application->id),
             'documenti' => route('client-area.documents.index'),
             'notifiche' => route('client-area.notifications.index'),
+            'guida' => route('client-area.guide.index'),
+            'privacy' => route('client-area.privacy.show'),
         ];
 
         foreach ($pages as $name => $url) {

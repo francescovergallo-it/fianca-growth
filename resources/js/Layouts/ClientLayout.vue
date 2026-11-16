@@ -88,6 +88,18 @@ const isCurrent = (pattern) => route().current(pattern);
                     </Link>
 
                     <Link
+                        :href="route('client-area.guide.index')"
+                        class="border-b-2 px-3 py-3 text-sm font-medium transition"
+                        :class="
+                            isCurrent('client-area.guide.*')
+                                ? 'border-indigo-600 text-indigo-700'
+                                : 'border-transparent text-gray-600 hover:border-gray-300 hover:text-gray-900'
+                        "
+                    >
+                        Come funziona
+                    </Link>
+
+                    <Link
                         :href="route('profile.edit')"
                         class="ml-auto border-b-2 border-transparent px-3 py-3 text-sm font-medium text-gray-600 transition hover:text-gray-900"
                     >
@@ -147,13 +159,43 @@ const isCurrent = (pattern) => route().current(pattern);
             </div>
         </div>
 
-        <main class="mx-auto w-full max-w-4xl flex-1 px-4 py-6 pb-28 sm:px-6 sm:pb-10">
+        <main class="mx-auto w-full max-w-4xl flex-1 px-4 py-6 sm:px-6">
             <h1 v-if="title" class="mb-5 text-xl font-semibold text-gray-900 sm:text-2xl">
                 {{ title }}
             </h1>
 
             <slot />
         </main>
+
+        <!--
+            Guida e privacy stanno qui e non nella barra in basso: la barra ha
+            tre voci perche' con cinque i bersagli diventano troppo stretti per
+            un pollice, e queste due si cercano, non si usano ogni giorno.
+        -->
+        <div class="mx-auto w-full max-w-4xl px-4 pb-28 text-sm sm:px-6 sm:pb-6">
+            <div class="flex flex-wrap gap-4 border-t border-gray-200 pt-4">
+                <Link
+                    :href="route('client-area.guide.index')"
+                    class="text-indigo-600 hover:underline sm:hidden"
+                >
+                    Come funziona
+                </Link>
+                <Link
+                    :href="route('client-area.privacy.show')"
+                    class="text-indigo-600 hover:underline"
+                >
+                    Privacy e trattamento dei dati
+                </Link>
+                <Link
+                    :href="route('logout')"
+                    method="post"
+                    as="button"
+                    class="text-gray-600 hover:underline sm:hidden"
+                >
+                    Esci
+                </Link>
+            </div>
+        </div>
 
         <footer class="hidden border-t border-gray-200 bg-white py-4 sm:block">
             <div class="mx-auto max-w-4xl px-4 text-xs text-gray-500 sm:px-6">

@@ -64,6 +64,11 @@ enum AuditAction: string
     // Configurazione
     case SettingsUpdated = 'settings.updated';
 
+    // Testi dell'Area Cliente e decisioni del cliente su di essi.
+    case ClientAreaTextPublished = 'client_area_text.published';
+    case ClientAreaTextAccepted = 'client_area_text.accepted';
+    case ClientAreaTextDeclined = 'client_area_text.declined';
+
     // Intelligenza artificiale
     case AiRequestSent = 'ai.request_sent';
 
@@ -101,6 +106,9 @@ enum AuditAction: string
             self::DocumentDeleted => 'Documento eliminato',
             self::ExportGenerated => 'Export generato',
             self::SettingsUpdated => 'Configurazione aggiornata',
+            self::ClientAreaTextPublished => 'Testo Area Cliente pubblicato',
+            self::ClientAreaTextAccepted => 'Informativa accettata dal cliente',
+            self::ClientAreaTextDeclined => 'Informativa rifiutata dal cliente',
             self::AiRequestSent => 'Richiesta AI inviata',
         };
     }
@@ -139,6 +147,9 @@ enum AuditAction: string
 
             self::ExportGenerated => 'Export',
             self::SettingsUpdated => 'Configurazione',
+
+            self::ClientAreaTextPublished, self::ClientAreaTextAccepted,
+            self::ClientAreaTextDeclined => 'Area Cliente',
             self::AiRequestSent => 'AI',
         };
     }
@@ -153,6 +164,9 @@ enum AuditAction: string
             self::UserRoleChanged,
             self::SettingsUpdated,
             self::DocumentDownloaded,
+            // Pubblicare un'informativa cambia cio' che i clienti devono
+            // accettare: e' un atto che si deve poter ricostruire.
+            self::ClientAreaTextPublished,
         ], true);
     }
 

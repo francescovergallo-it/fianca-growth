@@ -6,8 +6,11 @@ use App\Http\Controllers\ClientArea\ApplicationController as ClientAreaApplicati
 use App\Http\Controllers\ClientArea\DashboardController as ClientAreaDashboardController;
 use App\Http\Controllers\ClientArea\DocumentController as ClientAreaDocumentController;
 use App\Http\Controllers\ClientArea\ExpenseController as ClientAreaExpenseController;
+use App\Http\Controllers\ClientArea\GuideController as ClientAreaGuideController;
 use App\Http\Controllers\ClientArea\NotificationController as ClientAreaNotificationController;
 use App\Http\Controllers\ClientArea\OpportunityController as ClientAreaOpportunityController;
+use App\Http\Controllers\ClientArea\PrivacyController as ClientAreaPrivacyController;
+use App\Http\Controllers\ClientAreaTextController;
 use App\Http\Controllers\ClientController;
 use App\Http\Controllers\ClientDocumentController;
 use App\Http\Controllers\CompanyProfileController;
@@ -85,44 +88,66 @@ Route::middleware('auth')->group(function () {
     | Ogni risposta passa da una API Resource con ALLOWLIST dei campi: una
     | colonna aggiunta domani non esce finche' qualcuno non la nomina.
     */
-    Route::middleware('role:client')->prefix('area-cliente')->name('client-area.')->group(function () {
-        Route::get('/', [ClientAreaDashboardController::class, 'index'])->name('index');
+    Route::middleware(['role:client', 'privacy.ack'])
+        ->prefix('area-cliente')
+        ->name('client-area.')
+        ->group(function () {
+            Route::get('/', [ClientAreaDashboardController::class, 'index'])->name('index');
 
-        Route::get('/pratiche/{application}', [ClientAreaApplicationController::class, 'show'])
-            ->whereNumber('application')
-            ->name('applications.show');
+            Route::get('/pratiche/{application}', [ClientAreaApplicationController::class, 'show'])
+                ->whereNumber('application')
+                ->name('applications.show');
 
-        Route::post('/pratiche/{application}/fatture', [ClientAreaExpenseController::class, 'store'])
-            ->whereNumber('application')
-            ->name('applications.expenses.store');
+            Route::post('/pratiche/{application}/fatture', [ClientAreaExpenseController::class, 'store'])
+                ->whereNumber('application')
+                ->name('applications.expenses.store');
 
-        Route::get('/documenti', [ClientAreaDocumentController::class, 'index'])->name('documents.index');
-        Route::post('/documenti', [ClientAreaDocumentController::class, 'store'])->name('documents.store');
-        Route::get('/documenti/{document}/scarica', [ClientAreaDocumentController::class, 'download'])
-            ->whereNumber('document')
-            ->name('documents.download');
+            Route::get('/documenti', [ClientAreaDocumentController::class, 'index'])->name('documents.index');
+            Route::post('/documenti', [ClientAreaDocumentController::class, 'store'])->name('documents.store');
+            Route::get('/documenti/{document}/scarica', [ClientAreaDocumentController::class, 'download'])
+                ->whereNumber('document')
+                ->name('documents.download');
 
-        Route::post('/opportunita/{opportunity}/decisione', [ClientAreaOpportunityController::class, 'decide'])
-            ->whereNumber('opportunity')
-            ->name('opportunities.decide');
+            Route::post('/opportunita/{opportunity}/decisione', [ClientAreaOpportunityController::class, 'decide'])
+                ->whereNumber('opportunity')
+                ->name('opportunities.decide');
 
-        /*
-        | Centro notifiche.
-        |
-        | Non c'e' una rotta per cancellare: una notifica eliminata porta via
-        | la traccia di quando il cliente e' stato avvisato, e «non me l'avete
-        | mai detto» e' la discussione che questa pagina deve poter chiudere.
-        */
-        Route::get('/notifiche', [ClientAreaNotificationController::class, 'index'])
-            ->name('notifications.index');
-        Route::get('/notifiche/{notification}/apri', [ClientAreaNotificationController::class, 'open'])
-            ->whereNumber('notification')
-            ->name('notifications.open');
-        Route::post('/notifiche/segna-lette', [ClientAreaNotificationController::class, 'markAllRead'])
-            ->name('notifications.read-all');
-        Route::post('/notifiche/riepilogo-email', [ClientAreaNotificationController::class, 'updateDigestPreference'])
-            ->name('notifications.digest');
-    });
+            /*
+            | Centro notifiche.
+            |
+            | Non c'e' una rotta per cancellare: una notifica eliminata porta via
+            | la traccia di quando il cliente e' stato avvisato, e «non me l'avete
+            | mai detto» e' la discussione che questa pagina deve poter chiudere.
+            */
+            Route::get('/notifiche', [ClientAreaNotificationController::class, 'index'])
+                ->name('notifications.index');
+            Route::get('/notifiche/{notification}/apri', [ClientAreaNotificationController::class, 'open'])
+                ->whereNumber('notification')
+                ->name('notifications.open');
+            Route::post('/notifiche/segna-lette', [ClientAreaNotificationController::class, 'markAllRead'])
+                ->name('notifications.read-all');
+            Route::post('/notifiche/riepilogo-email', [ClientAreaNotificationController::class, 'updateDigestPreference'])
+                ->name('notifications.digest');
+
+            // Guida «Come funziona»: testi scritti dall'admin, non nel codice.
+            Route::get('/come-funziona', [ClientAreaGuideController::class, 'index'])
+                ->name('guide.index');
+
+            /*
+            | Privacy.
+            |
+            | `privacy.show` e `privacy.acknowledge` sono le due rotte che il
+            | middleware privacy.ack lascia SEMPRE passare: altrimenti il
+            | reindirizzamento girerebbe su se stesso. L'elenco sta nella
+            | costante EnsurePrivacyAcknowledged::ALWAYS_ALLOWED.
+            */
+            Route::get('/privacy', [ClientAreaPrivacyController::class, 'show'])
+                ->name('privacy.show');
+            Route::post('/privacy/presa-atto', [ClientAreaPrivacyController::class, 'acknowledge'])
+                ->name('privacy.acknowledge');
+            Route::post('/privacy/consenso-ai', [ClientAreaPrivacyController::class, 'updateAiConsent'])
+                ->name('privacy.ai-consent');
+        });
 
     /*
     |----------------------------------------------------------------------
@@ -152,6 +177,37 @@ Route::middleware('auth')->group(function () {
             ->name('settings.update');
         Route::post('/configurazioni/reset', [SettingsController::class, 'reset'])
             ->name('settings.reset');
+        /*
+        |------------------------------------------------------------------
+        | Testi dell'Area Cliente
+        |------------------------------------------------------------------
+        | Guida, informativa privacy e testo del consenso AI.
+        |
+        | Non stanno nel codice per due ragioni diverse: le spiegazioni della
+        | guida cambiano dopo un mese di telefonate coi clienti, e
+        | l'informativa la scrive il titolare del trattamento, non chi scrive
+        | il software.
+        |
+        | Flusso: bozza -> pubblica -> (se cambia) versione nuova -> pubblica.
+        | Una versione pubblicata non si modifica, perche' l'accettazione
+        | registrata deve continuare a puntare al testo che il cliente ha
+        | visto davvero.
+        */
+        Route::get('/configurazioni/testi-area-cliente', [ClientAreaTextController::class, 'index'])
+            ->name('settings.client-area-texts.index');
+        Route::post('/configurazioni/testi-area-cliente', [ClientAreaTextController::class, 'store'])
+            ->name('settings.client-area-texts.store');
+        Route::put('/configurazioni/testi-area-cliente/{clientAreaText}', [ClientAreaTextController::class, 'update'])
+            ->name('settings.client-area-texts.update');
+        Route::post('/configurazioni/testi-area-cliente/{clientAreaText}/pubblica', [ClientAreaTextController::class, 'publish'])
+            ->name('settings.client-area-texts.publish');
+        Route::post('/configurazioni/testi-area-cliente/{clientAreaText}/ritira', [ClientAreaTextController::class, 'unpublish'])
+            ->name('settings.client-area-texts.unpublish');
+        Route::post('/configurazioni/testi-area-cliente/{clientAreaText}/nuova-versione', [ClientAreaTextController::class, 'newVersion'])
+            ->name('settings.client-area-texts.new-version');
+        Route::delete('/configurazioni/testi-area-cliente/{clientAreaText}', [ClientAreaTextController::class, 'destroy'])
+            ->name('settings.client-area-texts.destroy');
+
         Route::post('/configurazioni/prova-email', [SettingsController::class, 'testMail'])
             ->middleware('throttle:6,1')
             ->name('settings.test-mail');

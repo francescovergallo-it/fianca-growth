@@ -64,21 +64,25 @@ class ClientNotification extends Model
         ];
     }
 
+    /** @return BelongsTo<Client, $this> */
     public function client(): BelongsTo
     {
         return $this->belongsTo(Client::class);
     }
 
+    /** @return BelongsTo<User, $this> */
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
     }
 
+    /** @return BelongsTo<Alert, $this> */
     public function alert(): BelongsTo
     {
         return $this->belongsTo(Alert::class);
     }
 
+    /** @return BelongsTo<GrantApplication, $this> */
     public function application(): BelongsTo
     {
         return $this->belongsTo(GrantApplication::class, 'grant_application_id');
