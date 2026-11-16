@@ -13,6 +13,7 @@ use App\Models\GrantApplication;
 use App\Models\GrantOpportunity;
 use App\Models\GrantProgram;
 use App\Models\User;
+use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Carbon;
@@ -139,7 +140,7 @@ class GrantDashboardService
 
                 $rows[] = [
                     'date' => $data->toDateString(),
-                    'days' => Carbon::today()->diffInDays($data, false),
+                    'days' => self::wholeDaysUntil($data),
                     'kind' => $etichetta,
                     'subject' => $application->client->company_name ?? '',
                     'detail' => $application->program->name ?? $application->code,
@@ -159,7 +160,7 @@ class GrantDashboardService
         foreach ($programs as $program) {
             $rows[] = [
                 'date' => $program->window_closes_at->toDateString(),
-                'days' => Carbon::today()->diffInDays($program->window_closes_at, false),
+                'days' => self::wholeDaysUntil($program->window_closes_at),
                 'kind' => 'Chiusura sportello',
                 'subject' => $program->funding_entity ?? '',
                 'detail' => $program->name,
@@ -180,7 +181,7 @@ class GrantDashboardService
         foreach ($this->filterByVisibleClients($documents, $user) as $document) {
             $rows[] = [
                 'date' => $document->expires_at->toDateString(),
-                'days' => Carbon::today()->diffInDays($document->expires_at, false),
+                'days' => self::wholeDaysUntil($document->expires_at),
                 'kind' => 'Documento in scadenza',
                 'subject' => $document->client->company_name ?? '',
                 'detail' => $document->title,
@@ -192,6 +193,21 @@ class GrantDashboardService
         usort($rows, fn (array $a, array $b): int => strcmp($a['date'], $b['date']));
 
         return $rows;
+    }
+
+    /**
+     * Giorni interi da oggi a una data, con segno.
+     *
+     * `diffInDays()` restituisce un float, e su una colonna `datetime`
+     * restituisce giorni frazionari: in pagina si leggerebbe «fra
+     * 19,3065625 giorni». Azzerando l'ora su entrambi i capi il risultato e'
+     * il numero di giorni di calendario, che e' quello che intende chi legge.
+     *
+     * Negativo quando la data e' passata.
+     */
+    private static function wholeDaysUntil(CarbonInterface $date): int
+    {
+        return (int) Carbon::today()->startOfDay()->diffInDays($date->copy()->startOfDay(), false);
     }
 
     /**

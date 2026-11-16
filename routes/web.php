@@ -34,6 +34,7 @@ use App\Http\Controllers\ProjectController;
 use App\Http\Controllers\SettingsController;
 use App\Http\Controllers\SurveyController;
 use App\Http\Controllers\TechCensusController;
+use App\Http\Controllers\TimeEntryController;
 use App\Http\Controllers\UserController;
 use App\Http\Controllers\UserInvitationController;
 use Illuminate\Support\Facades\Route;
@@ -719,6 +720,26 @@ Route::middleware('auth')->group(function () {
                 ->name('projects.update');
             Route::delete('/projects/{project}', [ProjectController::class, 'destroy'])
                 ->name('projects.destroy');
+
+            /*
+            | Ore lavorate.
+            |
+            | La tabella esisteva e veniva solo letta per il totale ore in
+            | dashboard: non c'era modo di registrarle. Serve per rendere
+            | confrontabile `action_plans.planned_days` con il consuntivo —
+            | senza ore registrate, «quante giornate avevamo pianificato e
+            | quante ne abbiamo consumate» risponderebbe sempre zero.
+            |
+            | `{timeEntry}` sta sotto `scopeBindings()`: la registrazione deve
+            | appartenere alla commessa dell'URL, e la relazione
+            | Project::timeEntries() e' quella che lo garantisce.
+            */
+            Route::post('/projects/{project}/ore', [TimeEntryController::class, 'store'])
+                ->name('projects.time-entries.store');
+            Route::patch('/projects/{project}/ore/{timeEntry}', [TimeEntryController::class, 'update'])
+                ->name('projects.time-entries.update');
+            Route::delete('/projects/{project}/ore/{timeEntry}', [TimeEntryController::class, 'destroy'])
+                ->name('projects.time-entries.destroy');
 
             Route::post('/projects/{project}/actions-board/actions', [ProjectController::class, 'storeAction'])
                 ->name('projects.actions-board.actions.store');

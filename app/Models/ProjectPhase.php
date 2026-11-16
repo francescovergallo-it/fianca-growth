@@ -6,7 +6,19 @@ use App\Models\Concerns\BelongsToTenant;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\Carbon;
 
+/**
+ * Una fase del Metodo 4A su una commessa.
+ *
+ * @property int $id
+ * @property string $tenant_id
+ * @property int $project_id
+ * @property string $phase
+ * @property string $status
+ * @property Carbon|null $started_at
+ * @property Carbon|null $completed_at
+ */
 class ProjectPhase extends Model
 {
     use BelongsToTenant, HasFactory;

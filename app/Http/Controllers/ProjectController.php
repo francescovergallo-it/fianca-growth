@@ -18,6 +18,7 @@ use App\Models\ProjectGrantChecklist;
 use App\Services\Drive\GoogleDriveBrowser;
 use App\Services\Drive\GoogleDriveUploader;
 use App\Services\Gemini\GeminiContractPlannerService;
+use App\Services\Monitoring\PlanVarianceService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Mail;
@@ -119,7 +120,7 @@ class ProjectController extends Controller
         ]);
     }
 
-    public function show(Request $request, Project $project): Response
+    public function show(Request $request, Project $project, PlanVarianceService $variance): Response
     {
         $this->authorize('view', $project);
 
@@ -248,6 +249,31 @@ class ProjectController extends Controller
                 'grant_practice_analysis_status' => (string) ($project->grant_practice_analysis_status ?? 'idle'),
                 'grant_practice_analysis_error' => (string) ($project->grant_practice_analysis_error ?? ''),
                 'grant_practice_analysis_completed_at' => optional($project->grant_practice_analysis_completed_at)->format('Y-m-d H:i'),
+            ],
+
+            /*
+             * Ore lavorate e confronto con le giornate previste.
+             *
+             * I numeri arrivano da PlanVarianceService, che li calcola in modo
+             * deterministico: non e' un calcolo che si rifa' a video, perche'
+             * la stessa domanda la fa anche l'assistente AI e le due risposte
+             * devono coincidere.
+             */
+            'timeEntries' => $variance->timeEntriesFor($project),
+            'hoursByAction' => $variance->hoursByAction($project),
+            'actionsVariance' => $variance->actions($project),
+            'actionOptions' => $project->actionPlans
+                ->reject(fn (ActionPlan $action): bool => $action->status === ActionPlan::STATUS_CANCELLED)
+                ->map(fn (ActionPlan $action): array => [
+                    'id' => $action->id,
+                    'title' => $action->title,
+                    'planned_days' => $action->planned_days === null ? null : (float) $action->planned_days,
+                ])
+                ->values()
+                ->all(),
+
+            'can' => [
+                'manage' => (bool) $request->user()?->can('update', $project),
             ],
         ]);
     }

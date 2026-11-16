@@ -1,6 +1,7 @@
 <script setup>
 import DangerButton from '@/Components/DangerButton.vue';
 import InputError from '@/Components/InputError.vue';
+import TimeEntriesPanel from '@/Components/Projects/TimeEntriesPanel.vue';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import { Head, Link, router, useForm, usePage } from '@inertiajs/vue3';
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
@@ -10,6 +11,15 @@ const props = defineProps({
         type: Object,
         required: true,
     },
+    // Ore lavorate e confronto con le giornate previste. I numeri arrivano
+    // calcolati da PlanVarianceService: la pagina non li ricalcola, perche'
+    // la stessa domanda la fa anche l'assistente AI e le due risposte devono
+    // coincidere.
+    timeEntries: { type: Array, default: () => [] },
+    hoursByAction: { type: Array, default: () => [] },
+    actionsVariance: { type: Object, default: null },
+    actionOptions: { type: Array, default: () => [] },
+    can: { type: Object, default: () => ({ manage: false }) },
 });
 
 const remove = () => {
@@ -900,6 +910,25 @@ onUnmounted(() => {
                         </div>
                     </div>
                 </div>
+            </div>
+
+            <!--
+                Ore lavorate.
+
+                In fondo e non in cima: la pagina risponde prima a «come va la
+                commessa», e il consuntivo ore e' il dettaglio che si guarda
+                dopo. Chi registra le ore ci arriva dal pulsante, non
+                scorrendo.
+            -->
+            <div class="mt-6">
+                <TimeEntriesPanel
+                    :project-id="project.id"
+                    :entries="timeEntries"
+                    :hours-by-action="hoursByAction"
+                    :variance="actionsVariance"
+                    :action-options="actionOptions"
+                    :can-manage="can.manage"
+                />
             </div>
         </div>
     </AuthenticatedLayout>

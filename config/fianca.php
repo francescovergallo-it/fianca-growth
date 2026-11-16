@@ -120,6 +120,26 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Monitoraggio: previsto contro effettivo
+    |--------------------------------------------------------------------------
+    |
+    | Ore equivalenti a una giornata di lavoro. Serve a confrontare
+    | `action_plans.planned_days` (previsione contrattuale, in giornate) con
+    | le ore consuntivate in `time_entries`.
+    |
+    | E' un parametro dell'organizzazione, non una costante: scriverlo nel
+    | codice renderebbe il confronto sbagliato per chiunque lavori con una
+    | giornata diversa da quella che avremmo scelto noi, e lo sbaglio non si
+    | vedrebbe — i numeri sarebbero comunque plausibili.
+    |
+    */
+
+    'monitoring' => [
+        'hours_per_day' => (float) env('FIANCA_MONITORING_HOURS_PER_DAY', 8),
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | TLS
     |--------------------------------------------------------------------------
     |

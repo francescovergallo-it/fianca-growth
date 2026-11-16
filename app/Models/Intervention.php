@@ -5,7 +5,18 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Support\Carbon;
 
+/**
+ * Un intervento proposto su una commessa.
+ *
+ * @property int $id
+ * @property int $project_id
+ * @property string $title
+ * @property string $priority_level
+ * @property string $status
+ * @property Carbon|null $deadline_date
+ */
 class Intervention extends Model
 {
     use SoftDeletes;
