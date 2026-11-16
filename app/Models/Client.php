@@ -53,6 +53,10 @@ use Illuminate\Support\Carbon;
  * @property string|null $notes
  * @property string|null $google_drive_folder_id
  * @property bool $ai_processing_consent
+ *
+ * Contatori presenti solo quando la query usa `withCount`.
+ * @property int|null $open_applications_count
+ * @property int|null $projects_count
  * @property Carbon|null $ai_processing_consent_at
  * @property int|null $ai_processing_consent_by
  * @property string|null $ai_processing_consent_note
