@@ -409,7 +409,7 @@ da validare». Non sono stati verificati su fonte normativa:
 | 3.1 Catalogo bandi (capitoli, intensità, regole, documenti richiesti) | fatta |
 | 3.2 Pratica, ciclo di vita, migrazione dati | fatta |
 | 3.5 Archivio documentale — tabelle e riuso automatico | tabelle e motore di riuso fatti; caricamento, download e verifica nella parte successiva |
-| 3.3 Piano investimenti e varianti | da fare |
+| 3.3 Piano investimenti e varianti | fatta (import da Excel e estrazione AI dalla domanda: predisposti `source` e bozze, implementazione nella parte successiva) |
 | 3.4 Spese e bussola | da fare |
 | 3.6 Scheda azienda | da fare |
 | 3.7 Avvisi | da fare |
@@ -455,3 +455,49 @@ sbagliata.
 Lo `status` non è fra i campi accettati dai FormRequest della pratica: si
 cambia solo attraverso le transizioni. Accettarlo in un form permetterebbe di
 aggirare le precondizioni.
+
+---
+
+## 9. Piano investimenti: perché le versioni
+
+Il piano **non si sovrascrive**. Ogni modifica dopo la presentazione crea una
+versione nuova e la precedente resta.
+
+Non è prudenza astratta. In rendicontazione va dimostrato lo scostamento
+rispetto al piano **approvato dall'ente**: se a database restasse solo
+l'ultima modifica, quel confronto sarebbe impossibile da calcolare, e nessuno
+saprebbe più cosa conteneva la domanda presentata.
+
+| Regola | Dove vive | Perché |
+| --- | --- | --- |
+| Una variante pretende una motivazione | `InvestmentPlanService::createVersion` | A mesi di distanza, «il piano è cambiato» non si ricostruisce. Il motivo serve in rendicontazione. |
+| Dopo `submitted_at` il piano non si modifica in loco | `InvestmentPlanService::updateItems` | Modificarlo perderebbe traccia di cosa era stato presentato. |
+| Una sola versione `is_current` per pratica | `makeCurrent()` in transazione | Due renderebbero ambiguo ogni confronto fra previsto e speso. |
+| Una bozza non è il piano vigente | `is_draft` + `confirmDraft()` | Un'estrazione AI sbagliata falserebbe tutto l'avanzamento. La conferma è di una persona, con nome e data. |
+| Solo le bozze si eliminano | `discardDraft()` | Una versione confermata è un documento storico della pratica. |
+
+**Il fornitore è un'informazione di controllo, non un vincolo.** Il criterio
+di rendicontazione è il **capitolo di spesa**: cambiare fornitore è ammesso.
+Quando arriverà una fattura da un fornitore diverso da quello previsto, il
+sistema mostrerà un avviso informativo e non bloccherà nulla.
+
+**Il confronto fra versioni è per capitolo, non per voce.** Una voce che cambia
+fornitore restando nello stesso capitolo non è una variazione del piano. Un
+capitolo che sparisce compare nel confronto con importo zero, altrimenti la
+riga svanirebbe e la differenza non si vedrebbe.
+
+**Deduplica dei fornitori per partita IVA normalizzata.** Le fatture
+elettroniche scrivono la ragione sociale ogni volta un po' diversa e la P.IVA
+con o senza prefisso `IT`, con spazi e con punti: senza normalizzazione lo
+stesso fornitore comparirebbe tre volte sulla bussola. La normalizzazione
+rimuove il prefisso `IT` solo quando è seguito da 11 cifre, così una P.IVA
+estera come `DE123456789` non viene decapitata.
+
+I fornitori sono **per cliente**, non globali: la stessa P.IVA può servire due
+aziende, e un'anagrafica condivisa farebbe trasparire da chi compra un cliente
+verso chi guarda l'altro.
+
+**Due controlli di validazione che l'`exists` da solo non darebbe:** il
+capitolo di spesa deve appartenere al bando *di questa pratica* (altrimenti la
+bussola calcolerebbe quote su categorie estranee) e il fornitore deve essere in
+anagrafica *di questa azienda*.

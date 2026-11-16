@@ -11,6 +11,7 @@ use App\Http\Controllers\GoogleWorkspaceController;
 use App\Http\Controllers\GrantApplicationController;
 use App\Http\Controllers\GrantProgramController;
 use App\Http\Controllers\InterventionController;
+use App\Http\Controllers\InvestmentPlanController;
 use App\Http\Controllers\ProcessController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\ProjectController;
@@ -240,10 +241,32 @@ Route::middleware('auth')->group(function () {
             ->name('grant-applications.index');
     });
 
-    Route::middleware('resource.access')->group(function () {
+    // scopeBindings(): {planVersion} deve appartenere alla pratica indicata
+    // nell'URL. La relazione cercata e' GrantApplication::planVersions().
+    Route::middleware('resource.access')->scopeBindings()->group(function () {
         Route::middleware('role:admin,editor,viewer')->group(function () {
             Route::get('/pratiche/{grantApplication}', [GrantApplicationController::class, 'show'])
                 ->name('grant-applications.show');
+        });
+
+        Route::middleware('role:admin,editor,viewer')->group(function () {
+            Route::get('/pratiche/{grantApplication}/piano', [InvestmentPlanController::class, 'index'])
+                ->name('grant-applications.plan.index');
+            Route::get('/pratiche/{grantApplication}/piano/confronto', [InvestmentPlanController::class, 'compare'])
+                ->name('grant-applications.plan.compare');
+        });
+
+        Route::middleware('role:admin,editor')->group(function () {
+            Route::post('/pratiche/{grantApplication}/piano', [InvestmentPlanController::class, 'store'])
+                ->name('grant-applications.plan.store');
+            Route::post('/pratiche/{grantApplication}/fornitori', [InvestmentPlanController::class, 'storeSupplier'])
+                ->name('grant-applications.suppliers.store');
+            Route::put('/pratiche/{grantApplication}/piano/{planVersion}', [InvestmentPlanController::class, 'update'])
+                ->name('grant-applications.plan.update');
+            Route::post('/pratiche/{grantApplication}/piano/{planVersion}/conferma', [InvestmentPlanController::class, 'confirm'])
+                ->name('grant-applications.plan.confirm');
+            Route::delete('/pratiche/{grantApplication}/piano/{planVersion}', [InvestmentPlanController::class, 'destroy'])
+                ->name('grant-applications.plan.destroy');
         });
 
         Route::middleware('role:admin,editor')->group(function () {

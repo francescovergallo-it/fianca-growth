@@ -10,6 +10,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
@@ -55,6 +56,8 @@ use Illuminate\Support\Collection;
  * @property-read Collection<int, GrantApplicationStatusChange> $statusHistory
  * @property-read Collection<int, GrantApplicationDocument> $documents
  * @property-read Collection<int, GrantApplicationCumulation> $cumulations
+ * @property-read Collection<int, InvestmentPlanVersion> $planVersions
+ * @property-read InvestmentPlanVersion|null $currentPlanVersion
  */
 class GrantApplication extends Model
 {
@@ -153,6 +156,30 @@ class GrantApplication extends Model
     public function cumulations(): HasMany
     {
         return $this->hasMany(GrantApplicationCumulation::class);
+    }
+
+    /**
+     * Versioni del piano investimenti, dalla piu' recente.
+     *
+     * @return HasMany<InvestmentPlanVersion, $this>
+     */
+    public function planVersions(): HasMany
+    {
+        return $this->hasMany(InvestmentPlanVersion::class)
+            ->orderByDesc('version_number');
+    }
+
+    /**
+     * La versione vigente del piano: quella su cui la bussola misura
+     * l'avanzamento. Le bozze non contano finche' nessuno le conferma.
+     *
+     * @return HasOne<InvestmentPlanVersion, $this>
+     */
+    public function currentPlanVersion(): HasOne
+    {
+        return $this->hasOne(InvestmentPlanVersion::class)
+            ->where('is_current', true)
+            ->where('is_draft', false);
     }
 
     /**

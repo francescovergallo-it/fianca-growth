@@ -122,6 +122,26 @@ const destroy = () => {
                         <SecondaryButton>Tutte le pratiche</SecondaryButton>
                     </Link>
                     <Link
+                        :href="
+                            route(
+                                'grant-applications.plan.index',
+                                application.id,
+                            )
+                        "
+                    >
+                        <SecondaryButton>Piano investimenti</SecondaryButton>
+                    </Link>
+                    <Link
+                        :href="
+                            route(
+                                'clients.documents.index',
+                                application.client_id,
+                            )
+                        "
+                    >
+                        <SecondaryButton>Archivio documenti</SecondaryButton>
+                    </Link>
+                    <Link
                         v-if="can.update"
                         :href="
                             route('grant-applications.edit', application.id)
