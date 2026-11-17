@@ -53,6 +53,7 @@ use Illuminate\Support\Carbon;
  * @property string|null $notes
  * @property string|null $google_drive_folder_id
  * @property bool $ai_processing_consent
+ * @property bool $notion_sync_enabled
  *
  * Contatori presenti solo quando la query usa `withCount`.
  * @property int|null $open_applications_count
@@ -101,6 +102,7 @@ class Client extends Model
         'notes',
         'google_drive_folder_id',
         'ai_processing_consent',
+        'notion_sync_enabled',
         'ai_processing_consent_at',
         'ai_processing_consent_by',
         'ai_processing_consent_note',
@@ -124,6 +126,7 @@ class Client extends Model
             'is_multi_site' => 'boolean',
             'share_capital' => 'decimal:2',
             'ai_processing_consent' => 'boolean',
+            'notion_sync_enabled' => 'boolean',
             'company_size_verified_by_operator' => 'boolean',
             'company_size_verified_at' => 'datetime',
             'company_size_computed_year' => 'integer',

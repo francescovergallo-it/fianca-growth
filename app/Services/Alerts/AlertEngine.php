@@ -7,12 +7,14 @@ use App\Enums\ExpenseStatus;
 use App\Enums\GrantApplicationStatus;
 use App\Enums\GrantProgramStatus;
 use App\Enums\RuleSeverity;
+use App\Jobs\SyncToNotion;
 use App\Models\Alert;
 use App\Models\Client;
 use App\Models\ClientDocument;
 use App\Models\GrantApplication;
 use App\Models\GrantApplicationDocument;
 use App\Models\GrantProgram;
+use App\Models\NotionSyncLink;
 use App\Models\User;
 use App\Services\Grants\CompanyProfileService;
 use App\Services\Grants\CompassService;
@@ -66,7 +68,7 @@ class AlertEngine
         string $staffMessage,
         array $attributes = [],
     ): Alert {
-        return DB::transaction(function () use ($type, $dedupeKey, $clientId, $staffMessage, $attributes): Alert {
+        $alert = DB::transaction(function () use ($type, $dedupeKey, $clientId, $staffMessage, $attributes): Alert {
             $existing = Alert::query()
                 ->where('dedupe_key', $dedupeKey)
                 ->open()
@@ -84,6 +86,8 @@ class AlertEngine
                     'due_date' => $attributes['due_date'] ?? $existing->due_date,
                     'context' => $attributes['context'] ?? $existing->context,
                 ]);
+
+                SyncToNotion::queueFor(NotionSyncLink::TARGET_DEADLINES, $existing->id);
 
                 return $existing->refresh();
             }
@@ -103,6 +107,16 @@ class AlertEngine
                 'context' => $attributes['context'] ?? null,
             ]);
         });
+
+        /*
+         * La sincronizzazione si accoda DOPO la transazione.
+         *
+         * Dentro, un job accodato su una transazione che poi fallisce
+         * resterebbe in coda e cercherebbe un avviso che non esiste.
+         */
+        SyncToNotion::queueFor(NotionSyncLink::TARGET_DEADLINES, $alert->id);
+
+        return $alert;
     }
 
     /**

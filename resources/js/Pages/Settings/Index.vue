@@ -111,6 +111,14 @@ const testAi = (provider) => {
                     illeggibili entrambe le cose.
                 -->
                 <Link
+                    :href="route('settings.integrations.index')"
+                    class="block rounded border border-indigo-200 bg-indigo-50 px-4 py-3 text-sm text-indigo-900 shadow-sm transition hover:border-indigo-300"
+                >
+                    <strong>Integrazioni</strong> — stato della sincronizzazione con Notion,
+                    prove di connessione, errori &rarr;
+                </Link>
+
+                <Link
                     :href="route('settings.client-area-texts.index')"
                     class="block rounded border border-indigo-200 bg-indigo-50 px-4 py-3 text-sm text-indigo-900 shadow-sm transition hover:border-indigo-300"
                 >

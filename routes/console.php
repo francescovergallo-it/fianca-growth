@@ -75,6 +75,22 @@ Schedule::command('fianca:send-plan-variance-digest')
     ->withoutOverlapping();
 
 /*
+ * Riallineamento notturno verso Notion.
+ *
+ * Alle 02:30, prima della retention AI e lontano dalle ore di lavoro: e' il
+ * momento in cui una pausa fra le richieste (Notion accetta ~3/s) non
+ * disturba nessuno.
+ *
+ * Gli eventi coprono il caso normale; questo copre i job persi, le pagine
+ * modificate a mano su Notion e i campi CALCOLATI, che cambiano senza che
+ * nessuno tocchi il record — la quota di spesa cambia quando si conferma una
+ * fattura, e «giorni alla scadenza» cambia da solo ogni notte.
+ */
+Schedule::command('fianca:sync-notion')
+    ->dailyAt('02:30')
+    ->withoutOverlapping();
+
+/*
  * Abbinamento bisogni / bandi.
  *
  * Settimanale e non giornaliero: i bandi aperti cambiano con quella cadenza,

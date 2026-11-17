@@ -44,6 +44,14 @@ class SettingsRegistry
                     .'interazioni. Riguardano il trattamento dei dati, non le credenziali.',
             ],
             [
+                'key' => 'notion',
+                'label' => 'Notion',
+                'description' => 'Integrazione con lo spazio di lavoro Notion. FIANCA Growth resta la '
+                    .'fonte di verita\': su Notion escono metadati operativi e link, mai documenti, '
+                    .'importi di bilancio o dati personali. La sincronizzazione va attivata '
+                    .'cliente per cliente dalla scheda azienda.',
+            ],
+            [
                 'key' => 'access',
                 'label' => 'Accessi degli utenti',
                 'description' => 'Regole di ingresso alla piattaforma. I ruoli e l\'assegnazione dei '
@@ -303,6 +311,81 @@ class SettingsRegistry
                 rules: ['nullable', 'integer', 'min:5', 'max:43200'],
                 configPath: 'session.lifetime',
                 help: 'Dopo questo periodo di inattività l\'utente deve accedere di nuovo.',
+            ),
+            new SettingDefinition(
+                key: 'notion.enabled',
+                group: 'notion',
+                label: 'Integrazione attiva',
+                type: 'boolean',
+                rules: ['nullable', 'boolean'],
+                configPath: 'notion.enabled',
+                help: 'Interruttore generale. Anche quando e\' attiva, i dati escono solo per i '
+                    .'clienti su cui la sincronizzazione e\' stata abilitata singolarmente.',
+            ),
+            new SettingDefinition(
+                key: 'notion.token',
+                group: 'notion',
+                label: 'Token di integrazione',
+                rules: ['nullable', 'string', 'max:255'],
+                configPath: 'notion.token',
+                help: 'Si genera da notion.so/my-integrations creando un\'integrazione interna. '
+                    .'Resta cifrato a database e non viene mai mostrato per intero. '
+                    .'Ricorda di CONDIVIDERE ogni database con l\'integrazione: senza, non lo vede.',
+                placeholder: 'ntn_...',
+                secret: true,
+            ),
+            new SettingDefinition(
+                key: 'notion.db_applications',
+                group: 'notion',
+                label: 'Database delle pratiche',
+                rules: ['nullable', 'string', 'max:64'],
+                configPath: 'notion.databases.applications',
+                help: 'ID del database Notion. Si trova nell\'URL della pagina: la stringa di 32 '
+                    .'caratteri. Lasciare vuoto per non sincronizzare le pratiche.',
+            ),
+            new SettingDefinition(
+                key: 'notion.db_deadlines',
+                group: 'notion',
+                label: 'Database delle scadenze',
+                rules: ['nullable', 'string', 'max:64'],
+                configPath: 'notion.databases.deadlines',
+                help: 'Scadenze e avvisi aperti. Lasciare vuoto per non sincronizzarli.',
+            ),
+            new SettingDefinition(
+                key: 'notion.db_actions',
+                group: 'notion',
+                label: 'Database delle azioni',
+                rules: ['nullable', 'string', 'max:64'],
+                configPath: 'notion.databases.actions',
+                help: 'Azioni del piano di miglioramento (Metodo 4A), con stato e scadenza.',
+            ),
+            new SettingDefinition(
+                key: 'notion.db_clients',
+                group: 'notion',
+                label: 'Database dei clienti',
+                rules: ['nullable', 'string', 'max:64'],
+                configPath: 'notion.databases.clients',
+                help: 'Solo anagrafica essenziale: nome, provincia, ATECO, dimensione, numero di '
+                    .'pratiche aperte. Niente partita IVA, indirizzi o contatti.',
+            ),
+            new SettingDefinition(
+                key: 'notion.db_meeting_notes',
+                group: 'notion',
+                label: 'Database delle note riunione (in entrata)',
+                rules: ['nullable', 'string', 'max:64'],
+                configPath: 'notion.databases.meeting_notes',
+                help: 'Le note scritte in Notion vengono importate come note interne sul cliente. '
+                    .'Mai per sovrascrivere stati, importi o date.',
+            ),
+            new SettingDefinition(
+                key: 'notion.db_crm',
+                group: 'notion',
+                label: 'Database CRM (in entrata)',
+                rules: ['nullable', 'string', 'max:64'],
+                configPath: 'notion.databases.crm',
+                help: 'Aziende che nascono in Notion. L\'import CREA i clienti che non esistono e '
+                    .'non modifica mai quelli esistenti: su un cliente gia\' in FIANCA le '
+                    .'differenze vengono segnalate, non applicate.',
             ),
             new SettingDefinition(
                 key: 'access.tenancy_enforced',

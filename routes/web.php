@@ -25,6 +25,7 @@ use App\Http\Controllers\GrantApplicationController;
 use App\Http\Controllers\GrantDashboardController;
 use App\Http\Controllers\GrantProgramController;
 use App\Http\Controllers\GrantReportController;
+use App\Http\Controllers\IntegrationsController;
 use App\Http\Controllers\InterventionController;
 use App\Http\Controllers\InvestmentPlanController;
 use App\Http\Controllers\OnboardingController;
@@ -248,6 +249,26 @@ Route::middleware('auth')->group(function () {
         | registrata deve continuare a puntare al testo che il cliente ha
         | visto davvero.
         */
+        /*
+        |------------------------------------------------------------------
+        | Integrazioni (Notion)
+        |------------------------------------------------------------------
+        | Esiste per una ragione sola: una sincronizzazione che fallisce in
+        | silenzio e' peggio di una che non esiste, perche' si continua a
+        | guardare un Notion fermo credendolo aggiornato. Qui gli errori si
+        | vedono, si capisce cosa fare, e si riprova.
+        */
+        Route::get('/configurazioni/integrazioni', [IntegrationsController::class, 'index'])
+            ->name('settings.integrations.index');
+        Route::post('/configurazioni/integrazioni/prova', [IntegrationsController::class, 'testConnection'])
+            ->name('settings.integrations.test');
+        Route::post('/configurazioni/integrazioni/prova-database', [IntegrationsController::class, 'testDatabase'])
+            ->name('settings.integrations.test-database');
+        Route::post('/configurazioni/integrazioni/riprova', [IntegrationsController::class, 'retryFailed'])
+            ->name('settings.integrations.retry');
+        Route::post('/configurazioni/integrazioni/sincronizza', [IntegrationsController::class, 'syncNow'])
+            ->name('settings.integrations.sync');
+
         Route::get('/configurazioni/testi-area-cliente', [ClientAreaTextController::class, 'index'])
             ->name('settings.client-area-texts.index');
         Route::post('/configurazioni/testi-area-cliente', [ClientAreaTextController::class, 'store'])
@@ -498,6 +519,20 @@ Route::middleware('auth')->group(function () {
         });
 
         Route::middleware('role:admin,editor')->group(function () {
+            /*
+            | Sincronizzazione Notion per questo cliente.
+            |
+            | Spenta per default: i dati di un'azienda non escono verso un
+            | servizio esterno perche' qualcuno ha attivato un'integrazione,
+            | ma perche' per quell'azienda si e' deciso di farlo.
+            |
+            | Spegnendola si archiviano le pagine gia' create: lasciarle la'
+            | significherebbe che spegnere il consenso non fa niente di
+            | visibile.
+            */
+            Route::post('/clients/{client}/notion', [IntegrationsController::class, 'toggleClient'])
+                ->name('clients.notion.toggle');
+
             Route::post('/clients/{client}/bisogni', [OpportunityController::class, 'storeNeed'])
                 ->name('clients.needs.store');
             Route::put('/clients/{client}/bisogni/{need}', [OpportunityController::class, 'updateNeed'])

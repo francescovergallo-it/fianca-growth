@@ -4,11 +4,13 @@ namespace App\Services\Grants;
 
 use App\Enums\AuditAction;
 use App\Enums\GrantApplicationStatus;
+use App\Jobs\SyncToNotion;
 use App\Models\ClientDocument;
 use App\Models\GrantApplication;
 use App\Models\GrantApplicationDocument;
 use App\Models\GrantDocumentRequirement;
 use App\Models\GrantProgram;
+use App\Models\NotionSyncLink;
 use App\Models\User;
 use App\Services\Audit\AuditLogger;
 use App\Services\Notifications\ClientNotifier;
@@ -175,6 +177,15 @@ class GrantApplicationService
          * disfarlo. Il notifier non solleva, ma non deve nemmeno poterlo.
          */
         $this->notifier->applicationStatusChanged($updated);
+
+        /*
+         * Notion, se il cliente ha la sincronizzazione attiva.
+         *
+         * `queueFor()` verifica da se' che l'integrazione sia attiva: senza,
+         * ogni punto di chiamata dovrebbe ricordarselo, e una coda piena di
+         * job che non fanno niente nasconde quelli veri.
+         */
+        SyncToNotion::queueFor(NotionSyncLink::TARGET_APPLICATIONS, $updated->id);
 
         return $updated;
     }
