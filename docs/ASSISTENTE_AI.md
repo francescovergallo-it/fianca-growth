@@ -154,6 +154,27 @@ Il ruolo `client` è escluso a **tre livelli**: dalla rotta
 strumenti, che filtrano su `visibleTo`. È ridondante di proposito: questa è la
 pagina da cui si legge tutto.
 
+### Canali
+
+Dal 17/11/2026 l'assistente risponde anche su **Telegram**. Lo stesso
+`AssistantService::ask()`, gli stessi dodici strumenti, lo stesso filtro di
+visibilita'; cambia **cosa puo' uscire**.
+
+| | Web | Telegram |
+| --- | --- | --- |
+| Autenticazione | password + secondo fattore a ogni accesso | collegamento derivato da un accesso con 2FA, riconfermato ogni 90 giorni |
+| Importi in euro | si | **no** — solo percentuali |
+| Documenti | link all'archivio | **no** |
+| Lunghezza | libera | 3500 caratteri |
+
+`AssistantChannel` non e' un'etichetta per le statistiche: **decide cosa puo'
+uscire**, e `ChannelPolicy` rimuove gli importi **dai dati** prima che il
+modello li veda — se non li riceve non puo' scriverli, qualunque formattazione
+gli si chieda. Il perche' sta in [CANALE_TELEGRAM.md](CANALE_TELEGRAM.md).
+
+Il canale e' riservato allo staff: un utente cliente su Telegram sarebbe una
+seconda porta sull'Area Cliente con autenticazione piu' debole della prima.
+
 **[CHIEDERE]** Se in futuro servisse una versione per il cliente, sui soli
 dati propri: non è un'estensione del catalogo attuale ma un catalogo diverso,
 perché `avvisi_aperti`, `opportunita` e `kpi_portafoglio` espongono

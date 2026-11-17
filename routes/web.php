@@ -36,6 +36,8 @@ use App\Http\Controllers\ProjectController;
 use App\Http\Controllers\SettingsController;
 use App\Http\Controllers\SurveyController;
 use App\Http\Controllers\TechCensusController;
+use App\Http\Controllers\TelegramChannelController;
+use App\Http\Controllers\TelegramWebhookController;
 use App\Http\Controllers\TimeEntryController;
 use App\Http\Controllers\TwoFactorController;
 use App\Http\Controllers\UserController;
@@ -61,6 +63,24 @@ use Inertia\Inertia;
 | Tests\Feature\Security\RouteCoverageTest fallisce se succede.
 |
 */
+
+/*
+|--------------------------------------------------------------------------
+| Webhook di Telegram
+|--------------------------------------------------------------------------
+|
+| L'unica rotta senza sessione, quindi l'unica dove l'autenticazione va
+| costruita a mano: al posto del cookie c'e' il segreto del webhook, che
+| Telegram rimanda nell'header a ogni chiamata e che il controller verifica
+| a tempo costante. Senza quel controllo l'endpoint sarebbe pubblico, e
+| l'autorizzazione del canale si basa su un chat_id che si potrebbe
+| falsificare.
+|
+| Fuori dal CSRF (vedi bootstrap/app.php): non c'e' una sessione da
+| proteggere, e il segreto e' un controllo piu' forte.
+*/
+Route::post('/telegram/webhook', TelegramWebhookController::class)
+    ->name('telegram.webhook');
 
 Route::get('/', function () {
     if (auth()->check()) {
@@ -213,6 +233,16 @@ Route::middleware('auth')->group(function () {
         Route::delete('users/{user}/due-fattori', [UserController::class, 'disableTwoFactor'])
             ->name('users.two-factor.destroy');
 
+        /*
+        | Revoca del canale Telegram di un utente.
+        |
+        | Accanto a quella del secondo fattore perche' e' lo stesso
+        | gesto: un telefono perso si chiude da qui, e chi lo fa non deve
+        | cercare in due posti diversi.
+        */
+        Route::delete('/users/{user}/telegram', [UserController::class, 'revokeTelegram'])
+            ->name('users.telegram.destroy');
+
         Route::post('users/invitations', [UserInvitationController::class, 'store'])
             ->name('users.invitations.store');
         Route::post('users/invitations/{invitation}/resend', [UserInvitationController::class, 'resend'])
@@ -340,6 +370,28 @@ Route::middleware('auth')->group(function () {
         | Le conversazioni sono di chi le ha fatte: non esiste una rotta per
         | leggere quelle di un altro utente, nemmeno per l'admin.
         */
+        /*
+        | Il proprio canale Telegram.
+        |
+        | Il codice monouso si genera QUI, da una sessione con password e
+        | secondo fattore superati: e' cio' che rende l'autorizzazione del
+        | canale derivata da un accesso forte invece che sostitutiva.
+        |
+        | Ogni utente gestisce il proprio e nessun altro: non esiste una rotta
+        | per collegare la chat di qualcun altro. La revoca di un terzo sta nel
+        | pannello Utenti.
+        */
+        Route::get('/assistente/telegram', [TelegramChannelController::class, 'index'])
+            ->name('telegram.index');
+        Route::post('/assistente/telegram/codice', [TelegramChannelController::class, 'store'])
+            ->name('telegram.code');
+        Route::post('/assistente/telegram/riconferma', [TelegramChannelController::class, 'reconfirm'])
+            ->name('telegram.reconfirm');
+        Route::post('/assistente/telegram/prova', [TelegramChannelController::class, 'test'])
+            ->name('telegram.test');
+        Route::delete('/assistente/telegram', [TelegramChannelController::class, 'destroy'])
+            ->name('telegram.destroy');
+
         Route::get('/assistente', [AssistantController::class, 'index'])
             ->name('assistant.index');
         Route::post('/assistente', [AssistantController::class, 'ask'])

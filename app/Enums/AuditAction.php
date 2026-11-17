@@ -87,6 +87,18 @@ enum AuditAction: string
      */
     case ClientImportedFromNotion = 'client.imported_from_notion';
 
+    /*
+     * Canale Telegram.
+     *
+     * Le tre righe stanno tutte in registro perche' aprire un canale su un
+     * servizio di terze parti e' un atto di sicurezza: deve essere
+     * ricostruibile chi lo ha aperto, quando, e quando e' stato chiuso.
+     */
+    case TelegramLinkCodeIssued = 'telegram.code_issued';
+    case TelegramLinkConfirmed = 'telegram.link_confirmed';
+    case TelegramLinkRevoked = 'telegram.link_revoked';
+    case TelegramUnknownChat = 'telegram.unknown_chat';
+
     public function label(): string
     {
         return match ($this) {
@@ -130,6 +142,10 @@ enum AuditAction: string
             self::TwoFactorChallengeFailed => 'Codice del secondo fattore errato',
             self::AiRequestSent => 'Richiesta AI inviata',
             self::ClientImportedFromNotion => 'Azienda importata da Notion',
+            self::TelegramLinkCodeIssued => 'Codice Telegram generato',
+            self::TelegramLinkConfirmed => 'Canale Telegram collegato',
+            self::TelegramLinkRevoked => 'Canale Telegram revocato',
+            self::TelegramUnknownChat => 'Messaggio da una chat Telegram non collegata',
         };
     }
 
@@ -176,6 +192,8 @@ enum AuditAction: string
             self::TwoFactorChallengeFailed => 'Accessi',
             self::AiRequestSent => 'AI',
             self::ClientImportedFromNotion => 'Integrazioni',
+            self::TelegramLinkCodeIssued, self::TelegramLinkConfirmed,
+            self::TelegramLinkRevoked, self::TelegramUnknownChat => 'Accessi',
         };
     }
 
@@ -205,6 +223,19 @@ enum AuditAction: string
             self::TwoFactorDisabled,
             self::TwoFactorRecoveryUsed,
             self::TwoFactorChallengeFailed,
+
+            /*
+             * Il canale Telegram in entrambe le direzioni.
+             *
+             * Collegato: esiste un nuovo modo di leggere i dati, e va saputo
+             * da quale telefono. Revocato: qualcuno ha chiuso un accesso, ed
+             * e' il fatto che si cerca dopo un telefono perso. Chat non
+             * collegata: qualcuno sta scrivendo al bot senza essere
+             * autorizzato, che e' esattamente il tentativo da vedere.
+             */
+            self::TelegramLinkConfirmed,
+            self::TelegramLinkRevoked,
+            self::TelegramUnknownChat,
         ], true);
     }
 

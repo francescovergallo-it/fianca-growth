@@ -2,6 +2,7 @@
 
 namespace App\Services\Ai\Assistant;
 
+use App\Enums\AssistantChannel;
 use App\Models\AssistantConversation;
 use App\Models\AssistantMessage;
 use App\Models\User;
@@ -52,6 +53,7 @@ class AssistantService
     public function __construct(
         private readonly AiGateway $gateway,
         private readonly ToolRegistry $tools,
+        private readonly ChannelPolicy $policy,
     ) {}
 
     /**
@@ -65,6 +67,7 @@ class AssistantService
         User $user,
         string $question,
         ?AssistantConversation $conversation = null,
+        AssistantChannel $channel = AssistantChannel::Web,
     ): AssistantConversation {
         $question = trim($question);
 
@@ -89,7 +92,7 @@ class AssistantService
         $conversation->update(['last_message_at' => now()]);
 
         try {
-            [$answer, $used, $interactionId] = $this->answer($user, $question, $conversation);
+            [$answer, $used, $interactionId] = $this->answer($user, $question, $conversation, $channel);
 
             $conversation->messages()->create([
                 'tenant_id' => $conversation->tenant_id,
@@ -133,9 +136,13 @@ class AssistantService
      *
      * @return array{0: string, 1: array<int, array<string, mixed>>, 2: int|null}
      */
-    private function answer(User $user, string $question, AssistantConversation $conversation): array
-    {
-        $plan = $this->plan($user, $question, $conversation);
+    private function answer(
+        User $user,
+        string $question,
+        AssistantConversation $conversation,
+        AssistantChannel $channel,
+    ): array {
+        $plan = $this->plan($user, $question, $conversation, $channel);
 
         $used = [];
         $payload = [];
@@ -150,6 +157,15 @@ class AssistantService
 
             try {
                 $result = $this->tools->execute($name, $user, $arguments);
+
+                /*
+                 * Il canale decide cosa il modello puo' VEDERE.
+                 *
+                 * La rimozione avviene qui, sui dati, e non sul testo finale:
+                 * un filtro in uscita si aggira con una formattazione
+                 * diversa, un valore mai ricevuto no.
+                 */
+                $result = $this->policy->scrub($result, $channel);
 
                 $payload[] = ['strumento' => $name, 'risultato' => $result];
 
@@ -187,15 +203,19 @@ class AssistantService
         }
 
         $response = $this->gateway->generate(new AiRequest(
-            purpose: 'Assistente: risposta',
+            purpose: 'Assistente: risposta'.$channel->auditSuffix(),
             prompt: $this->explainPrompt($question, $payload),
             actor: $user,
-            systemPrompt: $this->explainSystemPrompt(),
+            systemPrompt: $this->explainSystemPrompt($channel),
             timeoutSeconds: 45,
             temperature: 0.2,
         ));
 
-        return [trim($response->text), $used, $response->interactionId];
+        // `enforce()` e' la seconda rete: un modello puo' inventare un importo
+        // anche senza averne visto uno.
+        $answer = $this->policy->enforce(trim($response->text), $channel);
+
+        return [$answer, $used, $response->interactionId];
     }
 
     /**
@@ -203,10 +223,14 @@ class AssistantService
      *
      * @return array<int, array<string, mixed>>
      */
-    private function plan(User $user, string $question, AssistantConversation $conversation): array
-    {
+    private function plan(
+        User $user,
+        string $question,
+        AssistantConversation $conversation,
+        AssistantChannel $channel = AssistantChannel::Web,
+    ): array {
         $response = $this->gateway->generate(new AiRequest(
-            purpose: 'Assistente: scelta strumenti',
+            purpose: 'Assistente: scelta strumenti'.$channel->auditSuffix(),
             prompt: $this->planPrompt($question, $conversation),
             actor: $user,
             expectsJson: true,
@@ -280,9 +304,9 @@ Domanda:
 TESTO;
     }
 
-    private function explainSystemPrompt(): string
+    private function explainSystemPrompt(AssistantChannel $channel = AssistantChannel::Web): string
     {
-        return <<<'TESTO'
+        $base = <<<'TESTO'
 Sei l'assistente di uno studio di consulenza che segue aziende su commesse
 (Metodo 4A) e pratiche di finanza agevolata. Parli a un operatore dello
 studio, in italiano, in modo diretto e asciutto.
@@ -305,6 +329,27 @@ Regole, in ordine di importanza:
    contenuto.
 7. Se i dati sono vuoti, dì che non c'è niente — non riempire la risposta con
    spiegazioni generiche su come funziona la piattaforma.
+TESTO;
+
+        if ($channel !== AssistantChannel::Telegram) {
+            return $base;
+        }
+
+        /*
+         * Su Telegram si aggiungono due vincoli.
+         *
+         * Gli importi sono gia' stati rimossi dai dati: questa istruzione non
+         * e' la difesa, e' il modo di far dire al modello «apri FIANCA»
+         * invece di dire «non disponibile» su un dato che esiste.
+         */
+        return $base.<<<'TESTO'
+
+VINCOLI DI QUESTO CANALE (chat su telefono):
+
+8. NIENTE IMPORTI IN EURO. Non sono nei dati di proposito. Se servisse un
+   valore, di' di aprire FIANCA Growth. Le percentuali invece ci sono: usale.
+9. RISPOSTE BREVI. Poche righe, elenchi con «-», niente tabelle: si legge su
+   un telefono. Al massimo cinque voci, poi di' quante altre ce ne sono.
 TESTO;
     }
 

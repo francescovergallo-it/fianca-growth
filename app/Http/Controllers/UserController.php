@@ -9,6 +9,7 @@ use App\Models\Client;
 use App\Models\User;
 use App\Models\UserInvitation;
 use App\Services\Audit\AuditLogger;
+use App\Services\Telegram\TelegramLinkService;
 use App\Services\Users\TwoFactorService;
 use App\Services\Users\UserProvisioningService;
 use Illuminate\Http\RedirectResponse;
@@ -25,7 +26,11 @@ class UserController extends Controller
         $this->authorize('viewAny', User::class);
 
         $users = User::query()
-            ->with(['client:id,company_name', 'assignedClients:id,company_name'])
+            ->with([
+                'client:id,company_name',
+                'assignedClients:id,company_name',
+                'telegramLink:id,user_id,chat_username,confirmed_until',
+            ])
             ->latest('id')
             ->paginate(15)
             ->through(fn (User $user): array => [
@@ -47,6 +52,20 @@ class UserController extends Controller
                 'two_factor_enabled' => $user->hasTwoFactorEnabled(),
                 'two_factor_required' => $user->mustUseTwoFactor(),
                 'two_factor_pending' => $user->needsTwoFactorEnrollment(),
+
+                /*
+                 * Canale Telegram.
+                 *
+                 * In elenco perche' e' un accesso aggiuntivo su un servizio
+                 * esterno: senza questa colonna, sapere chi ne ha uno
+                 * richiederebbe di chiederlo a ognuno - e dopo un telefono
+                 * perso si deve poter guardare, non chiedere.
+                 */
+                'telegram' => $user->telegramLink === null ? null : [
+                    'chat' => $user->telegramLink->chat_username,
+                    'active' => $user->telegramLink->isActive(),
+                    'confirmed_until' => $user->telegramLink->confirmed_until?->toDateString(),
+                ],
                 'client' => $user->client ? [
                     'id' => $user->client->id,
                     'company_name' => $user->client->company_name,
@@ -309,5 +328,42 @@ class UserController extends Controller
             : sprintf('Secondo fattore sbloccato per %s.', $user->name);
 
         return back()->with('success', $messaggio);
+    }
+
+    /**
+     * Revoca il canale Telegram di un utente.
+     *
+     * Sta accanto allo sblocco del secondo fattore perché è lo stesso gesto:
+     * un telefono perso si chiude da qui, e chi lo fa non deve cercare in due
+     * posti diversi.
+     *
+     * Il collegamento si **elimina**: una riga revocata che resta a database è
+     * un `chat_id` autorizzato in attesa di un errore di query. Il fatto resta
+     * nel registro degli accessi.
+     */
+    public function revokeTelegram(
+        Request $request,
+        User $user,
+        TelegramLinkService $telegram,
+    ): RedirectResponse {
+        $this->authorize('update', $user);
+
+        $revocato = $telegram->revoke(
+            $user,
+            $request->user(),
+            'revoca dal pannello Utenti'
+        );
+
+        return back()->with(
+            $revocato ? 'success' : 'error',
+            $revocato
+                ? sprintf(
+                    'Canale Telegram revocato per %s. Per riaprirlo serve un codice nuovo '
+                    .'generato da %s.',
+                    $user->name,
+                    $user->name
+                )
+                : sprintf('%s non ha un canale Telegram collegato.', $user->name)
+        );
     }
 }

@@ -12,6 +12,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Carbon;
@@ -146,6 +147,19 @@ class User extends Authenticatable
     public function clientAssignments(): HasMany
     {
         return $this->hasMany(ClientUserAssignment::class);
+    }
+
+    /**
+     * Il canale Telegram, se collegato.
+     *
+     * Uno solo: piu' chat per lo stesso utente moltiplicherebbero i punti da
+     * revocare quando serve chiudere in fretta.
+     *
+     * @return HasOne<TelegramLink, $this>
+     */
+    public function telegramLink(): HasOne
+    {
+        return $this->hasOne(TelegramLink::class);
     }
 
     /** @return HasMany<Client, $this> */

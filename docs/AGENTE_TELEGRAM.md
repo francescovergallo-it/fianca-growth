@@ -1,8 +1,18 @@
 # Agente su Telegram — valutazione
 
-> **Stato: proposta, non implementata.** Questa pagina serve a decidere, non
-> descrive codice esistente. Le decisioni marcate **[CHIEDERE]** spettano al
-> committente.
+> **Stato: implementato il 17/11/2026.** Questa pagina resta come traccia del
+> ragionamento e delle alternative scartate; **cosa c'e' davvero e come si
+> attiva sta in [CANALE_TELEGRAM.md](CANALE_TELEGRAM.md)**.
+>
+> Le quattro decisioni marcate [CHIEDERE] sono state prese dal committente:
+>
+> 1. **importi** -> solo percentuali, mai euro;
+> 2. **scadenza dell'abbinamento** -> riconferma ogni 90 giorni;
+> 3. **residenza dei dati** -> si resta su Gemini, quindi la questione non si
+>    apre;
+> 4. **motore** -> Gemini. Telegram e' un canale nuovo sul motore esistente.
+>
+> Realizzate le fasi A, B, C ed E. La D (`AnthropicProvider`) non serve.
 
 Richiesta: *«un agente AI con Anthropic che tramite Telegram mi permetta di
 interrogare il DB e sapere a che punto è una pratica o quale documento

@@ -46,6 +46,19 @@ return Application::configure(basePath: dirname(__DIR__))
          * produzione.
          */
 
+        /*
+         * Il webhook di Telegram e' fuori dal CSRF.
+         *
+         * Non c'e' una sessione da proteggere: la chiamata arriva dai server
+         * di Telegram, non da un browser con un cookie. Al posto del token
+         * c'e' il segreto del webhook, verificato a tempo costante nel
+         * controller - ed e' un controllo piu' forte, perche' il CSRF qui non
+         * difenderebbe da niente.
+         */
+        $middleware->validateCsrfTokens(except: [
+            'telegram/webhook',
+        ]);
+
         $middleware->alias([
             'role' => EnsureUserRole::class,
             'resource.access' => EnsureProjectAccess::class,

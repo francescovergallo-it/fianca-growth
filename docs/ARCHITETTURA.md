@@ -340,5 +340,6 @@ risolto uno.
 | cambiare un testo dell'Area Cliente | Configurazioni → Testi dell'Area Cliente |
 | aggiungere una lettura all'assistente | una classe in `Ai/Assistant/Tools` + una riga in `ToolRegistry::CLASSES` |
 | aggiungere un'elaborazione AI | `AI_E_DATI_PERSONALI.md` → «Aggiungere una nuova elaborazione AI» |
+| cambiare cosa esce sul canale Telegram | `CANALE_TELEGRAM.md` -> `ChannelPolicy` e `AssistantChannel` |
 | cambiare cosa esce o entra da Notion | `INTEGRAZIONE_NOTION.md` → mappatura delle proprietà in `config/notion.php` |
 | mettere in produzione | la checklist di go-live |

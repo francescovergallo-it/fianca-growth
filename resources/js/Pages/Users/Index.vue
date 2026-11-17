@@ -43,6 +43,38 @@ const revokeInvite = (id) => {
     router.delete(route('users.invitations.destroy', id), { preserveScroll: true });
 };
 
+/*
+ * Sblocco del secondo fattore di un collega.
+ *
+ * Al prossimo accesso dovra' riconfigurarlo: e' il gesto da fare quando
+ * qualcuno ha perso il telefono e non ha i codici di recupero.
+ */
+const unlockTwoFactor = (user) => {
+    if (
+        confirm(
+            `Sbloccare il secondo fattore di ${user.name}? Al prossimo accesso dovrà riconfigurarlo.`
+        )
+    ) {
+        router.delete(route('users.two-factor.destroy', user.id), { preserveScroll: true });
+    }
+};
+
+/*
+ * Revoca del canale Telegram di un collega.
+ *
+ * Accanto allo sblocco del 2FA perche' e' lo stesso gesto: un telefono perso
+ * si chiude da qui, senza cercare in due posti diversi.
+ */
+const revokeTelegram = (user) => {
+    if (
+        confirm(
+            `Revocare il canale Telegram di ${user.name}? Per riaprirlo servirà un codice nuovo generato da ${user.name}.`
+        )
+    ) {
+        router.delete(route('users.telegram.destroy', user.id), { preserveScroll: true });
+    }
+};
+
 const removeUser = (id) => {
     if (!confirm('Confermi eliminazione utente?')) {
         return;
@@ -88,6 +120,7 @@ const statusClass = (status) => {
                                 <th class="px-4 py-3 text-left text-xs uppercase text-gray-500">Email</th>
                                 <th class="px-4 py-3 text-left text-xs uppercase text-gray-500">Ruolo</th>
                                 <th class="px-4 py-3 text-left text-xs uppercase text-gray-500">Azienda / clienti assegnati</th>
+                                <th class="px-4 py-3 text-left text-xs uppercase text-gray-500">Accessi</th>
                                 <th class="px-4 py-3 text-right text-xs uppercase text-gray-500">Azioni</th>
                             </tr>
                         </thead>
@@ -114,13 +147,62 @@ const statusClass = (status) => {
                                     </span>
                                     <span v-else class="text-gray-500">-</span>
                                 </td>
+                                <!--
+                                    Secondo fattore e canale Telegram in
+                                    elenco: sono i due accessi di una persona,
+                                    e dopo un telefono perso si deve poter
+                                    guardare chi ha cosa invece di chiederlo.
+                                -->
+                                <td class="px-4 py-3 text-sm">
+                                    <div class="space-y-1">
+                                        <div>
+                                            <span
+                                                v-if="user.two_factor_pending"
+                                                class="text-xs font-medium text-amber-700"
+                                                >2FA da configurare</span
+                                            >
+                                            <span
+                                                v-else-if="user.two_factor_enabled"
+                                                class="text-xs text-emerald-700"
+                                                >2FA attivo</span
+                                            >
+                                            <span v-else class="text-xs text-gray-500">2FA non richiesto</span>
+
+                                            <button
+                                                v-if="user.two_factor_enabled"
+                                                type="button"
+                                                class="ml-2 text-xs text-indigo-600 hover:underline"
+                                                @click="unlockTwoFactor(user)"
+                                            >
+                                                sblocca
+                                            </button>
+                                        </div>
+
+                                        <div v-if="user.telegram">
+                                            <span
+                                                class="text-xs"
+                                                :class="user.telegram.active ? 'text-emerald-700' : 'text-amber-700'"
+                                            >
+                                                Telegram {{ user.telegram.chat || 'collegato' }}
+                                                <span v-if="!user.telegram.active">(scaduto)</span>
+                                            </span>
+                                            <button
+                                                type="button"
+                                                class="ml-2 text-xs text-rose-700 hover:underline"
+                                                @click="revokeTelegram(user)"
+                                            >
+                                                revoca
+                                            </button>
+                                        </div>
+                                    </div>
+                                </td>
                                 <td class="px-4 py-3 text-right text-sm">
                                     <Link :href="route('users.edit', user.id)" class="text-indigo-600 hover:underline">Modifica</Link>
                                     <DangerButton class="ml-3" @click="removeUser(user.id)">Elimina</DangerButton>
                                 </td>
                             </tr>
                             <tr v-if="users.data.length === 0">
-                                <td colspan="5" class="px-4 py-6 text-center text-sm text-gray-500">Nessun utente disponibile.</td>
+                                <td colspan="6" class="px-4 py-6 text-center text-sm text-gray-500">Nessun utente disponibile.</td>
                             </tr>
                         </tbody>
                     </table>
