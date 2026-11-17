@@ -19,8 +19,13 @@ comportamento voluto (`App\Http\Middleware\EnsureUserIsActivated`).
 `users.client_sub_role` può valere `client_owner` o `client_member`. La
 colonna esiste e le policy la prevedono, ma **in questa fase tutti gli utenti
 cliente sono equivalenti**: l'Area Cliente della Fase 4 non distingue i due
-sotto-ruoli. L'invito dei colleghi da parte del `client_owner` è una
-decisione aperta — vedi **[CHIEDERE]** in `docs/FINANZA_AGEVOLATA.md`.
+sotto-ruoli.
+
+**[CHIEDERE]** Un `client_owner` può invitare i propri colleghi da sé, oppure
+gli utenti cliente li crea sempre lo studio? Oggi li crea lo studio. La prima
+ipotesi sposta fuori una decisione su chi vede i dati di un'azienda, quindi
+richiede almeno un limite sul numero di inviti e una notifica allo studio: non
+è il solo riuso della colonna.
 
 ## Come si decide la visibilità
 

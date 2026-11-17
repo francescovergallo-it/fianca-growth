@@ -251,4 +251,7 @@ c'è un test che verifica che sui dati propri gli strumenti rispondano.
 - **Livello 2, interrogazione libera** (text-to-SQL su view `ai_v_*`, solo
   admin, attivabile da configurazione): non implementato.
 - **Report programmati** («ogni lunedì un riepilogo programmato contro
-  fatto»): non implementato.
+  fatto»): **fatto** nella 5-bis.E — `fianca:send-plan-variance-digest`, lunedì
+  alle 07:30, una mail per operatore. I conti li fa `PlanVarianceService`, non
+  il modello: un riepilogo settimanale che sbaglia un numero vale meno di
+  niente.
