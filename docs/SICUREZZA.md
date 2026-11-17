@@ -159,7 +159,7 @@ La checklist completa, con le ragioni di ogni scelta, sta in
 |---|---|---|
 | 1 | `.env` di produzione | **pronto**: `.env.production.example` + `deploy-check --production` che fallisce sui valori sbagliati |
 | 2 | Verificare le migration su MariaDB (enum, json, indici) | **da fare**: non sono mai girate su MariaDB |
-| 3 | Autenticazione a due fattori (TOTP) | **da decidere**: proposta in `GO_LIVE.md` §3 (implementazione leggera, non Fortify, 1-2 giorni) |
+| 3 | Autenticazione a due fattori (TOTP) | **fatto** (17/11/2026): obbligatoria per admin ed editor, codice a ogni accesso, codici di recupero hashati e monouso, sblocco da pannello e da `fianca:disable-2fa` |
 | 4 | Header di sicurezza e CSP | **pronto**: `SecurityHeaders` + `config/security.php`, 20 test. CSP spenta per default, percorso report-only → enforcing |
 | 5 | HTTPS obbligatorio e trusted proxies | **pronto**: `AppServiceProvider::configureProxiesAndHttps()` |
 | 6 | `composer audit` e `npm audit` puliti | **pronto** (17/11/2026): da 69 advisory PHP e 15 npm a zero |

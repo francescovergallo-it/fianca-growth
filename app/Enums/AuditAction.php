@@ -69,6 +69,12 @@ enum AuditAction: string
     case ClientAreaTextAccepted = 'client_area_text.accepted';
     case ClientAreaTextDeclined = 'client_area_text.declined';
 
+    // Secondo fattore di autenticazione.
+    case TwoFactorEnabled = 'two_factor.enabled';
+    case TwoFactorDisabled = 'two_factor.disabled';
+    case TwoFactorRecoveryUsed = 'two_factor.recovery_used';
+    case TwoFactorChallengeFailed = 'two_factor.challenge_failed';
+
     // Intelligenza artificiale
     case AiRequestSent = 'ai.request_sent';
 
@@ -109,6 +115,10 @@ enum AuditAction: string
             self::ClientAreaTextPublished => 'Testo Area Cliente pubblicato',
             self::ClientAreaTextAccepted => 'Informativa accettata dal cliente',
             self::ClientAreaTextDeclined => 'Informativa rifiutata dal cliente',
+            self::TwoFactorEnabled => 'Secondo fattore attivato',
+            self::TwoFactorDisabled => 'Secondo fattore disattivato',
+            self::TwoFactorRecoveryUsed => 'Codice di recupero usato',
+            self::TwoFactorChallengeFailed => 'Codice del secondo fattore errato',
             self::AiRequestSent => 'Richiesta AI inviata',
         };
     }
@@ -150,6 +160,10 @@ enum AuditAction: string
 
             self::ClientAreaTextPublished, self::ClientAreaTextAccepted,
             self::ClientAreaTextDeclined => 'Area Cliente',
+
+            self::TwoFactorEnabled, self::TwoFactorDisabled,
+            self::TwoFactorRecoveryUsed,
+            self::TwoFactorChallengeFailed => 'Accessi',
             self::AiRequestSent => 'AI',
         };
     }
@@ -167,6 +181,19 @@ enum AuditAction: string
             // Pubblicare un'informativa cambia cio' che i clienti devono
             // accettare: e' un atto che si deve poter ricostruire.
             self::ClientAreaTextPublished,
+
+            /*
+             * Il secondo fattore e' sensibile in entrambe le direzioni.
+             *
+             * Disattivato: qualcuno ha abbassato una difesa, e va saputo chi.
+             * Codice di recupero usato: qualcuno e' entrato senza il
+             * telefono, che e' legittimo ma e' anche come entra chi ha
+             * rubato un foglio di codici.
+             * Codice errato ripetuto: e' un tentativo in corso.
+             */
+            self::TwoFactorDisabled,
+            self::TwoFactorRecoveryUsed,
+            self::TwoFactorChallengeFailed,
         ], true);
     }
 

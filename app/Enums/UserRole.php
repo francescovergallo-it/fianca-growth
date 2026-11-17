@@ -29,6 +29,32 @@ enum UserRole: string
         return array_map(fn (self $role): string => $role->value, self::cases());
     }
 
+    /**
+     * I ruoli per cui il secondo fattore e' OBBLIGATORIO.
+     *
+     * Admin ed editor: chi puo' scrivere sui dati dei clienti. Scelta del
+     * committente, e la ragione sta nella differenza fra i due gruppi — un
+     * viewer compromesso espone dati, un editor compromesso li modifica, e
+     * una modifica sbagliata su una pratica si scopre in sede di controllo.
+     *
+     * Per viewer e clienti resta facoltativo: si puo' attivare, non e'
+     * imposto.
+     *
+     * @return array<int, self>
+     */
+    public static function requiringTwoFactor(): array
+    {
+        return [self::Admin, self::Editor];
+    }
+
+    /**
+     * Il secondo fattore e' obbligatorio per questo ruolo?
+     */
+    public function requiresTwoFactor(): bool
+    {
+        return in_array($this, self::requiringTwoFactor(), true);
+    }
+
     public function label(): string
     {
         return match ($this) {

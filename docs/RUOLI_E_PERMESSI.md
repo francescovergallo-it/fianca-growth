@@ -92,6 +92,11 @@ Legenda: ● consentito · ○ solo sui clienti assegnati · ✗ negato
 | Inviti (invio, rinvio, annullamento) | ● | ✗ | ✗ | ✗ |
 | Area Configurazioni | ● | ✗ | ✗ | ✗ |
 | Registro azioni | ● | ✗ | ✗ | ✗ |
+| **Secondo fattore (2FA)** | | | | |
+| Obbligatorio | ● | ● | ✗ | ✗ |
+| Configurarlo e rigenerare i codici di recupero | ● | ● | ● | ● |
+| Disattivarlo sul proprio account | ✗ | ✗ | ● | ● |
+| Sbloccare un altro utente | ● | ✗ | ✗ | ✗ |
 | **Profilo** | | | | |
 | Modificare il proprio profilo e password | ● | ● | ● | ● |
 
@@ -230,6 +235,55 @@ perche' una spesa classificata male non si nota fino alla rendicontazione.
 puo' procedere. Aprirla richiede di scegliere fra bandi simili, controllare le
 scadenze e decidere da dove partire, e sono decisioni che il cliente non ha
 gli elementi per prendere.
+
+### Secondo fattore: obbligatorio per chi scrive
+
+`UserRole::requiringTwoFactor()` — **admin ed editor**. La ragione sta nella
+differenza fra i gruppi: un viewer compromesso espone dati, un editor
+compromesso li **modifica**, e una modifica sbagliata su una pratica si scopre
+in sede di controllo. Per viewer e clienti resta facoltativo.
+
+Il codice si chiede **a ogni nuovo accesso**: la conferma vive nella sessione,
+non in un cookie «ricordami». Un cookie che salta il secondo fattore per
+trenta giorni lo riduce a una formalita' — chi lo rubasse non avrebbe bisogno
+del telefono.
+
+`EnsureTwoFactor` distingue due casi, e la distinzione conta:
+
+- **da configurare**: il ruolo lo richiede e l'utente non l'ha attivato →
+  dirottato sulla configurazione. Non si blocca l'accesso, si blocca il
+  *lavoro*;
+- **da verificare**: attivato e sessione non confermata → si chiede il codice.
+
+Gira **dopo** `ForcePasswordChange`: intervenendo prima, chi deve fare
+entrambe le cose rimbalzerebbe fra due pagine.
+
+#### Come si esce dai vicoli ciechi
+
+Un 2FA che si aggira e' teatro; un 2FA che blocca chi ha diritto di entrare e'
+un guasto, e si scopre il sabato con un cliente che aspetta. Quindi:
+
+- `EnsureTwoFactor::ALWAYS_ALLOWED` elenca le rotte sempre raggiungibili,
+  **logout compreso**, e un test verifica che esistano tutte: un'omissione li'
+  produce un giro infinito di redirect;
+- un segreto generato e **non confermato** non attiva niente: chi chiude la
+  pagina a meta' configurazione non resta chiuso fuori;
+- otto **codici di recupero** monouso, conservati **hashati** — un codice di
+  recupero vale una password, e cifrato con una chiave che sta sullo stesso
+  server in un database rubato e' utilizzabile. Si vedono una volta sola, alla
+  generazione;
+- l'**admin sblocca i colleghi** dal pannello Utenti (registrato come azione
+  sensibile, con l'indicazione che l'ha fatto qualcun altro);
+- per l'**admin stesso** c'e' `php artisan fianca:disable-2fa <email>`.
+  Esiste perche' senza di esso il 2FA obbligatorio ha un modo concreto di
+  chiudere fuori l'unico admin: perso il telefono e finiti i codici, non puo'
+  sbloccarsi dall'interfaccia, perche' per entrare serve il secondo fattore.
+
+Un **codice TOTP non si puo' riusare** entro i suoi 30 secondi
+(`two_factor_last_window`): senza, un codice intercettato resta valido fino
+alla scadenza. Limite di cinque tentativi al minuto **per utente** e non per
+IP — l'attacco che conta e' su un account preciso, e un limite per IP si
+aggira con una rete di uscita diversa.
 
 ### L'assistente AI non legge il database
 
@@ -382,6 +436,8 @@ del flag.
 | `Security/UserProvisioningTest` | Assegnazioni, cambio ruolo, password forzata |
 | `Security/UserInvitationTest` | Inviti monouso, scadenza, revoca, manomissione del link |
 | `RoleAuthorizationTest` | Matrice ruolo × azione sui casi principali |
+| `Security/TwoFactorTest` | Secondo fattore: obbligatorieta' per ruolo, segreto non confermato che non blocca, riuso del codice rifiutato, codici di recupero monouso e hashati, sblocco dal pannello e da riga di comando, nessuna pagina interna raggiungibile senza codice |
+| `Security/SecurityHeadersTest` | Header sempre attivi, HSTS solo su HTTPS, CSP spenta per default e in sola segnalazione quando accesa, nonce coerente fra policy e pagina, pagine di errore senza dettagli tecnici |
 | `Ai/AssistantToolIsolationTest` | **Assistente**: tutti gli strumenti provati senza parametri e con gli id di un'altra azienda, uno strumento scritto volutamente senza filtro, SQL e prompt injection negli argomenti |
 | `Ai/AssistantConversationTest` | Orchestrazione con provider finto: strumenti inventati scartati, dati filtrati in uscita dal server, conversazioni private, feedback, export |
 | `Monitoring/PlanVarianceTest` | Previsto contro effettivo su dati noti; registrazione ore e isolamento dell'azione |

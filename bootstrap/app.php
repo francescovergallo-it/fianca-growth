@@ -2,6 +2,7 @@
 
 use App\Http\Middleware\EnsurePrivacyAcknowledged;
 use App\Http\Middleware\EnsureProjectAccess;
+use App\Http\Middleware\EnsureTwoFactor;
 use App\Http\Middleware\EnsureUserIsActivated;
 use App\Http\Middleware\EnsureUserRole;
 use App\Http\Middleware\ForcePasswordChange;
@@ -24,6 +25,13 @@ return Application::configure(basePath: dirname(__DIR__))
             AddLinkHeadersForPreloadedAssets::class,
             EnsureUserIsActivated::class,
             ForcePasswordChange::class,
+            /*
+             * Secondo fattore, DOPO il cambio password obbligatorio.
+             *
+             * L'ordine conta: se intervenisse prima, chi deve cambiare la
+             * password e configurare il 2FA rimbalzerebbe fra due pagine.
+             */
+            EnsureTwoFactor::class,
             // Header di sicurezza. Ultimo: deve vedere la risposta finale,
             // comprese quelle prodotte dagli altri middleware.
             SecurityHeaders::class,

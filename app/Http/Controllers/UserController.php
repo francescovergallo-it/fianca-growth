@@ -9,7 +9,9 @@ use App\Models\Client;
 use App\Models\User;
 use App\Models\UserInvitation;
 use App\Services\Audit\AuditLogger;
+use App\Services\Users\TwoFactorService;
 use App\Services\Users\UserProvisioningService;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Password;
@@ -33,6 +35,18 @@ class UserController extends Controller
                 'role' => $user->role?->value,
                 'role_label' => $user->role?->label() ?? 'Non abilitato',
                 'must_change_password' => (bool) $user->must_change_password,
+
+                /*
+                 * Stato del secondo fattore.
+                 *
+                 * `two_factor_pending` e' il dato che serve davvero: dice chi
+                 * DEVE averlo e non l'ha ancora configurato. Senza questa
+                 * colonna in elenco, accorgersene richiederebbe di chiedere a
+                 * ognuno.
+                 */
+                'two_factor_enabled' => $user->hasTwoFactorEnabled(),
+                'two_factor_required' => $user->mustUseTwoFactor(),
+                'two_factor_pending' => $user->needsTwoFactorEnrollment(),
                 'client' => $user->client ? [
                     'id' => $user->client->id,
                     'company_name' => $user->client->company_name,
@@ -255,5 +269,45 @@ class UserController extends Controller
             ])
             ->values()
             ->all();
+    }
+
+    /**
+     * Sblocca il secondo fattore di un altro utente.
+     *
+     * Serve a chi ha perso telefono e codici di recupero. Non si puo' usare
+     * su se stessi: un admin che si sblocca da solo avrebbe bisogno di
+     * entrare, e per entrare serve il secondo fattore — quel caso lo risolve
+     * `php artisan fianca:disable-2fa`, che richiede accesso al server.
+     *
+     * L'operazione abbassa una difesa, quindi e' registrata come azione
+     * sensibile nel registro azioni, con l'indicazione che e' stata fatta da
+     * qualcun altro.
+     */
+    public function disableTwoFactor(
+        Request $request,
+        User $user,
+        TwoFactorService $twoFactor,
+    ): RedirectResponse {
+        $this->authorize('update', $user);
+
+        if ($user->id === $request->user()->id) {
+            return back()->with(
+                'error',
+                'Per il tuo account usa la pagina del secondo fattore, oppure '
+                .'`php artisan fianca:disable-2fa` se non riesci ad accedere.'
+            );
+        }
+
+        $twoFactor->disable($user, $request->user());
+
+        $messaggio = $user->mustUseTwoFactor()
+            ? sprintf(
+                'Secondo fattore sbloccato per %s. Al prossimo accesso dovra\' riconfigurarlo '
+                .'prima di poter lavorare.',
+                $user->name
+            )
+            : sprintf('Secondo fattore sbloccato per %s.', $user->name);
+
+        return back()->with('success', $messaggio);
     }
 }

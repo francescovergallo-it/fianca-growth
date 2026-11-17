@@ -36,6 +36,7 @@ use App\Http\Controllers\SettingsController;
 use App\Http\Controllers\SurveyController;
 use App\Http\Controllers\TechCensusController;
 use App\Http\Controllers\TimeEntryController;
+use App\Http\Controllers\TwoFactorController;
 use App\Http\Controllers\UserController;
 use App\Http\Controllers\UserInvitationController;
 use Illuminate\Support\Facades\Route;
@@ -72,6 +73,34 @@ Route::middleware('auth')->group(function () {
     // Utente autenticato ma senza ruolo: vedi EnsureUserIsActivated.
     Route::get('/account-in-attesa', fn () => Inertia::render('Auth/PendingActivation'))
         ->name('pending-activation');
+
+    /*
+    |----------------------------------------------------------------------
+    | Secondo fattore (TOTP)
+    |----------------------------------------------------------------------
+    | Obbligatorio per admin ed editor, facoltativo per viewer e clienti.
+    | Il codice si chiede a ogni nuovo accesso: la conferma vive nella
+    | sessione, non in un cookie «ricordami» che lo ridurrebbe a una
+    | formalita'.
+    |
+    | Queste rotte sono quelle che EnsureTwoFactor lascia sempre passare
+    | (EnsureTwoFactor::ALWAYS_ALLOWED): senza, il reindirizzamento
+    | girerebbe su se stesso e non ci sarebbe modo di uscire.
+    */
+    Route::get('/due-fattori/configura', [TwoFactorController::class, 'enroll'])
+        ->name('two-factor.enroll');
+    Route::post('/due-fattori/configura', [TwoFactorController::class, 'store'])
+        ->name('two-factor.store');
+    Route::post('/due-fattori/conferma', [TwoFactorController::class, 'confirm'])
+        ->name('two-factor.confirm');
+    Route::get('/due-fattori/codice', [TwoFactorController::class, 'challenge'])
+        ->name('two-factor.challenge');
+    Route::post('/due-fattori/codice', [TwoFactorController::class, 'verify'])
+        ->name('two-factor.verify');
+    Route::post('/due-fattori/codici-recupero', [TwoFactorController::class, 'regenerateRecoveryCodes'])
+        ->name('two-factor.recovery-codes');
+    Route::delete('/due-fattori', [TwoFactorController::class, 'destroy'])
+        ->name('two-factor.destroy');
 
     // Accessibili a qualunque ruolo, anche al cliente.
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
@@ -171,6 +200,17 @@ Route::middleware('auth')->group(function () {
     */
     Route::middleware('role:admin')->group(function () {
         Route::resource('users', UserController::class)->except(['show']);
+
+        /*
+        | Sblocco del secondo fattore di un altro utente.
+        |
+        | L'admin sblocca i colleghi da qui; per l'admin stesso resta
+        | `php artisan fianca:disable-2fa`, perche' per entrare
+        | nell'interfaccia serve il secondo fattore — e se lo ha perso non
+        | puo' sbloccarsi da solo.
+        */
+        Route::delete('users/{user}/due-fattori', [UserController::class, 'disableTwoFactor'])
+            ->name('users.two-factor.destroy');
 
         Route::post('users/invitations', [UserInvitationController::class, 'store'])
             ->name('users.invitations.store');

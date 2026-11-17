@@ -27,6 +27,10 @@ use Illuminate\Support\Carbon;
  * @property ClientSubRole|null $client_sub_role
  * @property bool $must_change_password
  * @property bool $email_digest_enabled
+ * @property string|null $two_factor_secret
+ * @property array<int, string>|null $two_factor_recovery_codes
+ * @property Carbon|null $two_factor_confirmed_at
+ * @property int|null $two_factor_last_window
  * @property array<string, mixed>|null $dashboard_filters_preset
  * @property array<string, mixed>|null $actions_board_filters_preset
  * @property array<string, mixed>|null $grant_filters_preset
@@ -52,7 +56,22 @@ use Illuminate\Support\Carbon;
     'google_workspace_token',
     'google_workspace_connected_at',
 ])]
-#[Hidden(['password', 'remember_token', 'google_workspace_token'])]
+/*
+ * Il segreto TOTP e i codici di recupero non escono mai dal modello
+ * serializzato, come la password: un payload Inertia che li contenesse
+ * vanificherebbe l'intera misura.
+ *
+ * Non sono nemmeno `Fillable`: si scrivono solo da TwoFactorService con
+ * forceFill, perche' un `update()` di massa da un form non deve poterli
+ * toccare.
+ */
+#[Hidden([
+    'password',
+    'remember_token',
+    'google_workspace_token',
+    'two_factor_secret',
+    'two_factor_recovery_codes',
+])]
 class User extends Authenticatable
 {
     /** @use HasFactory<UserFactory> */
@@ -86,6 +105,18 @@ class User extends Authenticatable
             'client_sub_role' => ClientSubRole::class,
             'must_change_password' => 'boolean',
             'email_digest_enabled' => 'boolean',
+
+            /*
+             * Il segreto TOTP e i codici di recupero sono cifrati con la
+             * APP_KEY: un dump del database rubato senza il file .env non
+             * basta a produrre codici validi.
+             *
+             * Conseguenza da ricordare: ruotare la APP_KEY li rende
+             * illeggibili e costringe tutti a riconfigurare il 2FA.
+             */
+            'two_factor_secret' => 'encrypted',
+            'two_factor_recovery_codes' => 'encrypted:array',
+            'two_factor_confirmed_at' => 'datetime',
             'dashboard_filters_preset' => 'array',
             'actions_board_filters_preset' => 'array',
             'grant_filters_preset' => 'array',
@@ -203,5 +234,45 @@ class User extends Authenticatable
         }
 
         return [];
+    }
+
+    /**
+     * Il secondo fattore e' attivo e confermato.
+     *
+     * Confermato e' la parte che conta: un segreto generato e mai verificato
+     * non protegge niente e chiuderebbe fuori chi ha abbandonato la
+     * configurazione a metà.
+     */
+    public function hasTwoFactorEnabled(): bool
+    {
+        /*
+         * Si guarda SOLO la conferma, non il segreto.
+         *
+         * Leggere il segreto qui vorrebbe dire decifrarlo a ogni richiesta, e
+         * dopo una rotazione della APP_KEY la decifratura solleva: un 500 su
+         * ogni pagina invece di un «codice non valido» sulla schermata di
+         * verifica.
+         *
+         * L'invariante «conferma e segreto esistono insieme» la mantiene
+         * TwoFactorService, che e' l'unico punto di scrittura: `disable()`
+         * azzera entrambi.
+         */
+        return $this->two_factor_confirmed_at !== null;
+    }
+
+    /**
+     * Il secondo fattore e' obbligatorio per il suo ruolo.
+     */
+    public function mustUseTwoFactor(): bool
+    {
+        return (bool) $this->role?->requiresTwoFactor();
+    }
+
+    /**
+     * Deve ancora configurarlo, ed e' obbligatorio.
+     */
+    public function needsTwoFactorEnrollment(): bool
+    {
+        return $this->mustUseTwoFactor() && ! $this->hasTwoFactorEnabled();
     }
 }

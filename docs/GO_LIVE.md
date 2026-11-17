@@ -65,10 +65,16 @@ a `password` e `remember_token`.
 
 ---
 
-## 3. Autenticazione a due fattori — [da decidere]
+## 3. Autenticazione a due fattori — [pronto]
 
-**Non implementata.** La specifica chiedeva di valutare e proporre; questa è
-la proposta.
+**Implementata il 17/11/2026**, con le tre decisioni prese dal committente:
+obbligatoria per **admin ed editor**, codice **a ogni nuovo accesso**, sblocco
+dal **pannello Utenti piu' comando artisan**.
+
+38 test in `Security/TwoFactorTest`. Dettagli in `RUOLI_E_PERMESSI.md`.
+
+Quello che segue e' la proposta originale, lasciata perche' spiega perche' non
+si e' usato Fortify.
 
 ### Proposta: implementazione leggera, non Fortify
 
@@ -378,7 +384,7 @@ Windows). `deploy-check --production` fallisce sui controlli del punto 1.
 | --- | --- | --- |
 | 1 | `.env` di produzione | pronto · migrazioni su MariaDB da provare |
 | 2 | Token Google fuori dal frontend | pronto |
-| 3 | Autenticazione a due fattori | **da decidere** (proposta sopra) |
+| 3 | Autenticazione a due fattori | **pronto** (17/11/2026): admin+editor, a ogni accesso, sblocco da pannello e artisan |
 | 4 | Header di sicurezza e CSP | pronto |
 | 5 | HTTPS e proxy fidati | pronto |
 | 6 | Dipendenze senza vulnerabilità | pronto (fatto il 17/11/2026) |
