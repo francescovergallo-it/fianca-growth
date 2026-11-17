@@ -450,7 +450,7 @@ da validare». Non sono stati verificati su fonte normativa:
 | **5-bis.B** Catalogo di 12 strumenti di lettura per l'assistente | fatta (il catalogo e' il limite; isolamento verificato su tutti) |
 | **5-bis.C** Orchestrazione, chat, cronologia, «dati usati», feedback, export | fatta (scelta JSON validata in PHP invece del function calling nativo: vedi docs/ASSISTENTE_AI.md) |
 | **5-bis.D** Livello 2: text-to-SQL su view `ai_v_*` | da fare |
-| **5-bis.E** Report programmati «programmato contro fatto» | da fare |
+| **5-bis.E** Report settimanale «programmato contro fatto» | fatta (lunedi' 07:30, una mail per operatore; si manda anche quando e' tutto a posto) |
 
 ### Come si aggiunge una risorsa legata a un cliente
 

@@ -136,6 +136,12 @@ return [
 
     'monitoring' => [
         'hours_per_day' => (float) env('FIANCA_MONITORING_HOURS_PER_DAY', 8),
+
+        // Quanto avanti guarda il riepilogo settimanale per le scadenze di
+        // pratica. Trenta giorni e' una settimana di margine su quattro: piu'
+        // corto e si scopre tardi, piu' lungo e ogni lunedi' si rileggono le
+        // stesse scadenze finche' non si smette di guardarle.
+        'weekly_digest_deadline_days' => (int) env('FIANCA_MONITORING_WEEKLY_DEADLINE_DAYS', 30),
     ],
 
     /*

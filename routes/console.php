@@ -59,6 +59,22 @@ Schedule::command('fianca:send-client-digest')
     ->withoutOverlapping();
 
 /*
+ * Riepilogo settimanale «programmato contro fatto».
+ *
+ * Lunedi' alle 07:30, prima che comincino le telefonate: e' il riepilogo con
+ * cui si decide la settimana, e arrivato a meta' mattina lo si legge dopo
+ * aver gia' deciso.
+ *
+ * A differenza del digest giornaliero degli avvisi, questo si manda anche
+ * quando e' tutto a posto: quello e' una coda di lavoro (vuota = nessuna
+ * mail), questo e' un riepilogo di stato, e «settimana in ordine» e'
+ * informazione.
+ */
+Schedule::command('fianca:send-plan-variance-digest')
+    ->weeklyOn(1, '07:30')
+    ->withoutOverlapping();
+
+/*
  * Abbinamento bisogni / bandi.
  *
  * Settimanale e non giornaliero: i bandi aperti cambiano con quella cadenza,

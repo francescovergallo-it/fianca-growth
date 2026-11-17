@@ -46,6 +46,7 @@ class HandleInertiaRequests extends Middleware
                     'client_id' => $user->client_id,
                     'client_sub_role' => $user->client_sub_role?->value,
                     'must_change_password' => (bool) $user->must_change_password,
+                    'email_digest_enabled' => (bool) $user->email_digest_enabled,
                     'google_workspace_connected' => filled($user->google_workspace_id),
                 ],
                 // Permessi grossolani per nascondere i comandi nell'interfaccia.

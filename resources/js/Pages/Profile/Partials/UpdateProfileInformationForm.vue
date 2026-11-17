@@ -19,6 +19,7 @@ const user = usePage().props.auth.user;
 const form = useForm({
     name: user.name,
     email: user.email,
+    email_digest_enabled: user.email_digest_enabled,
 });
 </script>
 
@@ -88,6 +89,35 @@ const form = useForm({
                 >
                     A new verification link has been sent to your email address.
                 </div>
+            </div>
+
+            <!--
+                Riepiloghi automatici via email.
+
+                Un interruttore solo, per qualunque ruolo: governa il
+                riepilogo giornaliero dell'Area Cliente e quello settimanale
+                «programmato contro fatto». Il digest degli AVVISI non lo
+                guarda, ed e' detto esplicitamente: altrimenti chi lo
+                disattiva si aspetta di non ricevere piu' niente e invece
+                continua a ricevere la coda di lavoro.
+            -->
+            <div class="border-t border-gray-100 pt-4">
+                <label class="flex items-start gap-2">
+                    <input
+                        v-model="form.email_digest_enabled"
+                        type="checkbox"
+                        class="mt-0.5 rounded border-gray-300"
+                    />
+                    <span class="text-sm text-gray-700">
+                        <span class="font-medium">Riepiloghi via email</span>
+                        <span class="block text-gray-500">
+                            Un riepilogo al giorno con le cose che richiedono una tua azione e,
+                            il lunedi', il riepilogo settimanale «programmato contro fatto».
+                            Gli avvisi operativi arrivano comunque.
+                        </span>
+                    </span>
+                </label>
+                <InputError class="mt-2" :message="form.errors.email_digest_enabled" />
             </div>
 
             <div class="flex items-center gap-4">
