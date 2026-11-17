@@ -163,13 +163,28 @@ const showTools = ref(true);
                         opportunità, ritardi e ore.
                     </p>
                 </div>
-                <button
-                    type="button"
-                    class="rounded border border-gray-300 px-3 py-1.5 text-sm text-gray-700 hover:bg-gray-50"
-                    @click="newConversation"
-                >
-                    Nuova domanda
-                </button>
+                <div class="flex flex-wrap items-center gap-3">
+                    <!--
+                        Il canale Telegram si raggiunge da qui.
+
+                        E' lo stesso assistente su un altro canale: metterlo
+                        fra le configurazioni lo renderebbe una voce di
+                        sistema invece di un modo di usare questa pagina.
+                    -->
+                    <Link
+                        :href="route('telegram.index')"
+                        class="text-sm text-indigo-600 hover:underline"
+                    >
+                        Su Telegram &rarr;
+                    </Link>
+                    <button
+                        type="button"
+                        class="rounded border border-gray-300 px-3 py-1.5 text-sm text-gray-700 hover:bg-gray-50"
+                        @click="newConversation"
+                    >
+                        Nuova domanda
+                    </button>
+                </div>
             </div>
         </template>
 
