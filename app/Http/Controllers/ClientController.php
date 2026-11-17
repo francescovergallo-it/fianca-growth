@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Http\Requests\StoreClientRequest;
 use App\Http\Requests\UpdateClientRequest;
 use App\Models\Client;
+use App\Models\ClientNote;
 use App\Models\ClientUserAssignment;
 use App\Models\User;
 use App\Services\Drive\GoogleDriveVisuraFetcher;
@@ -94,7 +95,7 @@ class ClientController extends Controller
             ->with('success', $message);
     }
 
-    public function show(Client $client): Response
+    public function show(Request $request, Client $client): Response
     {
         $this->authorize('view', $client);
 
@@ -141,6 +142,37 @@ class ClientController extends Controller
             ]),
             'projects_count' => $client->projects()->count(),
             'associated_projects' => $associatedProjects,
+
+            /*
+             * Note interne, incluse quelle importate da Notion.
+             *
+             * Si fermano a venti: una scheda con tre anni di verbali
+             * trasformerebbe questa pagina in un download, e le note vecchie
+             * non sono quelle che si cercano aprendo la scheda.
+             */
+            'internal_notes' => $client->internalNotes()
+                ->orderByDesc('occurred_on')
+                ->orderByDesc('id')
+                ->limit(20)
+                ->get()
+                ->map(fn (ClientNote $note): array => [
+                    'id' => $note->id,
+                    'title' => $note->title,
+                    'body' => $note->body,
+                    'source' => $note->source,
+                    'source_label' => $note->sourceLabel(),
+                    'external_url' => $note->external_url,
+                    'author_name' => $note->author_name,
+                    'occurred_on' => $note->occurred_on?->toDateString(),
+                ])
+                ->values()
+                ->all(),
+
+            'notion' => [
+                'available' => (bool) config('notion.enabled', false),
+                'sync_enabled' => (bool) $client->notion_sync_enabled,
+                'can_toggle' => (bool) $request->user()?->can('update', $client),
+            ],
         ]);
     }
 

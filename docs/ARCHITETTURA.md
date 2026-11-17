@@ -199,6 +199,8 @@ di sollevare: un errore AI non deve far fallire l'intera elaborazione.
 | Quando | Comando | Cosa fa |
 | --- | --- | --- |
 | ogni 15 min | `app:sync-visure-from-drive` | Visure nuove da Drive |
+| 02:30 | `fianca:sync-notion` | Riallineamento verso Notion dei clienti con sincronizzazione attiva |
+| 02:50 | `fianca:import-notion` | Note di riunione e anagrafiche da Notion |
 | 03:15 | `fianca:prune-ai-data` | Retention: interazioni oltre 12 mesi, file intermedi oltre 90 giorni |
 | 07:00 | `fianca:refresh-grant-alerts` | Ricalcolo avvisi + allineamento notifiche cliente |
 | 07:45 | `app:verify-platform-storage-integrity` | Integrità dei file |
@@ -207,6 +209,10 @@ di sollevare: un errore AI non deve far fallire l'intera elaborazione.
 | 08:45 (lun-ven) | `fianca:send-client-digest` | Riepilogo giornaliero ai clienti |
 | lunedì 06:30 | `fianca:match-opportunities` | Abbinamento bisogni / bandi |
 | lunedì 07:30 | `fianca:send-plan-variance-digest` | Riepilogo settimanale previsto/effettivo |
+
+L'import da Notion gira **dopo** il riallineamento in uscita: il
+riconoscimento del cliente su una nota usa anche la relazione verso la *nostra*
+pagina, e quella pagina la crea l'uscita.
 
 L'ordine non è casuale: gli avvisi si ricalcolano alle 07:00 **prima** del
 digest delle 08:00, altrimenti ogni mattina si manderebbe la situazione del
@@ -334,4 +340,5 @@ risolto uno.
 | cambiare un testo dell'Area Cliente | Configurazioni → Testi dell'Area Cliente |
 | aggiungere una lettura all'assistente | una classe in `Ai/Assistant/Tools` + una riga in `ToolRegistry::CLASSES` |
 | aggiungere un'elaborazione AI | `AI_E_DATI_PERSONALI.md` → «Aggiungere una nuova elaborazione AI» |
+| cambiare cosa esce o entra da Notion | `INTEGRAZIONE_NOTION.md` → mappatura delle proprietà in `config/notion.php` |
 | mettere in produzione | la checklist di go-live |

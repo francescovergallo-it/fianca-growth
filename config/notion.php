@@ -118,6 +118,62 @@ return [
             'open_applications' => 'Pratiche aperte',
             'link' => 'Link FIANCA',
         ],
+
+        /*
+         * In entrata: da quali proprietà si LEGGE.
+         *
+         * `client` è la proprietà che dice a quale azienda appartiene la nota.
+         * Senza una corrispondenza la nota non si importa: appenderla al
+         * cliente sbagliato è peggio che non importarla, perché il verbale di
+         * una riunione finirebbe nella scheda di un'altra azienda.
+         *
+         * Funziona con una proprietà di testo, un `select`, o una relazione
+         * verso il database dei clienti.
+         */
+        'meeting_notes' => [
+            'title' => env('NOTION_PROP_NOTE_TITLE', 'Titolo'),
+            'client' => 'Cliente',
+            'date' => 'Data',
+            'author' => 'Autore',
+        ],
+
+        /*
+         * In entrata: anagrafiche che nascono in Notion.
+         *
+         * L'import CREA i clienti che non esistono e non modifica mai quelli
+         * esistenti. `vat_number` serve come chiave di riconoscimento: la
+         * ragione sociale si scrive in dieci modi, la partita IVA in uno.
+         */
+        'crm' => [
+            'title' => env('NOTION_PROP_CRM_TITLE', 'Azienda'),
+            'vat_number' => 'Partita IVA',
+            'province' => 'Provincia',
+            'city' => 'Città',
+            'ateco' => 'ATECO',
+            'size' => 'Dimensione',
+            'contact_name' => 'Referente',
+            'contact_email' => 'Email',
+            'contact_phone' => 'Telefono',
+        ],
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Import (in entrata)
+    |--------------------------------------------------------------------------
+    |
+    | Un tetto alle righe lette per esecuzione: un database Notion con
+    | tremila righe farebbe trenta richieste di fila e consumerebbe il limite
+    | di frequenza. Le righe oltre il tetto vengono dichiarate nel registro,
+    | non scartate in silenzio.
+    |
+    */
+
+    'import' => [
+        'max_pages' => (int) env('NOTION_IMPORT_MAX_PAGES', 200),
+
+        // Quanti giorni di registro degli import si conservano.
+        'log_retention_days' => (int) env('NOTION_IMPORT_LOG_DAYS', 60),
     ],
 
     /*

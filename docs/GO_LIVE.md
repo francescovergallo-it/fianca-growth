@@ -395,3 +395,4 @@ Windows). `deploy-check --production` fallisce sui controlli del punto 1.
 | 11 | Multi-tenant | da decidere |
 | 12 | Drive condiviso | **da fare** |
 | 13 | Script di deploy | pronto |
+| 14 | Integrazione Notion | **pronta** (17/11/2026) · token e ID database da impostare, ogni database da condividere con l'integrazione — vedi [INTEGRAZIONE_NOTION.md](INTEGRAZIONE_NOTION.md) |

@@ -78,6 +78,15 @@ enum AuditAction: string
     // Intelligenza artificiale
     case AiRequestSent = 'ai.request_sent';
 
+    /*
+     * Integrazioni.
+     *
+     * Una scheda azienda nata da un import non ha un utente dietro: senza
+     * questa riga, in registro comparirebbe dal nulla e nessuno saprebbe da
+     * dove viene.
+     */
+    case ClientImportedFromNotion = 'client.imported_from_notion';
+
     public function label(): string
     {
         return match ($this) {
@@ -120,6 +129,7 @@ enum AuditAction: string
             self::TwoFactorRecoveryUsed => 'Codice di recupero usato',
             self::TwoFactorChallengeFailed => 'Codice del secondo fattore errato',
             self::AiRequestSent => 'Richiesta AI inviata',
+            self::ClientImportedFromNotion => 'Azienda importata da Notion',
         };
     }
 
@@ -165,6 +175,7 @@ enum AuditAction: string
             self::TwoFactorRecoveryUsed,
             self::TwoFactorChallengeFailed => 'Accessi',
             self::AiRequestSent => 'AI',
+            self::ClientImportedFromNotion => 'Integrazioni',
         };
     }
 

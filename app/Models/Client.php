@@ -304,6 +304,20 @@ class Client extends Model
         return $this->hasMany(Supplier::class)->orderBy('name');
     }
 
+    /**
+     * Note interne: verbali di riunione, appunti.
+     *
+     * Il nome NON e' `notes()`: `clients.notes` e' una colonna di testo
+     * libero, e una relazione omonima sarebbe oscurata dall'attributo —
+     * `$client->notes` restituirebbe la stringa e `with('notes')` esploderebbe.
+     *
+     * @return HasMany<ClientNote, $this>
+     */
+    public function internalNotes(): HasMany
+    {
+        return $this->hasMany(ClientNote::class);
+    }
+
     /** @return BelongsTo<User, $this> */
     public function creator(): BelongsTo
     {

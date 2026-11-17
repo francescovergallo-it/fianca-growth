@@ -3,11 +3,14 @@
 namespace App\Http\Controllers;
 
 use App\Enums\AuditAction;
+use App\Jobs\ImportFromNotionJob;
 use App\Jobs\SyncToNotion;
 use App\Models\ActionPlan;
 use App\Models\Alert;
 use App\Models\Client;
+use App\Models\ClientNote;
 use App\Models\GrantApplication;
+use App\Models\NotionImportLog;
 use App\Models\NotionSyncLink;
 use App\Models\User;
 use App\Services\Audit\AuditLogger;
@@ -109,6 +112,44 @@ class IntegrationsController extends Controller
                 ])
                 ->values()
                 ->all(),
+
+            /*
+             * In entrata.
+             *
+             * Le righe che chiedono una decisione vengono prima: «gia'
+             * allineato» non chiede niente a nessuno, e metterle insieme
+             * nasconderebbe le tre che contano fra duecento che non contano.
+             */
+            'inbound' => [
+                'last_run_at' => NotionImportLog::query()->max('imported_at'),
+
+                'attention' => NotionImportLog::query()
+                    ->needsAttention()
+                    ->with('client:id,company_name')
+                    ->orderByDesc('imported_at')
+                    ->limit(50)
+                    ->get()
+                    ->map(fn (NotionImportLog $log): array => [
+                        'id' => $log->id,
+                        'target' => $log->target === NotionImportLog::TARGET_CRM
+                            ? 'Anagrafiche'
+                            : 'Note riunione',
+                        'outcome' => $log->outcomeLabel(),
+                        'is_difference' => $log->outcome === NotionImportLog::OUTCOME_DIFFERENCES,
+                        'subject' => $log->subject,
+                        'detail' => $log->detail,
+                        'client_id' => $log->client_id,
+                        'client_name' => $log->client?->company_name,
+                        'imported_at' => $log->imported_at->toDateTimeString(),
+                    ])
+                    ->values()
+                    ->all(),
+
+                'counts' => [
+                    'notes_imported' => ClientNote::query()->fromNotion()->count(),
+                    'attention' => NotionImportLog::query()->needsAttention()->count(),
+                ],
+            ],
 
             'testResult' => $request->session()->get('notion_test'),
         ]);
@@ -226,6 +267,43 @@ class IntegrationsController extends Controller
             .'riallineate dal comando notturno.',
             $accodati,
             $clienti->count()
+        ));
+    }
+
+    /**
+     * Avvia l'import da Notion.
+     *
+     * In coda e non in sincrono: un database con duecento righe vuol dire
+     * duecento richieste a tre al secondo, cioe' oltre un minuto. L'esito non
+     * si perde, finisce nel registro qui sotto.
+     */
+    public function importNow(Request $request): RedirectResponse
+    {
+        $this->authorize('manageSettings', User::class);
+
+        if (! $this->sync->isEnabled()) {
+            return back()->with('error', 'Integrazione non attiva o token non configurato.');
+        }
+
+        $configurati = collect([
+            NotionImportLog::TARGET_MEETING_NOTES,
+            NotionImportLog::TARGET_CRM,
+        ])->filter(fn (string $target): bool => $this->sync->databaseFor($target) !== null);
+
+        if ($configurati->isEmpty()) {
+            return back()->with(
+                'error',
+                'Nessun database in entrata configurato: imposta l\'ID delle note '
+                .'riunione o del CRM in Configurazioni → Notion.'
+            );
+        }
+
+        ImportFromNotionJob::dispatch();
+
+        return back()->with('success', sprintf(
+            'Import avviato in coda per %s. L\'esito, incluse le righe non importate '
+            .'e le differenze non applicate, comparirà qui sotto.',
+            $configurati->implode(', ')
         ));
     }
 

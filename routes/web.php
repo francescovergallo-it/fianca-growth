@@ -268,6 +268,8 @@ Route::middleware('auth')->group(function () {
             ->name('settings.integrations.retry');
         Route::post('/configurazioni/integrazioni/sincronizza', [IntegrationsController::class, 'syncNow'])
             ->name('settings.integrations.sync');
+        Route::post('/configurazioni/integrazioni/importa', [IntegrationsController::class, 'importNow'])
+            ->name('settings.integrations.import');
 
         Route::get('/configurazioni/testi-area-cliente', [ClientAreaTextController::class, 'index'])
             ->name('settings.client-area-texts.index');

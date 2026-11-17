@@ -16,7 +16,48 @@ const props = defineProps({
         type: Array,
         required: true,
     },
+    internal_notes: {
+        type: Array,
+        default: () => [],
+    },
+    notion: {
+        type: Object,
+        default: () => ({ available: false, sync_enabled: false, can_toggle: false }),
+    },
 });
+
+/*
+ * L'interruttore della sincronizzazione Notion.
+ *
+ * Sta qui, sulla scheda dell'azienda, e non nella pagina Integrazioni:
+ * mandare i dati di un'azienda verso un servizio esterno e' una decisione su
+ * quell'azienda, e si prende guardando la sua scheda.
+ *
+ * Spegnendolo le pagine gia' create si archiviano, quindi si chiede conferma:
+ * e' un'azione che si vede su Notion.
+ */
+const toggleNotion = () => {
+    const spegnimento = props.notion.sync_enabled;
+
+    if (
+        spegnimento &&
+        !confirm(
+            'Disattivando la sincronizzazione, le pagine di questa azienda su Notion ' +
+                'vengono archiviate. Confermi?'
+        )
+    ) {
+        return;
+    }
+
+    router.post(
+        route('clients.notion.toggle', props.client.id),
+        { enabled: !spegnimento },
+        { preserveScroll: true }
+    );
+};
+
+const formatDate = (value) =>
+    value ? new Date(`${value}T00:00:00`).toLocaleDateString('it-IT') : null;
 
 const remove = () => {
     if (confirm('Confermi l\'eliminazione del cliente?')) {
@@ -129,6 +170,101 @@ const formatCurrency = (value) => {
                             </tbody>
                         </table>
                     </div>
+                </div>
+
+                <!-- Note interne -->
+                <div class="rounded bg-white p-6 shadow">
+                    <div class="mb-4 flex flex-wrap items-center justify-between gap-2">
+                        <h3 class="text-base font-semibold text-gray-900">Note interne</h3>
+                        <span class="text-sm text-gray-500">{{ internal_notes.length }} recenti</span>
+                    </div>
+
+                    <p
+                        v-if="internal_notes.length === 0"
+                        class="rounded border border-dashed border-gray-300 p-4 text-sm text-gray-600"
+                    >
+                        Nessuna nota. I verbali scritti in Notion arrivano qui con l&rsquo;import
+                        notturno.
+                    </p>
+
+                    <ul v-else class="divide-y divide-gray-100">
+                        <li v-for="note in internal_notes" :key="note.id" class="py-3">
+                            <div class="flex flex-wrap items-baseline justify-between gap-2">
+                                <span class="text-sm font-medium text-gray-900">{{ note.title }}</span>
+                                <span class="text-xs text-gray-500">
+                                    <span v-if="formatDate(note.occurred_on)">
+                                        {{ formatDate(note.occurred_on) }} ·
+                                    </span>
+                                    {{ note.source_label }}
+                                    <span v-if="note.author_name"> · {{ note.author_name }}</span>
+                                </span>
+                            </div>
+
+                            <p
+                                v-if="note.body"
+                                class="mt-1 whitespace-pre-line text-sm text-gray-700"
+                            >{{ note.body }}</p>
+
+                            <!--
+                                Il collegamento alla pagina d'origine.
+
+                                Una nota importata non si modifica qui: il
+                                prossimo import la sovrascriverebbe, e un
+                                testo che scompare senza spiegazione fa
+                                smettere di fidarsi dello strumento. Si
+                                modifica dove e' nata.
+                            -->
+                            <a
+                                v-if="note.external_url"
+                                :href="note.external_url"
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                class="mt-1 inline-block text-xs text-blue-600 hover:underline"
+                            >
+                                Apri in Notion per modificarla &rarr;
+                            </a>
+                        </li>
+                    </ul>
+                </div>
+
+                <!-- Sincronizzazione Notion -->
+                <div v-if="notion.available" class="rounded bg-white p-6 shadow">
+                    <div class="flex flex-wrap items-start justify-between gap-3">
+                        <div>
+                            <h3 class="text-base font-semibold text-gray-900">
+                                Sincronizzazione con Notion
+                            </h3>
+                            <p class="mt-1 max-w-2xl text-sm text-gray-600">
+                                Se attiva, su Notion vanno <strong>metadati operativi e un
+                                link</strong>: pratiche, scadenze, azioni, anagrafica essenziale.
+                                Mai documenti, fatture, bilanci, dati personali o analisi AI.
+                            </p>
+                        </div>
+                        <span
+                            class="rounded-full px-3 py-1 text-xs font-medium"
+                            :class="
+                                notion.sync_enabled
+                                    ? 'bg-emerald-50 text-emerald-700'
+                                    : 'bg-gray-100 text-gray-600'
+                            "
+                        >
+                            {{ notion.sync_enabled ? 'Attiva' : 'Spenta' }}
+                        </span>
+                    </div>
+
+                    <button
+                        v-if="notion.can_toggle"
+                        type="button"
+                        class="mt-4 rounded border px-4 py-2 text-sm font-medium"
+                        :class="
+                            notion.sync_enabled
+                                ? 'border-gray-300 text-gray-700 hover:bg-gray-50'
+                                : 'border-transparent bg-indigo-600 text-white hover:bg-indigo-700'
+                        "
+                        @click="toggleNotion"
+                    >
+                        {{ notion.sync_enabled ? 'Disattiva' : 'Attiva' }}
+                    </button>
                 </div>
             </div>
         </div>

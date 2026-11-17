@@ -91,6 +91,20 @@ Schedule::command('fianca:sync-notion')
     ->withoutOverlapping();
 
 /*
+ * Notion in entrata: note di riunione e anagrafiche.
+ *
+ * Dopo l'uscita e non prima: l'import delle note riconosce il cliente anche
+ * dalla relazione verso la *nostra* pagina su Notion, e quella pagina la crea
+ * il riallineamento in uscita.
+ *
+ * In entrata non ci sono eventi — Notion non avvisa quando qualcuno scrive —
+ * quindi questo comando e' l'unico modo in cui i dati arrivano.
+ */
+Schedule::command('fianca:import-notion')
+    ->dailyAt('02:50')
+    ->withoutOverlapping();
+
+/*
  * Abbinamento bisogni / bandi.
  *
  * Settimanale e non giornaliero: i bandi aperti cambiano con quella cadenza,

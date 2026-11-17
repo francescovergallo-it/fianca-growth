@@ -18,6 +18,12 @@ const props = defineProps({
     syncedClients: { type: Array, default: () => [] },
     stats: { type: Object, required: true },
     errors: { type: Array, default: () => [] },
+    // `inbound` e non `import`: `import` e' una parola riservata di
+    // JavaScript, e nel template `import.attention` non compila.
+    inbound: {
+        type: Object,
+        default: () => ({ last_run_at: null, attention: [], counts: {} }),
+    },
     testResult: { type: Object, default: null },
 });
 
@@ -40,6 +46,17 @@ const testDatabase = (target) =>
 const retry = () => router.post(route('settings.integrations.retry'), {}, { preserveScroll: true });
 
 const syncNow = () => router.post(route('settings.integrations.sync'), {}, { preserveScroll: true });
+
+const importNow = () =>
+    router.post(route('settings.integrations.import'), {}, { preserveScroll: true });
+
+// Almeno una delle due direzioni in entrata e' configurata.
+const inboundReady = computed(() =>
+    props.notion.databases.some(
+        (database) =>
+            database.configured && ['meeting_notes', 'crm'].includes(database.key)
+    )
+);
 
 // Pronta a funzionare: attiva, token presente e almeno una destinazione.
 const ready = computed(
@@ -270,6 +287,120 @@ const ready = computed(
                         Il riallineamento completo gira ogni notte alle 02:30. Gli aggiornamenti
                         singoli partono quando cambia qualcosa.
                     </p>
+                </section>
+
+                <!-- In entrata -->
+                <section class="rounded-lg bg-white p-5 shadow-sm">
+                    <h3 class="font-semibold text-gray-900">In entrata, da Notion</h3>
+                    <p class="mt-1 text-sm text-gray-600">
+                        Le <strong>note di riunione</strong> scritte in Notion diventano note
+                        interne sulla scheda dell&rsquo;azienda. Le <strong>anagrafiche</strong>
+                        creano le schede che non esistono e
+                        <strong>non modificano mai quelle esistenti</strong>: dove i dati
+                        divergono, le differenze si leggono qui e si decide a mano.
+                    </p>
+
+                    <dl class="mt-4 grid gap-4 text-sm sm:grid-cols-3">
+                        <div>
+                            <dt class="text-xs uppercase tracking-wide text-gray-500">
+                                Note importate
+                            </dt>
+                            <dd class="mt-1 text-lg font-semibold text-gray-900">
+                                {{ inbound.counts.notes_imported ?? 0 }}
+                            </dd>
+                        </div>
+                        <div>
+                            <dt class="text-xs uppercase tracking-wide text-gray-500">
+                                Da decidere
+                            </dt>
+                            <dd
+                                class="mt-1 text-lg font-semibold"
+                                :class="
+                                    (inbound.counts.attention ?? 0) > 0
+                                        ? 'text-amber-700'
+                                        : 'text-gray-900'
+                                "
+                            >
+                                {{ inbound.counts.attention ?? 0 }}
+                            </dd>
+                        </div>
+                        <div>
+                            <dt class="text-xs uppercase tracking-wide text-gray-500">
+                                Ultimo import
+                            </dt>
+                            <dd class="mt-1 text-sm text-gray-900">
+                                {{ formatDateTime(inbound.last_run_at) }}
+                            </dd>
+                        </div>
+                    </dl>
+
+                    <button
+                        type="button"
+                        :disabled="!ready || !inboundReady"
+                        class="mt-4 rounded border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50"
+                        @click="importNow"
+                    >
+                        Importa adesso
+                    </button>
+
+                    <p class="mt-3 text-xs text-gray-500">
+                        L&rsquo;import automatico gira ogni notte alle 02:50, dopo il
+                        riallineamento in uscita.
+                    </p>
+                </section>
+
+                <!--
+                    Le righe che chiedono una decisione.
+
+                    Separate dal resto perche' «gia' allineato» non chiede
+                    niente a nessuno: mescolarle nasconderebbe le tre che
+                    contano fra duecento che non contano.
+                -->
+                <section
+                    v-if="inbound.attention.length"
+                    class="rounded-lg border-2 border-amber-300 bg-white p-5 shadow-sm"
+                >
+                    <h3 class="font-semibold text-amber-900">
+                        Da decidere ({{ inbound.attention.length }})
+                    </h3>
+
+                    <p class="mt-2 text-sm text-gray-700">
+                        Niente di tutto questo e&rsquo; stato applicato. Le differenze
+                        sull&rsquo;anagrafica si valutano e si scrivono a mano sulla scheda, se
+                        vanno recepite; le righe non importate dicono cosa sistemare in Notion.
+                    </p>
+
+                    <ul class="mt-4 divide-y divide-gray-100">
+                        <li v-for="row in inbound.attention" :key="row.id" class="py-3 text-sm">
+                            <div class="flex flex-wrap items-baseline justify-between gap-2">
+                                <span class="font-medium text-gray-900">
+                                    {{ row.subject || 'Riga senza titolo' }}
+                                </span>
+                                <span class="text-xs text-gray-500">
+                                    {{ row.target }} ·
+                                    <span
+                                        :class="
+                                            row.is_difference
+                                                ? 'font-medium text-amber-700'
+                                                : 'text-gray-500'
+                                        "
+                                        >{{ row.outcome }}</span
+                                    >
+                                    · {{ formatDateTime(row.imported_at) }}
+                                </span>
+                            </div>
+
+                            <p class="mt-1 whitespace-pre-line text-gray-700">{{ row.detail }}</p>
+
+                            <Link
+                                v-if="row.client_id"
+                                :href="route('clients.show', row.client_id)"
+                                class="mt-1 inline-block text-xs text-indigo-600 hover:underline"
+                            >
+                                Apri {{ row.client_name || 'la scheda azienda' }} &rarr;
+                            </Link>
+                        </li>
+                    </ul>
                 </section>
 
                 <!-- Errori -->
