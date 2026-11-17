@@ -1,0 +1,391 @@
+# Checklist di go-live
+
+> **Questa fase non è stata eseguita.** Sono stati preparati file,
+> configurazione e codice perché il passaggio in produzione sia una
+> configurazione e non un rifacimento. L'infrastruttura dell'hub FIANCA va
+> analizzata a parte.
+
+Legenda: **[pronto]** c'è, va solo configurato · **[da fare]** richiede
+lavoro · **[da decidere]** serve una decisione del committente.
+
+---
+
+## 1. `.env` di produzione — [pronto]
+
+`.env.production.example` contiene tutte le chiavi con i valori di
+produzione e i segreti come `<da-impostare>`. Le righe marcate `[CHECK]` sono
+verificate da `scripts/deploy-check.sh --production`, che **fallisce** se non
+sono rispettate.
+
+Lo script controlla:
+
+| Cosa | Perché fallisce il deploy |
+| --- | --- |
+| `APP_ENV=production` | — |
+| `APP_DEBUG=false` | Uno stack trace mostra query, percorsi e valori |
+| `APP_URL` in https | Senza, i link assoluti nelle email escono in http |
+| Nessuna `*_SSL_VERIFY=false` | La verifica del certificato è sempre attiva |
+| `FIANCA_REGISTRATION_ENABLED=false` | Gli utenti nascono da un admin o da un invito |
+| `FIANCA_ADMIN_PASSWORD` vuota | La default era in codice: è nella storia di git |
+| `SESSION_SECURE_COOKIE=true` | Il cookie non deve partire in chiaro |
+| `SESSION_ENCRYPT=true` | — |
+| `SESSION_SAME_SITE` ≠ `strict` | `strict` rompe il ritorno dall'OAuth Google |
+| `LOG_LEVEL` ≠ `debug`/`info` | A quei livelli i log contengono dati dei clienti |
+| `SECURITY_TRUSTED_PROXIES` ≠ `*` | `*` permette a chiunque di falsificare il proprio IP |
+| `DB_CONNECTION` non SQLite | — |
+| `QUEUE_CONNECTION` ≠ `sync` | Con `sync` i job AI e Drive girano nella richiesta web e vanno in timeout |
+| Pagine di errore presenti | — |
+
+### MariaDB — [da fare]
+
+Le migrazioni non sono mai girate su MariaDB. **Prima del primo deploy**:
+
+```bash
+php artisan migrate --pretend     # ispeziona l'SQL generato
+php artisan migrate               # su un database vuoto di prova
+```
+
+I punti a rischio: le colonne `enum` (SQLite le accetta come `varchar` con
+CHECK, MariaDB le crea come tipo nativo), le colonne `json`, e gli indici
+compositi sulle colonne lunghe — MariaDB ha un limite sulla lunghezza della
+chiave che SQLite non ha.
+
+---
+
+## 2. Token Google fuori dal frontend — [pronto]
+
+`HandleInertiaRequests::share()` usa un'**allowlist** esplicita: `id`, `name`,
+`email`, `role`, `role_label`, `client_id`, `client_sub_role`,
+`must_change_password`, `email_digest_enabled`, più il booleano
+`google_workspace_connected`. Il modello `User` intero non arriva mai al
+frontend.
+
+`google_workspace_token` è fra gli attributi `#[Hidden]` del modello, insieme
+a `password` e `remember_token`.
+
+---
+
+## 3. Autenticazione a due fattori — [da decidere]
+
+**Non implementata.** La specifica chiedeva di valutare e proporre; questa è
+la proposta.
+
+### Proposta: implementazione leggera, non Fortify
+
+**Perché non Laravel Fortify.** Fortify porta il proprio scaffolding di
+autenticazione: rotte di login, registrazione, reset password, conferma
+password. La piattaforma usa già Breeze con rotte personalizzate, la
+registrazione pubblica è disattivata, e c'è `ForcePasswordChange` che
+intercetta la navigazione. Installare Fortify significherebbe disattivare
+metà delle sue funzioni e riconciliare due sistemi di autenticazione che si
+sovrappongono: più codice da capire, non meno.
+
+**Cosa serve davvero**, in concreto:
+
+1. tre colonne su `users`: `two_factor_secret` (cifrata),
+   `two_factor_confirmed_at`, `two_factor_recovery_codes` (cifrati);
+2. `pragmarx/google2fa` (o `spomky-labs/otphp`) per generare e verificare il
+   TOTP — è l'unica dipendenza nuova, ~200 righe di libreria;
+3. un middleware `EnsureTwoFactor`, gemello di `ForcePasswordChange`: se
+   l'utente ha il 2FA attivo e la sessione non è stata confermata, dirotta
+   sulla pagina del codice;
+4. una pagina di attivazione (QR + codice di conferma) e una di verifica al
+   login;
+5. **codici di recupero**, monouso, scaricabili una volta sola.
+
+**Stima:** 1-2 giorni, test compresi.
+
+### Tre decisioni che spettano al committente
+
+- **Obbligatorio per admin ed editor?** La specifica dice sì. Conseguenza
+  pratica: se chi ha l'unico account admin perde il telefono e i codici di
+  recupero, l'unico modo di rientrare è un comando artisan sul server. Va
+  previsto `php artisan fianca:disable-2fa <email>`, e va sapere che esiste.
+- **Facoltativo per i clienti.** Un cliente che si blocca fuori dall'Area
+  Cliente telefona allo studio, e lo studio deve poterlo sbloccare: serve un
+  comando o un pulsante nel pannello utenti.
+- **Durata della conferma.** Chiedere il codice a ogni accesso è sicuro e
+  fastidioso; ricordarlo per 30 giorni con un cookie è comodo e riduce il
+  2FA a una formalità. Proposta: **per sessione** — cioè a ogni nuovo login,
+  senza cookie "ricordami".
+
+---
+
+## 4. Header di sicurezza — [pronto]
+
+`App\Http\Middleware\SecurityHeaders`, configurato in `config/security.php`.
+Venti test in `Security/SecurityHeadersTest`.
+
+**Sempre attivi**, anche in sviluppo: `X-Content-Type-Options: nosniff`,
+`X-Frame-Options: DENY`, `Referrer-Policy`, `Permissions-Policy`. Non possono
+rompere niente: non dicono al browser cosa caricare, gli dicono cosa non fare
+con quello che ha già.
+
+**HSTS**: solo su HTTPS, un anno, `includeSubDomains`. `preload` **spento**:
+mette il dominio in un elenco compilato dentro i browser e togliersi richiede
+mesi — si attiva dopo settimane di HTTPS stabile, non al primo deploy.
+
+**CSP**: spenta per default, e il percorso è in **due passi**.
+
+```
+1. SECURITY_CSP_ENABLED=true   SECURITY_CSP_REPORT_ONLY=true
+   → il browser segnala le violazioni e non blocca niente
+2. SECURITY_CSP_REPORT_ONLY=false
+   → la policy entra in vigore
+```
+
+Saltare il primo passo significa scoprire in produzione quale risorsa
+mancava, con la pagina bianca davanti a un cliente. Una CSP sbagliata non
+degrada: rompe.
+
+`script-src` usa un **nonce per richiesta** invece di `'unsafe-inline'`,
+perché `@routes` di Ziggy emette uno script inline. C'è un test che verifica
+che il nonce nella policy sia lo stesso della pagina: se divergessero, con la
+policy vincolante ogni link della piattaforma smetterebbe di funzionare.
+
+`style-src` mantiene `'unsafe-inline'`: i componenti Vue impostano `style`
+inline sugli elementi (le barre di avanzamento del cruscotto e della
+bussola). Togliere l'eccezione richiederebbe di riscriverle con classi
+calcolate, e lo stile inline non esegue codice.
+
+---
+
+## 5. HTTPS e proxy — [pronto]
+
+`AppServiceProvider::configureProxiesAndHttps()`:
+
+- `URL::forceScheme('https')` quando `APP_URL` è https, o forzato da
+  `SECURITY_FORCE_HTTPS` (in staging dietro proxy `APP_URL` può differire da
+  quello che vede il browser);
+- `TrustProxies::at()` da `SECURITY_TRUSTED_PROXIES`, **vuoto per default**.
+
+Il codice sta nel provider e non in `bootstrap/app.php` perché dentro
+`withMiddleware()` la configurazione non è ancora caricata: `config()`
+solleva, e `env()` a quel punto sembrerebbe funzionare per poi restituire
+null con la config in cache — cioè esattamente in produzione.
+
+Il redirect da http a https lo fa il reverse proxy, non l'applicazione.
+
+---
+
+## 6. Dipendenze — [pronto]
+
+**Fatto il 17/11/2026.** Prima dell'aggiornamento: 69 advisory PHP (1
+critica, 23 alte) su 14 pacchetti, e 15 npm (2 critiche, 10 alte).
+
+```bash
+composer audit   # No security vulnerability advisories found.
+npm audit        # found 0 vulnerabilities
+```
+
+Aggiornati: `league/commonmark`, `phpoffice/phpspreadsheet`,
+`guzzlehttp/guzzle`, `guzzlehttp/psr7`, `laravel/framework`, `dompdf/dompdf`,
+`phpseclib/phpseclib`, `league/flysystem` e le loro dipendenze; lato npm
+`vite` e `launch-editor`.
+
+Suite verde dopo l'aggiornamento (774 test). PHPStan è **sceso** da 86 a 80
+errori: gli stub di tipo aggiornati hanno risolto i 6 errori che restavano in
+`AdminUserSeeder`.
+
+Da rifare prima di ogni deploy: gli advisory escono continuamente.
+
+---
+
+## 7. Backup — [pronto il codice, da fare la prova]
+
+`scripts/backup.sh` fa il dump del database e l'archivio dello storage
+privato, ruota a 30 giorni e sincronizza offsite se `BACKUP_OFFSITE_TARGET` è
+impostato.
+
+```cron
+0 2 * * *  cd /var/www/fianca && BACKUP_OFFSITE_TARGET=remote:fianca ./scripts/backup.sh
+```
+
+Tre scelte dentro lo script che vale la pena conoscere:
+
+- **dump e non copia del file.** Copiare un database mentre il server scrive
+  produce un file incoerente: sembra un backup, si ripristina senza errori, e
+  dentro ha una transazione a metà. `--single-transaction` legge uno snapshot
+  coerente senza bloccare le scritture;
+- **lo storage va insieme al database.** Il database contiene i *percorsi* dei
+  documenti, non i documenti. Ripristinare solo il database dà una
+  piattaforma in cui ogni download restituisce «file non trovato»: è lo
+  scenario peggiore, perché sembra funzionare;
+- **le credenziali Google sono escluse.** Un archivio che contiene i dati dei
+  clienti *e* la chiave per leggerli dal Drive è un singolo file che
+  compromette tutto. Vanno conservate a parte, in un gestore di segreti.
+
+### La prova di ripristino — [da fare]
+
+**RPO 24 ore** (backup giornaliero: nel caso peggiore si perde una giornata).
+**RTO: ignoto finché non si prova**, e un RTO ignoto non è un RTO.
+
+La prova da fare e documentare, una volta:
+
+1. su una macchina pulita, `composer install --no-dev && npm ci && npm run build`;
+2. ripristinare il dump su un database vuoto;
+3. scompattare l'archivio dello storage;
+4. `.env` dai segreti conservati a parte, **con una `APP_KEY` identica a
+   quella di produzione** — senza, `google_workspace_token` e i segreti in
+   `app_settings` non si decifrano e il ripristino è incompleto senza
+   nessun errore;
+5. `php artisan migrate --pretend` deve dire che non c'è niente da fare;
+6. aprire una pratica, scaricare un documento del cliente, verificare che il
+   file arrivi;
+7. **misurare il tempo** e scriverlo qui.
+
+Il punto 4 è quello che fa fallire i ripristini: si scopre mesi dopo, quando
+serve.
+
+---
+
+## 8. Pagine di errore — [pronto]
+
+`resources/views/errors/`: 403, 404, 419, 429, 500, 503, su un layout comune.
+
+Niente stack trace, niente nome di classe, niente percorso di file. HTML e CSS
+**inline, senza Inertia e senza Vue**: una pagina di errore deve rendersi
+anche quando il manifest degli asset non c'è o il server applicativo è in
+difficoltà. C'è un test che verifica che non contengano `/build/`.
+
+Il 403 dice «questa pagina non è per te» e **non nomina la risorsa**:
+confermare che esiste è già un'informazione. Il 404 copre due casi che
+l'utente non deve distinguere — la pagina non c'è, oppure c'è e riguarda
+un'altra azienda.
+
+---
+
+## 9. Monitoraggio — [da fare]
+
+Il codice registra già quello che serve; manca chi lo guarda.
+
+**C'è già:**
+
+- `storage/logs/laravel-*.log`, canale `daily`, livello `warning` in
+  produzione;
+- `audit_logs` — accessi, cambi di ruolo, download di documenti,
+  pubblicazione di testi legali, con `isSecuritySensitive()` che marca le
+  azioni da tenere d'occhio;
+- `ai_interactions` — ogni chiamata AI con prompt mascherato, token, durata,
+  esito;
+- `/up` — health check di Laravel.
+
+**Da configurare sul server:**
+
+- alert su 5xx: il modo più semplice è un `Log::channel('slack')` o una mail
+  sul canale `critical`;
+- alert su login falliti ripetuti: `audit_logs` registra già
+  `LoginFailed`; serve una query schedulata che conti per IP e avvisi;
+- il **worker della coda** sotto Supervisor o systemd, con `autorestart=true`.
+  È il punto più facile da dimenticare: senza worker i job restano in tabella
+  e non succede niente — nessun errore, nessuna elaborazione AI, nessuna
+  visura importata;
+- rotazione dei log (il canale `daily` tiene 14 file per default);
+- `php artisan schedule:run` ogni minuto da cron. Senza, i nove comandi
+  schedulati non girano mai: avvisi, notifiche, riepiloghi, retention AI.
+
+---
+
+## 10. Cache e link — [pronto]
+
+In `scripts/deploy.sh`:
+
+```bash
+php artisan config:cache
+php artisan route:cache
+php artisan view:cache
+php artisan event:cache
+```
+
+**`storage:link` NON serve** e non va fatto: i documenti dei clienti stanno su
+`storage/app/private` e si scaricano da un controller che registra l'accesso.
+Un symlink da `public/storage` li renderebbe scaricabili senza passare da
+nessun controllo.
+
+Da ricordare: con la configurazione in cache, `env()` fuori da `config/`
+restituisce `null`. Il test di Larastan
+`larastan.noEnvCallsOutsideOfConfig` lo presidia.
+
+---
+
+## 11. Multi-tenant — [da decidere]
+
+`FIANCA_TENANCY_ENFORCED=false`. Da attivare **solo** se la piattaforma serve
+più studi: accende un global scope su `tenant_id` per clienti, commesse,
+fasi, ore e interazioni AI. I test coprono entrambi gli stati.
+
+Se si attiva dopo che ci sono già dati, va verificato che tutte le righe
+esistenti abbiano `tenant_id = 'default'`.
+
+---
+
+## 12. Drive condiviso — [da fare]
+
+**Non implementato**, ed è il punto più grosso che resta. Oggi il service
+account **impersona** `francescovergallo@pan4a.it`
+(`GOOGLE_DRIVE_IMPERSONATED_USER`): i file stanno nel Drive personale di una
+persona, e il giorno in cui quell'account cambia o viene disattivato la
+piattaforma perde l'accesso a tutti i documenti.
+
+Cosa serve, come da specifica:
+
+1. config `GOOGLE_DRIVE_SHARED_DRIVE_ID`. Quando è impostata: `corpora=drive`
+   + `driveId` nelle ricerche, `supportsAllDrives=true` e
+   `includeItemsFromAllDrives=true` su tutte le chiamate, **senza
+   impersonazione**;
+2. se `GOOGLE_DRIVE_IMPERSONATED_USER` è vuoto, il client Google **non** deve
+   chiamare `setSubject()` — oggi lo chiama in tre punti
+   (`GoogleDriveBrowser`, `GoogleDriveUploader`, `GoogleDriveVisuraFetcher`);
+3. `GoogleDriveBrowser` deve mostrare come radice **solo** il Drive
+   condiviso, mai l'intero Drive personale;
+4. comando `php artisan fianca:drive-check` che verifica l'accesso e segnala
+   gli ID di cartelle o file salvati nel database che non sono più
+   raggiungibili;
+5. migrazione dei file esistenti nel Drive condiviso (operazione manuale lato
+   Google) e rimozione di `GOOGLE_DRIVE_IMPERSONATED_USER`.
+
+`supportsAllDrives=true` c'è già in alcune chiamate, quindi il lavoro è
+parziale e non da zero. Stima: mezza giornata per il codice, più la
+migrazione dei file.
+
+---
+
+## 13. Script di deploy — [pronto]
+
+`scripts/deploy.sh` e `scripts/deploy-check.sh` (più le varianti `.ps1` per
+Windows). `deploy-check --production` fallisce sui controlli del punto 1.
+
+---
+
+## Prima del primo accesso: le tre cose a carico del committente
+
+1. **Cambiare la password admin.** La default (`Pan4aAdmin!2026`) era in
+   codice e in `.env.example`: è nella **storia di git** e va considerata
+   pubblica.
+2. **Scrivere e pubblicare l'informativa privacy** da *Configurazioni → Testi
+   dell'Area Cliente*. Finché non c'è, il gate della presa d'atto non si
+   accende e nessun testo segnaposto viene mostrato come informativa — ma i
+   clienti non hanno l'informativa in piattaforma.
+3. **Validare il seeder MiniPIA con Serena.** Contiene percentuali non
+   verificate ed è escluso dal seed di default: le righe sono marcate
+   `// DA VALIDARE CON SERENA`.
+
+---
+
+## Riepilogo
+
+| # | Voce | Stato |
+| --- | --- | --- |
+| 1 | `.env` di produzione | pronto · migrazioni su MariaDB da provare |
+| 2 | Token Google fuori dal frontend | pronto |
+| 3 | Autenticazione a due fattori | **da decidere** (proposta sopra) |
+| 4 | Header di sicurezza e CSP | pronto |
+| 5 | HTTPS e proxy fidati | pronto |
+| 6 | Dipendenze senza vulnerabilità | pronto (fatto il 17/11/2026) |
+| 7 | Backup | script pronto · **prova di ripristino da fare** |
+| 8 | Pagine di errore | pronto |
+| 9 | Monitoraggio e worker | **da configurare sul server** |
+| 10 | Cache di config/rotte/viste | pronto |
+| 11 | Multi-tenant | da decidere |
+| 12 | Drive condiviso | **da fare** |
+| 13 | Script di deploy | pronto |

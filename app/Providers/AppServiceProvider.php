@@ -26,8 +26,10 @@ use Illuminate\Auth\Events\Lockout;
 use Illuminate\Auth\Events\Login;
 use Illuminate\Auth\Events\Logout;
 use Illuminate\Auth\Events\PasswordReset;
+use Illuminate\Http\Middleware\TrustProxies;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Facades\Vite;
 use Illuminate\Support\ServiceProvider;
 
@@ -80,6 +82,7 @@ class AppServiceProvider extends ServiceProvider
         });
 
         $this->registerAuditListeners();
+        $this->configureProxiesAndHttps();
 
         Gate::policy(Client::class, ClientPolicy::class);
         Gate::policy(ClientDocument::class, ClientDocumentPolicy::class);
@@ -107,5 +110,56 @@ class AppServiceProvider extends ServiceProvider
         Event::listen(Failed::class, [RecordAuthenticationAudit::class, 'handleFailed']);
         Event::listen(Lockout::class, [RecordAuthenticationAudit::class, 'handleLockout']);
         Event::listen(PasswordReset::class, [RecordAuthenticationAudit::class, 'handlePasswordReset']);
+    }
+
+    /**
+     * Proxy fidati e HTTPS forzato.
+     *
+     * Qui e non in `bootstrap/app.php`: dentro `withMiddleware()` la
+     * configurazione non e' ancora caricata, e leggere `env()` a quel punto
+     * sembrerebbe funzionare per poi restituire null con la config in cache,
+     * cioe' esattamente in produzione.
+     */
+    private function configureProxiesAndHttps(): void
+    {
+        /*
+         * Proxy di cui fidarsi per X-Forwarded-*.
+         *
+         * Vuoto = nessuno, ed e' il default sicuro. Dietro un reverse proxy
+         * va impostato, altrimenti Laravel vede l'IP del proxy come IP del
+         * client e il rate limit per IP diventa un rate limit globale.
+         *
+         * In produzione si indica l'IP del proxy, non `*`: `*` significa
+         * fidarsi di chiunque dichiari un X-Forwarded-For, cioe' permettere a
+         * chiunque di falsificare il proprio IP.
+         */
+        $proxies = config('security.trusted_proxies');
+
+        if (filled($proxies)) {
+            TrustProxies::at(
+                $proxies === '*' ? '*' : array_map('trim', explode(',', (string) $proxies))
+            );
+        }
+
+        /*
+         * HTTPS negli URL generati.
+         *
+         * Senza, dietro un proxy che termina il TLS i link assoluti nelle
+         * email escono in http, e un cliente che clicca viene reindirizzato
+         * perdendo la sessione.
+         *
+         * Il default segue APP_URL; `security.force_https` lo forza, perche'
+         * in staging APP_URL puo' essere diverso da quello che vede il
+         * browser.
+         */
+        $force = config('security.force_https');
+
+        if ($force === null) {
+            $force = str_starts_with((string) config('app.url'), 'https://');
+        }
+
+        if (filter_var($force, FILTER_VALIDATE_BOOLEAN)) {
+            URL::forceScheme('https');
+        }
     }
 }

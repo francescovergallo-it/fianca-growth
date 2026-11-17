@@ -6,6 +6,7 @@ use App\Http\Middleware\EnsureUserIsActivated;
 use App\Http\Middleware\EnsureUserRole;
 use App\Http\Middleware\ForcePasswordChange;
 use App\Http\Middleware\HandleInertiaRequests;
+use App\Http\Middleware\SecurityHeaders;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -23,7 +24,19 @@ return Application::configure(basePath: dirname(__DIR__))
             AddLinkHeadersForPreloadedAssets::class,
             EnsureUserIsActivated::class,
             ForcePasswordChange::class,
+            // Header di sicurezza. Ultimo: deve vedere la risposta finale,
+            // comprese quelle prodotte dagli altri middleware.
+            SecurityHeaders::class,
         ]);
+
+        /*
+         * I proxy fidati e il forzamento di HTTPS stanno in
+         * AppServiceProvider::boot(), non qui: dentro withMiddleware() la
+         * configurazione non e' ancora caricata, e `config()` solleva.
+         * Leggere `env()` a questo punto sembrerebbe funzionare e poi
+         * restituirebbe null con la config in cache, cioe' esattamente in
+         * produzione.
+         */
 
         $middleware->alias([
             'role' => EnsureUserRole::class,

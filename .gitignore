@@ -21,6 +21,7 @@
 /public/storage
 /storage/*.key
 /storage/app/private/google/*.json
+/storage/backups
 /storage/pail
 /vendor
 _ide_helper.php

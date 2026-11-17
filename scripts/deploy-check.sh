@@ -94,8 +94,54 @@ if [ "$PRODUCTION" = true ]; then
     *) echo "SESSION_ENCRYPT deve essere true in produzione"; exit 1 ;;
   esac
 
+  # Cookie SameSite. 'strict' romperebbe il ritorno dall'OAuth Google.
+  case "$(printf '%s' "${SESSION_SAME_SITE:-lax}" | tr '[:upper:]' '[:lower:]')" in
+    lax|none) ;;
+    strict) echo "SESSION_SAME_SITE=strict rompe il ritorno dall'OAuth Google: usa 'lax'"; exit 1 ;;
+    *) echo "SESSION_SAME_SITE non valido: '${SESSION_SAME_SITE:-vuoto}'"; exit 1 ;;
+  esac
+
+  # Il livello di log: a 'debug' i log contengono i parametri delle query,
+  # cioe' dati dei clienti, e crescono fino a riempire il disco.
+  case "$(printf '%s' "${LOG_LEVEL:-}" | tr '[:upper:]' '[:lower:]')" in
+    debug|info) echo "LOG_LEVEL='${LOG_LEVEL}' in produzione registra dati dei clienti: usa 'warning'"; exit 1 ;;
+  esac
+
+  # APP_URL in https: da li' si deduce il forzamento dello schema negli URL
+  # generati, e senza i link nelle email escono in http.
+  case "${APP_URL:-}" in
+    https://*) ;;
+    *) echo "APP_URL deve cominciare con https:// (trovato: '${APP_URL:-vuoto}')"; exit 1 ;;
+  esac
+
+  # Proxy fidati: '*' significa fidarsi di chiunque dichiari un
+  # X-Forwarded-For, cioe' permettere a chiunque di falsificare il proprio IP.
+  if [ "${SECURITY_TRUSTED_PROXIES:-}" = "*" ]; then
+    echo "SECURITY_TRUSTED_PROXIES='*' permette di falsificare l'IP del client: indica l'IP del proxy."
+    exit 1
+  fi
+
+  # Il database di produzione non e' SQLite.
+  case "${DB_CONNECTION:-}" in
+    mysql|mariadb|pgsql) ;;
+    *) echo "DB_CONNECTION='${DB_CONNECTION:-vuoto}' non e' adatto alla produzione"; exit 1 ;;
+  esac
+
+  # Un worker deve esistere, altrimenti i job AI e Drive restano in tabella
+  # e non succede niente — senza nessun errore visibile.
+  case "${QUEUE_CONNECTION:-}" in
+    database|redis|sqs) ;;
+    sync) echo "QUEUE_CONNECTION=sync esegue i job nella richiesta web: AI e Drive andrebbero in timeout"; exit 1 ;;
+    *) echo "QUEUE_CONNECTION='${QUEUE_CONNECTION:-vuoto}' non previsto"; exit 1 ;;
+  esac
+
   echo "    controlli di sicurezza superati"
 fi
+
+echo "==> Verifica pagine di errore"
+for codice in 403 404 419 429 500 503; do
+  [ -f "resources/views/errors/${codice}.blade.php" ]     || { echo "Pagina di errore mancante: ${codice}"; exit 1; }
+done
 
 echo "==> Verifica connessione DB"
 php artisan migrate:status >/dev/null

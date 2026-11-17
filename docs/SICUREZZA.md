@@ -152,20 +152,23 @@ da sé: va fatto dal profilo utente.
 Non eseguito in questa fase, per scelta: l'infrastruttura verrà analizzata a
 parte. Il codice è però già predisposto.
 
-| # | Da fare | Stato della predisposizione |
+La checklist completa, con le ragioni di ogni scelta, sta in
+**`docs/GO_LIVE.md`**. Qui il riepilogo aggiornato.
+
+| # | Da fare | Stato |
 |---|---|---|
-| 1 | `.env` di produzione (`APP_ENV`, `APP_DEBUG=false`, cookie di sessione protetti, MySQL/MariaDB, coda, SMTP) | `deploy-check --production` verifica tutto questo e **fallisce** se qualcosa non torna |
-| 2 | Verificare le migration su MariaDB (enum, json, indici) | Le migration della Fase 1 usano tipi portabili; `down()` implementato e provato |
-| 3 | Autenticazione a due fattori (TOTP) per admin ed editor | **Da fare.** Valutare Laravel Fortify |
-| 4 | Header di sicurezza (CSP, HSTS, X-Frame-Options, Referrer-Policy, Permissions-Policy) | **Da fare**: middleware dedicato |
-| 5 | HTTPS obbligatorio e trusted proxies | **Da fare** |
-| 6 | `composer audit` e `npm audit` puliti | **Da verificare** |
-| 7 | Backup giornaliero con ripristino provato (RPO ≤ 24h, RTO ≤ 4h) | **Da fare** |
-| 8 | Pagine di errore personalizzate (403/404/419/500) | **Da fare** |
-| 9 | Monitoraggio: alert su 5xx e login falliti ripetuti | I login falliti sono già in `audit_logs`: manca l'alert |
-| 10 | Documenti dei clienti su disco privato con download tracciato e URL firmati | Previsto in Fase 3.5; l'azione di audit `document.downloaded` esiste già |
-| 11 | Drive condiviso dedicato, rimozione dell'impersonazione | Previsto insieme alla Fase 3.5 |
-| 12 | Attivare `fianca.tenancy_enforced` se il prodotto serve più studi | Pronto e coperto da test |
+| 1 | `.env` di produzione | **pronto**: `.env.production.example` + `deploy-check --production` che fallisce sui valori sbagliati |
+| 2 | Verificare le migration su MariaDB (enum, json, indici) | **da fare**: non sono mai girate su MariaDB |
+| 3 | Autenticazione a due fattori (TOTP) | **da decidere**: proposta in `GO_LIVE.md` §3 (implementazione leggera, non Fortify, 1-2 giorni) |
+| 4 | Header di sicurezza e CSP | **pronto**: `SecurityHeaders` + `config/security.php`, 20 test. CSP spenta per default, percorso report-only → enforcing |
+| 5 | HTTPS obbligatorio e trusted proxies | **pronto**: `AppServiceProvider::configureProxiesAndHttps()` |
+| 6 | `composer audit` e `npm audit` puliti | **pronto** (17/11/2026): da 69 advisory PHP e 15 npm a zero |
+| 7 | Backup giornaliero con ripristino provato | **script pronto** (`scripts/backup.sh`); la **prova di ripristino resta da fare** |
+| 8 | Pagine di errore personalizzate | **pronto**: 403, 404, 419, 429, 500, 503 senza dettagli tecnici e senza dipendere dagli asset |
+| 9 | Monitoraggio: alert su 5xx e login falliti | **da configurare sul server**: i dati ci sono, manca chi li guarda. Compreso il **worker della coda** e `schedule:run` |
+| 10 | Documenti su disco privato con download tracciato | **fatto** in Fase 3.5 |
+| 11 | Drive condiviso dedicato, rimozione dell'impersonazione | **da fare**: è il punto più grosso che resta (`GO_LIVE.md` §12) |
+| 12 | Attivare `fianca.tenancy_enforced` se serve a più studi | pronto e coperto da test |
 
 ### Verifica pre-produzione
 
@@ -173,10 +176,17 @@ parte. Il codice è però già predisposto.
 ./scripts/deploy-check.sh --production
 ```
 
-Fallisce se: `APP_ENV` non è `production`, `APP_DEBUG` è attivo, esiste una
-variabile `*_SSL_VERIFY` disattivata, la registrazione pubblica è attiva, la
-password admin è rimasta nel `.env`, oppure i cookie di sessione non sono
-protetti. Esiste anche la versione PowerShell (`deploy-check.ps1 -Production`).
+Fallisce se: `APP_ENV` non è `production`, `APP_DEBUG` è attivo, `APP_URL`
+non è https, esiste una variabile `*_SSL_VERIFY` disattivata, la
+registrazione pubblica è attiva, la password admin è rimasta nel `.env`, i
+cookie di sessione non sono protetti, `SESSION_SAME_SITE` è `strict` (rompe
+il ritorno dall'OAuth Google), `LOG_LEVEL` è `debug` o `info` (a quei livelli
+i log contengono dati dei clienti), `SECURITY_TRUSTED_PROXIES` è `*`
+(permetterebbe a chiunque di falsificare il proprio IP), il database è
+SQLite, la coda è `sync` (i job AI andrebbero in timeout nella richiesta web)
+o manca una pagina di errore.
+
+Esiste anche la versione PowerShell (`deploy-check.ps1 -Production`).
 
 ---
 
@@ -188,8 +198,10 @@ protetti. Esiste anche la versione PowerShell (`deploy-check.ps1 -Production`).
 - **Viewer e form di scrittura**: il viewer non ha i pulsanti di modifica
   dove `auth.can.manage` è usato, ma su alcune pagine (compliance,
   censimento) i form restano visibili e il rifiuto arriva dal server. È
-  corretto dal punto di vista della sicurezza, da sistemare nell'interfaccia
-  con la Fase 5.
+  corretto dal punto di vista della sicurezza — il controllo vincolante è
+  sempre lato server — e resta da sistemare nell'interfaccia di quelle due
+  pagine. Le pagine della finanza agevolata e il cruscotto nascondono i
+  comandi correttamente.
 - **Consenso AI e visure**: l'estrazione automatica alla creazione di un
   cliente non parte senza consenso. È il comportamento voluto, e
   l'interfaccia lo segnala.
