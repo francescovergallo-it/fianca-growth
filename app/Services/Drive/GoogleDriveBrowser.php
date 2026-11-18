@@ -15,9 +15,25 @@ class GoogleDriveBrowser
 {
     private const COMPUTERS_ROOT_ID = '__computers_root__';
 
+    public function __construct(private readonly GoogleDriveContext $context) {}
+
     public function browse(string $type = 'folder', ?string $parentId = null, ?User $user = null, string $source = 'my_drive'): array
     {
         if (! class_exists(Drive::class)) {
+            return [];
+        }
+
+        /*
+         * Con un Drive condiviso configurato, le origini del Drive personale
+         * non si navigano.
+         *
+         * «Condivisi con me» e «Il mio computer» sono concetti del Drive
+         * personale del service account, che e' vuoto: lasciarli navigabili
+         * produce tab sempre vuoti che sembrano un guasto. E permettere di
+         * SELEZIONARE una cartella fuori dal Drive condiviso rimetterebbe i
+         * documenti di un cliente nel posto da cui li stiamo togliendo.
+         */
+        if (! $this->context->allowsSource($source)) {
             return [];
         }
 
@@ -28,7 +44,11 @@ class GoogleDriveBrowser
             }
 
             $drive = new Drive($client);
-            $parent = $parentId && trim($parentId) !== '' ? trim($parentId) : 'root';
+
+            // `rootId()` e' il Drive condiviso quando c'e', altrimenti 'root'.
+            $parent = $parentId && trim($parentId) !== ''
+                ? trim($parentId)
+                : $this->context->rootId();
             $configuredBrowserRootFolderId = (string) config('services.google_drive.browser_root_folder_id', '');
             $folderQuery = "mimeType = 'application/vnd.google-apps.folder'";
             $folderShortcutQuery = "(mimeType = 'application/vnd.google-apps.shortcut' and shortcutDetails.targetMimeType = 'application/vnd.google-apps.folder')";
@@ -63,19 +83,18 @@ class GoogleDriveBrowser
                         : "(mimeType = 'application/vnd.google-apps.folder' or (mimeType = 'application/vnd.google-apps.shortcut' and shortcutDetails.targetMimeType = 'application/vnd.google-apps.folder'))"
                 );
             }
-            $options = [
+            $options = $this->context->listOptions([
                 'q' => $query,
                 'orderBy' => 'folder,name',
                 'pageSize' => 100,
-                'supportsAllDrives' => true,
-                'includeItemsFromAllDrives' => true,
                 'fields' => 'files(id,name,mimeType,webViewLink,parents,shortcutDetails(targetId,targetMimeType))',
-            ];
+            ]);
 
             $files = $drive->files->listFiles($options)->getFiles();
 
             // In root mostriamo anche "Condivisi con me" nel tab principale.
-            if ($parent === 'root' && $source === 'my_drive') {
+            // Non con un Drive condiviso: la' quel tab non e' navigabile.
+            if ($parent === 'root' && $source === 'my_drive' && ! $this->context->usesSharedDrive()) {
                 $sharedQuery = sprintf(
                     'sharedWithMe = true and trashed = false and %s',
                     $type === 'file'
@@ -114,8 +133,19 @@ class GoogleDriveBrowser
                 ->filter(fn (array $item): bool => $item['id'] !== '')
                 ->values();
 
-            // Nel tab dedicato (o nel tab principale) mostra i Drive condivisi in root.
-            if ($parent === 'root' && in_array($source, ['my_drive', 'shared_drives'], true)) {
+            /*
+             * L'elenco dei Drive condivisi, solo in modalita' Drive personale.
+             *
+             * Con `GOOGLE_DRIVE_SHARED_DRIVE_ID` impostato la navigazione
+             * parte GIA' dentro quel Drive: elencarlo qui lo mostrerebbe come
+             * figlio di se' stesso. E mostrare gli ALTRI Drive condivisi di cui
+             * il service account e' membro farebbe scegliere una cartella
+             * fuori dal perimetro dei documenti dei clienti — un caricamento
+             * finito nel posto sbagliato che nessuno nota.
+             */
+            if ($parent === 'root'
+                && ! $this->context->usesSharedDrive()
+                && in_array($source, ['my_drive', 'shared_drives'], true)) {
                 $sharedDrives = $drive->drives->listDrives([
                     'pageSize' => 100,
                     'fields' => 'drives(id,name)',
@@ -201,8 +231,9 @@ class GoogleDriveBrowser
             'verify' => $this->resolveSslVerify(),
         ]));
 
-        $subject = config('services.google_drive.impersonated_user');
-        if (is_string($subject) && $subject !== '') {
+        // Null con un Drive condiviso.
+        $subject = $this->context->impersonatedUser();
+        if ($subject !== null) {
             $client->setSubject($subject);
         }
 

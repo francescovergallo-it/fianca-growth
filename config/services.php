@@ -60,7 +60,31 @@ return [
 
     'google_drive' => [
         'service_account_credentials' => env('GOOGLE_DRIVE_SERVICE_ACCOUNT_CREDENTIALS'),
-        'impersonated_user' => env('GOOGLE_DRIVE_IMPERSONATED_USER', 'francescovergallo@pan4a.it'),
+
+        /*
+         * Drive condiviso: dove vivono i documenti dei clienti.
+         *
+         * Quando e' impostato, il service account accede come se' stesso in
+         * quanto membro del Drive, e l'impersonazione qui sotto viene
+         * ignorata. L'id comincia per `0A`: e' l'id del Drive, non di una
+         * cartella dentro.
+         *
+         * Con il Drive personale i file appartengono a una persona: il giorno
+         * in cui quell'account cambia o viene disattivato, la piattaforma
+         * perde l'accesso a tutti i documenti.
+         */
+        'shared_drive_id' => env('GOOGLE_DRIVE_SHARED_DRIVE_ID'),
+
+        /*
+         * Utente impersonato, solo in assenza di un Drive condiviso.
+         *
+         * Il default e' VUOTO di proposito. Prima valeva un indirizzo
+         * concreto: togliere la variabile dal `.env` non toglieva
+         * l'impersonazione, la riportava a quell'indirizzo — cioe' il
+         * passaggio al Drive condiviso sembrava fatto e non lo era.
+         */
+        'impersonated_user' => env('GOOGLE_DRIVE_IMPERSONATED_USER'),
+
         'browser_root_folder_id' => env('GOOGLE_DRIVE_BROWSER_ROOT_FOLDER_ID'),
     ],
 

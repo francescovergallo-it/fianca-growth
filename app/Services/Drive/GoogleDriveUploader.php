@@ -12,6 +12,8 @@ use Throwable;
 
 class GoogleDriveUploader
 {
+    public function __construct(private readonly GoogleDriveContext $context) {}
+
     public function uploadToFolder(string $folderId, UploadedFile $file): ?array
     {
         if (! class_exists(Drive::class) || $folderId === '') {
@@ -28,12 +30,19 @@ class GoogleDriveUploader
             'parents' => [$folderId],
         ]);
 
-        $created = $drive->files->create($driveFile, [
+        /*
+         * `supportsAllDrives` mancava qui.
+         *
+         * Senza, in un Drive condiviso la navigazione e il download
+         * funzionano e il CARICAMENTO risponde 404: l'errore si sarebbe visto
+         * dal primo cliente che allega una fattura, non in collaudo.
+         */
+        $created = $drive->files->create($driveFile, $this->context->fileOptions([
             'data' => file_get_contents($file->getRealPath()),
             'mimeType' => $file->getMimeType() ?: 'application/octet-stream',
             'uploadType' => 'multipart',
             'fields' => 'id,name,webViewLink',
-        ]);
+        ]));
 
         return [
             'id' => $created->id,
@@ -63,12 +72,12 @@ class GoogleDriveUploader
                 'parents' => [$folderId],
             ]);
 
-            $created = $drive->files->create($driveFile, [
+            $created = $drive->files->create($driveFile, $this->context->fileOptions([
                 'data' => $binaryContent,
                 'mimeType' => $mimeType,
                 'uploadType' => 'multipart',
                 'fields' => 'id,name,webViewLink',
-            ]);
+            ]));
 
             return [
                 'id' => $created->id,
@@ -106,8 +115,10 @@ class GoogleDriveUploader
             TlsVerification::guzzleOptions('google_workspace')
         ));
 
-        $subject = config('services.google_drive.impersonated_user');
-        if (is_string($subject) && $subject !== '') {
+        // `impersonatedUser()` restituisce null quando c'e' un Drive
+        // condiviso: la' il service account accede come se' stesso.
+        $subject = $this->context->impersonatedUser();
+        if ($subject !== null) {
             $client->setSubject($subject);
         }
 

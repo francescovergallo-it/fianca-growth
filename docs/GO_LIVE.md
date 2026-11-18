@@ -338,34 +338,71 @@ esistenti abbiano `tenant_id = 'default'`.
 
 ---
 
-## 12. Drive condiviso — [da fare]
+## 12. Drive condiviso — [codice pronto il 18/11/2026 · passaggio da fare]
 
-**Non implementato**, ed è il punto più grosso che resta. Oggi il service
-account **impersona** `francescovergallo@pan4a.it`
-(`GOOGLE_DRIVE_IMPERSONATED_USER`): i file stanno nel Drive personale di una
-persona, e il giorno in cui quell'account cambia o viene disattivato la
-piattaforma perde l'accesso a tutti i documenti.
+Il codice c'e'. Quello che resta sono **tre operazioni su Google**, perche' i
+file non si spostano da soli e gli id cambiano spostandoli.
 
-Cosa serve, come da specifica:
+### Com'e' oggi
 
-1. config `GOOGLE_DRIVE_SHARED_DRIVE_ID`. Quando è impostata: `corpora=drive`
-   + `driveId` nelle ricerche, `supportsAllDrives=true` e
-   `includeItemsFromAllDrives=true` su tutte le chiamate, **senza
-   impersonazione**;
-2. se `GOOGLE_DRIVE_IMPERSONATED_USER` è vuoto, il client Google **non** deve
-   chiamare `setSubject()` — oggi lo chiama in tre punti
-   (`GoogleDriveBrowser`, `GoogleDriveUploader`, `GoogleDriveVisuraFetcher`);
-3. `GoogleDriveBrowser` deve mostrare come radice **solo** il Drive
-   condiviso, mai l'intero Drive personale;
-4. comando `php artisan fianca:drive-check` che verifica l'accesso e segnala
-   gli ID di cartelle o file salvati nel database che non sono più
-   raggiungibili;
-5. migrazione dei file esistenti nel Drive condiviso (operazione manuale lato
-   Google) e rimozione di `GOOGLE_DRIVE_IMPERSONATED_USER`.
+Il service account **impersona** un account personale
+(`GOOGLE_DRIVE_IMPERSONATED_USER`): i documenti dei clienti stanno nel Drive di
+una persona, e il giorno in cui quell'account cambia o viene disattivato la
+piattaforma li perde tutti.
 
-`supportsAllDrives=true` c'è già in alcune chiamate, quindi il lavoro è
-parziale e non da zero. Stima: mezza giornata per il codice, più la
-migrazione dei file.
+`php artisan fianca:drive-check` lo dice a ogni esecuzione, finche' e' vero.
+
+### La procedura, nell'ordine
+
+```bash
+# 1. fotografia di cosa c'e' adesso
+php artisan fianca:drive-check --full
+```
+
+**2.** In Google Drive, aggiungi il **service account come membro** del Drive
+condiviso: aprilo, «Gestisci membri», incolla l'indirizzo che sta nel campo
+`client_email` del file delle credenziali, ruolo **Gestore** o **Autore di
+contenuti**. Senza questo passaggio ogni file risponde «non trovato», e sembra
+un errore del codice.
+
+**3.** Sposta i file nel Drive condiviso (operazione manuale lato Google).
+
+```bash
+# 4. accendi la modalita' condivisa e togli l'impersonazione
+#    GOOGLE_DRIVE_SHARED_DRIVE_ID=0A...
+#    GOOGLE_DRIVE_IMPERSONATED_USER=        <- vuoto
+php artisan config:cache
+
+# 5. cosa e' rimasto indietro
+php artisan fianca:drive-check --full
+```
+
+Il punto 5 e' il motivo per cui il comando esiste: **spostando i file su
+Google, gli id cambiano**, e le colonne a database continuano a contenere
+quelli vecchi. Il comando elenca azienda per azienda i riferimenti rotti, con
+il motivo. Non li corregge da se': indovinare quale file corrisponda a quale
+pratica e' esattamente il tipo di errore che nessuno verificherebbe.
+
+### Cosa cambia nel comportamento
+
+| | Drive personale | Drive condiviso |
+| --- | --- | --- |
+| Accesso | impersona un utente | il service account come se' stesso |
+| Radice del selettore | `root` del Drive personale | il Drive condiviso |
+| Tab disponibili | Il mio Drive, Condivisi con me, Il mio computer, Drive condivisi | solo il Drive condiviso |
+| Ricerche | su tutto | ristrette a `corpora=drive` + `driveId` |
+
+Con `GOOGLE_DRIVE_SHARED_DRIVE_ID` **vuoto** il comportamento e' identico a
+prima: le due modalita' convivono, e il passaggio si puo' annullare.
+
+### Due cose trovate scrivendo questa fase
+
+- i due `files->create` dell'uploader **non** avevano `supportsAllDrives`:
+  nel Drive condiviso navigare e scaricare avrebbe funzionato e **caricare un
+  documento no**. Si sarebbe visto dal primo cliente che allega una fattura;
+- `impersonated_user` aveva come default un indirizzo concreto. Togliere la
+  variabile dal `.env` non toglieva l'impersonazione, la riportava a quel
+  valore: il passaggio sembrava fatto e non lo era. Ora il default e' vuoto.
 
 ---
 
@@ -406,7 +443,7 @@ Windows). `deploy-check --production` fallisce sui controlli del punto 1.
 | 9 | Monitoraggio e worker | **da configurare sul server** |
 | 10 | Cache di config/rotte/viste | pronto |
 | 11 | Multi-tenant | da decidere |
-| 12 | Drive condiviso | **da fare** |
+| 12 | Drive condiviso | **codice pronto** (18/11/2026) · restano tre operazioni su Google: vedi §12 |
 | 13 | Script di deploy | pronto |
 | 14 | Integrazione Notion | **pronta** (17/11/2026) · token e ID database da impostare, ogni database da condividere con l'integrazione — vedi [INTEGRAZIONE_NOTION.md](INTEGRAZIONE_NOTION.md) |
 | 15 | Canale Telegram | **pronto** (17/11/2026) · da attivare: token del bot, segreto del webhook e `fianca:telegram --set-webhook` — vedi [CANALE_TELEGRAM.md](CANALE_TELEGRAM.md) |

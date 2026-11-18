@@ -15,6 +15,8 @@ class GoogleDriveVisuraFetcher
 {
     private ?string $lastFailureReason = null;
 
+    public function __construct(private readonly GoogleDriveContext $context) {}
+
     public function fetchLatestVisuraDocument(?string $folderId, string $companyName): ?array
     {
         $this->lastFailureReason = null;
@@ -60,8 +62,10 @@ class GoogleDriveVisuraFetcher
                 'verify' => $this->resolveSslVerify(),
             ]));
 
-            $subject = config('services.google_drive.impersonated_user');
-            if (is_string($subject) && $subject !== '') {
+            // Null con un Drive condiviso: la' si accede come service
+            // account, non come utente.
+            $subject = $this->context->impersonatedUser();
+            if ($subject !== null) {
                 $client->setSubject($subject);
             }
 
@@ -72,14 +76,12 @@ class GoogleDriveVisuraFetcher
                 addslashes($folderId)
             );
 
-            $files = $drive->files->listFiles([
+            $files = $drive->files->listFiles($this->context->listOptions([
                 'q' => $query,
                 'orderBy' => 'modifiedTime desc',
                 'pageSize' => 20,
-                'supportsAllDrives' => true,
-                'includeItemsFromAllDrives' => true,
                 'fields' => 'files(id,name,mimeType,modifiedTime,shortcutDetails)',
-            ])->getFiles();
+            ]))->getFiles();
 
             if (empty($files)) {
                 $this->lastFailureReason = 'Nessun file trovato nella cartella Drive selezionata.';
@@ -104,11 +106,11 @@ class GoogleDriveVisuraFetcher
                     return null;
                 }
 
-                $response = $drive->files->export($candidate->id, 'application/pdf', ['supportsAllDrives' => true]);
+                $response = $drive->files->export($candidate->id, 'application/pdf', $this->context->fileOptions());
                 $content = (string) $response->getBody();
                 $mimeType = 'application/pdf';
             } else {
-                $response = $drive->files->get($candidate->id, ['alt' => 'media', 'supportsAllDrives' => true]);
+                $response = $drive->files->get($candidate->id, $this->context->fileOptions(['alt' => 'media']));
                 $content = (string) $response->getBody();
             }
 
@@ -181,16 +183,17 @@ class GoogleDriveVisuraFetcher
                 'verify' => $this->resolveSslVerify(),
             ]));
 
-            $subject = config('services.google_drive.impersonated_user');
-            if (is_string($subject) && $subject !== '') {
+            // Null con un Drive condiviso: la' si accede come service
+            // account, non come utente.
+            $subject = $this->context->impersonatedUser();
+            if ($subject !== null) {
                 $client->setSubject($subject);
             }
 
             $drive = new Drive($client);
-            $file = $drive->files->get($fileId, [
-                'supportsAllDrives' => true,
+            $file = $drive->files->get($fileId, $this->context->fileOptions([
                 'fields' => 'id,name,mimeType',
-            ]);
+            ]));
 
             $mimeType = (string) ($file->mimeType ?? 'application/octet-stream');
             $content = '';
@@ -202,11 +205,11 @@ class GoogleDriveVisuraFetcher
                     return null;
                 }
 
-                $response = $drive->files->export($file->id, 'application/pdf', ['supportsAllDrives' => true]);
+                $response = $drive->files->export($file->id, 'application/pdf', $this->context->fileOptions());
                 $content = (string) $response->getBody();
                 $mimeType = 'application/pdf';
             } else {
-                $response = $drive->files->get($file->id, ['alt' => 'media', 'supportsAllDrives' => true]);
+                $response = $drive->files->get($file->id, $this->context->fileOptions(['alt' => 'media']));
                 $content = (string) $response->getBody();
             }
 
