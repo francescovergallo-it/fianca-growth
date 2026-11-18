@@ -79,6 +79,23 @@ class Client extends Model
         'rea_number',
         'sector',
         'ateco_code',
+
+        /*
+         * L'ATECO EFFETTIVO, distinto da quello della visura.
+         *
+         * Le societa' non aggiornano il codice quando l'attivita' cambia, e
+         * quello vero emerge dal colloquio o dalle fatture. Non si sovrascrive
+         * la visura: la discrepanza fra i due e' essa stessa
+         * un'informazione, e in sede di controllo «perche' avete dichiarato un
+         * codice diverso dalla visura» vuole una risposta.
+         */
+        'ateco_effective_code',
+        'ateco_effective_description',
+        'ateco_effective_note',
+
+        // Da statuto o atto costitutivo: tutte le attivita' esercitabili.
+        'business_purpose',
+        'business_purpose_document_id',
         'ateco_description',
         'company_size',
         'company_size_note',
@@ -179,6 +196,76 @@ class Client extends Model
         }
 
         $query->whereIn($query->getModel()->getTable().'.id', $clientIds);
+    }
+
+    /**
+     * Codici ATECO secondari, dell'azienda o delle sue unita' locali.
+     *
+     * @return HasMany<ClientAtecoCode, $this>
+     */
+    public function atecoCodes(): HasMany
+    {
+        return $this->hasMany(ClientAtecoCode::class);
+    }
+
+    /**
+     * Il codice ATECO da usare: l'effettivo se c'e', altrimenti la visura.
+     */
+    public function effectiveAtecoCode(): ?string
+    {
+        return filled($this->ateco_effective_code)
+            ? $this->ateco_effective_code
+            : $this->ateco_code;
+    }
+
+    /**
+     * L'ATECO dichiarato in visura differisce da quello reale.
+     *
+     * Non e' un errore: e' la situazione normale di molte societa'. Va pero'
+     * mostrata, perche' chi compila una domanda deve sapere quale dei due sta
+     * usando.
+     */
+    public function hasAtecoDiscrepancy(): bool
+    {
+        return filled($this->ateco_effective_code)
+            && filled($this->ateco_code)
+            && $this->ateco_effective_code !== $this->ateco_code;
+    }
+
+    /**
+     * Amministratori, soci e legale rappresentante (persone fisiche).
+     *
+     * Le societa' socie non stanno qui: stanno in `participations()`, perche'
+     * di una societa' serve la visura, non la carta d'identita'.
+     *
+     * @return HasMany<ClientPerson, $this>
+     */
+    public function people(): HasMany
+    {
+        return $this->hasMany(ClientPerson::class);
+    }
+
+    /**
+     * Le societa' partecipate da questa azienda.
+     *
+     * @return HasMany<ClientParticipation, $this>
+     */
+    public function participations(): HasMany
+    {
+        return $this->hasMany(ClientParticipation::class, 'owner_client_id');
+    }
+
+    /**
+     * Le societa' che partecipano a questa azienda.
+     *
+     * Serve quanto la precedente: il dimensionamento aggregato guarda in
+     * entrambe le direzioni, e chi possiede chi cambia il conto.
+     *
+     * @return HasMany<ClientParticipation, $this>
+     */
+    public function participatedBy(): HasMany
+    {
+        return $this->hasMany(ClientParticipation::class, 'participated_client_id');
     }
 
     /** @return HasMany<ClientSite, $this> */

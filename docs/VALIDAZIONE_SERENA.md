@@ -83,9 +83,26 @@ valuta dalla più piccola alla più grande, e vince la prima che rientra.
 **Domande aperte**
 
 1. la regola «ULA *e* (fatturato *o* attivo)» è corretta così?
-2. imprese **associate e collegate**: oggi il sistema **non** le calcola e lo
-   dichiara: il risultato è marcato come «calcolato sui dati della singola
-   impresa, da verificare a mano». Va bene come limite, o serve gestirle?
+2. imprese **associate e collegate**. Dal 18/11/2026 la piattaforma **registra**
+   le partecipazioni (società A → società B, con percentuale e documento di
+   origine) ma **non le aggrega**: il risultato resta marcato come «calcolato
+   sui dati della singola impresa». Mancano le regole, e sono queste:
+
+   | Serve | Oggi |
+   |---|---|
+   | soglie autonoma / associata / collegata | nessuna: la classificazione la scrive una persona |
+   | come si sommano le associate (pro quota?) | non implementato |
+   | come si sommano le collegate (al 100%?) | non implementato |
+   | se contano i soli rapporti diretti o anche quelli indiretti | non implementato |
+   | se il controllo di fatto conta oltre alla percentuale | registrato come campo, non usato in nessun calcolo |
+
+   Nel brief del 18/11 le soglie sono indicate come «<25% autonoma, 25-50%
+   associata, >50% collegata» ma **espresse in modo confuso in riunione**:
+   non sono state implementate. Serve il foglio di calcolo di riferimento.
+
+   Conseguenza pratica: finché manca, una micro impresa collegata a una grande
+   risulta micro, si presenta con l'intensità di aiuto della micro e in
+   istruttoria la domanda cade.
 3. quanti esercizi servono per consolidare un cambio di classe (il principio
    dei due esercizi consecutivi)? Oggi il sistema guarda l'ultimo bilancio
    inserito.
@@ -100,6 +117,8 @@ avviso. È il valore di default: ogni bando può sovrascriverlo.
 | Documento | Validità nel sistema | Confermi? | Fonte |
 |---|---|---|---|
 | Visura camerale | **180 giorni** | | |
+| Centrale dei Rischi | **nessuna scadenza** | | |
+| Titolo di disponibilità della sede | **nessuna scadenza** | | |
 | DURC | **120 giorni** | | |
 | Bilancio d'esercizio | per anno, nessuna scadenza | | |
 | Dichiarazione dei redditi | per anno, nessuna scadenza | | |
@@ -117,6 +136,15 @@ contrario produce avvisi che arrivano troppo tardi.
 **Documenti che mancano all'elenco?** Oggi ci sono anche: preventivo, fattura,
 quietanza di pagamento, domanda presentata, provvedimento di concessione,
 «altro».
+
+Sulla **Centrale dei Rischi**: la segnalazione è mensile, ma quanto si possa
+considerare attuale è una valutazione di merito. Oggi non ha scadenza: se un
+rapporto di tre mesi fa non è più utilizzabile per validare i finanziamenti in
+essere, dimmi entro quanti giorni.
+
+Sui **documenti d'identità di amministratori e soci**: la scadenza ora è
+registrata sulla persona, e il sistema avvisa **60 giorni prima**. È un valore
+operativo, non normativo: ti va bene 60?
 
 ---
 

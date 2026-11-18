@@ -113,6 +113,43 @@ class DocumentTypeSeeder extends Seeder
                 'requires_year' => false,
             ],
             [
+                /*
+                 * Centrale dei Rischi (Banca d'Italia).
+                 *
+                 * Serve a validare il DSCR: i finanziamenti in essere
+                 * dichiarati dall'azienda e quelli che risultano alla Banca
+                 * d'Italia non sempre coincidono, e la differenza cambia il
+                 * denominatore del rapporto.
+                 *
+                 * Validita' NON impostata: la segnalazione e' mensile ma
+                 * quanto si possa considerare attuale e' una valutazione di
+                 * merito. [DA VALIDARE con Serena]
+                 */
+                'code' => 'centrale_rischi',
+                'name' => 'Centrale dei Rischi (Banca d\'Italia)',
+                'description' => 'Segnalazione delle esposizioni verso il sistema bancario. '
+                    .'Serve a verificare i finanziamenti in essere dichiarati.',
+                'default_validity_days' => null,
+                'is_base_document' => true,
+                'requires_year' => false,
+            ],
+            [
+                /*
+                 * Titolo di disponibilita' della sede.
+                 *
+                 * Obbligatorio in quasi ogni misura che finanzi un
+                 * investimento immobiliare o impiantistico: senza, non si
+                 * dimostra di poter intervenire sull'immobile.
+                 */
+                'code' => 'titolo_disponibilita_sede',
+                'name' => 'Titolo di disponibilità della sede',
+                'description' => 'Contratto di locazione, atto di compravendita o comodato, '
+                    .'con la durata. Idealmente accompagnato dalla planimetria dei locali.',
+                'default_validity_days' => null,
+                'is_base_document' => true,
+                'requires_year' => false,
+            ],
+            [
                 'code' => 'dichiarazione_de_minimis',
                 'name' => 'Dichiarazione de minimis',
                 'description' => 'Autocertificazione degli aiuti in de minimis ricevuti.',

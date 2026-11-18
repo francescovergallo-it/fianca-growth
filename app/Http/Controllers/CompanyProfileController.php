@@ -11,6 +11,7 @@ use App\Models\ClientStateAid;
 use App\Services\Documents\ClientDocumentService;
 use App\Services\Grants\BalanceSheetImporter;
 use App\Services\Grants\CompanyProfileService;
+use App\Services\Grants\CompanyStructureService;
 use App\Services\Grants\StateAidLedger;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -35,6 +36,7 @@ class CompanyProfileController extends Controller
         private readonly ClientDocumentService $documents,
         private readonly BalanceSheetImporter $balanceSheets,
         private readonly StateAidLedger $aidLedger,
+        private readonly CompanyStructureService $structure,
     ) {}
 
     public function show(Request $request, Client $client): Response
@@ -141,6 +143,49 @@ class CompanyProfileController extends Controller
                 ])
                 ->values()
                 ->all(),
+
+            /*
+             * Soggetti e partecipazioni.
+             *
+             * Stanno sulla scheda azienda e non in una pagina a parte perche'
+             * rispondono alla stessa domanda delle altre sezioni - chi e'
+             * questa impresa - e perche' la scadenza di un documento
+             * d'identita' va vista accanto alla dimensione e al plafond: sono
+             * i tre motivi per cui una domanda si blocca.
+             */
+            'structure' => $this->structure->summary($client),
+
+            /*
+             * Le altre aziende in anagrafica, per collegare una partecipata.
+             *
+             * Senza il collegamento la partecipazione resta una riga di testo
+             * che non alimenta nessun calcolo; l'elenco serve a non costringere
+             * a ricopiare il nome.
+             */
+            'linkableClients' => Client::query()
+                ->whereKeyNot($client->id)
+                ->orderBy('company_name')
+                ->limit(500)
+                ->get(['id', 'company_name', 'vat_number'])
+                ->map(fn (Client $other): array => [
+                    'id' => $other->id,
+                    'company_name' => $other->company_name,
+                    'vat_number' => $other->vat_number,
+                ])->values()->all(),
+
+            /*
+             * I documenti in archivio, per agganciare la carta d'identita' o
+             * il documento da cui viene il dato.
+             */
+            'archiveDocuments' => $client->clientDocuments()
+                ->current()
+                ->orderByDesc('id')
+                ->limit(100)
+                ->get(['id', 'title', 'original_filename'])
+                ->map(fn (ClientDocument $document): array => [
+                    'id' => $document->id,
+                    'title' => $document->title ?: $document->original_filename,
+                ])->values()->all(),
 
             'aiConsent' => (bool) $client->ai_processing_consent,
 

@@ -36,6 +36,16 @@ enum AlertType: string
     case ExpenseWithoutCategory = 'expense_without_category';
 
     // A evento
+    /*
+     * Documento d'identita' di un amministratore o di un socio.
+     *
+     * Distinto da `DocumentExpiring`, che riguarda i documenti dell'azienda:
+     * qui il documento e' di una PERSONA, e il messaggio deve dire di chi -
+     * altrimenti chi legge l'avviso non sa a chi telefonare.
+     */
+    case IdentityDocumentExpiring = 'identity_document_expiring';
+    case IdentityDocumentExpired = 'identity_document_expired';
+
     case DocumentRejected = 'document_rejected';
     case PlanVariantCreated = 'plan_variant_created';
 
@@ -54,6 +64,8 @@ enum AlertType: string
         return match ($this) {
             self::DocumentExpiring => 'Documento in scadenza',
             self::DocumentExpired => 'Documento scaduto',
+            self::IdentityDocumentExpiring => 'Documento d\'identita\' in scadenza',
+            self::IdentityDocumentExpired => 'Documento d\'identita\' scaduto',
             self::ApplicationDeadline => 'Scadenza di pratica',
             self::ProgramWindowClosing => 'Sportello in chiusura',
             self::StaleApplication => 'Pratica ferma',
@@ -83,6 +95,8 @@ enum AlertType: string
         return [
             self::DocumentExpiring,
             self::DocumentExpired,
+            self::IdentityDocumentExpiring,
+            self::IdentityDocumentExpired,
             self::ApplicationDeadline,
             self::ProgramWindowClosing,
             self::StaleApplication,
@@ -114,6 +128,15 @@ enum AlertType: string
             self::DeMinimisExceeded,
             self::GrantRuleViolated => RuleSeverity::Blocking,
 
+            /*
+             * Il documento d'identita' scaduto e' BLOCCANTE come gli altri
+             * documenti scaduti: senza, la domanda non si presenta. Quello in
+             * scadenza e' un avviso, perche' c'e' ancora tempo per rifarlo -
+             * ed e' proprio per avere quel tempo che lo si segnala.
+             */
+            self::IdentityDocumentExpired => RuleSeverity::Blocking,
+
+            self::IdentityDocumentExpiring,
             self::DocumentExpiring,
             self::ApplicationDeadline,
             self::ProgramWindowClosing,

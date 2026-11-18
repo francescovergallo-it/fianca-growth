@@ -11,12 +11,14 @@ use App\Jobs\SyncToNotion;
 use App\Models\Alert;
 use App\Models\Client;
 use App\Models\ClientDocument;
+use App\Models\ClientPerson;
 use App\Models\GrantApplication;
 use App\Models\GrantApplicationDocument;
 use App\Models\GrantProgram;
 use App\Models\NotionSyncLink;
 use App\Models\User;
 use App\Services\Grants\CompanyProfileService;
+use App\Services\Grants\CompanyStructureService;
 use App\Services\Grants\CompassService;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -207,6 +209,10 @@ class AlertEngine
             $keys[] = $key;
         }
 
+        foreach ($this->identityDocumentAlerts($client) as $key) {
+            $keys[] = $key;
+        }
+
         foreach ($this->deMinimisAlerts($client) as $key) {
             $keys[] = $key;
         }
@@ -305,6 +311,82 @@ class AlertEngine
 
                 $keys[] = $key;
             }
+        }
+
+        return $keys;
+    }
+
+    /**
+     * Documenti d'identita' di amministratori e soci.
+     *
+     * Separati dai documenti dell'azienda per una ragione pratica: il
+     * messaggio deve dire **di chi** e' il documento. «Carta d'identita'
+     * scaduta» su un'azienda con quattro soci non dice a chi telefonare, e
+     * l'avviso resta li' finche' qualcuno apre la scheda.
+     *
+     * Non si segnala chi NON ha una scadenza registrata: sarebbe un avviso su
+     * un'assenza di dato, che si moltiplica per ogni anagrafica incompleta e
+     * insegna a ignorare la campanella. Quel buco si vede sulla scheda.
+     *
+     * @return array<int, string>
+     */
+    private function identityDocumentAlerts(Client $client): array
+    {
+        $keys = [];
+        $leadDays = (int) config(
+            'finanza.alerts.lead_days.identity_document_expiry',
+            CompanyStructureService::IDENTITY_WARNING_DAYS
+        );
+
+        $persone = ClientPerson::query()
+            ->where('client_id', $client->id)
+            ->requiringIdentityDocument()
+            ->identityExpiringWithin($leadDays)
+            ->get();
+
+        foreach ($persone as $persona) {
+            $scadenza = $persona->identity_document_expires_at;
+
+            if ($scadenza === null) {
+                continue;
+            }
+
+            $scaduto = $persona->identityDocumentExpired();
+            $key = sprintf('%s:%d', $scaduto ? 'identity_expired' : 'identity_expiring', $persona->id);
+
+            $this->raise(
+                $scaduto ? AlertType::IdentityDocumentExpired : AlertType::IdentityDocumentExpiring,
+                $key,
+                (int) $client->id,
+                sprintf(
+                    'Il documento d\'identita\' di %s (%s) %s il %s.',
+                    $persona->full_name,
+                    mb_strtolower($persona->rolesLabel()),
+                    $scaduto ? 'e\' scaduto' : 'scade',
+                    $scadenza->format('d/m/Y')
+                ),
+                [
+                    'tenant_id' => $client->tenant_id ?? 'default',
+                    'due_date' => $scadenza,
+
+                    /*
+                     * Al cliente si scrive solo quando e' gia' scaduto.
+                     *
+                     * Prima della scadenza e' lavoro nostro ricordarlo; dopo,
+                     * serve che il documento arrivi, e chiederlo e' l'unico
+                     * modo di sbloccare la domanda.
+                     */
+                    'client_message' => $scaduto
+                        ? sprintf(
+                            'Il documento d\'identita\' di %s e\' scaduto: ci serve una copia aggiornata.',
+                            $persona->full_name
+                        )
+                        : null,
+                    'context' => ['client_person_id' => $persona->id],
+                ]
+            );
+
+            $keys[] = $key;
         }
 
         return $keys;

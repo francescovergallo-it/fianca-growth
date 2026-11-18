@@ -6,6 +6,7 @@ import PrimaryButton from '@/Components/PrimaryButton.vue';
 import SecondaryButton from '@/Components/SecondaryButton.vue';
 import TextInput from '@/Components/TextInput.vue';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
+import Structure from '@/Pages/Clients/Profile/Partials/Structure.vue';
 import { Head, Link, router, useForm, usePage } from '@inertiajs/vue3';
 import { computed, ref } from 'vue';
 
@@ -19,6 +20,9 @@ const props = defineProps({
     applications: { type: Array, required: true },
     expiringDocuments: { type: Array, required: true },
     balanceDocuments: { type: Array, default: () => [] },
+    structure: { type: Object, required: true },
+    linkableClients: { type: Array, default: () => [] },
+    archiveDocuments: { type: Array, default: () => [] },
     aiConsent: { type: Boolean, default: false },
     options: { type: Object, required: true },
     can: { type: Object, required: true },
@@ -931,6 +935,15 @@ const showAidForm = ref(false);
                         </table>
                     </div>
                 </div>
+
+                <!-- Soggetti e partecipazioni -->
+                <Structure
+                    :client-id="client.id"
+                    :structure="structure"
+                    :linkable-clients="linkableClients"
+                    :archive-documents="archiveDocuments"
+                    :can-manage="can.manage"
+                />
 
                 <!-- Documenti in scadenza -->
                 <div

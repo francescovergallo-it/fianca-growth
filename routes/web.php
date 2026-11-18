@@ -15,6 +15,7 @@ use App\Http\Controllers\ClientArea\RequestController as ClientAreaRequestContro
 use App\Http\Controllers\ClientAreaTextController;
 use App\Http\Controllers\ClientController;
 use App\Http\Controllers\ClientDocumentController;
+use App\Http\Controllers\ClientStructureController;
 use App\Http\Controllers\CompanyProfileController;
 use App\Http\Controllers\ComplianceController;
 use App\Http\Controllers\DashboardController;
@@ -661,6 +662,29 @@ Route::middleware('auth')->group(function () {
                 ->name('clients.profile.aids.store');
             Route::delete('/clients/{client}/scheda/aiuti/{stateAid}', [CompanyProfileController::class, 'destroyStateAid'])
                 ->name('clients.profile.aids.destroy');
+
+            /*
+            | Soggetti e partecipazioni.
+            |
+            | I nomi dei parametri non sono liberi: `scopeBindings()` cerca sul
+            | genitore una relazione chiamata Str::plural(Str::camel($param)).
+            | `{person}` trova `people()` e `{participation}` trova
+            | `participations()` su Client - cosi' il soggetto di un'altra
+            | azienda da' 404 prima di entrare nel controller. Un nome diverso
+            | (`{clientPerson}`) cercherebbe `clientPeople()`, che non esiste,
+            | e la rotta risponderebbe 500.
+            */
+            Route::post('/clients/{client}/scheda/soggetti', [ClientStructureController::class, 'storePerson'])
+                ->name('clients.profile.people.store');
+            Route::put('/clients/{client}/scheda/soggetti/{person}', [ClientStructureController::class, 'updatePerson'])
+                ->name('clients.profile.people.update');
+            Route::delete('/clients/{client}/scheda/soggetti/{person}', [ClientStructureController::class, 'destroyPerson'])
+                ->name('clients.profile.people.destroy');
+
+            Route::post('/clients/{client}/scheda/partecipazioni', [ClientStructureController::class, 'storeParticipation'])
+                ->name('clients.profile.participations.store');
+            Route::delete('/clients/{client}/scheda/partecipazioni/{participation}', [ClientStructureController::class, 'destroyParticipation'])
+                ->name('clients.profile.participations.destroy');
         });
     });
 
