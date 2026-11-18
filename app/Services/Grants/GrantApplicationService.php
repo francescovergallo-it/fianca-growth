@@ -39,6 +39,7 @@ class GrantApplicationService
         private readonly GrantApplicationStateMachine $stateMachine,
         private readonly AuditLogger $audit,
         private readonly ClientNotifier $notifier,
+        private readonly StateAidLedger $aidLedger,
     ) {}
 
     /**
@@ -191,6 +192,21 @@ class GrantApplicationService
          * disfarlo. Il notifier non solleva, ma non deve nemmeno poterlo.
          */
         $this->notifier->applicationStatusChanged($updated);
+
+        /*
+         * Il registro degli aiuti si allinea allo stato.
+         *
+         * E' il buco che questa riga chiude: il plafond de minimis esisteva,
+         * ma il registro si riempiva a mano, quindi una pratica concessa dalla
+         * piattaforma non consumava la capienza. Chi guardava la scheda vedeva
+         * capienza che non c'era, e l'errore emergeva dal diniego.
+         *
+         * Fuori dalla transazione, come la notifica: la pratica e' avanzata
+         * davvero, e un problema nello scrivere il registro non puo' disfarlo.
+         * Lo stato e il registro si riallineano alla transizione successiva, o
+         * con `fianca:sync-state-aids`.
+         */
+        $this->aidLedger->syncFromApplication($updated, $actor);
 
         /*
          * Notion, se il cliente ha la sincronizzazione attiva.

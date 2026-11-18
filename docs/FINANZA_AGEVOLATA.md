@@ -437,6 +437,7 @@ da validare». Non sono stati verificati su fonte normativa:
 | 3.5 Archivio documentale | fatta (caricamento con verifica MIME reale, download tracciato, versioni, verifica/rifiuto, riuso fra pratiche, hook antivirus) |
 | 3.6 Scheda azienda | fatta (dimensione d impresa, plafond de minimis, registro aiuti, cumulo; **estrazione AI dal bilancio** dal 18/11/2026: due esercizi per documento, e un dato confermato non si sovrascrive) |
 | 3.7 Avvisi | fatta (scadenze, stalli, regole, plafond, pagamenti; deduplica, chiusura automatica, digest giornaliero) |
+| **3.6-bis** Capienza aiuti di stato | fatta (18/11/2026): il registro si riempie da se' alla concessione, e la capienza dice anche cosa resterebbe concedendo le domande in corso |
 | 3.8 Rendicontazione | fatta (quadro spese XLSX, elenco pagamenti, ZIP allegati con convenzione per bando; i moduli dei portali restano manuali) |
 | 3.9 Bisogni e abbinamento | fatta (import espliciti, matcher settimanale, flusso con approvazione umana, partner tecnologici come soli dati) |
 | 3.10 Onboarding | fatta (percorso, appuntamento con doppia data, checklist documenti base; **evento Google Calendar attivo** dal 18/11/2026: si crea alla conferma, non alla proposta) |

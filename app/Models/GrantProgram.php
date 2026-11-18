@@ -33,6 +33,7 @@ use Illuminate\Support\Collection;
  * @property string|null $description
  * @property string|null $official_url
  * @property AidScheme $aid_scheme
+ * @property string|null $de_minimis_sector
  * @property array<int, string>|null $aid_forms
  * @property string|null $cumulation_notes
  * @property Carbon|null $window_opens_at
@@ -72,6 +73,7 @@ class GrantProgram extends Model
         'description',
         'official_url',
         'aid_scheme',
+        'de_minimis_sector',
         'aid_forms',
         'cumulation_notes',
         'window_opens_at',

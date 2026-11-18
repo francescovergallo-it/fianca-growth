@@ -14,6 +14,7 @@ const props = defineProps({
     financials: { type: Array, required: true },
     sizeComputation: { type: Object, default: null },
     deMinimis: { type: Object, required: true },
+    capacity: { type: Object, default: () => ({ sectors: {}, assumed_sector_count: 0 }) },
     stateAids: { type: Array, required: true },
     applications: { type: Array, required: true },
     expiringDocuments: { type: Array, required: true },
@@ -125,9 +126,19 @@ const destroyAid = (id) => {
     });
 };
 
-const deMinimisRows = computed(() =>
-    Object.values(props.deMinimis).filter(
-        (row) => row.used > 0 || row.sector === 'general',
+/*
+ * I settori da mostrare.
+ *
+ * Quelli usati, quelli con domande in corso, e il generale sempre: un settore
+ * mai toccato e senza richieste non dice niente, e mostrarlo nasconde quelli
+ * che contano.
+ */
+const capacityRows = computed(() =>
+    Object.values(props.capacity.sectors ?? {}).filter(
+        (row) =>
+            row.used > 0 ||
+            row.pending_amount > 0 ||
+            row.sector === 'general',
     ),
 );
 
@@ -313,7 +324,7 @@ const showAidForm = ref(false);
 
                     <div class="mt-4 space-y-3">
                         <div
-                            v-for="row in deMinimisRows"
+                            v-for="row in capacityRows"
                             :key="row.sector"
                             class="rounded-md border border-gray-200 p-4"
                         >
@@ -383,8 +394,116 @@ const showAidForm = ref(false);
                                 configurazione non è stato verificato su fonte
                                 normativa.
                             </p>
+
+                            <!--
+                                Capienza prospettica.
+
+                                E' la domanda vera: non «quanto ho usato» ma
+                                «se concedono anche le domande in corso, ci
+                                sta?». A mano nessuno la rifa' ogni volta, e
+                                sbagliata costa un diniego.
+                            -->
+                            <div
+                                v-if="row.pending_count > 0"
+                                class="mt-3 rounded border px-3 py-2 text-sm"
+                                :class="
+                                    row.projected_overflow > 0
+                                        ? 'border-rose-300 bg-rose-50 text-rose-900'
+                                        : 'border-gray-200 bg-gray-50 text-gray-700'
+                                "
+                            >
+                                <p class="font-medium">
+                                    Con le {{ row.pending_count }} domande in corso
+                                    ({{ formatAmount(row.pending_amount) }}):
+                                    {{ formatAmount(row.projected) }} su
+                                    {{ formatAmount(row.ceiling) }}
+                                    ({{ row.projected_percent }}%)
+                                </p>
+                                <p v-if="row.projected_overflow > 0" class="mt-1">
+                                    Concedendole tutte si sforerebbe di
+                                    <strong>{{ formatAmount(row.projected_overflow) }}</strong>.
+                                    Una delle due va ridotta, rinviata, o portata su un
+                                    altro regime.
+                                </p>
+                                <p v-else class="mt-1">
+                                    Resterebbero
+                                    {{ formatAmount(row.projected_remaining) }}.
+                                </p>
+
+                                <ul class="mt-2 space-y-0.5 text-xs">
+                                    <li
+                                        v-for="pending in row.pending"
+                                        :key="pending.application_id"
+                                    >
+                                        {{ pending.code }} · {{ pending.measure_name }}
+                                        · {{ pending.status_label }} ·
+                                        {{ formatAmount(pending.amount) }}
+                                    </li>
+                                </ul>
+                            </div>
+
+                            <!--
+                                Quanto pesa ogni misura, e quando esce dal
+                                periodo mobile: e' l'informazione che dice su
+                                quale aspettare.
+                            -->
+                            <div v-if="row.aids.length" class="mt-3">
+                                <p class="text-xs font-medium uppercase tracking-wide text-gray-500">
+                                    Da quali misure
+                                </p>
+                                <ul class="mt-1 space-y-1 text-sm">
+                                    <li
+                                        v-for="aid in row.aids"
+                                        :key="aid.id"
+                                        class="flex flex-wrap items-baseline justify-between gap-2"
+                                    >
+                                        <span class="text-gray-800">
+                                            {{ aid.measure_name }}
+                                            <span
+                                                v-if="aid.application_code"
+                                                class="text-xs text-gray-500"
+                                                >({{ aid.application_code }})</span
+                                            >
+                                            <span
+                                                v-if="aid.is_automatic"
+                                                class="ml-1 rounded-full bg-gray-100 px-1.5 py-0.5 text-xs text-gray-600"
+                                                title="Registrato dalla piattaforma alla concessione: si aggiorna da sé."
+                                                >auto</span
+                                            >
+                                        </span>
+                                        <span class="text-xs text-gray-600">
+                                            {{ formatAmount(aid.amount) }}
+                                            · {{ aid.share_percent }}% del plafond
+                                            · esce dal periodo il
+                                            {{ formatDate(aid.leaves_period_on) }}
+                                        </span>
+                                    </li>
+                                </ul>
+                            </div>
                         </div>
                     </div>
+
+                    <!--
+                        Il settore assunto va dichiarato.
+
+                        I massimali per settore differiscono di un ordine di
+                        grandezza: un contributo agricolo scalato dal plafond
+                        generale farebbe risultare capiente un'azienda che non
+                        lo e'.
+                    -->
+                    <p
+                        v-if="capacity.assumed_sector_count > 0"
+                        class="mt-4 rounded border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900"
+                    >
+                        {{ capacity.assumed_sector_count }} misure non dichiarano il
+                        settore de minimis: il calcolo assume il <strong>generale</strong>.
+                        Il settore si imposta sulla scheda del bando — i massimali per
+                        settore differiscono di molto.
+                    </p>
+
+                    <p class="mt-3 text-xs text-gray-500">
+                        {{ capacity.cumulation_note }}
+                    </p>
                 </div>
 
                 <!-- Registro aiuti -->

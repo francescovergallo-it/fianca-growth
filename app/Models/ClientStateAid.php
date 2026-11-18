@@ -46,6 +46,16 @@ class ClientStateAid extends Model
     /** Letto dal Registro Nazionale Aiuti. */
     public const SOURCE_RNA = 'rna';
 
+    /**
+     * Registrato da se' alla concessione di una nostra pratica.
+     *
+     * Fonte distinta perche' l'origine cambia cosa si puo' fare con la riga:
+     * quella di una pratica si aggiorna e si rimuove da se' seguendo lo stato
+     * della pratica, e modificarla a mano verrebbe sovrascritto. Le righe
+     * dichiarate o lette dal RNA invece le mantiene una persona.
+     */
+    public const SOURCE_APPLICATION = 'application';
+
     protected $fillable = [
         'tenant_id',
         'client_id',
@@ -131,9 +141,18 @@ class ClientStateAid extends Model
     {
         $reference ??= Carbon::today();
 
-        $query->whereBetween('granted_at', [
-            $reference->copy()->subMonths($months)->toDateString(),
-            $reference->toDateString(),
-        ]);
+        /*
+         * `whereDate` e non `whereBetween` su stringhe.
+         *
+         * La colonna e' di tipo data ma Laravel vi scrive
+         * «2026-11-18 00:00:00»: confrontata come stringa con «2026-11-18»
+         * risulta MAGGIORE, quindi un aiuto concesso OGGI restava fuori dal
+         * periodo e non consumava il plafond. Compariva il giorno dopo.
+         *
+         * Per una verifica che si fa poco prima di presentare una domanda,
+         * oggi e' esattamente il giorno sbagliato in cui essere in errore.
+         */
+        $query->whereDate('granted_at', '>=', $reference->copy()->subMonths($months)->toDateString())
+            ->whereDate('granted_at', '<=', $reference->toDateString());
     }
 }

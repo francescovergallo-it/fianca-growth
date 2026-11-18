@@ -11,6 +11,7 @@ use App\Models\ClientStateAid;
 use App\Services\Documents\ClientDocumentService;
 use App\Services\Grants\BalanceSheetImporter;
 use App\Services\Grants\CompanyProfileService;
+use App\Services\Grants\StateAidLedger;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -33,6 +34,7 @@ class CompanyProfileController extends Controller
         private readonly CompanyProfileService $profile,
         private readonly ClientDocumentService $documents,
         private readonly BalanceSheetImporter $balanceSheets,
+        private readonly StateAidLedger $aidLedger,
     ) {}
 
     public function show(Request $request, Client $client): Response
@@ -86,6 +88,15 @@ class CompanyProfileController extends Controller
             'sizeComputation' => $this->profile->computeCompanySize($client),
 
             'deMinimis' => $this->profile->deMinimisStatus($client),
+
+            /*
+             * La capienza: quanto ogni misura pesa, e cosa resterebbe
+             * concedendo anche le domande in corso.
+             *
+             * E' la domanda vera - «se chiedo anche questa, ci sta?» - e a
+             * mano nessuno la rifa' ogni volta.
+             */
+            'capacity' => $this->aidLedger->capacity($client),
 
             'stateAids' => $client->stateAids->map(fn (ClientStateAid $aid): array => [
                 'id' => $aid->id,

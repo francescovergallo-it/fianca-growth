@@ -43,8 +43,20 @@ Massimali per settore:
    singolo cliente: se la risposta è «impresa unica», serve un collegamento
    fra le anagrafiche;
 2. quali settori mancano all'elenco?
+
+   Collegata: ogni **bando** ora dichiara in quale settore de minimis ricade
+   (`grant_programs.de_minimis_sector`). Dove non e' dichiarato il calcolo
+   assume il **generale** e lo scrive in pagina. I bandi che seguiamo in quale
+   settore ricadono? I massimali differiscono di un ordine di grandezza, quindi
+   un contributo agricolo scalato dal plafond generale fa risultare capiente
+   un'azienda che non lo e'.
 3. l'aiuto si imputa alla data di **concessione** o di **erogazione**? Oggi il
-   registro usa la data di concessione (`granted_at`).
+   registro usa la data di concessione (`granted_at`), ed e' la data da cui
+   decorre il periodo mobile di 36 mesi. Dal 18/11/2026 la registrazione e'
+   **automatica** alla concessione di una pratica, quindi questa risposta
+   decide quando un aiuto entra ed esce dal plafond per tutte le pratiche: se
+   l'imputazione corretta fosse l'erogazione, il punto da cambiare e'
+   `StateAidLedger::syncFromApplication()`.
 
 > La soglia di avviso all'**80%** del plafond non è normativa, è una scelta
 > operativa: serve a sapere che il plafond si sta chiudendo *prima* di
