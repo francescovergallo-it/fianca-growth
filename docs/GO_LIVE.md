@@ -36,19 +36,32 @@ Lo script controlla:
 | `QUEUE_CONNECTION` ≠ `sync` | Con `sync` i job AI e Drive girano nella richiesta web e vanno in timeout |
 | Pagine di errore presenti | — |
 
-### MariaDB — [da fare]
+### MariaDB — [fatto il 18/11/2026]
 
-Le migrazioni non sono mai girate su MariaDB. **Prima del primo deploy**:
+Verificato su **MariaDB 11.4**: 70 migrazioni in salita, 70 in discesa, seeder
+completi, 937 test su 937. La procedura per rifarlo sta in
+**[MARIADB.md](MARIADB.md)** e dura circa tre minuti.
 
-```bash
-php artisan migrate --pretend     # ispeziona l'SQL generato
-php artisan migrate               # su un database vuoto di prova
-```
+Sono emersi **sei** problemi che SQLite non puo' rivelare, perche' non applica
+gli enum, non controlla i tipi, non valida il JSON e non limita la lunghezza
+dei nomi degli indici. Quattro erano di schema; **due erano bug di
+comportamento coperti da un test verde**:
 
-I punti a rischio: le colonne `enum` (SQLite le accetta come `varchar` con
-CHECK, MariaDB le crea come tipo nativo), le colonne `json`, e gli indici
-compositi sulle colonne lunghe — MariaDB ha un limite sulla lunghezza della
-chiave che SQLite non ha.
+- la migrazione dati delle vecchie commesse confrontava `projects.status` con
+  valori che l'enum non ammette: ogni commessa migrata diventava «in
+  preparazione», comprese quelle chiuse;
+- il riepilogo degli interventi per priorita' confrontava una colonna intera
+  con delle stringhe: tutti i contatori valevano zero, e uno zero si legge come
+  «nessun intervento critico aperto».
+
+Requisito: **MariaDB >= 10.2** con row format `DYNAMIC`. Sotto quella versione
+il limite di 767 byte sulla chiave InnoDB fa fallire gli indici unici su
+`VARCHAR(255)` (`users.email`, `app_settings.key`, `document_types.code`,
+`client_notifications.dedupe_key`).
+
+La prova conviene rifarla a ogni migrazione nuova o modifica di un enum: lo
+schema che regge non garantisce che le query lo facciano, e i due bug peggiori
+erano nel codice applicativo.
 
 ---
 
@@ -382,7 +395,7 @@ Windows). `deploy-check --production` fallisce sui controlli del punto 1.
 
 | # | Voce | Stato |
 | --- | --- | --- |
-| 1 | `.env` di produzione | pronto · migrazioni su MariaDB da provare |
+| 1 | `.env` di produzione | pronto · **migrazioni e suite verificate su MariaDB 11.4** il 18/11/2026 (vedi [MARIADB.md](MARIADB.md)) |
 | 2 | Token Google fuori dal frontend | pronto |
 | 3 | Autenticazione a due fattori | **pronto** (17/11/2026): admin+editor, a ogni accesso, sblocco da pannello e artisan |
 | 4 | Header di sicurezza e CSP | pronto |

@@ -158,7 +158,7 @@ class AssistantToolIsolationTest extends TestCase
             'client_id' => $client->id,
             'name' => $name,
             'current_phase' => 'azioni',
-            'status' => 'attiva',
+            'status' => 'active',
         ]);
     }
 

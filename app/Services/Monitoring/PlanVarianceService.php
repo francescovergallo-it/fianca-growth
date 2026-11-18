@@ -249,12 +249,26 @@ class PlanVarianceService
             fn (Intervention $i): bool => ! in_array($i->status, ['completed', 'cancelled'], true)
         );
 
+        /*
+         * I livelli arrivano da `Intervention::PRIORITY_LABELS`, non da un
+         * elenco scritto qui.
+         *
+         * `priority_level` è un intero da 1 a 4 (1 = immediato). La versione
+         * precedente confrontava quella colonna con `critical|high|medium|low`:
+         * stringhe che non esistono da nessuna parte, quindi ogni contatore
+         * valeva **zero** — e uno zero non si nota, perché sembra «nessun
+         * intervento critico aperto». Su SQLite i test scrivevano la stringa
+         * nella colonna intera e la cosa passava; MariaDB ha rifiutato
+         * l'inserimento e l'ha fatta emergere.
+         */
         $byPriority = [];
 
-        foreach (['critical', 'high', 'medium', 'low'] as $priority) {
-            $byPriority[$priority] = [
-                'total' => $interventions->where('priority_level', $priority)->count(),
-                'open' => $aperti->where('priority_level', $priority)->count(),
+        foreach (Intervention::PRIORITY_LABELS as $level => $label) {
+            $byPriority[$level] = [
+                'level' => $level,
+                'label' => $label,
+                'total' => $interventions->where('priority_level', $level)->count(),
+                'open' => $aperti->where('priority_level', $level)->count(),
             ];
         }
 

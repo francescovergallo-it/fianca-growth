@@ -39,7 +39,13 @@ class ProjectToApplicationMigrationTest extends TestCase
      *
      * @return array{client_id: int, program_id: int, project_id: int, checklist_id: int}
      */
-    private function legacyData(string $projectStatus = 'in_corso'): array
+    /**
+     * I valori di `projectStatus` sono quelli dell'enum a database
+     * (`draft|active|paused|completed|archived`). Scriverne altri passava solo
+     * su SQLite, che non applica gli enum, e faceva sembrare corretta una
+     * mappatura che su dati veri non si sarebbe mai attivata.
+     */
+    private function legacyData(string $projectStatus = 'active'): array
     {
         $clientId = DB::table('clients')->insertGetId([
             'tenant_id' => 'default',
@@ -130,7 +136,7 @@ class ProjectToApplicationMigrationTest extends TestCase
      */
     public function test_lo_stato_dedotto_e_prudente(): void
     {
-        $this->legacyData('in_corso');
+        $this->legacyData('active');
         $this->migration()->up();
 
         $this->assertSame(
@@ -141,7 +147,7 @@ class ProjectToApplicationMigrationTest extends TestCase
 
     public function test_una_commessa_chiusa_diventa_una_pratica_chiusa(): void
     {
-        $this->legacyData('chiuso');
+        $this->legacyData('completed');
         $this->migration()->up();
 
         $this->assertSame('chiusa', DB::table('grant_applications')->value('status'));
@@ -311,7 +317,7 @@ class ProjectToApplicationMigrationTest extends TestCase
             'client_id' => $clientId,
             'name' => 'Commessa solo 4A',
             'current_phase' => 'analisi',
-            'status' => 'in_corso',
+            'status' => 'active',
             'visura_sync_status' => 'idle',
             'grant_practice_analysis_status' => 'idle',
             'grant_reference_id' => null,

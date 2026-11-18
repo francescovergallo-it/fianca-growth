@@ -100,7 +100,14 @@ return new class extends Migration
             $table->timestamp('changed_at');
             $table->timestamps();
 
-            $table->index(['grant_application_id', 'changed_at']);
+            /*
+             * Nome esplicito: quello generato da Laravel sarebbe
+             * `grant_application_status_history_grant_application_id_changed_at_index`,
+             * 70 caratteri. MySQL e MariaDB si fermano a 64 e rifiutano la
+             * migrazione; SQLite non ha il limite, quindi l'errore si vedrebbe
+             * solo al primo rilascio in produzione.
+             */
+            $table->index(['grant_application_id', 'changed_at'], 'gash_application_changed_index');
         });
 
         /*

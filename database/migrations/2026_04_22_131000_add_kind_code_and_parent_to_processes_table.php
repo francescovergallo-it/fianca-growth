@@ -18,8 +18,33 @@ return new class extends Migration
 
     public function down(): void
     {
+        /*
+         * L'indice unico (project_id, code) è anche quello che soddisfa la
+         * chiave esterna su `project_id`.
+         *
+         * Su MySQL e MariaDB una chiave esterna pretende un indice sulla
+         * propria colonna, e qui non ce n'è un altro: eliminare l'unico senza
+         * prima liberare il vincolo fa rifiutare il rollback con «Cannot drop
+         * index: needed in a foreign key constraint». SQLite non ha quel
+         * legame, quindi l'ordine sbagliato funzionava in sviluppo.
+         *
+         * Il vincolo si rimuove e si rimette con lo stesso `cascadeOnDelete`
+         * dell'originale, invece di lasciare dietro un indice di servizio: la
+         * tabella torna esattamente nella forma che aveva prima.
+         */
+        Schema::table('processes', function (Blueprint $table) {
+            $table->dropForeign(['project_id']);
+        });
+
         Schema::table('processes', function (Blueprint $table) {
             $table->dropUnique('processes_project_id_code_unique');
+        });
+
+        Schema::table('processes', function (Blueprint $table) {
+            $table->foreign('project_id')->references('id')->on('projects')->cascadeOnDelete();
+        });
+
+        Schema::table('processes', function (Blueprint $table) {
             $table->dropConstrainedForeignId('parent_process_id');
             $table->dropColumn(['kind', 'code']);
         });

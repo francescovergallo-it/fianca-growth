@@ -47,8 +47,22 @@ return new class extends Migration
 
     public function down(): void
     {
+        /*
+         * L'indice NON si elimina a parte, e solo su MySQL e MariaDB si vede
+         * perché.
+         *
+         * Là una chiave esterna ha bisogno di un indice sulla propria colonna,
+         * e questo indice composito è quello che la soddisfa: eliminandolo
+         * prima del vincolo il database rifiuta con «Cannot drop index: needed
+         * in a foreign key constraint». SQLite non ha quel legame, quindi
+         * l'ordine sbagliato funzionava in sviluppo e si sarebbe rotto al
+         * primo rollback in produzione.
+         *
+         * `dropConstrainedForeignId` elimina vincolo **e colonna**, e con la
+         * colonna sparisce anche l'indice che la contiene: una riga sola fa
+         * tutto, nell'ordine giusto.
+         */
         Schema::table('time_entries', function (Blueprint $table): void {
-            $table->dropIndex(['action_plan_id', 'activity_date']);
             $table->dropConstrainedForeignId('action_plan_id');
         });
     }

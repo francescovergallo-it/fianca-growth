@@ -116,16 +116,36 @@ return new class extends Migration
      * il progetto non contiene quell'informazione. Una pratica dichiarata
      * «ammessa» a torto farebbe partire controlli di rendicontazione su una
      * domanda mai inviata, quindi si resta sempre un passo indietro.
+     *
+     * I valori confrontati sono quelli **che la colonna può davvero
+     * contenere**: `projects.status` è un enum a database
+     * (`draft|active|paused|completed|archived`). La versione precedente
+     * cercava `chiuso`, `completato`, `closed`, `sospeso`, `annullato` — nessuno
+     * dei quali esiste, quindi *ogni* commessa migrata diventava «in
+     * preparazione», comprese quelle chiuse. SQLite non applica gli enum e i
+     * test scrivevano i valori italiani, così la mappatura sembrava funzionare
+     * su dati che in produzione non possono esistere; MariaDB rifiuta
+     * l'inserimento e l'ha reso evidente.
+     *
+     * `paused` resta «in preparazione» e non «archiviata»: una commessa
+     * sospesa non è chiusa, e archiviarla la farebbe sparire dagli elenchi
+     * invece di tenerla sotto gli occhi.
      */
     private function statusFor(object $project): GrantApplicationStatus
     {
-        $status = (string) ($project->status ?? '');
+        $status = mb_strtolower(trim((string) ($project->status ?? '')));
 
-        if (in_array($status, ['chiuso', 'completato', 'closed'], true)) {
+        /*
+         * Si tollerano anche le varianti testuali: la colonna è un enum oggi,
+         * ma un database restaurato da un backup più vecchio potrebbe
+         * contenere testo libero, e in quel caso una mappatura troppo rigida
+         * riporterebbe lo stesso errore che questa correzione elimina.
+         */
+        if (in_array($status, ['completed', 'completato', 'chiuso', 'closed'], true)) {
             return GrantApplicationStatus::Chiusa;
         }
 
-        if (in_array($status, ['sospeso', 'annullato'], true)) {
+        if (in_array($status, ['archived', 'archiviato', 'annullato'], true)) {
             return GrantApplicationStatus::Archiviata;
         }
 

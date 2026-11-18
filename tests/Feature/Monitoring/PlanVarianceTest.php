@@ -56,7 +56,7 @@ class PlanVarianceTest extends TestCase
             'client_id' => $this->client->id,
             'name' => 'Commessa di prova',
             'current_phase' => 'azioni',
-            'status' => 'attiva',
+            'status' => 'active',
         ]);
     }
 
@@ -372,7 +372,7 @@ class PlanVarianceTest extends TestCase
             'client_id' => $altro->id,
             'name' => 'Commessa di B',
             'current_phase' => 'azioni',
-            'status' => 'attiva',
+            'status' => 'active',
         ]);
 
         $altraCommessa->actionPlans()->create([
@@ -491,7 +491,7 @@ class PlanVarianceTest extends TestCase
             'client_id' => $this->client->id,
             'name' => 'Altra commessa',
             'current_phase' => 'azioni',
-            'status' => 'attiva',
+            'status' => 'active',
         ]);
 
         $azioneAltrui = $altraCommessa->actionPlans()->create([
@@ -520,7 +520,7 @@ class PlanVarianceTest extends TestCase
             'client_id' => $this->client->id,
             'name' => 'Altra commessa',
             'current_phase' => 'azioni',
-            'status' => 'attiva',
+            'status' => 'active',
         ]);
 
         $azioneAltrui = $altraCommessa->actionPlans()->create([
@@ -603,7 +603,7 @@ class PlanVarianceTest extends TestCase
             'client_id' => $this->client->id,
             'name' => 'Altra commessa',
             'current_phase' => 'azioni',
-            'status' => 'attiva',
+            'status' => 'active',
         ]);
 
         $this->actingAs($this->admin)
@@ -686,7 +686,10 @@ class PlanVarianceTest extends TestCase
             'sequence_number' => 1,
             'title' => 'Intervento critico',
             'body' => 'Da fare',
-            'priority_level' => 'critical',
+            // `priority_level` è un intero da 1 a 4 (1 = più urgente), non
+            // un'etichetta: scriverci «critical» passava solo su SQLite, che
+            // non controlla i tipi.
+            'priority_level' => 1,
             'status' => 'pending',
             'deadline_date' => now()->subDays(7)->toDateString(),
         ]);
@@ -700,7 +703,14 @@ class PlanVarianceTest extends TestCase
         $this->assertSame(20, $result['phases'][0]['days_open']);
 
         $this->assertSame(1, $result['interventions']['open']);
-        $this->assertSame(1, $result['interventions']['by_priority']['critical']['open']);
+
+        // I livelli sono gli interi 1..4 di `Intervention::PRIORITY_LABELS`,
+        // con l'etichetta accanto: raggruppare su `critical|high|medium|low`
+        // produceva contatori sempre a zero, e uno zero sembra «nessun
+        // intervento critico aperto».
+        $this->assertSame(1, $result['interventions']['by_priority'][1]['open']);
+        $this->assertSame('Immediato', $result['interventions']['by_priority'][1]['label']);
+        $this->assertSame(0, $result['interventions']['by_priority'][4]['open']);
         $this->assertCount(1, $result['interventions']['overdue_rows']);
         $this->assertSame(7, $result['interventions']['overdue_rows'][0]['days_late']);
     }

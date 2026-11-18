@@ -104,8 +104,16 @@ return new class extends Migration
 
             // Nullable: un documento può essere allegato alla pratica anche
             // se il bando non lo chiedeva espressamente.
+            /*
+             * Vincolo con nome esplicito: quello generato
+             * (`grant_application_documents_grant_document_requirement_id_foreign`)
+             * e' di 65 caratteri, uno oltre il limite di MySQL e MariaDB.
+             */
             $table->foreignId('grant_document_requirement_id')->nullable()
-                ->constrained('grant_document_requirements')->nullOnDelete();
+                ->constrained(
+                    table: 'grant_document_requirements',
+                    indexName: 'gad_requirement_foreign'
+                )->nullOnDelete();
 
             $table->foreignId('client_document_id')->nullable()
                 ->constrained('client_documents')->nullOnDelete();

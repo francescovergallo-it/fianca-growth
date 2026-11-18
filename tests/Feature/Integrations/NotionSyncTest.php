@@ -696,7 +696,7 @@ class NotionSyncTest extends TestCase
             'client_id' => $this->attivo->id,
             'name' => 'Commessa',
             'current_phase' => 'azioni',
-            'status' => 'attiva',
+            'status' => 'active',
         ]);
 
         $project->actionPlans()->create([

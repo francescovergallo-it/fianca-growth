@@ -94,7 +94,12 @@ return new class extends Migration
             $table->foreignId('created_by')->nullable()->constrained('users')->nullOnDelete();
             $table->timestamps();
 
-            $table->unique(['grant_application_id', 'version_number']);
+            // Nome esplicito: il generato sarebbe di 67 caratteri, oltre il
+            // limite di 64 di MySQL e MariaDB.
+            $table->unique(
+                ['grant_application_id', 'version_number'],
+                'ipv_application_version_unique'
+            );
             $table->index(['grant_application_id', 'is_current']);
         });
 

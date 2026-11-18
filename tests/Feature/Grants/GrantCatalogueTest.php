@@ -342,7 +342,7 @@ class GrantCatalogueTest extends TestCase
             'client_id' => $client->id,
             'name' => 'Commessa collegata',
             'current_phase' => 'analisi',
-            'status' => 'in_corso',
+            'status' => 'active',
             'grant_reference_id' => $program->id,
         ]);
 
