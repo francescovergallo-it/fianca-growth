@@ -383,6 +383,14 @@ quelli vecchi. Il comando elenca azienda per azienda i riferimenti rotti, con
 il motivo. Non li corregge da se': indovinare quale file corrisponda a quale
 pratica e' esattamente il tipo di errore che nessuno verificherebbe.
 
+### L'archivio dei documenti
+
+La struttura delle cartelle in cui la piattaforma mette i documenti e' descritta
+in **[ARCHIVIO_DRIVE.md](ARCHIVIO_DRIVE.md)**, e si crea con
+`fianca:drive-provision` (prova a vuoto per default). Richiede il Drive
+condiviso: costruirla nel Drive personale renderebbe questo passaggio piu'
+costoso, perche' ci sarebbero anche le cartelle da spostare.
+
 ### Cosa cambia nel comportamento
 
 | | Drive personale | Drive condiviso |

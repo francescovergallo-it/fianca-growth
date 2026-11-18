@@ -80,6 +80,21 @@ class GoogleDriveAudit
             'name' => null,
             'columns' => ['google_drive_file_id'],
         ],
+
+        /*
+         * Anche le cartelle dell'archivio si verificano.
+         *
+         * `drive_folders` è il registro dei nodi creati da
+         * `DriveFolderProvisioner`, e quegli id si rompono esattamente come
+         * gli altri: una cartella eliminata o spostata a mano su Drive lascia
+         * qui un id che non punta a niente, e il prossimo documento finirebbe
+         * in un posto che non esiste.
+         */
+        'drive_folders' => [
+            'label' => 'Cartelle dell\'archivio',
+            'name' => 'name',
+            'columns' => ['drive_folder_id'],
+        ],
     ];
 
     public function __construct(private readonly GoogleDriveContext $context) {}

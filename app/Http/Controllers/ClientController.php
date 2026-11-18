@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Http\Requests\StoreClientRequest;
 use App\Http\Requests\UpdateClientRequest;
+use App\Jobs\ProvisionDriveFolders;
 use App\Models\Client;
 use App\Models\ClientNote;
 use App\Models\ClientUserAssignment;
@@ -65,6 +66,11 @@ class ClientController extends Controller
             'created_by' => $request->user()->id,
             'updated_by' => $request->user()->id,
         ]);
+
+        // L'archivio su Drive si predispone in coda: quindici cartelle sono
+        // quindici chiamate a Google, e l'operatore non deve aspettarle per
+        // vedere la scheda salvata.
+        ProvisionDriveFolders::queueFor(ProvisionDriveFolders::TARGET_CLIENT, $client->id);
 
         // Un editor vede solo i clienti assegnati: senza questa assegnazione
         // perderebbe l'accesso al cliente appena creato.

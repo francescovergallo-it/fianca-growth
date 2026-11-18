@@ -7,6 +7,7 @@ use App\Http\Requests\StoreProjectRequest;
 use App\Http\Requests\UpdateProjectRequest;
 use App\Jobs\AnalyzeClosedGrantPractice;
 use App\Jobs\ProcessContractPlanUpload;
+use App\Jobs\ProvisionDriveFolders;
 use App\Mail\ProjectUpdateMail;
 use App\Models\ActionPlan;
 use App\Models\Client;
@@ -94,6 +95,8 @@ class ProjectController extends Controller
         ]);
 
         $this->handleContractUpload($request, $project);
+
+        ProvisionDriveFolders::queueFor(ProvisionDriveFolders::TARGET_PROJECT, $project->id);
 
         return redirect()
             ->route('projects.show', $project)

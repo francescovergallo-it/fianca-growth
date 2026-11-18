@@ -4,6 +4,7 @@ namespace App\Services\Grants;
 
 use App\Enums\AuditAction;
 use App\Enums\GrantApplicationStatus;
+use App\Jobs\ProvisionDriveFolders;
 use App\Jobs\SyncToNotion;
 use App\Models\ClientDocument;
 use App\Models\GrantApplication;
@@ -45,7 +46,7 @@ class GrantApplicationService
      */
     public function create(array $data, User $actor): GrantApplication
     {
-        return DB::transaction(function () use ($data, $actor): GrantApplication {
+        $creata = DB::transaction(function () use ($data, $actor): GrantApplication {
             $application = new GrantApplication;
             $application->fill($this->attributes($data));
 
@@ -80,6 +81,19 @@ class GrantApplicationService
 
             return $application->fresh() ?? $application;
         });
+
+        /*
+         * L'archivio su Drive si accoda DOPO la transazione.
+         *
+         * Dentro, il job partirebbe prima che la pratica sia visibile agli
+         * altri processi: il worker la cercherebbe e non la troverebbe.
+         */
+        ProvisionDriveFolders::queueFor(
+            ProvisionDriveFolders::TARGET_APPLICATION,
+            $creata->id
+        );
+
+        return $creata;
     }
 
     /**
