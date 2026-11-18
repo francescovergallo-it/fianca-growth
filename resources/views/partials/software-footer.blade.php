@@ -6,22 +6,17 @@
     Se il titolare del software non è configurato, non viene stampato nulla.
 --}}
 @php
-    $productName = trim((string) config('fianca.product.name', ''));
-    $softwareOwnerName = trim((string) config('fianca.software_owner.name', ''));
-    $studioWebsite = trim((string) config('owner_company.website_url', ''));
-    $personalWebsite = trim((string) config('owner_company.personal_website_url', ''));
-
-    $websites = array_values(array_filter([$studioWebsite, $personalWebsite]));
+    $footer = app(\App\Services\Documents\LetterheadService::class)->footer();
 @endphp
 
-@if($productName !== '' || $websites !== [])
+@if($footer['product'] !== '' || $footer['websites'] !== '')
     <div style="margin-top:14px;padding-top:8px;border-top:1px solid #e5e7eb;font-size:9px;color:#9ca3af;text-align:center;">
-        @if($productName !== '')
-            {{ $productName }}@if($softwareOwnerName !== '') — software di {{ $softwareOwnerName }}@endif
+        @if($footer['product'] !== '')
+            {{ $footer['product'] }}@if($footer['software_owner'] !== '') — software di {{ $footer['software_owner'] }}@endif
         @endif
-        @if($websites !== [])
-            @if($productName !== '') &nbsp;·&nbsp; @endif
-            {{ implode(' · ', array_map(fn (string $url): string => preg_replace('#^https?://(www\.)?|/$#', '', $url) ?? $url, $websites)) }}
+        @if($footer['websites'] !== '')
+            @if($footer['product'] !== '') &nbsp;·&nbsp; @endif
+            {{ $footer['websites'] }}
         @endif
     </div>
 @endif

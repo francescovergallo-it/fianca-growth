@@ -327,14 +327,54 @@ restituisce `null`. Il test di Larastan
 
 ---
 
-## 11. Multi-tenant — [da decidere]
+## 11. Multi-tenant — [acceso dal 18/11/2026]
 
-`FIANCA_TENANCY_ENFORCED=false`. Da attivare **solo** se la piattaforma serve
-più studi: accende un global scope su `tenant_id` per clienti, commesse,
-fasi, ore e interazioni AI. I test coprono entrambi gli stati.
+`FIANCA_TENANCY_ENFORCED=true`, ed è il default. Con un solo studio il
+comportamento è identico a prima — tutte le righe stanno sullo stesso tenant,
+quindi il filtro non esclude niente — e questo è il motivo per tenerlo acceso:
+un isolamento che si accende il giorno in cui arriva il secondo studio è un
+isolamento mai provato in produzione.
 
-Se si attiva dopo che ci sono già dati, va verificato che tutte le righe
-esistenti abbiano `tenant_id = 'default'`.
+Da fare in produzione, una volta sola:
+
+```bash
+php artisan migrate                   # crea `tenants` e `users.tenant_id`
+php artisan fianca:tenants            # elenco: deve comparire uno studio
+php artisan fianca:tenants --check    # nessun tenant orfano
+```
+
+Il `--check` è quello che conta nel tempo: la chiave esterna sta solo su
+`users`, e sulle altre ventisei tabelle una riga con un `tenant_id`
+inesistente **scompare senza errori** — il filtro non la trova e nessuno la
+cerca. Vale la pena rilanciarlo dopo ogni import massivo.
+
+Per vendere a un secondo studio: `fianca:tenants --create="Studio Rossi"`, poi
+il primo utente dal pannello Utenti di un superamministratore. Dettagli in
+[MULTI_TENANT.md](MULTI_TENANT.md).
+
+### Il primo superamministratore
+
+Il ruolo `superadmin` è assegnabile **solo da un altro superadmin**: senza
+questo comando non esisterebbe mai nessuno.
+
+```bash
+php artisan fianca:promote-superadmin tua@email.it
+```
+
+Serve l'accesso al server, che è la barriera giusta per un ruolo che vede i
+dati di tutti gli studi.
+
+### Il logo sulla carta intestata
+
+```bash
+php artisan fianca:studio-logo percorso/al/logo.png
+php artisan fianca:studio-logo --show
+```
+
+Senza, i documenti escono con il logo generale della piattaforma — o senza
+logo, restando comunque leggibili. Ragione sociale, indirizzo, P.IVA e
+sottotitolo si impostano invece dall'**Area Configurazioni → Studio**, e sono
+dati di quello studio: su una piattaforma con più studi ognuno ha i propri.
 
 ---
 
@@ -450,7 +490,7 @@ Windows). `deploy-check --production` fallisce sui controlli del punto 1.
 | 8 | Pagine di errore | pronto |
 | 9 | Monitoraggio e worker | **da configurare sul server** |
 | 10 | Cache di config/rotte/viste | pronto |
-| 11 | Multi-tenant | da decidere |
+| 11 | Multi-tenant | **acceso** (18/11/2026) · restano `fianca:tenants --check` in produzione e il primo superadmin con `fianca:promote-superadmin` |
 | 12 | Drive condiviso | **codice pronto** (18/11/2026) · restano tre operazioni su Google: vedi §12 |
 | 13 | Script di deploy | pronto |
 | 14 | Integrazione Notion | **pronta** (17/11/2026) · token e ID database da impostare, ogni database da condividere con l'integrazione — vedi [INTEGRAZIONE_NOTION.md](INTEGRAZIONE_NOTION.md) |

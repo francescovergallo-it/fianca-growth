@@ -240,6 +240,13 @@ Una distinzione che ritorna in tre punti:
    di configurazione, modificabile dall'Area Configurazioni. I segreti sono
    cifrati con la `APP_KEY` e non tornano mai in chiaro al frontend.
 
+Dal 18/11/2026 le impostazioni sono **per studio**: ogni riga di
+`app_settings` appartiene a uno studio o alla piattaforma (`'*'`, la riserva
+per tutti), e la precedenza va dal più specifico — studio → piattaforma →
+`.env`. Lo scope di ogni gruppo (chi può cambiare cosa) è dichiarato in
+`SettingsRegistry`, e il default di una voce nuova è «solo piattaforma»:
+nasce riservata e se serve si apre. Vedi `MULTI_TENANT.md`.
+
 Le **regole normative non stanno nel codice**. Percentuali, massimali,
 intensità di aiuto, cumulabilità e scadenze dei bandi sono **dati** nel
 catalogo (`grant_programs` e tabelle collegate): una regola scritta in PHP
@@ -346,4 +353,9 @@ risolto uno.
 | cambiare la struttura delle cartelle su Drive | `ARCHIVIO_DRIVE.md` -> `DriveFolderBlueprint` (la struttura e' un dato) |
 | cambiare cosa esce sul canale Telegram | `CANALE_TELEGRAM.md` -> `ChannelPolicy` e `AssistantChannel` |
 | cambiare cosa esce o entra da Notion | `INTEGRAZIONE_NOTION.md` → mappatura delle proprietà in `config/notion.php` |
+| cambiare l'intestazione dei documenti | `CARTA_INTESTATA_E_PIANO.md` → `LetterheadService`; il logo con `fianca:studio-logo` |
+| capire perché un import di piano ha scartato delle righe | `CARTA_INTESTATA_E_PIANO.md` → le righe scartate sono elencate una per una |
+| registrare amministratori, soci o partecipazioni | `STRUTTURA_SOCIETARIA.md` |
+| aggiungere uno studio o sospenderne uno | `MULTI_TENANT.md` → `fianca:tenants` |
+| capire perché un dato non si vede | `MULTI_TENANT.md` → il filtro per studio, e `fianca:tenants --check` |
 | mettere in produzione | la checklist di go-live |

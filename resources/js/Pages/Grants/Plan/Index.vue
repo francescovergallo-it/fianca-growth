@@ -20,6 +20,34 @@ const props = defineProps({
 });
 
 const page = usePage();
+
+const importForm = useForm({ file: null });
+
+// Le righe scartate arrivano dal server una per una: «28 su 31 importate»
+// lascerebbe a chi legge il compito di scoprire quali tre mancano, e su un
+// piano di spesa sono decine di migliaia di euro che non tornano.
+const importSkipped = computed(() => usePage().props.flash?.import_skipped ?? []);
+
+const submitImport = (event) => {
+    importForm.file = event.target.files[0] ?? null;
+
+    if (!importForm.file) {
+        return;
+    }
+
+    importForm.post(
+        route('grant-applications.plan.import', props.application.id),
+        {
+            preserveScroll: true,
+            forceFormData: true,
+            onFinish: () => {
+                importForm.reset();
+                event.target.value = '';
+            },
+        },
+    );
+};
+
 const flashSuccess = computed(() => page.props.flash?.success || '');
 const flashError = computed(() => page.props.flash?.error || '');
 
@@ -207,13 +235,28 @@ const submitSupplier = () => {
                         {{ application.status_label }}
                     </p>
                 </div>
-                <Link
-                    :href="
-                        route('grant-applications.show', application.id)
-                    "
-                >
-                    <SecondaryButton>Torna alla pratica</SecondaryButton>
-                </Link>
+                <div class="flex flex-wrap items-center gap-2">
+                    <a
+                        v-if="currentVersion"
+                        :href="
+                            route('grant-applications.plan.pdf', [
+                                application.id,
+                                currentVersion.id,
+                            ])
+                        "
+                    >
+                        <SecondaryButton type="button">
+                            Scarica PDF su carta intestata
+                        </SecondaryButton>
+                    </a>
+                    <Link
+                        :href="
+                            route('grant-applications.show', application.id)
+                        "
+                    >
+                        <SecondaryButton>Torna alla pratica</SecondaryButton>
+                    </Link>
+                </div>
             </div>
         </template>
 
@@ -337,6 +380,69 @@ const submitSupplier = () => {
                 </div>
 
                 <!-- Nuova versione -->
+                <!-- Import da Excel -->
+                <div
+                    v-if="can.manage && categories.length"
+                    class="rounded-lg bg-white p-6 shadow-sm"
+                >
+                    <div class="flex flex-wrap items-start justify-between gap-3">
+                        <div>
+                            <h3 class="text-base font-semibold text-gray-800">
+                                Importa il piano da Excel
+                            </h3>
+                            <p class="mt-1 text-sm text-gray-500">
+                                I piani nascono quasi sempre in un foglio. Qui si
+                                carica, e diventa una <strong>bozza</strong>: il piano
+                                su cui stai lavorando non viene toccato finché non la
+                                confermi.
+                            </p>
+                        </div>
+                        <a
+                            :href="
+                                route(
+                                    'grant-applications.plan.template',
+                                    application.id,
+                                )
+                            "
+                        >
+                            <SecondaryButton type="button">
+                                Scarica il modello
+                            </SecondaryButton>
+                        </a>
+                    </div>
+
+                    <div class="mt-3">
+                        <input
+                            type="file"
+                            accept=".xlsx,.xls,.ods,.csv"
+                            class="block w-full text-sm text-gray-700 file:mr-3 file:rounded-md file:border-0 file:bg-indigo-50 file:px-3 file:py-2 file:text-sm file:font-medium file:text-indigo-700"
+                            :disabled="importForm.processing"
+                            @change="submitImport"
+                        />
+                        <p class="mt-1 text-xs text-gray-500">
+                            Servono le colonne «Capitolo», «Descrizione» e «Importo».
+                            Una riga il cui capitolo non è fra quelli del bando non
+                            viene importata: assegnarla al più simile metterebbe una
+                            spesa nel posto sbagliato, e non si scoprirebbe fino alla
+                            rendicontazione.
+                        </p>
+                    </div>
+
+                    <div
+                        v-if="importSkipped.length"
+                        class="mt-3 rounded-md border border-amber-200 bg-amber-50 p-3"
+                    >
+                        <p class="text-sm font-medium text-amber-900">
+                            Righe lasciate fuori dall'ultimo import
+                        </p>
+                        <ul class="mt-1 space-y-0.5 text-xs text-amber-800">
+                            <li v-for="(riga, indice) in importSkipped" :key="indice">
+                                {{ riga }}
+                            </li>
+                        </ul>
+                    </div>
+                </div>
+
                 <div
                     v-if="can.manage && categories.length"
                     class="space-y-4 rounded-lg bg-white p-6 shadow-sm"

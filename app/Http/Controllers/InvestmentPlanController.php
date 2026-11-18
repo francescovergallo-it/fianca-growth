@@ -5,10 +5,14 @@ namespace App\Http\Controllers;
 use App\Models\GrantApplication;
 use App\Models\InvestmentPlanVersion;
 use App\Models\Supplier;
+use App\Services\Grants\InvestmentPlanExporter;
+use App\Services\Grants\InvestmentPlanImporter;
 use App\Services\Grants\InvestmentPlanService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -23,7 +27,110 @@ use RuntimeException;
  */
 class InvestmentPlanController extends Controller
 {
-    public function __construct(private readonly InvestmentPlanService $plans) {}
+    public function __construct(
+        private readonly InvestmentPlanService $plans,
+        private readonly InvestmentPlanExporter $exporter,
+        private readonly InvestmentPlanImporter $importer,
+    ) {}
+
+    /**
+     * Il piano su carta intestata, in PDF.
+     *
+     * L'intestazione arriva dal partial condiviso, quindi e' quella dello
+     * studio corrente: lo stesso documento generato per due studi diversi
+     * esce con due intestazioni diverse.
+     */
+    public function exportPdf(
+        Request $request,
+        GrantApplication $grantApplication,
+        InvestmentPlanVersion $planVersion
+    ) {
+        Gate::authorize('view', $grantApplication);
+
+        $binary = $this->exporter->pdf($planVersion, $request->user());
+
+        return response($binary, 200, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => 'attachment; filename="'.$this->exporter->filename($planVersion).'"',
+        ]);
+    }
+
+    /**
+     * Il modello Excel da far compilare.
+     *
+     * Esiste perche' l'alternativa e' spiegare le colonne per telefono ogni
+     * volta, e un foglio con le colonne sbagliate fa fallire l'import senza
+     * che chi l'ha scritto capisca cosa manca. La seconda scheda elenca i
+     * capitoli ammessi dal bando, con il codice da ricopiare.
+     */
+    public function template(GrantApplication $grantApplication)
+    {
+        Gate::authorize('view', $grantApplication);
+
+        /*
+         * File temporaneo con nome proprio, non `tempnam(...).'.xlsx'`.
+         *
+         * Quella forma lascia sul disco anche il file senza estensione creato
+         * da tempnam: uno ogni download, e nessuno lo cancella mai.
+         */
+        $cartella = storage_path('app/tmp');
+        File::ensureDirectoryExists($cartella);
+
+        $path = $cartella.'/piano-'.Str::uuid()->toString().'.xlsx';
+
+        $this->importer->writeTemplate($grantApplication, $path);
+
+        return response()->download(
+            $path,
+            'modello-piano-investimenti-'.mb_strtolower($grantApplication->code).'.xlsx'
+        )->deleteFileAfterSend();
+    }
+
+    /**
+     * Importa un piano da foglio Excel: crea una BOZZA.
+     */
+    public function import(Request $request, GrantApplication $grantApplication): RedirectResponse
+    {
+        Gate::authorize('update', $grantApplication);
+
+        $request->validate([
+            'file' => ['required', 'file', 'mimes:xlsx,xls,ods,csv', 'max:5120'],
+        ], [], ['file' => 'foglio di calcolo']);
+
+        try {
+            $esito = $this->importer->import(
+                $grantApplication,
+                $request->file('file')->getRealPath(),
+                $request->user()
+            );
+        } catch (RuntimeException $exception) {
+            return back()->with('error', $exception->getMessage());
+        }
+
+        $messaggio = sprintf(
+            '%d voci importate in una bozza da confermare (%s).',
+            $esito['imported'],
+            number_format($esito['total'], 2, ',', '.').' EUR'
+        );
+
+        if ($esito['skipped'] !== []) {
+            /*
+             * Le righe scartate si dicono, non si contano soltanto.
+             *
+             * «28 su 31 importate» lascia a chi legge il compito di scoprire
+             * quali tre mancano: su un piano di spesa, tre righe assenti sono
+             * decine di migliaia di euro che non tornano.
+             */
+            return back()
+                ->with('warning', $messaggio)
+                ->with('import_skipped', array_map(
+                    fn (array $riga): string => sprintf('riga %d: %s', $riga['row'], $riga['reason']),
+                    $esito['skipped']
+                ));
+        }
+
+        return back()->with('success', $messaggio);
+    }
 
     public function index(GrantApplication $grantApplication): Response
     {

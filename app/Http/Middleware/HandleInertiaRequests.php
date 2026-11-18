@@ -73,6 +73,15 @@ class HandleInertiaRequests extends Middleware
                  * che l'operazione sia falcircuita.
                  */
                 'warning' => fn () => $request->session()->get('warning'),
+
+                /*
+                 * Il dettaglio di cio' che un import ha lasciato fuori.
+                 *
+                 * Un elenco e non un numero: «28 su 31 importate» lascia a chi
+                 * legge il compito di scoprire quali tre mancano, e su un piano
+                 * di spesa sono decine di migliaia di euro che non tornano.
+                 */
+                'import_skipped' => fn () => $request->session()->get('import_skipped'),
             ],
             /*
              * Notifiche non lette, per la campanella dell'Area Cliente.

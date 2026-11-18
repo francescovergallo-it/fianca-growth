@@ -3,6 +3,7 @@
 namespace App\Services\Tenancy;
 
 use App\Enums\UserRole;
+use Illuminate\Contracts\Auth\StatefulGuard;
 use Illuminate\Support\Facades\DB;
 use RuntimeException;
 
@@ -128,6 +129,19 @@ class TenantContext
         $this->override = null;
     }
 
+    /**
+     * Dimentica solo CHI e' l'utente, non il contesto forzato.
+     *
+     * La usa il listener sull'evento di autenticazione: il `runAs()` in corso
+     * non deve cadere perche' nel frattempo Laravel ha risolto l'utente -
+     * sarebbe un job che a meta' lavoro torna a scrivere sullo studio
+     * sbagliato.
+     */
+    public function forgetResolvedUser(): void
+    {
+        $this->resolved = null;
+    }
+
     public function defaultTenantId(): string
     {
         return (string) config('fianca.default_tenant', 'default');
@@ -149,6 +163,26 @@ class TenantContext
         $this->resolving = true;
 
         try {
+            /*
+             * Non si FORZA la risoluzione dell'utente.
+             *
+             * `auth()->id()` su una sessione non ancora aperta la fa aprire:
+             * lettura del file di sessione, avvio del guard, tutto prima che
+             * la richiesta sia entrata nel middleware. E la configurazione
+             * per studio viene applicata all'avvio dell'applicazione, cioe'
+             * esattamente li'. Il costo si vede: nella suite erano centinaia
+             * di secondi di sessioni aperte per niente.
+             *
+             * Finche' nessuno ha ancora risolto un utente, lo studio e'
+             * «nessuno»; appena qualcuno lo risolve scatta `Authenticated` e
+             * il listener azzera questa risposta.
+             */
+            $guard = auth()->guard();
+
+            if ($guard instanceof StatefulGuard && ! $guard->hasUser()) {
+                return $this->resolved = self::NESSUNO;
+            }
+
             $userId = auth()->id();
 
             /*
@@ -164,7 +198,18 @@ class TenantContext
              * azzerano il contesto a mano prima di autenticarsi.
              */
             if ($userId === null) {
-                return self::NESSUNO;
+                /*
+                 * Si mette in cache anche «nessun utente», ma si invalida.
+                 *
+                 * Senza cache, ogni query su ogni modello filtrato
+                 * ripasserebbe dal guard: in un comando che ne fa centinaia di
+                 * migliaia il costo si vede. La correttezza la garantisce il
+                 * listener su `Authenticated`, che azzera questa risposta nel
+                 * momento esatto in cui un utente viene risolto - prima
+                 * bastava la cache e il filtro restava spento per tutta la
+                 * richiesta.
+                 */
+                return $this->resolved = self::NESSUNO;
             }
 
             /*

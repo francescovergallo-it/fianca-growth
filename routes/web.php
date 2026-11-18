@@ -737,6 +737,17 @@ Route::middleware('auth')->group(function () {
                 ->name('grant-applications.plan.index');
             Route::get('/pratiche/{grantApplication}/piano/confronto', [InvestmentPlanController::class, 'compare'])
                 ->name('grant-applications.plan.compare');
+
+            /*
+            | Il piano su carta intestata, e il modello da far compilare.
+            |
+            | In lettura: produrre un documento non cambia niente, e il
+            | visualizzatore deve poterlo mandare al cliente senza chiedere.
+            */
+            Route::get('/pratiche/{grantApplication}/piano/modello', [InvestmentPlanController::class, 'template'])
+                ->name('grant-applications.plan.template');
+            Route::get('/pratiche/{grantApplication}/piano/{planVersion}/pdf', [InvestmentPlanController::class, 'exportPdf'])
+                ->name('grant-applications.plan.pdf');
         });
 
         /*
@@ -805,6 +816,11 @@ Route::middleware('auth')->group(function () {
                 ->name('grant-applications.plan.confirm');
             Route::delete('/pratiche/{grantApplication}/piano/{planVersion}', [InvestmentPlanController::class, 'destroy'])
                 ->name('grant-applications.plan.destroy');
+
+            // L'import crea una BOZZA: un foglio sbagliato non deve poter
+            // sostituire il piano su cui si sta lavorando.
+            Route::post('/pratiche/{grantApplication}/piano/importa', [InvestmentPlanController::class, 'import'])
+                ->name('grant-applications.plan.import');
         });
 
         Route::middleware('role:write')->group(function () {

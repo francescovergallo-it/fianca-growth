@@ -22,6 +22,7 @@ use App\Services\Invoices\Sources\ManualUploadInvoiceSource;
 use App\Services\Settings\SettingsApplier;
 use App\Services\Settings\SettingsManager;
 use App\Services\Tenancy\TenantContext;
+use Illuminate\Auth\Events\Authenticated;
 use Illuminate\Auth\Events\Failed;
 use Illuminate\Auth\Events\Lockout;
 use Illuminate\Auth\Events\Login;
@@ -94,6 +95,7 @@ class AppServiceProvider extends ServiceProvider
             $this->app->make(SettingsApplier::class)->apply();
         });
 
+        $this->registerTenantListeners();
         $this->registerAuditListeners();
         $this->configureProxiesAndHttps();
 
@@ -137,6 +139,30 @@ class AppServiceProvider extends ServiceProvider
 
             return true;
         });
+    }
+
+    /**
+     * Lo studio corrente si ricalcola quando cambia chi sta guardando.
+     *
+     * `TenantContext` mette in cache anche la risposta «nessun utente», che
+     * arriva prima che la richiesta risolva l'autenticazione: senza questo
+     * azzeramento, quella risposta resterebbe valida per tutta la richiesta e
+     * il filtro per studio non si applicherebbe mai. Con esso la cache resta,
+     * e si invalida nel momento esatto in cui un utente viene risolto.
+     *
+     * `Authenticated` e non solo `Login`: `Login` scatta all'accesso, mentre
+     * nelle richieste successive l'utente arriva dalla sessione ed e'
+     * `Authenticated` l'unico evento che si vede.
+     */
+    private function registerTenantListeners(): void
+    {
+        $azzera = function (): void {
+            $this->app->make(TenantContext::class)->forgetResolvedUser();
+        };
+
+        Event::listen(Authenticated::class, $azzera);
+        Event::listen(Login::class, $azzera);
+        Event::listen(Logout::class, $azzera);
     }
 
     /**
