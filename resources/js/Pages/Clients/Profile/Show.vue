@@ -6,6 +6,7 @@ import PrimaryButton from '@/Components/PrimaryButton.vue';
 import SecondaryButton from '@/Components/SecondaryButton.vue';
 import TextInput from '@/Components/TextInput.vue';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
+import DocumentRequests from '@/Pages/Clients/Profile/Partials/DocumentRequests.vue';
 import Structure from '@/Pages/Clients/Profile/Partials/Structure.vue';
 import { Head, Link, router, useForm, usePage } from '@inertiajs/vue3';
 import { computed, ref } from 'vue';
@@ -21,6 +22,8 @@ const props = defineProps({
     expiringDocuments: { type: Array, required: true },
     balanceDocuments: { type: Array, default: () => [] },
     structure: { type: Object, required: true },
+    documentRequests: { type: Object, required: true },
+    documentTypes: { type: Array, default: () => [] },
     linkableClients: { type: Array, default: () => [] },
     archiveDocuments: { type: Array, default: () => [] },
     aiConsent: { type: Boolean, default: false },
@@ -935,6 +938,15 @@ const showAidForm = ref(false);
                         </table>
                     </div>
                 </div>
+
+                <!-- Documenti richiesti: il registro -->
+                <DocumentRequests
+                    :client-id="client.id"
+                    :register="documentRequests"
+                    :document-types="documentTypes"
+                    :applications="applications"
+                    :can-manage="can.manage"
+                />
 
                 <!-- Soggetti e partecipazioni -->
                 <Structure

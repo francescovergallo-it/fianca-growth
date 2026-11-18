@@ -358,4 +358,7 @@ risolto uno.
 | registrare amministratori, soci o partecipazioni | `STRUTTURA_SOCIETARIA.md` |
 | aggiungere uno studio o sospenderne uno | `MULTI_TENANT.md` → `fianca:tenants` |
 | capire perché un dato non si vede | `MULTI_TENANT.md` → il filtro per studio, e `fianca:tenants --check` |
+| chiedere un documento a un cliente e tenerne traccia | `RICHIESTE_DOCUMENTI.md` → il registro si chiude da solo quando il documento arriva |
+| cambiare un listino o capire da dove viene una success fee | `MANDATO_E_COMPENSI.md` → le condizioni sono congelate sul mandato, non lette dal listino |
+| capire perche' una pratica non si presenta | i blocchi in `GrantApplicationStateMachine::blockers()`, mandato compreso |
 | mettere in produzione | la checklist di go-live |

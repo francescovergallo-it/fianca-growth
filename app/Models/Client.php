@@ -199,6 +199,34 @@ class Client extends Model
     }
 
     /**
+     * I mandati professionali di questo cliente.
+     *
+     * Il nome al plurale non e' estetica: la rotta usa `{mandate}` e
+     * `scopeBindings()` cerca `mandates()` sul genitore. Senza, il mandato di
+     * un'altra azienda darebbe 500 invece di 404.
+     *
+     * @return HasMany<Mandate, $this>
+     */
+    public function mandates(): HasMany
+    {
+        return $this->hasMany(Mandate::class);
+    }
+
+    /**
+     * Le richieste di documenti fatte a questo cliente.
+     *
+     * Il nome al plurale conta: la rotta usa `{documentRequest}` e
+     * `scopeBindings()` cerca sul genitore `documentRequests()`. Con un nome
+     * diverso la rotta risponderebbe 500 invece di 404.
+     *
+     * @return HasMany<DocumentRequest, $this>
+     */
+    public function documentRequests(): HasMany
+    {
+        return $this->hasMany(DocumentRequest::class);
+    }
+
+    /**
      * Codici ATECO secondari, dell'azienda o delle sue unita' locali.
      *
      * @return HasMany<ClientAtecoCode, $this>

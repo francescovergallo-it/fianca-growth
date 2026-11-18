@@ -41,6 +41,7 @@ class ClientDocumentService
         private readonly FileScanner $scanner,
         private readonly AuditLogger $audit,
         private readonly ClientNotifier $notifier,
+        private readonly DocumentRequestService $requests,
     ) {}
 
     /**
@@ -121,6 +122,18 @@ class ClientDocumentService
                 clientId: $client->id,
                 actor: $actor,
             );
+
+            /*
+             * Le richieste che aspettavano questo documento si chiudono qui.
+             *
+             * Qui e non nel controller: i documenti entrano da quattro strade
+             * diverse - staff, Area Cliente, Drive, estrazione - e una
+             * chiusura agganciata a una sola lascerebbe aperte le richieste
+             * soddisfatte dalle altre. Una richiesta che resta aperta dopo che
+             * il documento e' arrivato fa sollecitare un cliente che ha gia'
+             * risposto.
+             */
+            $this->requests->markReceived($document);
 
             return $document->fresh() ?? $document;
         });

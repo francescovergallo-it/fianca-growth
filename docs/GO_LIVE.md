@@ -493,5 +493,7 @@ Windows). `deploy-check --production` fallisce sui controlli del punto 1.
 | 11 | Multi-tenant | **acceso** (18/11/2026) · restano `fianca:tenants --check` in produzione e il primo superadmin con `fianca:promote-superadmin` |
 | 12 | Drive condiviso | **codice pronto** (18/11/2026) · restano tre operazioni su Google: vedi §12 |
 | 13 | Script di deploy | pronto |
+| 16 | Richieste di documenti | **pronto** (19/11/2026) · il comando `fianca:send-document-reminders` gira alle 07:30 nei giorni lavorativi: va con il worker e `schedule:run` (voce 9) |
+| 17 | Mandato professionale | **pronto** (19/11/2026) · da configurare il listino e da accendere `FIANCA_MANDATE_REQUIRED` **dopo** aver registrato i mandati in essere, altrimenti blocca tutte le pratiche in corso |
 | 14 | Integrazione Notion | **pronta** (17/11/2026) · token e ID database da impostare, ogni database da condividere con l'integrazione — vedi [INTEGRAZIONE_NOTION.md](INTEGRAZIONE_NOTION.md) |
 | 15 | Canale Telegram | **pronto** (17/11/2026) · da attivare: token del bot, segreto del webhook e `fianca:telegram --set-webhook` — vedi [CANALE_TELEGRAM.md](CANALE_TELEGRAM.md) |

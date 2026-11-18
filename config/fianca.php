@@ -79,6 +79,25 @@ return [
 
     'tenancy_enforced' => (bool) env('FIANCA_TENANCY_ENFORCED', true),
 
+    /*
+    |--------------------------------------------------------------------------
+    | Mandato professionale
+    |--------------------------------------------------------------------------
+    |
+    | `required_to_submit` blocca il passaggio a «Presentata» quando non c'e'
+    | un mandato firmato e valido che copra il bando della pratica.
+    |
+    | Spento per default, e non per prudenza generica: le pratiche gia' in
+    | corso non hanno un mandato registrato in piattaforma, e accendere
+    | l'interruttore su un archivio esistente le bloccherebbe tutte insieme.
+    | Si accende dopo aver registrato i mandati in essere.
+    |
+    */
+
+    'mandates' => [
+        'required_to_submit' => (bool) env('FIANCA_MANDATE_REQUIRED', false),
+    ],
+
     'default_tenant' => (string) env('FIANCA_DEFAULT_TENANT', 'default'),
 
     /*

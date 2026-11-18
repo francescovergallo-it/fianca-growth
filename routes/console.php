@@ -43,6 +43,22 @@ Schedule::command('fianca:send-alert-digest')
     ->withoutOverlapping();
 
 /*
+ * Solleciti dei documenti chiesti e non arrivati.
+ *
+ * Alle 07:30: dopo il ricalcolo degli avvisi delle 07:00, che e' quello che
+ * porta a galla le richieste scadute, e prima del riepilogo ai clienti delle
+ * 08:45 - cosi' il sollecito registrato stamattina entra nella mail di
+ * stamattina e non in quella di domani.
+ *
+ * Solo nei giorni lavorativi, per la stessa ragione del riepilogo: un
+ * sollecito che arriva sabato non lo si puo' seguire fino a lunedi'.
+ */
+Schedule::command('fianca:send-document-reminders')
+    ->dailyAt('07:30')
+    ->weekdays()
+    ->withoutOverlapping();
+
+/*
  * Riepilogo giornaliero per i clienti.
  *
  * Alle 08:45, dopo il ricalcolo degli avvisi delle 07:00 (che allinea anche le

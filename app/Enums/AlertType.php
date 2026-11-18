@@ -43,6 +43,16 @@ enum AlertType: string
      * qui il documento e' di una PERSONA, e il messaggio deve dire di chi -
      * altrimenti chi legge l'avviso non sa a chi telefonare.
      */
+    /*
+     * Un documento CHIESTO e non arrivato entro la scadenza.
+     *
+     * Diverso da `MissingMandatoryDocuments`, che guarda cosa manca a una
+     * pratica: qui c'e' stato un atto - qualcuno l'ha chiesto, in una data
+     * precisa - e il cliente non ha risposto. E' la differenza fra «manca» e
+     * «ve l'abbiamo chiesto il 3 marzo».
+     */
+    case DocumentRequestOverdue = 'document_request_overdue';
+
     case IdentityDocumentExpiring = 'identity_document_expiring';
     case IdentityDocumentExpired = 'identity_document_expired';
 
@@ -64,6 +74,7 @@ enum AlertType: string
         return match ($this) {
             self::DocumentExpiring => 'Documento in scadenza',
             self::DocumentExpired => 'Documento scaduto',
+            self::DocumentRequestOverdue => 'Documento richiesto e non arrivato',
             self::IdentityDocumentExpiring => 'Documento d\'identita\' in scadenza',
             self::IdentityDocumentExpired => 'Documento d\'identita\' scaduto',
             self::ApplicationDeadline => 'Scadenza di pratica',
@@ -97,6 +108,7 @@ enum AlertType: string
             self::DocumentExpired,
             self::IdentityDocumentExpiring,
             self::IdentityDocumentExpired,
+            self::DocumentRequestOverdue,
             self::ApplicationDeadline,
             self::ProgramWindowClosing,
             self::StaleApplication,
@@ -137,6 +149,7 @@ enum AlertType: string
             self::IdentityDocumentExpired => RuleSeverity::Blocking,
 
             self::IdentityDocumentExpiring,
+            self::DocumentRequestOverdue,
             self::DocumentExpiring,
             self::ApplicationDeadline,
             self::ProgramWindowClosing,

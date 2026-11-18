@@ -76,6 +76,16 @@ const syncDocuments = () => {
     );
 };
 
+// Chiede al cliente i soli documenti obbligatori che non ci sono: richiederne
+// uno gia' mandato e' il modo piu' diretto per far smettere di rispondere.
+const requestMissingDocuments = () => {
+    router.post(
+        route('grant-applications.request-documents', props.application.id),
+        {},
+        { preserveScroll: true },
+    );
+};
+
 const destroy = () => {
     router.delete(route('grant-applications.destroy', props.application.id));
 };
@@ -481,13 +491,22 @@ const destroy = () => {
                                 dall'archivio del cliente, se validi.
                             </p>
                         </div>
-                        <SecondaryButton
-                            v-if="can.update"
-                            type="button"
-                            @click="syncDocuments"
-                        >
-                            Allinea al bando
-                        </SecondaryButton>
+                        <div class="flex flex-wrap gap-2">
+                            <SecondaryButton
+                                v-if="can.update"
+                                type="button"
+                                @click="requestMissingDocuments"
+                            >
+                                Chiedi al cliente quelli che mancano
+                            </SecondaryButton>
+                            <SecondaryButton
+                                v-if="can.update"
+                                type="button"
+                                @click="syncDocuments"
+                            >
+                                Allinea al bando
+                            </SecondaryButton>
+                        </div>
                     </div>
 
                     <div class="mt-4 space-y-5">

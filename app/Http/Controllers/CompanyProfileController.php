@@ -8,7 +8,9 @@ use App\Models\Client;
 use App\Models\ClientDocument;
 use App\Models\ClientFinancial;
 use App\Models\ClientStateAid;
+use App\Models\DocumentType;
 use App\Services\Documents\ClientDocumentService;
+use App\Services\Documents\DocumentRequestService;
 use App\Services\Grants\BalanceSheetImporter;
 use App\Services\Grants\CompanyProfileService;
 use App\Services\Grants\CompanyStructureService;
@@ -37,6 +39,7 @@ class CompanyProfileController extends Controller
         private readonly BalanceSheetImporter $balanceSheets,
         private readonly StateAidLedger $aidLedger,
         private readonly CompanyStructureService $structure,
+        private readonly DocumentRequestService $documentRequests,
     ) {}
 
     public function show(Request $request, Client $client): Response
@@ -154,6 +157,24 @@ class CompanyProfileController extends Controller
              * i tre motivi per cui una domanda si blocca.
              */
             'structure' => $this->structure->summary($client),
+
+            /*
+             * Il registro delle richieste: cosa e' stato chiesto e quando.
+             *
+             * Sulla scheda e non in una pagina a parte perche' la domanda a
+             * cui risponde - «perche' questa pratica e' ferma» - si fa
+             * guardando l'azienda, non cercando un registro.
+             */
+            'documentRequests' => $this->documentRequests->summary($client),
+
+            'documentTypes' => DocumentType::query()
+                ->where('is_active', true)
+                ->orderBy('sort_order')
+                ->get(['id', 'name'])
+                ->map(fn (DocumentType $type): array => [
+                    'id' => $type->id,
+                    'name' => $type->name,
+                ])->values()->all(),
 
             /*
              * Le altre aziende in anagrafica, per collegare una partecipata.

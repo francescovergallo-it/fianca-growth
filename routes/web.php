@@ -20,6 +20,7 @@ use App\Http\Controllers\CompanyProfileController;
 use App\Http\Controllers\ComplianceController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DigitalChannelController;
+use App\Http\Controllers\DocumentRequestController;
 use App\Http\Controllers\ExpenseController;
 use App\Http\Controllers\GoogleWorkspaceController;
 use App\Http\Controllers\GrantApplicationController;
@@ -29,6 +30,7 @@ use App\Http\Controllers\GrantReportController;
 use App\Http\Controllers\IntegrationsController;
 use App\Http\Controllers\InterventionController;
 use App\Http\Controllers\InvestmentPlanController;
+use App\Http\Controllers\MandateController;
 use App\Http\Controllers\OnboardingController;
 use App\Http\Controllers\OpportunityController;
 use App\Http\Controllers\ProcessController;
@@ -627,6 +629,29 @@ Route::middleware('auth')->group(function () {
         Route::middleware('role:staff')->group(function () {
             Route::get('/clients/{client}/scheda', [CompanyProfileController::class, 'show'])
                 ->name('clients.profile.show');
+
+            /*
+            | Mandati professionali.
+            |
+            | In lettura per tutto lo staff: sapere a quali condizioni si
+            | lavora su un cliente serve anche a chi non le puo' cambiare, e
+            | nasconderlo produce domande al telefono.
+            */
+            Route::get('/clients/{client}/mandati', [MandateController::class, 'index'])
+                ->name('clients.mandates.index');
+            Route::get('/clients/{client}/mandati/{mandate}/pdf', [MandateController::class, 'pdf'])
+                ->name('clients.mandates.pdf');
+        });
+
+        Route::middleware('role:write')->group(function () {
+            Route::post('/clients/{client}/mandati', [MandateController::class, 'store'])
+                ->name('clients.mandates.store');
+            Route::post('/clients/{client}/mandati/{mandate}/invia', [MandateController::class, 'send'])
+                ->name('clients.mandates.send');
+            Route::post('/clients/{client}/mandati/{mandate}/firma', [MandateController::class, 'sign'])
+                ->name('clients.mandates.sign');
+            Route::delete('/clients/{client}/mandati/{mandate}', [MandateController::class, 'cancel'])
+                ->name('clients.mandates.cancel');
         });
 
         Route::middleware('role:write')->group(function () {
@@ -680,6 +705,20 @@ Route::middleware('auth')->group(function () {
                 ->name('clients.profile.people.update');
             Route::delete('/clients/{client}/scheda/soggetti/{person}', [ClientStructureController::class, 'destroyPerson'])
                 ->name('clients.profile.people.destroy');
+
+            /*
+            | Richieste di documenti: il registro di cosa e' stato chiesto.
+            |
+            | La CHIUSURA non e' qui: avviene da sola quando il documento
+            | entra in archivio. Una chiusura manuale resterebbe da fare per
+            | sempre, e il registro mostrerebbe arretrati inesistenti.
+            */
+            Route::post('/clients/{client}/scheda/richieste', [DocumentRequestController::class, 'store'])
+                ->name('clients.profile.requests.store');
+            Route::post('/clients/{client}/scheda/richieste/{documentRequest}/chiudi', [DocumentRequestController::class, 'waive'])
+                ->name('clients.profile.requests.waive');
+            Route::delete('/clients/{client}/scheda/richieste/{documentRequest}', [DocumentRequestController::class, 'cancel'])
+                ->name('clients.profile.requests.cancel');
 
             Route::post('/clients/{client}/scheda/partecipazioni', [ClientStructureController::class, 'storeParticipation'])
                 ->name('clients.profile.participations.store');
@@ -816,6 +855,22 @@ Route::middleware('auth')->group(function () {
                 ->name('grant-applications.plan.confirm');
             Route::delete('/pratiche/{grantApplication}/piano/{planVersion}', [InvestmentPlanController::class, 'destroy'])
                 ->name('grant-applications.plan.destroy');
+
+            /*
+            | Chiede al cliente i documenti obbligatori che mancano.
+            |
+            | Legge i requisiti del bando e l'archivio: chiede solo quello che
+            | non c'e'. Richiedere un documento gia' mandato e' il modo piu'
+            | diretto per far smettere di rispondere.
+            */
+            Route::post('/pratiche/{grantApplication}/richiedi-documenti', [DocumentRequestController::class, 'requestMissing'])
+                ->name('grant-applications.request-documents');
+
+            // Collega la pratica al mandato che la copre: da qui in poi fa
+            // riferimento a QUELLE condizioni, anche se il cliente ne firmera'
+            // altri.
+            Route::post('/pratiche/{grantApplication}/mandato', [MandateController::class, 'attach'])
+                ->name('grant-applications.attach-mandate');
 
             // L'import crea una BOZZA: un foglio sbagliato non deve poter
             // sostituire il piano su cui si sta lavorando.

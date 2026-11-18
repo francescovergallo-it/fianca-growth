@@ -12,6 +12,7 @@ use App\Models\Alert;
 use App\Models\Client;
 use App\Models\ClientDocument;
 use App\Models\ClientPerson;
+use App\Models\DocumentRequest;
 use App\Models\GrantApplication;
 use App\Models\GrantApplicationDocument;
 use App\Models\GrantProgram;
@@ -213,6 +214,10 @@ class AlertEngine
             $keys[] = $key;
         }
 
+        foreach ($this->documentRequestAlerts($client) as $key) {
+            $keys[] = $key;
+        }
+
         foreach ($this->deMinimisAlerts($client) as $key) {
             $keys[] = $key;
         }
@@ -311,6 +316,77 @@ class AlertEngine
 
                 $keys[] = $key;
             }
+        }
+
+        return $keys;
+    }
+
+    /**
+     * Documenti chiesti al cliente e non arrivati.
+     *
+     * Divisione del lavoro, perche' qui si rischiano due meccanismi che fanno
+     * la stessa cosa: **il motore rende visibile**, il comando
+     * `fianca:send-document-reminders` **sollecita**. L'avviso compare appena
+     * la scadenza passa; il sollecito parte a intervalli, e il conteggio dei
+     * solleciti finisce nel testo dell'avviso.
+     *
+     * Il messaggio porta la data della richiesta, non solo il nome del
+     * documento: «manca la visura» si discute, «la visura ve l'abbiamo
+     * chiesta il 3 marzo e risollecitata due volte» no.
+     *
+     * @return array<int, string>
+     */
+    private function documentRequestAlerts(Client $client): array
+    {
+        $keys = [];
+
+        $richieste = DocumentRequest::query()
+            ->where('client_id', $client->id)
+            ->overdue()
+            ->with('documentType:id,name')
+            ->get();
+
+        foreach ($richieste as $richiesta) {
+            $key = "document_request_overdue:{$richiesta->id}";
+            $giorni = $richiesta->daysOverdue() ?? 0;
+
+            $solleciti = $richiesta->reminder_count > 0
+                ? sprintf(', sollecitato %d volt%s', $richiesta->reminder_count, $richiesta->reminder_count === 1 ? 'a' : 'e')
+                : '';
+
+            $this->raise(
+                AlertType::DocumentRequestOverdue,
+                $key,
+                (int) $client->id,
+                sprintf(
+                    '%s: chiesto il %s%s, scaduto da %d giorn%s.',
+                    $richiesta->title,
+                    $richiesta->requested_at?->format('d/m/Y') ?? 'data non registrata',
+                    $solleciti,
+                    $giorni,
+                    $giorni === 1 ? 'o' : 'i'
+                ),
+                [
+                    'tenant_id' => $client->tenant_id ?? 'default',
+                    'due_date' => $richiesta->due_at,
+
+                    /*
+                     * Al cliente si scrive cosa serve e da quando.
+                     *
+                     * Senza la data, il messaggio e' un promemoria fra tanti;
+                     * con la data diventa il motivo per cui una pratica e'
+                     * ferma, e si capisce da soli.
+                     */
+                    'client_message' => sprintf(
+                        'Ci serve ancora: %s. Ve l\'abbiamo chiesto il %s.',
+                        $richiesta->title,
+                        $richiesta->requested_at?->format('d/m/Y') ?? ''
+                    ),
+                    'context' => ['document_request_id' => $richiesta->id],
+                ]
+            );
+
+            $keys[] = $key;
         }
 
         return $keys;

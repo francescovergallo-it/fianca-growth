@@ -5,6 +5,7 @@ namespace App\Services\Grants;
 use App\Enums\GrantApplicationStatus as Status;
 use App\Enums\GrantPhase;
 use App\Models\GrantApplication;
+use App\Services\Mandates\MandateService;
 
 /**
  * Transizioni ammesse del ciclo di vita della pratica, e le condizioni da
@@ -167,6 +168,26 @@ class GrantApplicationStateMachine
         if ($missing !== []) {
             $blockers[] = 'Mancano documenti obbligatori della fase Domanda: '
                 .implode(', ', $missing).'.';
+        }
+
+        /*
+         * Senza mandato firmato la pratica non si presenta.
+         *
+         * Scelta del committente, e la ragione e' che senza mandato non c'e'
+         * nessun accordo scritto su quanto si fattura: il lavoro si fa
+         * comunque e la discussione sul compenso arriva dopo, quando
+         * l'agevolazione e' gia' concessa e la posizione di chi la chiede e'
+         * la piu' debole possibile.
+         *
+         * Dietro un interruttore perche' le pratiche gia' in corso non hanno
+         * un mandato in piattaforma: accenderlo su un archivio esistente le
+         * bloccherebbe tutte in una volta.
+         */
+        if ((bool) config('fianca.mandates.required_to_submit', false)) {
+            if (app(MandateService::class)->coveringMandate($application) === null) {
+                $blockers[] = 'Manca un mandato firmato e valido che copra questo bando: '
+                    .'senza, non ci sono condizioni economiche concordate per iscritto.';
+            }
         }
 
         if ($application->requested_aid_amount === null && $application->planned_investment_amount === null) {

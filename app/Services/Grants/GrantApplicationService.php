@@ -14,6 +14,8 @@ use App\Models\GrantProgram;
 use App\Models\NotionSyncLink;
 use App\Models\User;
 use App\Services\Audit\AuditLogger;
+use App\Services\Mandates\BillingLedger;
+use App\Services\Mandates\MandateService;
 use App\Services\Notifications\ClientNotifier;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -40,6 +42,8 @@ class GrantApplicationService
         private readonly AuditLogger $audit,
         private readonly ClientNotifier $notifier,
         private readonly StateAidLedger $aidLedger,
+        private readonly MandateService $mandates,
+        private readonly BillingLedger $billing,
     ) {}
 
     /**
@@ -207,6 +211,25 @@ class GrantApplicationService
          * con `fianca:sync-state-aids`.
          */
         $this->aidLedger->syncFromApplication($updated, $actor);
+
+        /*
+         * Il compenso di successo matura alla concessione.
+         *
+         * Si registra, non si fattura: l'emissione sta nell'hub. Ma l'importo
+         * si congela adesso, con le condizioni del mandato che copre questa
+         * pratica - ricalcolarlo mesi dopo su un listino cambiato darebbe un
+         * numero diverso, e nessuno saprebbe quale dei due e' quello giusto.
+         *
+         * Senza mandato non matura niente: non c'e' una percentuale
+         * concordata, e inventarne una sarebbe peggio che non avere il dato.
+         */
+        if ($updated->status->isGranted()) {
+            $mandato = $this->mandates->coveringMandate($updated);
+
+            if ($mandato !== null) {
+                $this->billing->onApplicationGranted($updated, $mandato, $actor);
+            }
+        }
 
         /*
          * Notion, se il cliente ha la sincronizzazione attiva.
