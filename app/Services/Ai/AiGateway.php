@@ -7,6 +7,7 @@ use App\Models\AiInteraction;
 use App\Services\Ai\Contracts\AiProvider;
 use App\Services\Ai\Exceptions\AiGatewayException;
 use App\Services\Ai\Providers\GeminiProvider;
+use App\Services\Ai\Providers\VertexAiProvider;
 use App\Services\Audit\AuditLogger;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\RateLimiter;
@@ -103,9 +104,18 @@ class AiGateway
 
         return match ($configured) {
             'gemini_api' => app(GeminiProvider::class),
-            // Vertex AI è predisposto nella configurazione ma non ancora
-            // implementato: meglio un errore chiaro che una chiamata muta.
-            'vertex_ai' => throw AiGatewayException::unknownProvider($configured),
+
+            /*
+             * Vertex AI: stesso modello, regione dichiarata.
+             *
+             * Su Vertex la regione sta nell'host dell'endpoint, quindi e'
+             * l'unico modo per sapere dove viene elaborata una richiesta.
+             * Finche' il provider attivo e' `gemini_api`, la regione UE
+             * dichiarata in AI_E_DATI_PERSONALI.md descrive un'intenzione e
+             * non il comportamento.
+             */
+            'vertex_ai' => app(VertexAiProvider::class),
+
             default => throw AiGatewayException::unknownProvider($configured),
         };
     }

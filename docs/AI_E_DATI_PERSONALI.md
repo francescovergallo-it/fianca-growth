@@ -129,11 +129,24 @@ fattura di soli campi vuoti.
 
 ## Provider e regione
 
-`fianca.ai.provider` vale `gemini_api` (implementato) oppure `vertex_ai`
-(predisposto, non implementato: selezionarlo produce un errore chiaro invece
-di una chiamata muta). L'interfaccia `App\Services\Ai\Contracts\AiProvider`
-esiste perché il passaggio a Vertex AI in regione UE non richieda modifiche
-al codice applicativo: basta una nuova implementazione.
+`fianca.ai.provider` vale `gemini_api` oppure `vertex_ai`. **Entrambi sono
+implementati** (18/11/2026).
+
+La differenza non e' la qualita' delle risposte — il modello e' lo stesso — ma
+**dove viene elaborata la richiesta**: su Vertex la regione sta nell'host
+dell'endpoint (`europe-west8-aiplatform.googleapis.com`), e quindi e' una cosa
+che si puo' sapere. Con l'API Gemini pubblica l'host e' globale e quella
+garanzia non c'e'.
+
+Finche' il provider attivo resta `gemini_api`, la regione UE dichiarata in
+questo documento descrive **un'intenzione, non il comportamento**. Per
+attivarlo servono un progetto Google Cloud con Vertex AI abilitato e un service
+account **distinto da quello di Drive** con il ruolo «Utente Vertex AI»: una
+chiave sola per leggere i documenti dei clienti e per parlare col modello
+significa che chi la compromette ottiene entrambe le cose.
+
+L'interfaccia `App\Services\Ai\Contracts\AiProvider` resta il punto in cui
+si aggiunge un provider: una classe, non una riscrittura.
 
 La chiave Claude è configurabile dall'Area Configurazioni ma **non è ancora
 usata** per generare contenuti: oggi il provider attivo è Gemini.

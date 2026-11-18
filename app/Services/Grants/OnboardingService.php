@@ -9,6 +9,7 @@ use App\Models\ClientOnboarding;
 use App\Models\ClientOnboardingDocument;
 use App\Models\DocumentType;
 use App\Models\User;
+use App\Services\Calendar\GoogleCalendarService;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use RuntimeException;
@@ -26,12 +27,18 @@ use RuntimeException;
  * che ha già caricato la visura per un'altra ragione non se la deve vedere
  * chiedere di nuovo al primo incontro.
  *
- * La creazione dell'evento su Google Calendar è predisposta ma non attiva: la
- * colonna c'è, l'integrazione Workspace della piattaforma esiste, ma attivarla
- * è una decisione del committente — vedi `docs/FINANZA_AGEVOLATA.md`.
+ * L'evento su Google Calendar si crea alla **conferma** dell'appuntamento, non
+ * alla proposta: una proposta del cliente che finisce sul calendario farebbe
+ * comparire impegni che nessuno ha accettato.
+ *
+ * Non propaga errori: l'appuntamento confermato resta confermato anche se
+ * l'evento non si crea. Il dato vero e' a database, il calendario e' una
+ * comodita' — vedi `docs/INTEGRAZIONE_CALENDAR.md`.
  */
 class OnboardingService
 {
+    public function __construct(private readonly GoogleCalendarService $calendar) {}
+
     /**
      * Avvia il percorso per un'azienda.
      *
@@ -232,6 +239,25 @@ class OnboardingService
             'appointment_confirmed_by' => $actor->id,
             'status' => OnboardingStatus::AppuntamentoFissato,
         ]);
+
+        /*
+         * L'evento sul calendario, DOPO il salvataggio e senza propagare
+         * errori.
+         *
+         * L'appuntamento confermato resta confermato anche se l'evento non si
+         * crea: il dato vero e' a database, il calendario e' una comodita'.
+         * Far fallire la conferma perche' Google non risponde significherebbe
+         * perdere la cosa che conta per la cosa che aiuta.
+         *
+         * In sincrono e non in coda: chi conferma un appuntamento guarda il
+         * calendario subito dopo, e un evento che compare un minuto piu'
+         * tardi fa ricontrollare.
+         */
+        $eventId = $this->calendar->upsertOnboardingEvent($onboarding->refresh());
+
+        if ($eventId !== null && $eventId !== $onboarding->google_calendar_event_id) {
+            $onboarding->update(['google_calendar_event_id' => $eventId]);
+        }
 
         return $onboarding->refresh();
     }
