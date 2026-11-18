@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Console\Commands\Concerns\RunsPerTenant;
 use App\Models\ActionPlan;
 use App\Models\Alert;
 use App\Models\Client;
@@ -34,7 +35,16 @@ use Illuminate\Console\Command;
 #[Description('Riallinea verso Notion pratiche, scadenze, azioni e clienti dei clienti con sincronizzazione attiva')]
 class SyncNotionWorkspace extends Command
 {
+    use RunsPerTenant;
+
     public function handle(NotionSyncService $notion): int
+    {
+        // Una volta per studio: dentro, la configurazione e i dati
+        // sono quelli di quello studio. Vedi RunsPerTenant.
+        return $this->eachTenant(fn (): int => $this->perStudio($notion));
+    }
+
+    private function perStudio(NotionSyncService $notion): int
     {
         if (! $notion->isEnabled()) {
             $this->warn('Integrazione Notion non attiva o token non configurato: niente da fare.');

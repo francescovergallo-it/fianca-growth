@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Console\Commands\Concerns\RunsPerTenant;
 use App\Enums\UserRole;
 use App\Mail\PlanVarianceDigestMail;
 use App\Models\User;
@@ -36,10 +37,19 @@ use Throwable;
 #[Description('Invia a ogni operatore il riepilogo settimanale programmato contro fatto sui clienti che segue')]
 class SendPlanVarianceDigest extends Command
 {
+    use RunsPerTenant;
+
     public function handle(PlanVarianceDigestBuilder $builder): int
     {
+        // Una volta per studio: dentro, la configurazione e i dati
+        // sono quelli di quello studio. Vedi RunsPerTenant.
+        return $this->eachTenant(fn (): int => $this->perStudio($builder));
+    }
+
+    private function perStudio(PlanVarianceDigestBuilder $builder): int
+    {
         $recipients = User::query()
-            ->whereIn('role', [UserRole::Admin->value, UserRole::Editor->value])
+            ->whereIn('role', UserRole::group('write'))
             ->whereNotNull('email')
             /*
              * La stessa preferenza del riepilogo dell'Area Cliente.

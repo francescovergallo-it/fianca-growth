@@ -37,10 +37,24 @@ use RuntimeException;
  */
 class TenantContext
 {
+    /** Nessun utente: nessuno studio, nessun ruolo. Mai messo in cache. */
+    private const NESSUNO = ['tenant_id' => null, 'role' => null];
+
     /** @var array{tenant_id: string|null, role: string|null}|null */
     private ?array $resolved = null;
 
     private ?string $override = null;
+
+    /**
+     * Risoluzione in corso.
+     *
+     * Serve a rompere un anello: `users` e' una tabella filtrata per studio,
+     * quindi recuperare l'utente autenticato fa scattare il global scope, che
+     * per decidere chiede chi e' l'utente autenticato. Durante la risoluzione
+     * non si filtra - ed e' anche corretto nel merito: il proprio utente si
+     * deve poter leggere comunque.
+     */
+    private bool $resolving = false;
 
     /**
      * Il tenant corrente, o null se non c'è (console, coda, utente anonimo).
@@ -128,28 +142,47 @@ class TenantContext
             return $this->resolved;
         }
 
-        $userId = auth()->id();
-
-        if ($userId === null) {
-            return $this->resolved = ['tenant_id' => null, 'role' => null];
+        if ($this->resolving) {
+            return self::NESSUNO;
         }
 
-        /*
-         * Query grezza, non Eloquent.
-         *
-         * `User` non usa il trait, ma leggere un modello qui dentro
-         * significherebbe far rientrare il global scope mentre lo si sta
-         * risolvendo: ricorsione infinita al primo accesso.
-         */
-        $row = DB::table('users')
-            ->where('id', $userId)
-            ->first(['tenant_id', 'role']);
+        $this->resolving = true;
 
-        return $this->resolved = [
-            'tenant_id' => filled($row->tenant_id ?? null)
-                ? (string) $row->tenant_id
-                : $this->defaultTenantId(),
-            'role' => $row->role ?? null,
-        ];
+        try {
+            $userId = auth()->id();
+
+            /*
+             * «Nessun utente» NON si mette in cache.
+             *
+             * Era il bug piu' grave di questo blocco. La configurazione per
+             * studio viene riversata all'avvio dell'applicazione, cioe' prima
+             * che la richiesta risolva l'autenticazione: a quel punto non c'e'
+             * nessun utente. Mettendo in cache quel risultato, per tutto il
+             * resto della richiesta il tenant corrente restava null - e con
+             * tenant null il filtro **non si applica**. L'isolamento sarebbe
+             * stato spento su ogni richiesta web, con i test a posto perche'
+             * azzerano il contesto a mano prima di autenticarsi.
+             */
+            if ($userId === null) {
+                return self::NESSUNO;
+            }
+
+            /*
+             * Query grezza, non Eloquent: leggere un modello qui dentro
+             * farebbe rientrare il global scope mentre lo si sta risolvendo.
+             */
+            $row = DB::table('users')
+                ->where('id', $userId)
+                ->first(['tenant_id', 'role']);
+
+            return $this->resolved = [
+                'tenant_id' => filled($row->tenant_id ?? null)
+                    ? (string) $row->tenant_id
+                    : $this->defaultTenantId(),
+                'role' => $row->role ?? null,
+            ];
+        } finally {
+            $this->resolving = false;
+        }
     }
 }

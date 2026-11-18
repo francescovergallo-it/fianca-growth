@@ -13,6 +13,8 @@ const props = defineProps({
     settings: { type: Array, required: true },
     lastUpdate: { type: Object, default: null },
     environment: { type: Object, required: true },
+    canEditPlatform: { type: Boolean, default: false },
+    studio: { type: Object, default: () => ({}) },
 });
 
 const page = usePage();
@@ -21,9 +23,15 @@ const flashError = computed(() => page.props.flash?.error || '');
 
 // Il form parte dai valori attuali. I segreti partono vuoti: inviarli vuoti
 // significa "non modificare", così la maschera non sovrascrive la chiave.
+const visibleSettings = computed(() =>
+    props.settings.filter((item) => item.tenant_scoped || props.canEditPlatform),
+);
+
 const initialValues = () => {
     const values = {};
-    props.settings.forEach((item) => {
+    // Solo le voci visibili: rispedire una voce di piattaforma che non si puo'
+    // modificare farebbe rispondere 403 al salvataggio di tutto il resto.
+    visibleSettings.value.forEach((item) => {
         values[item.key] = item.secret ? '' : (item.value ?? '');
     });
     return values;
@@ -32,18 +40,26 @@ const initialValues = () => {
 const form = useForm(initialValues());
 
 const settingsByGroup = (groupKey) =>
-    props.settings.filter((item) => item.group === groupKey);
+    visibleSettings.value.filter((item) => item.group === groupKey);
+
+// Un gruppo di sole voci di piattaforma non compare affatto a un
+// amministratore di studio: una sezione vuota sembra un guasto.
+const visibleGroups = computed(() =>
+    props.groups.filter((group) => settingsByGroup(group.key).length > 0),
+);
 
 const errorFor = (key) => form.errors[key];
 
 const sourceLabel = (item) => {
-    if (item.source === 'database') return 'impostato qui';
+    if (item.source === 'studio') return 'impostato da questo studio';
+    if (item.source === 'database') return item.tenant_scoped ? 'valore comune' : 'impostato qui';
     if (item.source === 'env') return 'da file .env';
     return 'non configurato';
 };
 
 const sourceClass = (item) => {
-    if (item.source === 'database') return 'text-indigo-700';
+    if (item.source === 'studio') return 'text-indigo-700';
+    if (item.source === 'database') return 'text-gray-500';
     if (item.source === 'env') return 'text-gray-500';
     return 'text-amber-700';
 };
@@ -140,7 +156,7 @@ const testAi = (provider) => {
                 </div>
 
                 <section
-                    v-for="group in groups"
+                    v-for="group in visibleGroups"
                     :key="group.key"
                     class="rounded bg-white p-6 shadow"
                 >
@@ -159,7 +175,7 @@ const testAi = (provider) => {
                                         class="ml-2 underline hover:text-gray-900"
                                         @click="resetSetting(item)"
                                     >
-                                        ripristina .env
+                                        {{ item.tenant_scoped ? 'ripristina' : 'ripristina .env' }}
                                     </button>
                                 </span>
                             </div>

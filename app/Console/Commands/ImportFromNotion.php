@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Console\Commands\Concerns\RunsPerTenant;
 use App\Models\NotionImportLog;
 use App\Services\Integrations\Notion\NotionImportService;
 use Illuminate\Console\Attributes\Description;
@@ -27,7 +28,16 @@ use Illuminate\Console\Command;
 #[Description('Importa da Notion le note di riunione e le anagrafiche, senza mai sovrascrivere quello che esiste')]
 class ImportFromNotion extends Command
 {
+    use RunsPerTenant;
+
     public function handle(NotionImportService $import): int
+    {
+        // Una volta per studio: dentro, la configurazione e i dati
+        // sono quelli di quello studio. Vedi RunsPerTenant.
+        return $this->eachTenant(fn (): int => $this->perStudio($import));
+    }
+
+    private function perStudio(NotionImportService $import): int
     {
         if (! $import->isEnabled()) {
             $this->warn('Integrazione Notion non attiva o token non configurato: niente da fare.');

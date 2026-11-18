@@ -19,6 +19,14 @@ class SettingsRegistry
     {
         return [
             [
+                'key' => 'studio',
+                'label' => 'Studio',
+                'description' => 'Chi eroga il servizio: intesta i documenti, fattura la consulenza, '
+                    .'ed è titolare del trattamento dei dati dei clienti. Questi valori compaiono '
+                    .'in testa ai PDF e nelle comunicazioni, e sono di questo studio: su una '
+                    .'piattaforma con più studi ognuno ha i propri.',
+            ],
+            [
                 'key' => 'mail',
                 'label' => 'Posta elettronica (SMTP)',
                 'description' => 'Server di invio usato per inviti, notifiche e avvisi. '
@@ -61,12 +69,157 @@ class SettingsRegistry
     }
 
     /**
+     * Marca un gruppo come modificabile da ogni studio.
+     *
+     * @param  array<int, SettingDefinition>  $definitions
+     * @return array<int, SettingDefinition>
+     */
+    private static function perStudio(array $definitions): array
+    {
+        foreach ($definitions as $definition) {
+            $definition->scope = SettingDefinition::SCOPE_TENANT;
+        }
+
+        return $definitions;
+    }
+
+    /**
+     * Lo studio che eroga il servizio.
+     *
+     * Erano in `config/owner_company.php`, cioè nel `.env`: un solo studio per
+     * installazione. Ora ogni studio ha i suoi, e il file resta come valore di
+     * riserva per chi non li ha compilati.
+     *
+     * @return array<int, SettingDefinition>
+     */
+    private static function studio(): array
+    {
+        return [
+            new SettingDefinition(
+                key: 'studio.name',
+                group: 'studio',
+                label: 'Ragione sociale',
+                rules: ['nullable', 'string', 'max:255'],
+                configPath: 'owner_company.display_name',
+                help: 'Compare in testa ai documenti generati e nelle comunicazioni al cliente.',
+                placeholder: 'Studio Rossi S.r.l.',
+            ),
+            new SettingDefinition(
+                key: 'studio.subtitle',
+                group: 'studio',
+                label: 'Sottotitolo',
+                rules: ['nullable', 'string', 'max:255'],
+                configPath: 'owner_company.subtitle',
+                help: 'Riga sotto la ragione sociale nell\'intestazione dei PDF.',
+                placeholder: 'Consulenza in finanza agevolata',
+            ),
+            new SettingDefinition(
+                key: 'studio.admin_name',
+                group: 'studio',
+                label: 'Legale rappresentante',
+                rules: ['nullable', 'string', 'max:255'],
+                configPath: 'owner_company.admin_name',
+            ),
+            new SettingDefinition(
+                key: 'studio.address',
+                group: 'studio',
+                label: 'Indirizzo',
+                rules: ['nullable', 'string', 'max:255'],
+                configPath: 'owner_company.address',
+            ),
+            new SettingDefinition(
+                key: 'studio.city',
+                group: 'studio',
+                label: 'Comune',
+                rules: ['nullable', 'string', 'max:255'],
+                configPath: 'owner_company.city',
+            ),
+            new SettingDefinition(
+                key: 'studio.province',
+                group: 'studio',
+                label: 'Provincia',
+                rules: ['nullable', 'string', 'max:4'],
+                configPath: 'owner_company.province',
+                placeholder: 'TA',
+            ),
+            new SettingDefinition(
+                key: 'studio.vat_number',
+                group: 'studio',
+                label: 'Partita IVA',
+                rules: ['nullable', 'string', 'max:32'],
+                configPath: 'owner_company.vat_number',
+            ),
+            new SettingDefinition(
+                key: 'studio.rea_number',
+                group: 'studio',
+                label: 'Numero REA',
+                rules: ['nullable', 'string', 'max:32'],
+                configPath: 'owner_company.rea_number',
+            ),
+            new SettingDefinition(
+                key: 'studio.pec',
+                group: 'studio',
+                label: 'PEC',
+                type: 'email',
+                rules: ['nullable', 'email', 'max:255'],
+                configPath: 'owner_company.pec',
+            ),
+            new SettingDefinition(
+                key: 'studio.email',
+                group: 'studio',
+                label: 'Email di contatto',
+                type: 'email',
+                rules: ['nullable', 'email', 'max:255'],
+                configPath: 'owner_company.email',
+            ),
+            new SettingDefinition(
+                key: 'studio.sdi_code',
+                group: 'studio',
+                label: 'Codice destinatario (SDI)',
+                rules: ['nullable', 'string', 'max:16'],
+                configPath: 'owner_company.sdi_code',
+            ),
+            new SettingDefinition(
+                key: 'studio.website_url',
+                group: 'studio',
+                label: 'Sito web',
+                rules: ['nullable', 'url', 'max:255'],
+                configPath: 'owner_company.website_url',
+            ),
+            new SettingDefinition(
+                key: 'studio.drive_shared_drive_id',
+                group: 'studio',
+                label: 'Drive condiviso (id)',
+                rules: ['nullable', 'string', 'max:64'],
+                configPath: 'services.google_drive.shared_drive_id',
+                help: 'L\'id comincia per 0A ed è quello del Drive, non di una cartella dentro. '
+                    .'Il Drive va condiviso con il service account della piattaforma, altrimenti '
+                    .'la piattaforma non lo vede. Vuoto = si usa quello della piattaforma.',
+                placeholder: '0A...',
+            ),
+        ];
+    }
+
+    /**
      * @return array<int, SettingDefinition>
      */
     public static function definitions(): array
     {
         return [
-            ...self::mail(),
+            /*
+             * Lo scope si assegna per GRUPPO, qui, e non voce per voce.
+             *
+             * Venti costruttori con `scope:` in mezzo agli altri argomenti
+             * nascondono la decisione; una riga per gruppo la rende leggibile
+             * - ed e' questa la decisione che conta, perche' dice cosa un
+             * amministratore di studio puo' cambiare e cosa no.
+             */
+            ...self::perStudio(self::studio()),
+            ...self::perStudio(self::mail()),
+            ...self::perStudio(self::notion()),
+
+            // Di piattaforma: le chiavi AI le paghiamo noi, e le regole di
+            // accesso valgono per tutti.
             ...self::claude(),
             ...self::gemini(),
             ...self::aiGeneral(),
@@ -281,37 +434,14 @@ class SettingsRegistry
     /**
      * @return array<int, SettingDefinition>
      */
-    private static function access(): array
+    /**
+     * Integrazione Notion: di ogni studio, non della piattaforma.
+     *
+     * Erano in fondo a `access()`, dove nessuno le avrebbe cercate.
+     */
+    private static function notion(): array
     {
         return [
-            new SettingDefinition(
-                key: 'access.registration_enabled',
-                group: 'access',
-                label: 'Registrazione pubblica',
-                type: 'boolean',
-                rules: ['nullable', 'boolean'],
-                configPath: 'fianca.registration_enabled',
-                help: 'Da tenere disattivata. Se attiva, chiunque conosca l\'indirizzo può creare un account '
-                    .'(resterà comunque senza ruolo, quindi senza accesso ai dati).',
-            ),
-            new SettingDefinition(
-                key: 'access.invitation_expires_hours',
-                group: 'access',
-                label: 'Durata degli inviti (ore)',
-                type: 'number',
-                rules: ['nullable', 'integer', 'min:1', 'max:720'],
-                configPath: 'fianca.invitations.expires_hours',
-                help: 'Dopo questo tempo il link di invito non funziona più e va rinviato.',
-            ),
-            new SettingDefinition(
-                key: 'access.session_lifetime',
-                group: 'access',
-                label: 'Durata della sessione (minuti)',
-                type: 'number',
-                rules: ['nullable', 'integer', 'min:5', 'max:43200'],
-                configPath: 'session.lifetime',
-                help: 'Dopo questo periodo di inattività l\'utente deve accedere di nuovo.',
-            ),
             new SettingDefinition(
                 key: 'notion.enabled',
                 group: 'notion',
@@ -387,15 +517,39 @@ class SettingsRegistry
                     .'non modifica mai quelli esistenti: su un cliente gia\' in FIANCA le '
                     .'differenze vengono segnalate, non applicate.',
             ),
+        ];
+    }
+
+    private static function access(): array
+    {
+        return [
             new SettingDefinition(
-                key: 'access.tenancy_enforced',
+                key: 'access.registration_enabled',
                 group: 'access',
-                label: 'Separazione per studio (multi-tenant)',
+                label: 'Registrazione pubblica',
                 type: 'boolean',
                 rules: ['nullable', 'boolean'],
-                configPath: 'fianca.tenancy_enforced',
-                help: 'Da attivare solo quando la piattaforma serve più studi: filtra tutti i dati per '
-                    .'studio di appartenenza. Con un solo studio va lasciata disattivata.',
+                configPath: 'fianca.registration_enabled',
+                help: 'Da tenere disattivata. Se attiva, chiunque conosca l\'indirizzo può creare un account '
+                    .'(resterà comunque senza ruolo, quindi senza accesso ai dati).',
+            ),
+            new SettingDefinition(
+                key: 'access.invitation_expires_hours',
+                group: 'access',
+                label: 'Durata degli inviti (ore)',
+                type: 'number',
+                rules: ['nullable', 'integer', 'min:1', 'max:720'],
+                configPath: 'fianca.invitations.expires_hours',
+                help: 'Dopo questo tempo il link di invito non funziona più e va rinviato.',
+            ),
+            new SettingDefinition(
+                key: 'access.session_lifetime',
+                group: 'access',
+                label: 'Durata della sessione (minuti)',
+                type: 'number',
+                rules: ['nullable', 'integer', 'min:5', 'max:43200'],
+                configPath: 'session.lifetime',
+                help: 'Dopo questo periodo di inattività l\'utente deve accedere di nuovo.',
             ),
         ];
     }

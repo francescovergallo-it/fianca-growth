@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Console\Commands\Concerns\RunsPerTenant;
 use App\Enums\UserRole;
 use App\Mail\ClientDigestMail;
 use App\Models\ClientNotification;
@@ -37,7 +38,16 @@ use Throwable;
 #[Description('Invia a ogni utente cliente il riepilogo giornaliero delle sue notifiche')]
 class SendClientDigest extends Command
 {
+    use RunsPerTenant;
+
     public function handle(): int
+    {
+        // Una volta per studio: dentro, la configurazione e i dati
+        // sono quelli di quello studio. Vedi RunsPerTenant.
+        return $this->eachTenant(fn (): int => $this->perStudio());
+    }
+
+    private function perStudio(): int
     {
         $recipients = User::query()
             ->where('role', UserRole::Client->value)

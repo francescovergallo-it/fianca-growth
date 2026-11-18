@@ -23,6 +23,7 @@ class SettingDefinition
      * @param  string|null  $help  Testo di aiuto mostrato sotto il campo.
      * @param  string|null  $placeholder  Segnaposto del campo.
      * @param  bool  $secret  Se true il valore viene cifrato e mai restituito in chiaro.
+     * @param  string  $scope  self::SCOPE_PLATFORM (solo superadmin) o self::SCOPE_TENANT (ogni studio il suo).
      */
     public function __construct(
         public string $key,
@@ -35,7 +36,26 @@ class SettingDefinition
         public ?string $help = null,
         public ?string $placeholder = null,
         public bool $secret = false,
+        public string $scope = self::SCOPE_PLATFORM,
     ) {}
+
+    /**
+     * Vale per tutta la piattaforma: la modifica solo il superadmin.
+     *
+     * È il **default**, di proposito. Un'impostazione nuova nasce riservata, e
+     * se serve si apre: il contrario — nascere modificabile da ogni studio e
+     * accorgersi dopo che non doveva — non si nota, perché l'errore consiste
+     * nel fatto che qualcuno ha potuto cambiare qualcosa.
+     */
+    public const SCOPE_PLATFORM = 'platform';
+
+    /** Ogni studio ha il suo valore; in assenza vale quello di piattaforma. */
+    public const SCOPE_TENANT = 'tenant';
+
+    public function isTenantScoped(): bool
+    {
+        return $this->scope === self::SCOPE_TENANT;
+    }
 
     /**
      * Valore attualmente in vigore nella configurazione (quindi .env o
@@ -71,6 +91,7 @@ class SettingDefinition
             'label' => $this->label,
             'type' => $this->type,
             'secret' => $this->secret,
+            'scope' => $this->scope,
             'options' => $this->options,
             'help' => $this->help,
             'placeholder' => $this->placeholder,

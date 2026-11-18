@@ -12,6 +12,7 @@ use App\Models\Project;
 use App\Models\Supplier;
 use App\Models\Tenant;
 use App\Models\User;
+use App\Services\Settings\SettingsApplier;
 use App\Services\Tenancy\TenantContext;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -129,6 +130,33 @@ class TenantIsolationTest extends TestCase
          */
         $this->assertNull(app(TenantContext::class)->tenantId());
         $this->assertSame(2, Client::query()->count());
+    }
+
+    public function test_il_filtro_regge_se_il_contesto_viene_risolto_prima_dell_accesso(): void
+    {
+        $this->makeClient('studio-a', 'Azienda A');
+        $this->makeClient('studio-b', 'Azienda B');
+
+        $utente = User::factory()->admin()->create(['tenant_id' => 'studio-a']);
+
+        /*
+         * Questa riga riproduce l'ordine reale di una richiesta web.
+         *
+         * La configurazione per studio viene riversata all'avvio
+         * dell'applicazione, **prima** che la richiesta risolva
+         * l'autenticazione: a quel punto non c'e' nessun utente. Se quel
+         * risultato finisse in cache, per tutto il resto della richiesta il
+         * tenant corrente resterebbe null — e con tenant null il filtro non si
+         * applica: isolamento spento su ogni richiesta web, senza che nessun
+         * test con `forget()` esplicito se ne accorga.
+         */
+        app(SettingsApplier::class)->apply();
+
+        // Nessun forget(): e' il punto del test.
+        $this->actingAs($utente);
+
+        $this->assertSame('studio-a', app(TenantContext::class)->tenantId());
+        $this->assertSame(1, Client::query()->count());
     }
 
     public function test_run_as_vincola_anche_la_console(): void
@@ -353,7 +381,19 @@ class TenantIsolationTest extends TestCase
                 continue;
             }
 
-            if ($tabella === 'tenants') {
+            /*
+             * Le due eccezioni, dichiarate.
+             *
+             * `tenants` definisce il tenant: filtrarla per tenant sarebbe
+             * circolare. `app_settings` risolve a mano due scope - lo studio
+             * e la piattaforma (`'*'`) - e un global scope sullo studio
+             * nasconderebbe proprio le righe di riserva, cioe' la
+             * configurazione in vigore.
+             *
+             * Sono elencate qui e non tolte dal controllo: cosi' aggiungerne
+             * una terza richiede di scrivere perche'.
+             */
+            if (in_array($tabella, ['tenants', 'app_settings'], true)) {
                 continue;
             }
 

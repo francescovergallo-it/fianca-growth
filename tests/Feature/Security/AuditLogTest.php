@@ -181,7 +181,9 @@ class AuditLogTest extends TestCase
 
     public function test_le_modifiche_di_configurazione_registrano_le_chiavi_non_i_valori(): void
     {
-        $this->actingAs($this->admin)
+        // Superadmin: la chiave di Claude e' un'impostazione di piattaforma, e
+        // un amministratore di studio riceve 403 (vedi TenantSettingsTest).
+        $this->actingAs(User::factory()->superadmin()->create())
             ->put(route('settings.update'), [
                 'ai.claude.api_key' => 'sk-ant-non-deve-finire-nel-registro',
                 'mail.host' => 'smtp.example.com',

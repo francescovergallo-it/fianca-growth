@@ -35,6 +35,20 @@ class SettingsController extends Controller
             'groups' => SettingsRegistry::groups(),
             'settings' => $this->settingRows($settings),
             'lastUpdate' => $this->lastUpdate(),
+
+            /*
+             * Le voci di piattaforma le vede e le cambia solo il superadmin.
+             *
+             * Nascoste e non in sola lettura: una chiave API con un campo
+             * grigio accanto invita a chiedere perche' non si possa toccare,
+             * e la risposta - «quella la paghiamo noi» - non e' una
+             * conversazione che l'interfaccia deve aprire.
+             */
+            'canEditPlatform' => (bool) $request->user()?->isSuperadmin(),
+            'studio' => [
+                'id' => $request->user()?->tenant_id,
+                'name' => $request->user()?->tenant->name ?? $request->user()?->tenant_id,
+            ],
             'environment' => [
                 'name' => app()->environment(),
                 'is_production' => app()->environment('production'),
@@ -60,6 +74,8 @@ class SettingsController extends Controller
         }
 
         $request->validate($rules, [], $this->validationAttributes($definitions));
+
+        $this->abortOnPlatformKeys($request, $definitions);
 
         // I nomi dei campi contengono punti: vanno letti dall'array piatto,
         // perché $request->input('mail.host') cercherebbe un campo annidato
@@ -104,8 +120,16 @@ class SettingsController extends Controller
             'key' => ['required', 'string'],
         ]);
 
-        if (SettingsRegistry::find($validated['key']) === null) {
+        $definition = SettingsRegistry::find($validated['key']);
+
+        if ($definition === null) {
             return back()->with('error', 'Impostazione non riconosciuta.');
+        }
+
+        // Stesso limite del salvataggio: «ripristina» su una voce di
+        // piattaforma la cambierebbe per tutti gli studi.
+        if (! $definition->isTenantScoped() && ! ($request->user()?->isSuperadmin() ?? false)) {
+            abort(403);
         }
 
         $settings->forget($validated['key']);
@@ -265,8 +289,9 @@ class SettingsController extends Controller
         return array_map(function (SettingDefinition $definition) use ($settings): array {
             $row = $definition->toArray();
             $row['source'] = $settings->source($definition->key);
+            $row['tenant_scoped'] = $definition->isTenantScoped();
             $row['configured'] = $settings->isConfigured($definition->key);
-            $row['overridden'] = $settings->has($definition->key);
+            $row['overridden'] = $settings->hasOwnRow($definition->key);
 
             if ($definition->secret) {
                 $row['value'] = null;
@@ -284,11 +309,46 @@ class SettingsController extends Controller
     }
 
     /**
+     * Rifiuta le voci di piattaforma a chi non e' superadmin.
+     *
+     * Il controllo sta qui e non solo nell'interfaccia: i campi di piattaforma
+     * non vengono disegnati per un amministratore di studio, ma una richiesta
+     * scritta a mano li conterrebbe comunque, e scartarli in silenzio darebbe
+     * un «salvato» che non ha salvato quella voce.
+     *
+     * @param  array<string, SettingDefinition>  $definitions
+     */
+    private function abortOnPlatformKeys(Request $request, array $definitions): void
+    {
+        if ($request->user()?->isSuperadmin() ?? false) {
+            return;
+        }
+
+        foreach (array_keys($request->all()) as $key) {
+            $definition = $definitions[$key] ?? null;
+
+            if ($definition !== null && ! $definition->isTenantScoped()) {
+                abort(403, 'Questa impostazione vale per tutta la piattaforma.');
+            }
+        }
+    }
+
+    /**
      * @return array<string, string>|null
      */
     private function lastUpdate(): ?array
     {
-        $last = AppSetting::query()->with('updatedBy:id,name')->latest('updated_at')->first();
+        $last = AppSetting::query()
+            ->with('updatedBy:id,name')
+            ->when(
+                ! (request()->user()?->isSuperadmin() ?? false),
+                fn ($query) => $query->whereIn('tenant_id', [
+                    AppSetting::PLATFORM,
+                    request()->user()?->tenant_id,
+                ])
+            )
+            ->latest('updated_at')
+            ->first();
 
         if ($last === null) {
             return null;

@@ -166,24 +166,89 @@ e nessuno la cerca. Vale la pena lanciarlo dopo ogni import massivo.
 
 ---
 
-## Cosa NON è ancora per studio
+## La configurazione per studio
 
-Queste cose sono ancora **globali**, e con più studi vanno spostate
-(fase successiva):
+`app_settings` ha una colonna `tenant_id`. Una riga appartiene a uno studio,
+oppure alla **piattaforma** — `'*'`, la riserva valida per tutti. Precedenza
+dal più specifico: **studio → piattaforma → `.env`**.
 
-| Cosa | Dove sta oggi |
+`'*'` e non NULL, per una ragione che si vede solo su MariaDB: un indice unico
+accetta più NULL, quindi `(NULL, 'mail.host')` potrebbe esistere in due copie e
+il valore in vigore sarebbe deciso dal caso.
+
+### Chi può cambiare cosa
+
+| Scope | Gruppi | Chi li modifica |
+|---|---|---|
+| **studio** | Studio (ragione sociale, indirizzo, P.IVA, PEC, Drive condiviso), Posta elettronica, Notion | l'amministratore dello studio |
+| **piattaforma** | Chiavi AI (Claude, Gemini), comportamento AI, regole di accesso | solo il superadmin |
+
+Le chiavi AI restano di piattaforma perché **le paghiamo noi**: un consumo per
+studio è una decisione commerciale, non una casella di configurazione.
+**[CHIEDERE]** se un domani uno studio deve poter portare la propria chiave,
+basta spostare il gruppo di scope — non cambia altro.
+
+Lo scope si dichiara **per gruppo** in `SettingsRegistry::definitions()`, non
+voce per voce: venti costruttori con `scope:` in mezzo agli altri argomenti
+nasconderebbero la decisione che conta. Il default di `SettingDefinition` è
+`SCOPE_PLATFORM`: un'impostazione nuova nasce riservata e se serve si apre. Il
+contrario — nascere modificabile da ogni studio e accorgersene dopo — non si
+nota, perché l'errore consiste nel fatto che qualcuno ha potuto cambiare
+qualcosa.
+
+Al salvataggio il controllo è **lato server**: una voce di piattaforma inviata
+da un amministratore di studio riceve 403 e non viene scartata in silenzio. I
+campi non vengono nemmeno disegnati per lui — nascosti, non in sola lettura:
+una chiave API con un campo grigio accanto invita a chiedere perché non si
+possa toccare.
+
+### L'interruttore del multi-tenant non è più nel pannello
+
+`access.tenancy_enforced` era modificabile dall'Area Configurazioni. Con
+l'isolamento acceso quella casella è una porta: un amministratore — di uno
+studio qualsiasi — la spegne e vede tutti gli altri. Ora si cambia solo da
+`.env`, cioè da chi ha accesso al server.
+
+### Nei comandi pianificati
+
+Un comando notturno gira senza utente, quindi con la configurazione di
+piattaforma. Per le integrazioni per studio è un guasto silenzioso: la
+sincronizzazione dello studio B passerebbe dal token Notion di un altro, e le
+pagine finirebbero nello spazio di lavoro sbagliato **senza che nessuna
+chiamata fallisca**.
+
+Per questo i comandi che dipendono da un'integrazione o inviano email girano
+una volta **per ogni studio attivo**, con il trait
+`App\Console\Commands\Concerns\RunsPerTenant`:
+
+| Comando | Cosa userebbe sbagliato, senza |
 |---|---|
-| Ragione sociale e carta intestata | `config/owner_company.php` |
-| Cartella Google Drive e drive condiviso | `config/services.php` |
-| Token Notion e database Notion | `config/services.php` |
-| Chiavi AI (Gemini, Vertex) | `config/services.php` |
-| Bot Telegram | `config/services.php` |
-| Catalogo bandi, tipi di documento, plafond de minimis | tabelle senza `tenant_id` |
+| `fianca:import-notion`, `fianca:sync-notion` | il token Notion di un altro studio |
+| `fianca:send-client-digest`, `fianca:send-alert-digest`, `fianca:send-plan-variance-digest` | il mittente SMTP di un altro studio |
+| `fianca:sync-visure` | il Drive di un altro studio |
 
-L'ultima riga è una scelta, non una dimenticanza: il catalogo dei bandi e i
-massimali de minimis sono **gli stessi per tutti gli studi** — sono norme, non
-dati di un cliente. Duplicarli per studio significherebbe mantenerli *n* volte
-e avere studi che lavorano su versioni diverse della stessa regola.
+Dentro `TenantRuntime::forTenant()` cambiano due cose insieme: la
+configurazione diventa quella dello studio, e il filtro sui dati si restringe
+al suo. Il corpo del comando non ne sa niente — continua a interrogare i suoi
+modelli e vede soltanto quelli giusti. Gli studi **sospesi** si saltano: non
+devono ricevere email mentre l'accesso è chiuso.
+
+L'esito è il peggiore fra quelli dei singoli studi: un errore sul token di uno
+non lascia gli altri senza riepilogo, ma non viene nemmeno nascosto.
+
+## Cosa resta globale, e perché
+
+| Cosa | Dove sta | Perché |
+|---|---|---|
+| Chiavi AI (Claude, Gemini, Vertex) | piattaforma | le paghiamo noi |
+| Bot Telegram | `config/services.php` | un bot solo, con i canali per utente |
+| Catalogo bandi, tipi di documento, plafond de minimis | tabelle senza `tenant_id` | **sono norme, non dati di un cliente** |
+| Credenziali del service account Google | file fuori dal repository | una sola identità della piattaforma; ogni studio condivide con lei il proprio Drive |
+
+La terza riga è una scelta, non una dimenticanza: il catalogo dei bandi e i
+massimali de minimis sono gli stessi per tutti gli studi. Duplicarli per studio
+significherebbe mantenerli *n* volte e avere studi che lavorano su versioni
+diverse della stessa regola.
 
 ---
 
@@ -195,7 +260,28 @@ e avere studi che lavorano su versioni diverse della stessa regola.
 | `Security/TenantIsolationTest::test_ogni_tabella_con_tenant_id_e_coperta_dal_trait` | Enumera i modelli e fallisce se una tabella ha `tenant_id` senza il trait. **È il test che conta nel tempo**: una tabella nuova senza isolamento non si nota, perché con un solo studio non cambia nulla |
 | `Security/TenantIsolationTest::test_il_comando_di_controllo_trova_i_tenant_orfani` | Il `--check` trova le righe invisibili |
 | `Security/RoleModelTest` | Filtro acceso e spento, timbro automatico |
+| `Security/TenantSettingsTest` | Dove finisce una voce salvata, due studi con valori diversi, riserva di piattaforma, **la configurazione a runtime che segue lo studio e che torna indietro uscendo**, 403 sulle voci di piattaforma per un admin di studio, ripristino che non tocca la riserva comune |
 
 La suite gira anche su **MariaDB** (`docs/MARIADB.md`), e qui è servito: la
 chiave esterna su `users.tenant_id` ha fatto fallire un test che su SQLite
 passava, perché creava un utente su uno studio che non esisteva.
+
+## Il bug che il test con `forget()` non vedeva
+
+Vale la pena scriverlo, perché è il tipo di errore che questo documento esiste
+per prevenire.
+
+`TenantContext` metteva in cache anche il risultato «nessun utente
+autenticato». La configurazione per studio viene riversata **all'avvio
+dell'applicazione**, cioè prima che la richiesta risolva l'autenticazione: a
+quel punto non c'è nessun utente, e quel null finiva in cache. Per tutto il
+resto della richiesta il tenant corrente restava null — e con tenant null il
+filtro **non si applica**.
+
+Risultato: isolamento spento su ogni richiesta web. I test non lo vedevano
+perché azzeravano il contesto a mano (`forget()`) prima di autenticarsi, cioè
+nell'ordine sbagliato rispetto alla realtà.
+
+Ora «nessun utente» non si mette in cache, e c'è un test che riproduce
+l'ordine vero: applica le impostazioni, **poi** autentica, e verifica che il
+filtro regga.

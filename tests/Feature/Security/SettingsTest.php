@@ -27,12 +27,20 @@ class SettingsTest extends TestCase
 
     private User $admin;
 
+    /**
+     * Le voci di PIATTAFORMA (chiavi AI, regole di accesso) le cambia solo il
+     * superadmin: un amministratore di studio riceve 403. I test che le
+     * toccano agiscono quindi come superadmin, e il limite ha i suoi test.
+     */
+    private User $superadmin;
+
     protected function setUp(): void
     {
         parent::setUp();
         $this->withoutVite();
 
         $this->admin = User::factory()->admin()->create();
+        $this->superadmin = User::factory()->superadmin()->create();
     }
 
     public function test_solo_l_admin_entra_nelle_configurazioni(): void
@@ -94,7 +102,7 @@ class SettingsTest extends TestCase
 
     public function test_i_segreti_sono_cifrati_a_database(): void
     {
-        $this->actingAs($this->admin)
+        $this->actingAs($this->superadmin)
             ->put(route('settings.update'), [
                 'ai.claude.api_key' => 'sk-ant-chiave-di-prova-123',
             ])
@@ -138,7 +146,7 @@ class SettingsTest extends TestCase
         $settings->setMany(['ai.claude.api_key' => 'sk-ant-originale-1111'], $this->admin);
 
         // È il caso del form rispedito senza toccare il campo password.
-        $this->actingAs($this->admin)
+        $this->actingAs($this->superadmin)
             ->put(route('settings.update'), [
                 'ai.claude.api_key' => '',
                 'ai.claude.model' => 'claude-sonnet-5',
@@ -186,7 +194,22 @@ class SettingsTest extends TestCase
         config(['mail.mailers.smtp.host' => 'host-del-file-env']);
 
         $settings = app(SettingsManager::class);
+        /*
+         * Autenticato prima di scrivere, e la scrittura NON passa dal
+         * controller.
+         *
+         * L'autenticazione serve perche' `mail.host` e' un'impostazione di
+         * studio: scritta senza utente finirebbe sullo scope di piattaforma, e
+         * il ripristino - che agisce sullo studio - non troverebbe niente da
+         * cancellare. Il controller invece riverserebbe il valore in
+         * `config()`, e da quel momento il «valore di ambiente» di questo
+         * processo sarebbe quello del pannello: il test non proverebbe piu'
+         * niente.
+         */
+        $this->actingAs($this->admin);
         $settings->setMany(['mail.host' => 'host-dal-pannello'], $this->admin);
+
+        $settings->flush();
         $this->assertSame('host-dal-pannello', $settings->get('mail.host'));
 
         $this->actingAs($this->admin)
@@ -203,7 +226,7 @@ class SettingsTest extends TestCase
     {
         $settings = app(SettingsManager::class);
 
-        $this->actingAs($this->admin)
+        $this->actingAs($this->superadmin)
             ->put(route('settings.update'), ['access.registration_enabled' => '1'])
             ->assertRedirect();
 
@@ -211,7 +234,7 @@ class SettingsTest extends TestCase
         $this->assertTrue($settings->get('access.registration_enabled'));
 
         // Una checkbox non spuntata non viene spedita dal browser.
-        $this->actingAs($this->admin)
+        $this->actingAs($this->superadmin)
             ->put(route('settings.update'), [])
             ->assertRedirect();
 

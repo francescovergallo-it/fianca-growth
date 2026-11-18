@@ -6,6 +6,7 @@ use App\Enums\AuditAction;
 use App\Models\AppSetting;
 use App\Models\User;
 use App\Services\Audit\AuditLogger;
+use App\Services\Tenancy\TenantContext;
 use App\Support\Settings\SettingDefinition;
 use App\Support\Settings\SettingsRegistry;
 use Illuminate\Support\Facades\Crypt;
@@ -17,9 +18,17 @@ use Throwable;
 /**
  * Lettura e scrittura delle impostazioni salvate a database.
  *
- * Precedenza: valore a database -> valore di configurazione (.env o default
- * del file config). Così l'applicazione funziona identica a tabella vuota e
- * il passaggio al pannello è progressivo.
+ * Precedenza, dal più specifico: **valore dello studio corrente** -> valore di
+ * piattaforma -> valore di configurazione (.env o default del file config).
+ * Così l'applicazione funziona identica a tabella vuota, il passaggio al
+ * pannello è progressivo, e uno studio che non ha personalizzato niente usa i
+ * valori della piattaforma.
+ *
+ * Dove finisce quello che si salva lo decide lo **scope** della definizione:
+ * le voci di piattaforma (chiavi AI, regole di accesso) si scrivono su `'*'` e
+ * solo un superadmin le tocca; quelle di studio si scrivono sul tenant di chi
+ * salva. La distinzione non è cosmetica: senza, l'amministratore di uno studio
+ * cambierebbe la configurazione di tutti gli altri.
  *
  * I valori segreti sono cifrati con la APP_KEY. Non esiste alcun metodo che
  * li restituisca al frontend: `maskedValue()` ne mostra solo le ultime cifre.
@@ -27,13 +36,41 @@ use Throwable;
 class SettingsManager
 {
     /**
-     * Cache in memoria per la durata della richiesta.
+     * Cache in memoria per la durata della richiesta, per studio.
      *
-     * @var array<string, array{value: string|null, encrypted: bool}>|null
+     * Indicizzata sul tenant: dentro un `runAs()` si leggono le impostazioni
+     * di un altro studio, e una cache sola restituirebbe quelle del primo.
+     *
+     * @var array<string, array<string, array{value: string|null, encrypted: bool}>>
      */
-    private ?array $loaded = null;
+    private array $loaded = [];
 
-    public function __construct(private AuditLogger $audit) {}
+    public function __construct(
+        private AuditLogger $audit,
+        private TenantContext $tenants,
+    ) {}
+
+    /**
+     * Lo studio di cui si stanno leggendo le impostazioni.
+     *
+     * Fuori da una richiesta (comandi, job) non c'è uno studio corrente e
+     * valgono i valori di piattaforma: un job che deve usare quelli di uno
+     * studio preciso si avvolge in `TenantRuntime::forTenant()`.
+     */
+    private function currentTenant(): string
+    {
+        return $this->tenants->tenantId() ?? AppSetting::PLATFORM;
+    }
+
+    /**
+     * Dove si scrive il valore di questa impostazione.
+     */
+    public function targetTenantFor(SettingDefinition $definition): string
+    {
+        return $definition->isTenantScoped()
+            ? $this->currentTenant()
+            : AppSetting::PLATFORM;
+    }
 
     /**
      * Valore effettivo di un'impostazione, con riserva sulla configurazione.
@@ -56,33 +93,44 @@ class SettingsManager
      */
     public function rawValue(string $key): ?string
     {
-        $row = $this->all()[$key] ?? null;
-
-        if ($row === null) {
-            return null;
-        }
-
-        if (! $row['encrypted']) {
-            return $row['value'];
-        }
-
-        if ($row['value'] === null || $row['value'] === '') {
-            return null;
-        }
-
-        try {
-            return Crypt::decryptString($row['value']);
-        } catch (Throwable) {
-            // Tipicamente: APP_KEY cambiata dopo il salvataggio.
-            Log::warning('[Impostazioni] Valore cifrato non decifrabile.', ['key' => $key]);
-
-            return null;
-        }
+        return $this->decode($this->all()[$key] ?? null, $key);
     }
 
     public function has(string $key): bool
     {
         return array_key_exists($key, $this->all());
+    }
+
+    /**
+     * Esiste una riga nello scope che questo utente puo' azzerare?
+     *
+     * Non basta «esiste una riga»: per una voce di studio la riga potrebbe
+     * stare sulla piattaforma, e il pulsante «ripristina» cancellerebbe
+     * niente. Un comando che non fa niente e dice «fatto» e' peggio di un
+     * pulsante assente.
+     */
+    public function hasOwnRow(string $key): bool
+    {
+        $definition = SettingsRegistry::find($key);
+
+        if ($definition === null) {
+            return false;
+        }
+
+        $tenant = $this->targetTenantFor($definition);
+
+        return array_key_exists($key, $this->rowsFor($tenant));
+    }
+
+    /**
+     * Il valore di riserva: quello di piattaforma, o la configurazione.
+     *
+     * Serve a due cose: non salvare una personalizzazione di studio identica
+     * alla riserva, e dire all'interfaccia da dove arriva il valore in vigore.
+     */
+    public function platformRawValue(string $key): ?string
+    {
+        return $this->decode($this->rowsFor(AppSetting::PLATFORM)[$key] ?? null, $key);
     }
 
     /**
@@ -117,7 +165,14 @@ class SettingsManager
      */
     public function source(string $key): string
     {
-        if ($this->rawValue($key) !== null) {
+        $tenant = $this->currentTenant();
+
+        if ($tenant !== AppSetting::PLATFORM
+            && $this->decode($this->rowsFor($tenant)[$key] ?? null, $key) !== null) {
+            return 'studio';
+        }
+
+        if ($this->platformRawValue($key) !== null) {
             return 'database';
         }
 
@@ -169,46 +224,119 @@ class SettingsManager
     }
 
     /**
-     * Riporta un'impostazione al valore di configurazione (.env).
+     * Riporta un'impostazione al valore di riserva.
+     *
+     * Per una voce di studio vuol dire tornare al valore di piattaforma; per
+     * una di piattaforma, al `.env`. Si cancella solo la riga dello scope
+     * corretto: cancellare quella di piattaforma mentre si voleva azzerare una
+     * personalizzazione di studio cambierebbe la configurazione di tutti.
      */
     public function forget(string $key): void
     {
-        AppSetting::query()->where('key', $key)->delete();
+        $definition = SettingsRegistry::find($key);
+
+        $tenant = $definition === null
+            ? $this->currentTenant()
+            : $this->targetTenantFor($definition);
+
+        AppSetting::query()
+            ->where('tenant_id', $tenant)
+            ->where('key', $key)
+            ->delete();
+
         $this->flush();
     }
 
     public function flush(): void
     {
-        $this->loaded = null;
+        $this->loaded = [];
     }
 
     /**
-     * Tutte le righe salvate, indicizzate per chiave.
+     * Le righe in vigore per lo studio corrente: le sue sopra quelle di
+     * piattaforma.
      *
      * @return array<string, array{value: string|null, encrypted: bool}>
      */
     private function all(): array
     {
-        if ($this->loaded !== null) {
-            return $this->loaded;
+        $tenant = $this->currentTenant();
+
+        if ($tenant === AppSetting::PLATFORM) {
+            return $this->rowsFor(AppSetting::PLATFORM);
+        }
+
+        return [
+            ...$this->rowsFor(AppSetting::PLATFORM),
+            ...$this->rowsFor($tenant),
+        ];
+    }
+
+    /**
+     * Le righe di un singolo scope, indicizzate per chiave.
+     *
+     * @return array<string, array{value: string|null, encrypted: bool}>
+     */
+    private function rowsFor(string $tenant): array
+    {
+        if (array_key_exists($tenant, $this->loaded)) {
+            return $this->loaded[$tenant];
         }
 
         // Durante le migration iniziali la tabella può non esistere ancora:
         // in quel caso si lavora solo con i valori di configurazione.
         if (! $this->tableExists()) {
-            return $this->loaded = [];
+            return $this->loaded[$tenant] = [];
         }
 
         $rows = [];
 
-        foreach (AppSetting::query()->get(['key', 'value', 'is_encrypted']) as $setting) {
+        $query = AppSetting::query();
+
+        // La colonna arriva con una migrazione successiva alla tabella: senza
+        // questo controllo, migrare da zero solleverebbe all'avvio.
+        if (Schema::hasColumn('app_settings', 'tenant_id')) {
+            $query->where('tenant_id', $tenant);
+        } elseif ($tenant !== AppSetting::PLATFORM) {
+            return $this->loaded[$tenant] = [];
+        }
+
+        foreach ($query->get(['key', 'value', 'is_encrypted']) as $setting) {
             $rows[$setting->key] = [
                 'value' => $setting->getRawOriginal('value'),
                 'encrypted' => (bool) $setting->is_encrypted,
             ];
         }
 
-        return $this->loaded = $rows;
+        return $this->loaded[$tenant] = $rows;
+    }
+
+    /**
+     * Decifra una riga, se serve.
+     *
+     * @param  array{value: string|null, encrypted: bool}|null  $row
+     */
+    private function decode(?array $row, string $key): ?string
+    {
+        if ($row === null) {
+            return null;
+        }
+
+        if (! $row['encrypted']) {
+            return $row['value'];
+        }
+
+        if ($row['value'] === null || $row['value'] === '') {
+            return null;
+        }
+
+        try {
+            return Crypt::decryptString($row['value']);
+        } catch (Throwable) {
+            Log::warning('[Impostazioni] Valore cifrato non decifrabile.', ['key' => $key]);
+
+            return null;
+        }
     }
 
     private function tableExists(): bool
@@ -223,17 +351,21 @@ class SettingsManager
     private function persist(SettingDefinition $definition, mixed $value, ?User $actor): bool
     {
         $normalized = $this->castIn($definition, $value);
-        $current = $this->rawValue($definition->key);
+        $tenant = $this->targetTenantFor($definition);
+        $current = $this->decode($this->rowsFor($tenant)[$definition->key] ?? null, $definition->key);
 
-        // Un valore vuoto, o uguale a quello già in vigore nel .env, non
-        // viene salvato: la tabella contiene solo le vere personalizzazioni
-        // e "ripristina .env" resta lo stato naturale.
-        if ($normalized === null || $normalized === $this->configAsString($definition)) {
+        // Un valore vuoto, o uguale alla riserva già in vigore, non viene
+        // salvato: la tabella contiene solo le vere personalizzazioni e
+        // «ripristina» resta lo stato naturale.
+        if ($normalized === null || $normalized === $this->fallbackAsString($definition, $tenant)) {
             if ($current === null) {
                 return false;
             }
 
-            AppSetting::query()->where('key', $definition->key)->delete();
+            AppSetting::query()
+                ->where('tenant_id', $tenant)
+                ->where('key', $definition->key)
+                ->delete();
 
             return true;
         }
@@ -243,7 +375,7 @@ class SettingsManager
         }
 
         AppSetting::query()->updateOrCreate(
-            ['key' => $definition->key],
+            ['tenant_id' => $tenant, 'key' => $definition->key],
             [
                 'value' => $definition->secret ? Crypt::encryptString($normalized) : $normalized,
                 'is_encrypted' => $definition->secret,
@@ -253,6 +385,27 @@ class SettingsManager
         );
 
         return true;
+    }
+
+    /**
+     * La riserva di questa impostazione, nella forma in cui verrebbe salvata.
+     *
+     * Per una voce di studio la riserva è il valore di **piattaforma** se
+     * esiste, altrimenti la configurazione. Confrontare con la sola
+     * configurazione avrebbe salvato come personalizzazione un valore identico
+     * a quello di piattaforma, cioè una riga che non cambia niente.
+     */
+    private function fallbackAsString(SettingDefinition $definition, string $tenant): ?string
+    {
+        if ($tenant !== AppSetting::PLATFORM) {
+            $piattaforma = $this->platformRawValue($definition->key);
+
+            if ($piattaforma !== null) {
+                return $piattaforma;
+            }
+        }
+
+        return $this->configAsString($definition);
     }
 
     /**

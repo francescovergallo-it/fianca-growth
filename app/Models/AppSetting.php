@@ -8,6 +8,7 @@ use Illuminate\Support\Carbon;
 
 /**
  * @property int $id
+ * @property string $tenant_id
  * @property string $key
  * @property string|null $value
  * @property bool $is_encrypted
@@ -18,7 +19,17 @@ use Illuminate\Support\Carbon;
  */
 class AppSetting extends Model
 {
+    /**
+     * Lo scope di piattaforma: la riserva valida per tutti gli studi.
+     *
+     * Una stringa e non NULL, per una ragione che si vede solo su MariaDB: un
+     * indice unico accetta piu' NULL, quindi `(NULL, 'mail.host')` potrebbe
+     * esistere in due copie e il valore in vigore sarebbe deciso dal caso.
+     */
+    public const PLATFORM = '*';
+
     protected $fillable = [
+        'tenant_id',
         'key',
         'value',
         'is_encrypted',
