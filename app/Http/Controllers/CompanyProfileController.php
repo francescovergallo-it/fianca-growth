@@ -5,9 +5,11 @@ namespace App\Http\Controllers;
 use App\Enums\AidScheme;
 use App\Enums\CompanySizeClass;
 use App\Models\Client;
+use App\Models\ClientDocument;
 use App\Models\ClientFinancial;
 use App\Models\ClientStateAid;
 use App\Services\Documents\ClientDocumentService;
+use App\Services\Grants\BalanceSheetImporter;
 use App\Services\Grants\CompanyProfileService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -30,6 +32,7 @@ class CompanyProfileController extends Controller
     public function __construct(
         private readonly CompanyProfileService $profile,
         private readonly ClientDocumentService $documents,
+        private readonly BalanceSheetImporter $balanceSheets,
     ) {}
 
     public function show(Request $request, Client $client): Response
@@ -106,6 +109,30 @@ class CompanyProfileController extends Controller
                 'granted_aid_amount' => $application->granted_aid_amount,
             ])->values()->all(),
 
+            /*
+             * I bilanci in archivio, per leggerli con l'AI.
+             *
+             * Dai documenti gia' caricati e non da un file nuovo: il bilancio
+             * serve anche ad altro, e caricarlo una seconda volta solo per
+             * leggerlo creerebbe due copie di cui una scollegata
+             * dall'archivio.
+             */
+            'balanceDocuments' => $client->clientDocuments()
+                ->whereHas('documentType', fn ($q) => $q->where('code', 'bilancio'))
+                ->orderByDesc('reference_year')
+                ->orderByDesc('id')
+                ->limit(10)
+                ->get(['id', 'title', 'reference_year', 'original_filename'])
+                ->map(fn (ClientDocument $document): array => [
+                    'id' => $document->id,
+                    'title' => $document->title ?: $document->original_filename,
+                    'year' => $document->reference_year,
+                ])
+                ->values()
+                ->all(),
+
+            'aiConsent' => (bool) $client->ai_processing_consent,
+
             'expiringDocuments' => $this->documents->expiringDocuments($client)
                 ->map(fn ($document): array => [
                     'id' => $document->id,
@@ -152,6 +179,73 @@ class CompanyProfileController extends Controller
         );
 
         return back()->with('success', 'Dati di bilancio salvati. La dimensione è stata ricalcolata.');
+    }
+
+    /**
+     * Legge i dati di bilancio da un documento gia' caricato.
+     *
+     * Dal documento in archivio e non da un file nuovo: il bilancio e' un
+     * documento dell'azienda che serve anche ad altro, e caricarlo una
+     * seconda volta solo per leggerlo creerebbe due copie di cui una
+     * scollegata dall'archivio.
+     *
+     * Un esercizio gia' CONFERMATO non viene sovrascritto: le differenze si
+     * segnalano. Sostituire un numero verificato con uno letto da un modello
+     * cambierebbe la classe dimensionale senza che nessuno l'abbia deciso.
+     */
+    public function extractFinancials(
+        Request $request,
+        Client $client,
+        ClientDocument $clientDocument,
+    ): RedirectResponse {
+        Gate::authorize('update', $client);
+
+        /*
+         * Che il documento sia di QUESTA azienda lo garantisce
+         * `scopeBindings()` sul gruppo di rotte: il parametro si chiama
+         * `clientDocument` proprio perche' la relazione `clientDocuments()`
+         * esista e il binding resti ristretto. Un documento di un'altra
+         * azienda non arriva qui: risponde 404.
+         */
+        $document = $clientDocument;
+
+        try {
+            $esito = $this->balanceSheets->import($client, $document, $request->user());
+        } catch (RuntimeException $exception) {
+            return back()->with('error', $exception->getMessage());
+        }
+
+        $scritti = [...$esito['created'], ...$esito['updated']];
+
+        if ($scritti === [] && $esito['protected'] === []) {
+            return back()->with(
+                'error',
+                'Nessun esercizio leggibile nel documento. Inserisci i dati a mano: '
+                .'fatturato, totale attivo e ULA sono i tre valori che determinano la '
+                .'classe dimensionale.'
+            );
+        }
+
+        $messaggio = $scritti !== []
+            ? sprintf(
+                'Letti gli esercizi %s. DA CONFERMARE: finché non lo sono, non vengono '
+                .'usati per la classe dimensionale.',
+                implode(', ', $scritti)
+            )
+            : 'Nessun esercizio nuovo da scrivere.';
+
+        foreach ($esito['protected'] as $protetto) {
+            $messaggio .= sprintf(
+                ' Esercizio %d già confermato e NON sovrascritto: nel documento %s.',
+                $protetto['year'],
+                implode('; ', $protetto['differences'])
+            );
+        }
+
+        return back()->with(
+            $esito['protected'] !== [] ? 'warning' : 'success',
+            $messaggio
+        );
     }
 
     public function confirmFinancial(

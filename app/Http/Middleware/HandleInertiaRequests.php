@@ -62,6 +62,17 @@ class HandleInertiaRequests extends Middleware
             'flash' => [
                 'success' => fn () => $request->session()->get('success'),
                 'error' => fn () => $request->session()->get('error'),
+
+                /*
+                 * `warning`: riuscito, ma con qualcosa da controllare.
+                 *
+                 * Serve dove l'operazione e' andata a buon fine e il
+                 * risultato va comunque verificato - una fattura letta da un
+                 * PDF con l'AI. Colorare di verde un messaggio del genere
+                 * insegna a non leggerlo; colorarlo di rosso farebbe credere
+                 * che l'operazione sia falcircuita.
+                 */
+                'warning' => fn () => $request->session()->get('warning'),
             ],
             /*
              * Notifiche non lette, per la campanella dell'Area Cliente.

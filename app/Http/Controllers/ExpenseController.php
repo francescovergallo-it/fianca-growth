@@ -10,7 +10,7 @@ use App\Models\Supplier;
 use App\Services\Grants\CompassService;
 use App\Services\Grants\ExpenseCategorySuggester;
 use App\Services\Grants\ExpenseService;
-use App\Services\Grants\FatturaPaExpenseImporter;
+use App\Services\Grants\InvoiceImporter;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -32,7 +32,7 @@ class ExpenseController extends Controller
     public function __construct(
         private readonly ExpenseService $expenses,
         private readonly CompassService $compass,
-        private readonly FatturaPaExpenseImporter $importer,
+        private readonly InvoiceImporter $importer,
         private readonly ExpenseCategorySuggester $suggester,
     ) {}
 
@@ -123,7 +123,23 @@ class ExpenseController extends Controller
             return back()->with('error', $exception->getMessage());
         }
 
-        $message = 'Fattura importata. Assegna il capitolo di spesa e confermala.';
+        /*
+         * Il messaggio dice COME e' stata letta.
+         *
+         * Da un tracciato XML i dati sono esatti e basta assegnare il
+         * capitolo; da un PDF sono una bozza da confrontare col documento.
+         * Un messaggio identico nei due casi farebbe confermare
+         * un'estrazione automatica come se qualcuno l'avesse digitata
+         * guardando la fattura.
+         */
+        $message = $result['method'] === 'ai'
+            ? 'Fattura letta dal PDF con l\'AI. CONTROLLA GLI IMPORTI sul documento, '
+                .'assegna il capitolo di spesa e poi confermala.'
+            : 'Fattura importata dal tracciato elettronico. Assegna il capitolo di spesa e confermala.';
+
+        if ($result['warnings'] !== []) {
+            $message .= ' Da verificare: '.implode(' ', $result['warnings']);
+        }
 
         if ($result['duplicates']->isNotEmpty()) {
             // Si segnala e non si blocca: una nota di credito può portare lo
@@ -134,7 +150,12 @@ class ExpenseController extends Controller
             );
         }
 
-        return back()->with('success', $message);
+        return back()->with(
+            // Con avvisi di incoerenza il messaggio non e' un «successo»:
+            // colorarlo di verde insegnerebbe a non leggerlo.
+            $result['warnings'] !== [] ? 'warning' : 'success',
+            $message
+        );
     }
 
     /**

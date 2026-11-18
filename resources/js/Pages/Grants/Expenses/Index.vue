@@ -26,6 +26,8 @@ const props = defineProps({
 const page = usePage();
 const flashSuccess = computed(() => page.props.flash?.success || '');
 const flashError = computed(() => page.props.flash?.error || '');
+// Riuscito, ma con qualcosa da controllare: una fattura letta dal PDF.
+const flashWarning = computed(() => page.props.flash?.warning || '');
 
 const formatAmount = (value) =>
     new Intl.NumberFormat('it-IT', {
@@ -254,6 +256,18 @@ const applyFilter = () => {
                     class="rounded-md bg-rose-50 px-4 py-3 text-sm text-rose-800 ring-1 ring-rose-200"
                 >
                     {{ flashError }}
+                </div>
+                <!--
+                    Riuscito, ma da controllare.
+
+                    Ambra e non verde: una fattura letta dal PDF con l'AI e'
+                    una bozza, e un messaggio verde insegna a non leggerlo.
+                -->
+                <div
+                    v-if="flashWarning"
+                    class="rounded-md bg-amber-50 px-4 py-3 text-sm font-medium text-amber-900 ring-1 ring-amber-300"
+                >
+                    {{ flashWarning }}
                 </div>
 
                 <!-- ============ BUSSOLA ============ -->
@@ -905,6 +919,23 @@ const applyFilter = () => {
                                             :class="expense.status_classes"
                                         >
                                             {{ expense.status_label }}
+                                        </span>
+                                        <!--
+                                            Letta dal PDF con l'AI.
+
+                                            In elenco, senza questo segno, una
+                                            bozza estratta da un modello
+                                            sarebbe indistinguibile da una
+                                            fattura elettronica letta in modo
+                                            esatto — e un numero plausibile
+                                            non si nota.
+                                        -->
+                                        <span
+                                            v-if="expense.source === 'ai_pdf'"
+                                            class="inline-flex rounded-full bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-900 ring-1 ring-amber-300"
+                                            title="Importi estratti da un PDF: controllali sul documento prima di confermare."
+                                        >
+                                            da PDF, da controllare
                                         </span>
                                     </div>
 

@@ -627,6 +627,28 @@ Route::middleware('auth')->group(function () {
                 ->name('clients.profile.financials.store');
             Route::post('/clients/{client}/scheda/bilanci/{financial}/conferma', [CompanyProfileController::class, 'confirmFinancial'])
                 ->name('clients.profile.financials.confirm');
+
+            /*
+            | Estrazione dei dati di bilancio da un documento in archivio.
+            |
+            | Dal documento gia' caricato e non da un file nuovo: il bilancio
+            | serve anche ad altro, e caricarlo una seconda volta solo per
+            | leggerlo creerebbe due copie di cui una scollegata.
+            |
+            | Un esercizio gia' confermato non viene sovrascritto.
+            */
+            /*
+            | Il parametro si chiama `clientDocument` e non `document`.
+            |
+            | `scopeBindings()` cerca sul genitore una relazione chiamata
+            | Str::plural(Str::camel($parametro)): con `document` cercherebbe
+            | `documents()`, che su Client non esiste, e la rotta
+            | risponderebbe 500 invece di 404. Con `clientDocument` trova
+            | `clientDocuments()` - e da li' arriva gratis la garanzia che un
+            | documento di un'altra azienda non si possa leggere.
+            */
+            Route::post('/clients/{client}/scheda/bilanci/estrai/{clientDocument}', [CompanyProfileController::class, 'extractFinancials'])
+                ->name('clients.profile.financials.extract');
             Route::post('/clients/{client}/scheda/dimensione/conferma', [CompanyProfileController::class, 'confirmCompanySize'])
                 ->name('clients.profile.size.confirm');
             Route::post('/clients/{client}/scheda/aiuti', [CompanyProfileController::class, 'storeStateAid'])

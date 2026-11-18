@@ -433,9 +433,9 @@ da validare». Non sono stati verificati su fonte normativa:
 | 3.1 Catalogo bandi (capitoli, intensità, regole, documenti richiesti) | fatta |
 | 3.2 Pratica, ciclo di vita, migrazione dati | fatta |
 | 3.3 Piano investimenti e varianti | fatta (import da Excel e estrazione AI dalla domanda: predisposti `source` e bozze, implementazione nella parte successiva) |
-| 3.4 Spese e bussola | fatta (import XML/P7M, suggerimento capitolo, pagamenti, verifica regole; estrazione AI da PDF e import massivo da Drive nella parte successiva) |
+| 3.4 Spese e bussola | fatta (import XML/P7M, suggerimento capitolo, pagamenti, verifica regole; **estrazione AI da PDF** dal 18/11/2026 — il tracciato strutturato resta sempre prima; import massivo da Drive nella parte successiva) |
 | 3.5 Archivio documentale | fatta (caricamento con verifica MIME reale, download tracciato, versioni, verifica/rifiuto, riuso fra pratiche, hook antivirus) |
-| 3.6 Scheda azienda | fatta (dimensione d impresa, plafond de minimis, registro aiuti, cumulo; estrazione AI dal bilancio nella parte successiva) |
+| 3.6 Scheda azienda | fatta (dimensione d impresa, plafond de minimis, registro aiuti, cumulo; **estrazione AI dal bilancio** dal 18/11/2026: due esercizi per documento, e un dato confermato non si sovrascrive) |
 | 3.7 Avvisi | fatta (scadenze, stalli, regole, plafond, pagamenti; deduplica, chiusura automatica, digest giornaliero) |
 | 3.8 Rendicontazione | fatta (quadro spese XLSX, elenco pagamenti, ZIP allegati con convenzione per bando; i moduli dei portali restano manuali) |
 | 3.9 Bisogni e abbinamento | fatta (import espliciti, matcher settimanale, flusso con approvazione umana, partner tecnologici come soli dati) |

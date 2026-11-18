@@ -17,6 +17,8 @@ const props = defineProps({
     stateAids: { type: Array, required: true },
     applications: { type: Array, required: true },
     expiringDocuments: { type: Array, required: true },
+    balanceDocuments: { type: Array, default: () => [] },
+    aiConsent: { type: Boolean, default: false },
     options: { type: Object, required: true },
     can: { type: Object, required: true },
 });
@@ -24,6 +26,9 @@ const props = defineProps({
 const page = usePage();
 const flashSuccess = computed(() => page.props.flash?.success || '');
 const flashError = computed(() => page.props.flash?.error || '');
+// Riuscito, ma con qualcosa da controllare: un esercizio gia' confermato che
+// non e' stato sovrascritto.
+const flashWarning = computed(() => page.props.flash?.warning || '');
 
 const formatAmount = (value) =>
     value === null || value === undefined
@@ -56,6 +61,29 @@ const submitFinancial = () => {
 const confirmFinancial = (id) => {
     router.post(
         route('clients.profile.financials.confirm', [props.client.id, id]),
+        {},
+        { preserveScroll: true },
+    );
+};
+
+/*
+ * Legge i dati di bilancio da un documento in archivio.
+ *
+ * Si chiede conferma perche' manda il documento intero a un servizio esterno:
+ * e' un'azione con un costo e con un'implicazione sui dati, non un filtro.
+ */
+const extractFinancials = (documentId) => {
+    if (
+        !confirm(
+            'Il bilancio viene mandato al servizio AI per leggerne i dati. ' +
+                'I valori estratti resteranno da confermare. Procedo?',
+        )
+    ) {
+        return;
+    }
+
+    router.post(
+        route('clients.profile.financials.extract', [props.client.id, documentId]),
         {},
         { preserveScroll: true },
     );
@@ -155,6 +183,16 @@ const showAidForm = ref(false);
                     class="rounded-md bg-rose-50 px-4 py-3 text-sm text-rose-800 ring-1 ring-rose-200"
                 >
                     {{ flashError }}
+                </div>
+                <!--
+                    Riuscito, ma da leggere: un esercizio già confermato che
+                    non è stato sovrascritto, con le differenze trovate.
+                -->
+                <div
+                    v-if="flashWarning"
+                    class="rounded-md bg-amber-50 px-4 py-3 text-sm font-medium text-amber-900 ring-1 ring-amber-300"
+                >
+                    {{ flashWarning }}
                 </div>
 
                 <!-- Dimensione d'impresa -->
@@ -648,6 +686,46 @@ const showAidForm = ref(false);
                             </PrimaryButton>
                         </div>
                     </form>
+
+                    <!--
+                        Lettura dal bilancio in archivio.
+
+                        I valori estratti nascono DA CONFERMARE e non entrano
+                        nel calcolo della classe dimensionale: una classe
+                        sbagliata cambia l'intensita' di aiuto, e l'errore
+                        emergerebbe solo dal provvedimento.
+                    -->
+                    <div
+                        v-if="can.manage && balanceDocuments.length"
+                        class="mb-6 rounded border border-indigo-200 bg-indigo-50 p-4"
+                    >
+                        <p class="text-sm font-medium text-indigo-900">
+                            Leggi i dati da un bilancio in archivio
+                        </p>
+                        <p class="mt-1 text-xs text-indigo-900">
+                            I valori letti restano <strong>da confermare</strong> e non vengono
+                            usati per la dimensione d'impresa finché non li confronti col
+                            documento. Un esercizio già confermato non viene sovrascritto.
+                        </p>
+
+                        <p v-if="!aiConsent" class="mt-2 text-xs font-medium text-amber-900">
+                            Serve il consenso al trattamento tramite AI: il bilancio viene
+                            mandato intero e non è mascherabile.
+                        </p>
+
+                        <div v-else class="mt-3 flex flex-wrap gap-2">
+                            <button
+                                v-for="document in balanceDocuments"
+                                :key="document.id"
+                                type="button"
+                                class="rounded border border-indigo-300 bg-white px-3 py-1.5 text-xs font-medium text-indigo-800 hover:bg-indigo-100"
+                                @click="extractFinancials(document.id)"
+                            >
+                                {{ document.title }}
+                                <span v-if="document.year">({{ document.year }})</span>
+                            </button>
+                        </div>
+                    </div>
 
                     <div class="overflow-x-auto">
                         <table class="min-w-full divide-y divide-gray-200 text-sm">

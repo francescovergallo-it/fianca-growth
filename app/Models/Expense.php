@@ -83,6 +83,16 @@ class Expense extends Model
     /** Inserita a mano, senza file. */
     public const SOURCE_MANUAL = 'manual';
 
+    /**
+     * Estratta da un PDF con l'AI.
+     *
+     * Fonte distinta perche' l'attendibilita' e' diversa: i dati di una
+     * FatturaPA sono esatti, quelli letti da un PDF sono una bozza da
+     * confrontare col documento. Senza la distinzione, in elenco le due
+     * spese sarebbero indistinguibili - e un numero plausibile non si nota.
+     */
+    public const SOURCE_AI_PDF = 'ai_pdf';
+
     protected $fillable = [
         'tenant_id',
         'grant_application_id',
