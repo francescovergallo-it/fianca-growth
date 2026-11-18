@@ -23,7 +23,12 @@ class UserInvitationController extends Controller
 
         $validated = $request->validate([
             'email' => ['required', 'email', 'max:255'],
-            'role' => ['required', Rule::in(UserRole::assignableValues())],
+            // Stesso limite della creazione diretta: l'invito non è una
+            // scorciatoia per creare un superadmin.
+            'role' => [
+                'required',
+                Rule::in(UserRole::assignableValuesFor($request->user()?->role)),
+            ],
             'client_id' => ['nullable', 'integer', 'exists:clients,id'],
             'client_sub_role' => ['nullable', Rule::in(array_column(ClientSubRole::cases(), 'value'))],
         ]);

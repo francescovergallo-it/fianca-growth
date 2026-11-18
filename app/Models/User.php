@@ -186,9 +186,37 @@ class User extends Authenticatable
         return $this->hasMany(Project::class, 'updated_by');
     }
 
+    /**
+     * Amministratore di studio. NON comprende il superadmin: per «può tutto»
+     * si usa `canAdminister()`.
+     */
     public function isAdmin(): bool
     {
         return $this->role === UserRole::Admin;
+    }
+
+    public function isSuperadmin(): bool
+    {
+        return $this->role === UserRole::Superadmin;
+    }
+
+    public function isSupervisor(): bool
+    {
+        return $this->role === UserRole::Supervisor;
+    }
+
+    /**
+     * Gestisce utenti, ruoli e configurazioni: superadmin o admin di studio.
+     *
+     * È questo, non `isAdmin()`, il controllo da usare per «accesso pieno»:
+     * `isAdmin()` è la verifica di un ruolo preciso, e usarla per intendere
+     * «può tutto» avrebbe chiuso fuori il superadmin dalle pagine di
+     * amministrazione — con un 403 inspiegabile proprio per il ruolo che
+     * dovrebbe poter fare di più.
+     */
+    public function canAdminister(): bool
+    {
+        return $this->role?->canAdminister() ?? false;
     }
 
     public function isEditor(): bool
@@ -229,13 +257,17 @@ class User extends Authenticatable
 
     /**
      * ID dei clienti su cui l'utente ha visibilità.
-     * Ritorna null per l'admin, che non ha limiti.
+     *
+     * Ritorna null per chi non ha limiti: superadmin, admin di studio e
+     * **supervisore**. Il supervisore verifica il lavoro degli operatori, e un
+     * controllo che vede solo i clienti che gli sono stati assegnati non è un
+     * controllo: non saprebbe di quello che non gli è stato dato.
      *
      * @return array<int, int>|null
      */
     public function visibleClientIds(): ?array
     {
-        if ($this->isAdmin()) {
+        if ($this->role?->seesFullPortfolio()) {
             return null;
         }
 

@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Enums\AlertType;
 use App\Enums\RuleSeverity;
+use App\Enums\UserRole;
 use App\Models\Alert;
 use App\Models\Client;
 use App\Services\Alerts\AlertEngine;
@@ -128,7 +129,7 @@ class AlertController extends Controller
             'assigned_to' => [
                 'nullable',
                 'integer',
-                Rule::exists('users', 'id')->whereIn('role', ['admin', 'editor']),
+                Rule::exists('users', 'id')->whereIn('role', UserRole::group('write')),
             ],
         ]);
 
@@ -145,7 +146,7 @@ class AlertController extends Controller
      */
     public function refresh(Request $request): RedirectResponse
     {
-        abort_unless($request->user()?->isAdmin() ?? false, 403);
+        abort_unless($request->user()?->canAdminister() ?? false, 403);
 
         $result = $this->alerts->refreshAll();
 

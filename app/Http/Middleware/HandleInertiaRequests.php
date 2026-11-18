@@ -53,7 +53,7 @@ class HandleInertiaRequests extends Middleware
                 // Il controllo vincolante resta lato server (policy e middleware).
                 'can' => [
                     'manage' => (bool) $user?->canWrite(),
-                    'is_admin' => (bool) $user?->isAdmin(),
+                    'administer' => (bool) $user?->canAdminister(),
                     'is_viewer' => (bool) $user?->isViewer(),
                     'is_client' => (bool) $user?->isClientUser(),
                     'export_bulk' => (bool) $user?->canWrite(),

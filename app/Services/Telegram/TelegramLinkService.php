@@ -64,7 +64,7 @@ class TelegramLinkService
      */
     public function mayUseChannel(User $user): bool
     {
-        if (! $user->isAdmin() && ! ($user->role?->isScopedToAssignments() ?? false)) {
+        if (! ($user->role?->isStaff() ?? false)) {
             return false;
         }
 

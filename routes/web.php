@@ -50,9 +50,15 @@ use Inertia\Inertia;
 | Convenzioni di autorizzazione
 |--------------------------------------------------------------------------
 |
-| STAFF      = role:admin,editor,viewer  -> lettura delle pagine interne
-| SCRITTURA  = role:admin,editor         -> creazione e modifica
-| ADMIN      = role:admin                -> utenti, ruoli, configurazioni
+| role:staff   -> lettura delle pagine interne
+| role:write   -> creazione e modifica
+| role:admin   -> utenti, ruoli, configurazioni
+| role:client  -> solo Area Cliente
+|
+| Si dichiara il GRUPPO, non l'elenco dei ruoli: quali ruoli stanno in quale
+| gruppo lo decide App\Enums\UserRole, che è l'unico posto da cambiare quando
+| se ne aggiunge uno. Un elenco scritto a mano qui dentro si dimentica, e la
+| riga dimenticata non dà errore: cambia soltanto chi entra.
 |
 | Tutte le rotte con parametro {project}, {client} o {grantApplication}
 | stanno dentro il gruppo `resource.access`, che verifica la visibilità della
@@ -340,7 +346,7 @@ Route::middleware('auth')->group(function () {
     | La dashboard filtra sempre con Project::visibleTo().
     | Gli export aggregati non sono ammessi al viewer.
     */
-    Route::middleware(['verified', 'role:admin,editor,viewer'])->group(function () {
+    Route::middleware(['verified', 'role:staff'])->group(function () {
         Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
 
         /*
@@ -409,7 +415,7 @@ Route::middleware('auth')->group(function () {
         Route::get('/dashboard/preset', [DashboardController::class, 'applyPreset'])->name('dashboard.preset.apply');
     });
 
-    Route::middleware(['verified', 'role:admin,editor'])->group(function () {
+    Route::middleware(['verified', 'role:write'])->group(function () {
         Route::get('/dashboard/export-csv', [DashboardController::class, 'exportCsv'])->name('dashboard.export-csv');
         Route::get('/dashboard/export-xlsx', [DashboardController::class, 'exportXlsx'])->name('dashboard.export-xlsx');
     });
@@ -419,11 +425,11 @@ Route::middleware('auth')->group(function () {
     | Clienti
     |----------------------------------------------------------------------
     */
-    Route::middleware(['role:admin,editor,viewer', 'resource.access'])->group(function () {
+    Route::middleware(['role:staff', 'resource.access'])->group(function () {
         Route::resource('clients', ClientController::class)->only(['index', 'show']);
     });
 
-    Route::middleware(['role:admin,editor', 'resource.access'])->group(function () {
+    Route::middleware(['role:write', 'resource.access'])->group(function () {
         Route::resource('clients', ClientController::class)->except(['index', 'show']);
     });
 
@@ -442,11 +448,11 @@ Route::middleware('auth')->group(function () {
     | Lo scope visibleTo lo prevede ancora, e deve: la stessa query serve
     | l Area Cliente.
     */
-    Route::middleware('role:admin,editor,viewer')->group(function () {
+    Route::middleware('role:staff')->group(function () {
         Route::get('/avvisi', [AlertController::class, 'index'])->name('alerts.index');
     });
 
-    Route::middleware('role:admin,editor')->group(function () {
+    Route::middleware('role:write')->group(function () {
         Route::post('/avvisi/{alert}/prendi-in-carico', [AlertController::class, 'take'])
             ->name('alerts.take');
         Route::post('/avvisi/{alert}/risolvi', [AlertController::class, 'resolve'])
@@ -481,7 +487,7 @@ Route::middleware('auth')->group(function () {
             ->name('grant-programs.store');
     });
 
-    Route::middleware('role:admin,editor,viewer')->group(function () {
+    Route::middleware('role:staff')->group(function () {
         Route::get('/bandi', [GrantProgramController::class, 'index'])
             ->name('grant-programs.index');
         Route::get('/bandi/{grantProgram}', [GrantProgramController::class, 'show'])
@@ -513,7 +519,7 @@ Route::middleware('auth')->group(function () {
     | ClientDocumentPolicy e' gia' scritta per riconoscere l'utente cliente.
     */
     Route::middleware('resource.access')->scopeBindings()->group(function () {
-        Route::middleware('role:admin,editor,viewer')->group(function () {
+        Route::middleware('role:staff')->group(function () {
             Route::get('/clients/{client}/documenti', [ClientDocumentController::class, 'index'])
                 ->name('clients.documents.index');
             Route::get('/clients/{client}/documenti/{clientDocument}/scarica', [ClientDocumentController::class, 'download'])
@@ -521,12 +527,12 @@ Route::middleware('auth')->group(function () {
         });
 
         // Il viewer legge e scarica, ma non carica: e' sola lettura.
-        Route::middleware('role:admin,editor')->group(function () {
+        Route::middleware('role:write')->group(function () {
             Route::post('/clients/{client}/documenti', [ClientDocumentController::class, 'store'])
                 ->name('clients.documents.store');
         });
 
-        Route::middleware('role:admin,editor')->group(function () {
+        Route::middleware('role:write')->group(function () {
             Route::post('/clients/{client}/documenti/{clientDocument}/verifica', [ClientDocumentController::class, 'verify'])
                 ->name('clients.documents.verify');
             Route::post('/clients/{client}/documenti/{clientDocument}/rifiuta', [ClientDocumentController::class, 'reject'])
@@ -543,12 +549,12 @@ Route::middleware('auth')->group(function () {
         | Cliente, fase 4) e quella confermata dallo studio. Con un solo
         | campo una proposta sembrerebbe un appuntamento preso.
         */
-        Route::middleware('role:admin,editor,viewer')->group(function () {
+        Route::middleware('role:staff')->group(function () {
             Route::get('/clients/{client}/avvio', [OnboardingController::class, 'show'])
                 ->name('clients.onboarding.show');
         });
 
-        Route::middleware('role:admin,editor')->group(function () {
+        Route::middleware('role:write')->group(function () {
             Route::post('/clients/{client}/avvio', [OnboardingController::class, 'start'])
                 ->name('clients.onboarding.start');
             Route::post('/clients/{client}/avvio/{onboarding}/avanza', [OnboardingController::class, 'advance'])
@@ -567,12 +573,12 @@ Route::middleware('auth')->group(function () {
         | opportunita' raggiunge il cliente senza che una persona l'abbia
         | approvata e abbia scritto il messaggio. Vedi OpportunityStatus.
         */
-        Route::middleware('role:admin,editor,viewer')->group(function () {
+        Route::middleware('role:staff')->group(function () {
             Route::get('/clients/{client}/opportunita', [OpportunityController::class, 'index'])
                 ->name('clients.opportunities.index');
         });
 
-        Route::middleware('role:admin,editor')->group(function () {
+        Route::middleware('role:write')->group(function () {
             /*
             | Sincronizzazione Notion per questo cliente.
             |
@@ -617,12 +623,12 @@ Route::middleware('auth')->group(function () {
         | I due calcoli di questa pagina — dimensione d'impresa e plafond de
         | minimis — sono avvisi con un numero, non decisioni.
         */
-        Route::middleware('role:admin,editor,viewer')->group(function () {
+        Route::middleware('role:staff')->group(function () {
             Route::get('/clients/{client}/scheda', [CompanyProfileController::class, 'show'])
                 ->name('clients.profile.show');
         });
 
-        Route::middleware('role:admin,editor')->group(function () {
+        Route::middleware('role:write')->group(function () {
             Route::post('/clients/{client}/scheda/bilanci', [CompanyProfileController::class, 'storeFinancial'])
                 ->name('clients.profile.financials.store');
             Route::post('/clients/{client}/scheda/bilanci/{financial}/conferma', [CompanyProfileController::class, 'confirmFinancial'])
@@ -668,14 +674,14 @@ Route::middleware('auth')->group(function () {
     |
     | ATTENZIONE ALL'ORDINE: /pratiche/crea prima di /pratiche/{grantApplication}.
     */
-    Route::middleware('role:admin,editor')->group(function () {
+    Route::middleware('role:write')->group(function () {
         Route::get('/pratiche/crea', [GrantApplicationController::class, 'create'])
             ->name('grant-applications.create');
         Route::post('/pratiche', [GrantApplicationController::class, 'store'])
             ->name('grant-applications.store');
     });
 
-    Route::middleware('role:admin,editor,viewer')->group(function () {
+    Route::middleware('role:staff')->group(function () {
         /*
         | Preset dei filtri dell'elenco pratiche.
         |
@@ -697,12 +703,12 @@ Route::middleware('auth')->group(function () {
     // scopeBindings(): {planVersion} deve appartenere alla pratica indicata
     // nell'URL. La relazione cercata e' GrantApplication::planVersions().
     Route::middleware('resource.access')->scopeBindings()->group(function () {
-        Route::middleware('role:admin,editor,viewer')->group(function () {
+        Route::middleware('role:staff')->group(function () {
             Route::get('/pratiche/{grantApplication}', [GrantApplicationController::class, 'show'])
                 ->name('grant-applications.show');
         });
 
-        Route::middleware('role:admin,editor,viewer')->group(function () {
+        Route::middleware('role:staff')->group(function () {
             Route::get('/pratiche/{grantApplication}/piano', [InvestmentPlanController::class, 'index'])
                 ->name('grant-applications.plan.index');
             Route::get('/pratiche/{grantApplication}/piano/confronto', [InvestmentPlanController::class, 'compare'])
@@ -717,7 +723,7 @@ Route::middleware('auth')->group(function () {
         | e piu specifica e va dichiarata prima delle rotte con il solo
         | {grantReport}.
         */
-        Route::middleware('role:admin,editor,viewer')->group(function () {
+        Route::middleware('role:staff')->group(function () {
             Route::get('/pratiche/{grantApplication}/rendicontazioni', [GrantReportController::class, 'index'])
                 ->name('grant-applications.reports.index');
             Route::get('/pratiche/{grantApplication}/rendicontazioni/{grantReport}', [GrantReportController::class, 'show'])
@@ -727,7 +733,7 @@ Route::middleware('auth')->group(function () {
                 ->name('grant-applications.reports.download');
         });
 
-        Route::middleware('role:admin,editor')->group(function () {
+        Route::middleware('role:write')->group(function () {
             Route::post('/pratiche/{grantApplication}/rendicontazioni', [GrantReportController::class, 'store'])
                 ->name('grant-applications.reports.store');
             Route::post('/pratiche/{grantApplication}/rendicontazioni/{grantReport}/genera', [GrantReportController::class, 'generate'])
@@ -738,14 +744,14 @@ Route::middleware('auth')->group(function () {
                 ->name('grant-applications.reports.destroy');
         });
 
-        Route::middleware('role:admin,editor,viewer')->group(function () {
+        Route::middleware('role:staff')->group(function () {
             Route::get('/pratiche/{grantApplication}/spese', [ExpenseController::class, 'index'])
                 ->name('grant-applications.expenses.index');
             Route::get('/pratiche/{grantApplication}/spese/{expense}/scarica', [ExpenseController::class, 'download'])
                 ->name('grant-applications.expenses.download');
         });
 
-        Route::middleware('role:admin,editor')->group(function () {
+        Route::middleware('role:write')->group(function () {
             Route::post('/pratiche/{grantApplication}/spese', [ExpenseController::class, 'store'])
                 ->name('grant-applications.expenses.store');
             Route::post('/pratiche/{grantApplication}/spese/importa', [ExpenseController::class, 'importInvoice'])
@@ -764,7 +770,7 @@ Route::middleware('auth')->group(function () {
                 ->name('grant-applications.expenses.payments.store');
         });
 
-        Route::middleware('role:admin,editor')->group(function () {
+        Route::middleware('role:write')->group(function () {
             Route::post('/pratiche/{grantApplication}/piano', [InvestmentPlanController::class, 'store'])
                 ->name('grant-applications.plan.store');
             Route::post('/pratiche/{grantApplication}/fornitori', [InvestmentPlanController::class, 'storeSupplier'])
@@ -777,7 +783,7 @@ Route::middleware('auth')->group(function () {
                 ->name('grant-applications.plan.destroy');
         });
 
-        Route::middleware('role:admin,editor')->group(function () {
+        Route::middleware('role:write')->group(function () {
             Route::get('/pratiche/{grantApplication}/modifica', [GrantApplicationController::class, 'edit'])
                 ->name('grant-applications.edit');
             Route::put('/pratiche/{grantApplication}', [GrantApplicationController::class, 'update'])
@@ -797,26 +803,26 @@ Route::middleware('auth')->group(function () {
     |----------------------------------------------------------------------
     */
     Route::get('/projects', [ProjectController::class, 'index'])
-        ->middleware('role:admin,editor,viewer')
+        ->middleware('role:staff')
         ->name('projects.index');
     Route::get('/projects/create', [ProjectController::class, 'create'])
-        ->middleware('role:admin,editor')
+        ->middleware('role:write')
         ->name('projects.create');
     Route::post('/projects', [ProjectController::class, 'store'])
-        ->middleware('role:admin,editor')
+        ->middleware('role:write')
         ->name('projects.store');
     Route::get('/drive/browse', [ProjectController::class, 'browseDrive'])
-        ->middleware('role:admin,editor')
+        ->middleware('role:write')
         ->name('drive.browse');
 
     Route::get('/google-workspace/connect', [GoogleWorkspaceController::class, 'connect'])
-        ->middleware('role:admin,editor')
+        ->middleware('role:write')
         ->name('google-workspace.connect');
     Route::get('/google-workspace/callback', [GoogleWorkspaceController::class, 'callback'])
-        ->middleware('role:admin,editor')
+        ->middleware('role:write')
         ->name('google-workspace.callback');
     Route::post('/google-workspace/disconnect', [GoogleWorkspaceController::class, 'disconnect'])
-        ->middleware('role:admin,editor')
+        ->middleware('role:write')
         ->name('google-workspace.disconnect');
 
     /*
@@ -830,7 +836,7 @@ Route::middleware('auth')->group(function () {
     Route::middleware('resource.access')->scopeBindings()->group(function () {
 
         /* ---------------- Lettura: tutto lo staff ---------------- */
-        Route::middleware('role:admin,editor,viewer')->group(function () {
+        Route::middleware('role:staff')->group(function () {
             Route::get('/projects/{project}', [ProjectController::class, 'show'])
                 ->name('projects.show');
             Route::get('/projects/{project}/actions-board', [ProjectController::class, 'actionsBoard'])
@@ -892,7 +898,7 @@ Route::middleware('auth')->group(function () {
         });
 
         /* ---------------- Scrittura: admin ed editor ---------------- */
-        Route::middleware('role:admin,editor')->group(function () {
+        Route::middleware('role:write')->group(function () {
             Route::get('/projects/{project}/edit', [ProjectController::class, 'edit'])
                 ->name('projects.edit');
             Route::patch('/projects/{project}', [ProjectController::class, 'update'])

@@ -1,14 +1,59 @@
 # Ruoli e permessi
 
-## I quattro ruoli
+## I sei ruoli
 
-| Ruolo | Visibilità | Cosa può fare |
-|---|---|---|
-| `admin` | **Tutti** i clienti | Tutto. Gestione utenti e ruoli, assegnazioni, Area Configurazioni, registro azioni, export massivi. |
-| `editor` | Solo i clienti **assegnati** | Crea e modifica clienti, commesse e dati operativi sui clienti assegnati. Avvia elaborazioni AI. Export singoli e massivi. |
-| `viewer` | Solo i clienti **assegnati** | Sola lettura. Export della singola commessa sì, export aggregati di dashboard **no**. |
-| `client` | Solo la **propria** azienda | Soltanto l'Area Cliente (`/area-cliente`). Non entra in nessuna pagina interna. Non avvia mai elaborazioni AI. |
-| *(nessun ruolo)* | Nessuna | Niente: resta sulla pagina "Account in attesa di abilitazione". |
+| Ruolo | Nome in pagina | Visibilità | Cosa può fare |
+|---|---|---|---|
+| `superadmin` | Superamministratore | **Tutti gli studi** | Tutto quello che fa un admin, più la gestione degli studi e dei superamministratori. È il nostro ruolo, non quello del cliente. |
+| `admin` | Amministratore studio | **Tutti** i clienti del suo studio | Tutto dentro il suo studio: utenti e ruoli, assegnazioni, Area Configurazioni, registro azioni, export massivi. |
+| `supervisor` | Supervisore | **Tutti** i clienti del suo studio | Vede e **corregge** l'intero portafoglio, verifica il lavoro degli operatori, vede il carico di ognuno. **Non** gestisce utenti né configurazioni. |
+| `editor` | Operatore | Solo i clienti **assegnati** | Crea e modifica clienti, commesse e dati operativi sui clienti assegnati. Avvia elaborazioni AI. Export singoli e massivi. |
+| `viewer` | Visualizzatore | Solo i clienti **assegnati** | Sola lettura. Export della singola commessa sì, export aggregati di dashboard **no**. |
+| `client` | Cliente | Solo la **propria** azienda | Soltanto l'Area Cliente (`/area-cliente`). Non entra in nessuna pagina interna. Non avvia mai elaborazioni AI. |
+| *(nessun ruolo)* | — | Nessuna | Niente: resta sulla pagina "Account in attesa di abilitazione". |
+
+**I valori restano in inglese, i nomi visibili sono in italiano.** `editor` si
+chiama «Operatore» in pagina da sempre. Rinominare anche il valore a database
+avrebbe richiesto di riscrivere quaranta stringhe `role:...` nelle rotte, e una
+stringa dimenticata in un gruppo di scrittura non dà errore: apre una rotta a
+chi non deve scriverci.
+
+### Perché esiste il supervisore
+
+È il ruolo che **vede tutto senza amministrare niente**. Un operatore vede solo
+i clienti che gli sono stati assegnati, e un controllo che vede solo quello che
+gli è stato dato non è un controllo: non sa di quello che non gli è arrivato.
+Per questo `visibleClientIds()` gli restituisce `null` — nessun limite — ma
+`Gate::before` **non** lo abilita: le abilità gliele concedono le policy una
+per una, così la gestione degli accessi resta all'amministratore.
+
+Il supervisore **può scrivere**. Un ruolo che segnala l'errore senza poterlo
+correggere costringe a passare da un'altra persona per ogni virgola, e il
+controllo salta per stanchezza.
+
+### Perché un admin non può nominare un superadmin
+
+Il superadmin vede **tutti** gli studi. Se un amministratore di studio potesse
+assegnarsi quel ruolo da una tendina, l'isolamento fra studi sarebbe una
+cortesia e non una barriera. Due controlli, non uno:
+
+- `UserRole::assignableValuesFor()` esclude `superadmin` dalla convalida di
+  creazione, modifica e invito — non solo dalla tendina, perché la tendina si
+  aggira con una richiesta scritta a mano;
+- `Gate::before` **si tira indietro** quando l'oggetto dell'azione è un utente
+  superadmin e chi agisce non lo è: senza, l'admin non potrebbe darsi il ruolo
+  ma potrebbe modificare il superadmin che già esiste — cambiargli l'email,
+  reimpostargli la password — ed entrare da lì. In quel caso risponde
+  `UserPolicy`, che nega.
+
+Con quella regola sola, però, il **primo** superadmin non esisterebbe mai: una
+porta chiusa dall'interno e senza chiave fuori. La chiave è
+`php artisan fianca:promote-superadmin <email>` (e `--revoke` per tornare
+indietro), che richiede l'accesso al server — la barriera giusta per
+un'operazione che dà visibilità su tutti gli studi. Il comando **rifiuta di
+revocare l'ultimo superadmin**: senza nessuno, nominarne un altro
+dall'interfaccia diventa impossibile, e chi se ne accorge potrebbe non avere
+accesso alla macchina. Ogni nomina finisce nel registro azioni.
 
 Il default di `users.role` è **NULL**: un utente creato senza ruolo esplicito
 non accede a nulla finché un admin non lo abilita. Non è una svista, è il
@@ -38,7 +83,7 @@ Client::query()->visibleTo($request->user())
 
 | Ruolo | Risultato di `visibleClientIds()` |
 |---|---|
-| `admin` | `null` = nessun limite |
+| `superadmin`, `admin`, `supervisor` | `null` = nessun limite |
 | `editor`, `viewer` | gli ID in `client_user_assignments` |
 | `client` | `[users.client_id]` |
 | senza ruolo | `[]` = nessuno |
@@ -47,63 +92,63 @@ Client::query()->visibleTo($request->user())
 
 Legenda: ● consentito · ○ solo sui clienti assegnati · ✗ negato
 
-| Azione | admin | editor | viewer | client |
-|---|:--:|:--:|:--:|:--:|
-| **Dashboard** | | | | |
-| Vedere la dashboard | ● | ○ | ○ | ✗ |
-| Salvare preset filtri | ● | ● | ● | ✗ |
-| Export CSV/XLSX dashboard | ● | ● | ✗ | ✗ |
-| **Clienti** | | | | |
-| Elenco clienti | ● | ○ | ○ | ✗ |
-| Scheda cliente | ● | ○ | ○ | ✗ |
-| Creare cliente | ● | ● | ✗ | ✗ |
-| Modificare / eliminare cliente | ● | ○ | ✗ | ✗ |
-| Registrare il consenso AI | ● | ○ | ✗ | ✗ |
-| **Commesse** | | | | |
-| Elenco e scheda commessa | ● | ○ | ○ | ✗ |
-| Creare / modificare / eliminare | ● | ○ | ✗ | ✗ |
-| Board azioni (lettura) | ● | ○ | ○ | ✗ |
-| Board azioni (modifica) | ● | ○ | ✗ | ✗ |
-| Ascolto, censimento, processi, interventi, compliance (lettura) | ● | ○ | ○ | ✗ |
-| Gli stessi in scrittura | ● | ○ | ✗ | ✗ |
-| Export PDF/Word di una commessa | ● | ○ | ○ | ✗ |
-| Inviare email al cliente | ● | ○ | ✗ | ✗ |
-| Avviare elaborazioni AI | ● | ○ | ✗ | ✗ |
-| **Assistente AI** | | | | |
-| «Chiedi a FIANCA Growth» | ● | ○ | ○ | ✗ |
-| Leggere le conversazioni di un altro utente | ✗ | ✗ | ✗ | ✗ |
-| **Ore lavorate** | | | | |
-| Registrare, modificare, eliminare ore | ● | ○ | ✗ | ✗ |
-| **Cruscotto finanza agevolata** | | | | |
-| Cruscotto `/cruscotto` | ● | ○ | ○ | ✗ |
-| Carico per operatore | ● | ✗ | ✗ | ✗ |
-| Salvare i filtri dell'elenco pratiche | ● | ● | ● | ✗ |
-| **Avvisi** | | | | |
-| Pagina interna `/avvisi` | ● | ○ | ○ | ✗ |
-| **Area Cliente** | | | | |
-| Home `/area-cliente` | ✗ | ✗ | ✗ | ● |
-| Centro notifiche, guida, privacy | ✗ | ✗ | ✗ | ● |
-| Richiesta di approfondimento | ✗ | ✗ | ✗ | ● |
-| Prestare o revocare il consenso AI | ✗ | ○ | ✗ | ● (per la propria azienda) |
-| Testi dell'Area Cliente (guida, informativa, consenso) | ● | ✗ | ✗ | ✗ |
-| Dettaglio pratica | ✗ | ✗ | ✗ | ● (solo le proprie) |
-| Archivio documenti, caricamento e download | ✗ | ✗ | ✗ | ● (solo i propri) |
-| Caricare fatture su una pratica ammessa | ✗ | ✗ | ✗ | ● (solo le proprie) |
-| Rispondere a un'opportunità inviata | ✗ | ✗ | ✗ | ● (solo le proprie) |
-| **Verificare** un documento | ● | ○ | ✗ | ✗ |
-| **Amministrazione** | | | | |
-| Gestione utenti e ruoli | ● | ✗ | ✗ | ✗ |
-| Assegnare clienti a editor/viewer | ● | ✗ | ✗ | ✗ |
-| Inviti (invio, rinvio, annullamento) | ● | ✗ | ✗ | ✗ |
-| Area Configurazioni | ● | ✗ | ✗ | ✗ |
-| Registro azioni | ● | ✗ | ✗ | ✗ |
-| **Secondo fattore (2FA)** | | | | |
-| Obbligatorio | ● | ● | ✗ | ✗ |
-| Configurarlo e rigenerare i codici di recupero | ● | ● | ● | ● |
-| Disattivarlo sul proprio account | ✗ | ✗ | ● | ● |
-| Sbloccare un altro utente | ● | ✗ | ✗ | ✗ |
-| **Profilo** | | | | |
-| Modificare il proprio profilo e password | ● | ● | ● | ● |
+| Azione | admin | supervisore | operatore | visualizz. | cliente |
+|---|:--:|:--:|:--:|:--:|:--:|
+| **Dashboard** |  |  |  |  |  |
+| Vedere la dashboard | ● | ● | ○ | ○ | ✗ |
+| Salvare preset filtri | ● | ● | ● | ● | ✗ |
+| Export CSV/XLSX dashboard | ● | ● | ● | ✗ | ✗ |
+| **Clienti** |  |  |  |  |  |
+| Elenco clienti | ● | ● | ○ | ○ | ✗ |
+| Scheda cliente | ● | ● | ○ | ○ | ✗ |
+| Creare cliente | ● | ● | ● | ✗ | ✗ |
+| Modificare / eliminare cliente | ● | ● | ○ | ✗ | ✗ |
+| Registrare il consenso AI | ● | ● | ○ | ✗ | ✗ |
+| **Commesse** |  |  |  |  |  |
+| Elenco e scheda commessa | ● | ● | ○ | ○ | ✗ |
+| Creare / modificare / eliminare | ● | ● | ○ | ✗ | ✗ |
+| Board azioni (lettura) | ● | ● | ○ | ○ | ✗ |
+| Board azioni (modifica) | ● | ● | ○ | ✗ | ✗ |
+| Ascolto, censimento, processi, interventi, compliance (lettura) | ● | ● | ○ | ○ | ✗ |
+| Gli stessi in scrittura | ● | ● | ○ | ✗ | ✗ |
+| Export PDF/Word di una commessa | ● | ● | ○ | ○ | ✗ |
+| Inviare email al cliente | ● | ● | ○ | ✗ | ✗ |
+| Avviare elaborazioni AI | ● | ● | ○ | ✗ | ✗ |
+| **Assistente AI** |  |  |  |  |  |
+| «Chiedi a FIANCA Growth» | ● | ● | ○ | ○ | ✗ |
+| Leggere le conversazioni di un altro utente | ✗ | ✗ | ✗ | ✗ | ✗ |
+| **Ore lavorate** |  |  |  |  |  |
+| Registrare, modificare, eliminare ore | ● | ● | ○ | ✗ | ✗ |
+| **Cruscotto finanza agevolata** |  |  |  |  |  |
+| Cruscotto `/cruscotto` | ● | ● | ○ | ○ | ✗ |
+| Carico per operatore | ● | ● | ✗ | ✗ | ✗ |
+| Salvare i filtri dell'elenco pratiche | ● | ● | ● | ● | ✗ |
+| **Avvisi** |  |  |  |  |  |
+| Pagina interna `/avvisi` | ● | ● | ○ | ○ | ✗ |
+| **Area Cliente** |  |  |  |  |  |
+| Home `/area-cliente` | ✗ | ✗ | ✗ | ✗ | ● |
+| Centro notifiche, guida, privacy | ✗ | ✗ | ✗ | ✗ | ● |
+| Richiesta di approfondimento | ✗ | ✗ | ✗ | ✗ | ● |
+| Prestare o revocare il consenso AI | ✗ | ✗ | ○ | ✗ | ● (per la propria azienda) |
+| Testi dell'Area Cliente (guida, informativa, consenso) | ● | ✗ | ✗ | ✗ | ✗ |
+| Dettaglio pratica | ✗ | ✗ | ✗ | ✗ | ● (solo le proprie) |
+| Archivio documenti, caricamento e download | ✗ | ✗ | ✗ | ✗ | ● (solo i propri) |
+| Caricare fatture su una pratica ammessa | ✗ | ✗ | ✗ | ✗ | ● (solo le proprie) |
+| Rispondere a un'opportunità inviata | ✗ | ✗ | ✗ | ✗ | ● (solo le proprie) |
+| **Verificare** un documento | ● | ● | ○ | ✗ | ✗ |
+| **Amministrazione** |  |  |  |  |  |
+| Gestione utenti e ruoli | ● | ✗ | ✗ | ✗ | ✗ |
+| Assegnare clienti a operatore/visualizzatore | ● | ✗ | ✗ | ✗ | ✗ |
+| Inviti (invio, rinvio, annullamento) | ● | ✗ | ✗ | ✗ | ✗ |
+| Area Configurazioni | ● | ✗ | ✗ | ✗ | ✗ |
+| Registro azioni | ● | ✗ | ✗ | ✗ | ✗ |
+| **Secondo fattore (2FA)** |  |  |  |  |  |
+| Obbligatorio | ● | ● | ● | ✗ | ✗ |
+| Configurarlo e rigenerare i codici di recupero | ● | ● | ● | ● | ● |
+| Disattivarlo sul proprio account | ✗ | ✗ | ✗ | ● | ● |
+| Sbloccare un altro utente | ● | ✗ | ✗ | ✗ | ✗ |
+| **Profilo** |  |  |  |  |  |
+| Modificare il proprio profilo e password | ● | ● | ● | ● | ● |
 
 Nota sul viewer: l'export della singola commessa è ammesso, quello aggregato
 di dashboard no. È una scelta del committente, codificata nelle due abilità
@@ -113,7 +158,7 @@ distinte `export` e `exportBulk` di `ProjectPolicy` e `ClientPolicy`.
 
 | Livello | File | Ruolo |
 |---|---|---|
-| Ruoli e capacità | `app/Enums/UserRole.php` | Unica fonte di etichette, `canWrite()`, `isScopedToAssignments()` |
+| Ruoli, **gruppi** e capacità | `app/Enums/UserRole.php` | Unica fonte di etichette, gruppi (`staff`, `write`, `admin`, `client`), `canWrite()`, `isScopedToAssignments()`, `seesFullPortfolio()` |
 | Visibilità | `Project::visibleTo()`, `Client::visibleTo()` | Filtro delle query |
 | Autorizzazione | `app/Policies/*` | Negazione di default; l'admin passa da `Gate::before` |
 | Accesso alla risorsa nell'URL | `app/Http/Middleware/EnsureProjectAccess.php` (alias `resource.access`) | Su **tutte** le rotte con `{project}` o `{client}` |
@@ -132,15 +177,24 @@ giusto:
 
 ```php
 Route::middleware('resource.access')->scopeBindings()->group(function () {
-    Route::middleware('role:admin,editor,viewer')->group(function () {
+    Route::middleware('role:staff')->group(function () {
         // lettura
     });
 
-    Route::middleware('role:admin,editor')->group(function () {
+    Route::middleware('role:write')->group(function () {
         // scrittura
     });
 });
 ```
+
+**Si dichiara il gruppo, non l'elenco dei ruoli.** I quattro gruppi ammessi
+sono `staff`, `write`, `admin` e `client`; quali ruoli ne fanno parte lo decide
+`UserRole`, che è l'unico posto da cambiare quando se ne aggiunge uno. Un nome
+di gruppo inesistente **solleva** invece di negare in silenzio — una rotta
+protetta da un gruppo che non esiste sarebbe inaccessibile a tutti senza che il
+motivo compaia da nessuna parte — e il test
+`Security/RoleGroupsTest::test_nessuna_rotta_elenca_i_ruoli_a_mano` enumera le
+rotte e fallisce se qualcuno torna a scrivere `role:admin,editor`.
 
 Se la si mette fuori, **il test
 `Tests\Feature\Security\RouteCoverageTest` fallisce**: enumera
@@ -153,8 +207,11 @@ entrare nel controller.
 
 ## Assegnare i clienti
 
-Pagina **Utenti → Modifica**: per editor e viewer compare l'elenco dei
-clienti con le caselle di assegnazione. Senza nessuna selezione l'utente non
+Pagina **Utenti → Modifica**: per operatore e visualizzatore compare l'elenco
+dei clienti con le caselle di assegnazione. Quali ruoli lo prevedano lo dice il
+server (`needs_assignments` su ogni ruolo) e non un elenco ricopiato nel
+componente Vue: ricopiato, resterebbe indietro al primo ruolo nuovo e il campo
+sparirebbe per un ruolo che ne ha bisogno. Senza nessuna selezione l'utente non
 vede alcun dato (ed è così che si disabilita di fatto un operatore senza
 eliminarlo).
 
@@ -163,7 +220,8 @@ Due comportamenti da conoscere:
 - **Un cliente creato da un editor gli viene assegnato subito**, altrimenti
   perderebbe l'accesso a quello che ha appena creato.
 - **Cambiando ruolo le assegnazioni vengono rimosse** se il nuovo ruolo non
-  le prevede (admin o client), per non lasciarle appese.
+  le prevede (superadmin, admin, supervisore o cliente), per non lasciarle
+  appese.
 
 ## Area Cliente: perche' e' un perimetro separato
 
@@ -243,10 +301,15 @@ gli elementi per prendere.
 
 ### Secondo fattore: obbligatorio per chi scrive
 
-`UserRole::requiringTwoFactor()` — **admin ed editor**. La ragione sta nella
-differenza fra i gruppi: un viewer compromesso espone dati, un editor
-compromesso li **modifica**, e una modifica sbagliata su una pratica si scopre
-in sede di controllo. Per viewer e clienti resta facoltativo.
+`UserRole::requiringTwoFactor()` coincide con `writers()` — **superadmin,
+admin, supervisore e operatore**: chiunque possa scrivere. La ragione sta nella
+differenza fra i gruppi: un visualizzatore compromesso espone dati, chi scrive
+li **modifica**, e una modifica sbagliata su una pratica si scopre in sede di
+controllo. Per visualizzatori e clienti resta facoltativo.
+
+È definito come «lo stesso elenco di chi scrive» e non come una lista a parte:
+due liste da tenere allineate finiscono disallineate, e il ruolo nuovo che
+scrive senza secondo fattore obbligatorio non si nota.
 
 Il codice si chiede **a ogni nuovo accesso**: la conferma vive nella sessione,
 non in un cookie «ricordami». Un cookie che salta il secondo fattore per
@@ -337,8 +400,10 @@ vedere niente; trattare `null` come `[]` nasconde tutto all'admin. C'e' un
 solo metodo privato che applica il filtro, e un test con un operatore senza
 clienti assegnati.
 
-Il **carico per operatore** lo vede solo l'admin: e' un dato sulle persone, e
-a un editor non serve sapere quante pratiche ha in mano un collega. Non conta
+Il **carico per operatore** lo vedono solo i ruoli che vedono tutto il
+portafoglio - superadmin, admin e supervisore: e' un dato sulle persone, e a un
+operatore non serve sapere quante pratiche ha in mano un collega. Al
+supervisore serve, perche' e' il ruolo che distribuisce e verifica il lavoro. Non conta
 ore lavorate — la domanda e' chi e' sommerso, non quanto ha lavorato.
 
 Il **viewer** apre il cruscotto (sono i suoi clienti) ma non vede i comandi di
@@ -437,6 +502,7 @@ del flag.
 |---|---|
 | `Security/RouteCoverageTest` | Enumera tutte le rotte; isolamento fra due aziende per editor, viewer, utente cliente e utente senza ruolo; fallisce su una rotta nuova non protetta |
 | `Security/RoleModelTest` | Enum dei ruoli, visibilità, utente senza ruolo, token Google non esposto, multi-tenant on/off |
+| `Security/RoleGroupsTest` | I quattro gruppi, il gruppo inesistente che solleva, **nessuna rotta che elenca i ruoli a mano**, perimetro e doveri del supervisore, superadmin non assegnabile da un admin ne' per creazione ne' per invito, utente superadmin non modificabile da un admin |
 | `Security/DashboardVisibilityTest` | Dashboard, export CSV, elenchi e select filtrati |
 | `Security/UserProvisioningTest` | Assegnazioni, cambio ruolo, password forzata |
 | `Security/UserInvitationTest` | Inviti monouso, scadenza, revoca, manomissione del link |

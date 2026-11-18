@@ -5,9 +5,13 @@ namespace App\Policies;
 use App\Models\User;
 
 /**
- * La gestione degli utenti, dei ruoli e delle assegnazioni è riservata
- * all'admin, abilitato da Gate::before. Qui tutto è negato: serve come
- * barriera esplicita se in futuro Gate::before cambiasse.
+ * La gestione degli utenti, dei ruoli e delle assegnazioni è riservata a
+ * superadmin e admin di studio, abilitati da Gate::before. Qui tutto è negato:
+ * serve come barriera esplicita se in futuro Gate::before cambiasse.
+ *
+ * Un caso ci passa davvero: l'admin di studio su un utente **superadmin**.
+ * Gate::before in quel caso si tira indietro e la risposta la dà questa
+ * policy — che nega. È il motivo per cui questi `false` non sono decorativi.
  */
 class UserPolicy
 {

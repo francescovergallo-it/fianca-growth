@@ -125,7 +125,8 @@ class DashboardController extends Controller
         $filters = $this->resolveFilters($request);
 
         // La dashboard e i suoi export mostrano solo i progetti visibili:
-        // l'admin tutti, editor e viewer i clienti assegnati.
+        // superadmin, admin e supervisore tutti; operatore e visualizzatore
+        // i soli clienti assegnati.
         $projects = Project::query()
             ->visibleTo($request->user())
             ->with([

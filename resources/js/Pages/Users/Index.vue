@@ -141,8 +141,8 @@ const statusClass = (status) => {
                                     <span v-else-if="user.assigned_clients.length">
                                         {{ user.assigned_clients.map((item) => item.company_name).join(', ') }}
                                     </span>
-                                    <span v-else-if="user.role === 'admin'" class="text-gray-500">tutti</span>
-                                    <span v-else-if="user.role === 'editor' || user.role === 'viewer'" class="text-amber-700">
+                                    <span v-else-if="user.sees_all_clients" class="text-gray-500">tutti</span>
+                                    <span v-else-if="user.needs_assignments" class="text-amber-700">
                                         nessun cliente assegnato
                                     </span>
                                     <span v-else class="text-gray-500">-</span>

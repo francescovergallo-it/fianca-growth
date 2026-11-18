@@ -91,10 +91,38 @@ class AppServiceProvider extends ServiceProvider
         Gate::policy(Project::class, ProjectPolicy::class);
         Gate::policy(User::class, UserPolicy::class);
 
-        // L'admin può tutto. Tutto il resto passa dalle policy, che negano
-        // per default: una abilità non prevista è vietata, non permessa.
-        Gate::before(function (User $user, string $ability): ?bool {
-            return $user->isAdmin() ? true : null;
+        /*
+         * Superadmin e admin di studio possono tutto. Tutto il resto passa
+         * dalle policy, che negano per default: una abilità non prevista è
+         * vietata, non permessa.
+         *
+         * Il supervisore NON passa da qui: vede tutto il portafoglio (lo dice
+         * `visibleClientIds()`) ma le abilità gliele concedono le policy una
+         * per una. Metterlo qui gli darebbe anche la gestione utenti, che non
+         * è il suo ruolo, e gliela darebbe in silenzio.
+         */
+        Gate::before(function (User $user, string $ability, array $arguments = []): ?bool {
+            if (! $user->canAdminister()) {
+                return null;
+            }
+
+            /*
+             * Un admin di studio non mette le mani su un superadmin.
+             *
+             * Senza questa riga l'isolamento fra studi avrebbe una porta sul
+             * retro: l'admin non può *assegnarsi* il ruolo superadmin (lo
+             * impedisce la convalida), ma potrebbe modificare l'utente
+             * superadmin esistente — cambiargli l'email, reimpostargli la
+             * password — ed entrare da lì. Qui si esce da Gate::before e
+             * decide UserPolicy, che nega.
+             */
+            $subject = $arguments[0] ?? null;
+
+            if (! $user->isSuperadmin() && $subject instanceof User && $subject->isSuperadmin()) {
+                return null;
+            }
+
+            return true;
         });
     }
 

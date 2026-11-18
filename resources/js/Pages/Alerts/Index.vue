@@ -22,7 +22,7 @@ const page = usePage();
 const flashSuccess = computed(() => page.props.flash?.success || '');
 const flashError = computed(() => page.props.flash?.error || '');
 const isClientUser = computed(() => page.props.auth.can.is_client);
-const isAdmin = computed(() => page.props.auth.can.is_admin);
+const canAdminister = computed(() => page.props.auth.can.administer);
 
 const status = ref(props.filters.status || '');
 const type = ref(props.filters.type || '');
@@ -105,7 +105,7 @@ const refreshAlerts = () =>
                     </p>
                 </div>
                 <SecondaryButton
-                    v-if="isAdmin"
+                    v-if="canAdminister"
                     type="button"
                     @click="refreshAlerts"
                 >

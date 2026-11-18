@@ -35,19 +35,19 @@ class GrantProgramPolicy
 
     public function create(User $user): bool
     {
-        return $user->isAdmin();
+        return $user->canAdminister();
     }
 
     public function update(User $user, GrantProgram $program): bool
     {
-        return $user->isAdmin();
+        return $user->canAdminister();
     }
 
     public function delete(User $user, GrantProgram $program): bool
     {
         // Un bando con pratiche collegate non si elimina: si disattiva.
         // La verifica del collegamento sta nel service, qui c'è solo il ruolo.
-        return $user->isAdmin();
+        return $user->canAdminister();
     }
 
     /**
@@ -55,6 +55,6 @@ class GrantProgramPolicy
      */
     public function validate(User $user, GrantProgram $program): bool
     {
-        return $user->isAdmin();
+        return $user->canAdminister();
     }
 }

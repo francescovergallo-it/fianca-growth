@@ -491,7 +491,7 @@ class GrantApplicationController extends Controller
                         ->get(['id', 'name'])
                         ->all(),
                 'owners' => User::query()
-                    ->whereIn('role', ['admin', 'editor'])
+                    ->whereIn('role', UserRole::group('write'))
                     ->orderBy('name')
                     ->get(['id', 'name'])
                     ->all(),

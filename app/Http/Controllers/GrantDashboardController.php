@@ -48,7 +48,7 @@ class GrantDashboardController extends Controller
              */
             'can' => [
                 'manage' => (bool) $user->canWrite(),
-                'is_admin' => (bool) $user->isAdmin(),
+                'administer' => (bool) $user->canAdminister(),
             ],
         ]);
     }

@@ -122,7 +122,7 @@ class RoleModelTest extends TestCase
         $this->assertSame('admin', $authProps['user']['role']);
         $this->assertTrue($authProps['user']['google_workspace_connected']);
         $this->assertTrue($authProps['can']['manage']);
-        $this->assertTrue($authProps['can']['is_admin']);
+        $this->assertTrue($authProps['can']['administer']);
     }
 
     public function test_il_viewer_non_riceve_i_permessi_di_scrittura_nel_frontend(): void

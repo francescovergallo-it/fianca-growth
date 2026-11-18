@@ -6,6 +6,7 @@ use App\Enums\ExpenseStatus;
 use App\Enums\GrantApplicationStatus;
 use App\Enums\OpportunityStatus;
 use App\Enums\RuleSeverity;
+use App\Enums\UserRole;
 use App\Models\Alert;
 use App\Models\ClientDocument;
 use App\Models\Expense;
@@ -57,9 +58,11 @@ class GrantDashboardService
             'documentsToVerify' => $this->documentsToVerify($user),
             'expensesToConfirm' => $this->expensesToConfirm($user),
             'opportunitiesToApprove' => $this->opportunitiesToApprove($user),
-            // Solo l'admin: il carico degli altri operatori non è un dato che
-            // serve a un editor, ed è un dato sulle persone.
-            'workload' => $user->isAdmin() ? $this->workload() : null,
+            // Solo chi vede l'intero portafoglio: superadmin, admin e
+            // supervisore. Il carico degli altri non serve a un operatore, ed
+            // è un dato sulle persone; al supervisore serve, perché è il
+            // ruolo che distribuisce e verifica il lavoro.
+            'workload' => ($user->role?->seesFullPortfolio() ?? false) ? $this->workload() : null,
             'amounts' => $this->amounts($user),
         ];
     }
@@ -408,7 +411,7 @@ class GrantDashboardService
             ->pluck('total', 'assigned_to');
 
         $staff = User::query()
-            ->whereIn('role', ['admin', 'editor'])
+            ->whereIn('role', UserRole::group('write'))
             ->orderBy('name')
             ->get(['id', 'name']);
 

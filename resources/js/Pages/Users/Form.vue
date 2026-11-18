@@ -29,9 +29,12 @@ const selectedRoleDescription = computed(
     () => props.roles.find((item) => item.value === form.role)?.description ?? '',
 );
 
-// Solo editor e viewer hanno una lista di clienti assegnati: l'admin vede
-// tutto e l'utente cliente è legato alla propria azienda.
-const needsAssignments = computed(() => ['editor', 'viewer'].includes(form.role));
+// Quali ruoli hanno una lista di clienti assegnati lo dice il server
+// (`needs_assignments` su ogni ruolo): un elenco scritto qui resterebbe
+// indietro al primo ruolo nuovo.
+const needsAssignments = computed(
+    () => props.roles.find((item) => item.value === form.role)?.needs_assignments ?? false,
+);
 
 const toggleAssignment = (clientId) => {
     const index = form.assigned_client_ids.indexOf(clientId);

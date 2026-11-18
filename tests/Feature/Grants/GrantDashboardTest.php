@@ -729,9 +729,9 @@ class GrantDashboardTest extends TestCase
             ->viewData('page')['props']['can'];
 
         $this->assertTrue($can($this->admin)['manage']);
-        $this->assertTrue($can($this->admin)['is_admin']);
+        $this->assertTrue($can($this->admin)['administer']);
         $this->assertTrue($can($this->editorA)['manage']);
-        $this->assertFalse($can($this->editorA)['is_admin']);
+        $this->assertFalse($can($this->editorA)['administer']);
         $this->assertFalse($can($this->viewerA)['manage']);
     }
 

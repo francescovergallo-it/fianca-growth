@@ -39,6 +39,18 @@ class UserController extends Controller
                 'email' => $user->email,
                 'role' => $user->role?->value,
                 'role_label' => $user->role?->label() ?? 'Non abilitato',
+
+                /*
+                 * Che perimetro ha questo utente, deciso dal server.
+                 *
+                 * Prima la colonna lo deduceva in Vue confrontando il ruolo
+                 * con `'admin'` e `['editor','viewer']`: aggiunto il
+                 * supervisore, che vede tutto il portafoglio, la riga avrebbe
+                 * mostrato un trattino — cioè «nessun cliente» proprio per il
+                 * ruolo che li vede tutti.
+                 */
+                'sees_all_clients' => $user->role?->seesFullPortfolio() ?? false,
+                'needs_assignments' => $user->role?->isScopedToAssignments() ?? false,
                 'must_change_password' => (bool) $user->must_change_password,
 
                 /*
@@ -195,7 +207,19 @@ class UserController extends Controller
                 Rule::unique('users', 'email')->ignore($user?->id),
             ],
             'password' => [$user === null ? 'required' : 'nullable', 'string', Password::defaults()],
-            'role' => ['required', Rule::in(UserRole::assignableValues())],
+            /*
+             * I ruoli assegnabili dipendono da CHI assegna.
+             *
+             * Un amministratore di studio non può creare un superadmin: è il
+             * ruolo che vede tutti gli studi, e se bastasse una tendina a
+             * darselo l'isolamento fra studi sarebbe una cortesia. Il
+             * controllo sta nella convalida e non solo nella tendina, perché
+             * la tendina si aggira con una richiesta a mano.
+             */
+            'role' => [
+                'required',
+                Rule::in(UserRole::assignableValuesFor($request->user()?->role)),
+            ],
             'client_id' => ['nullable', 'integer', 'exists:clients,id'],
             'client_sub_role' => ['nullable', Rule::in(array_column(ClientSubRole::cases(), 'value'))],
             'assigned_client_ids' => ['array'],
@@ -252,15 +276,32 @@ class UserController extends Controller
     /**
      * Etichette dei ruoli: unica fonte è l'enum UserRole.
      *
-     * @return array<int, array<string, string>>
+     * L'elenco dipende da chi sta guardando: a un amministratore di studio il
+     * superadmin non compare nemmeno. La convalida lo rifiuta comunque — qui
+     * si evita solo di mostrare una scelta che verrebbe respinta.
+     *
+     * @return array<int, array<string, bool|string>>
      */
     private function roleOptions(): array
     {
-        return array_map(fn (UserRole $role): array => [
+        $assegnabili = UserRole::assignableValuesFor(request()->user()?->role);
+
+        $ruoli = array_filter(
+            UserRole::cases(),
+            fn (UserRole $role): bool => in_array($role->value, $assegnabili, true)
+        );
+
+        return array_values(array_map(fn (UserRole $role): array => [
             'value' => $role->value,
             'label' => $role->label(),
             'description' => $role->description(),
-        ], UserRole::cases());
+
+            // Chi ha una lista di clienti assegnati lo dice l'enum, non una
+            // lista di ruoli ricopiata nel componente Vue: ricopiata, si
+            // dimentica di aggiornarla e il campo sparisce per un ruolo che
+            // ne ha bisogno.
+            'needs_assignments' => $role->isScopedToAssignments(),
+        ], $ruoli));
     }
 
     /**
