@@ -6,6 +6,7 @@ use App\Enums\AuditAction;
 use App\Enums\ClientSubRole;
 use App\Enums\UserRole;
 use App\Mail\UserInvitationMail;
+use App\Models\Client;
 use App\Models\ClientUserAssignment;
 use App\Models\User;
 use App\Models\UserInvitation;
@@ -40,12 +41,15 @@ class UserProvisioningService
                 ? $data['role']
                 : UserRole::from((string) $data['role']);
 
+            $clientId = $role === UserRole::Client ? ($data['client_id'] ?? null) : null;
+
             $user = User::create([
                 'name' => $data['name'],
                 'email' => $data['email'],
                 'password' => Hash::make($data['password']),
                 'role' => $role,
-                'client_id' => $role === UserRole::Client ? ($data['client_id'] ?? null) : null,
+                'tenant_id' => $this->tenantFor($actor, $clientId),
+                'client_id' => $clientId,
                 'client_sub_role' => $role === UserRole::Client ? ($data['client_sub_role'] ?? null) : null,
                 'must_change_password' => (bool) ($data['must_change_password'] ?? false),
             ]);
@@ -83,11 +87,14 @@ class UserProvisioningService
                 ? $data['role']
                 : UserRole::from((string) $data['role']);
 
+            $clientId = $role === UserRole::Client ? ($data['client_id'] ?? null) : null;
+
             $attributes = [
                 'name' => $data['name'],
                 'email' => $data['email'],
                 'role' => $role,
-                'client_id' => $role === UserRole::Client ? ($data['client_id'] ?? null) : null,
+                'tenant_id' => $this->tenantFor($actor, $clientId, $user->tenant_id),
+                'client_id' => $clientId,
                 'client_sub_role' => $role === UserRole::Client ? ($data['client_sub_role'] ?? null) : null,
             ];
 
@@ -207,12 +214,15 @@ class UserProvisioningService
         $user = DB::transaction(function () use ($invitation, $password): User {
             $user = User::query()->where('email', $invitation->email)->first();
 
+            $tenantId = $this->tenantForInvitation($invitation);
+
             if ($user === null) {
                 $user = User::create([
                     'name' => Str::before($invitation->email, '@'),
                     'email' => $invitation->email,
                     'password' => Hash::make($password),
                     'role' => $invitation->role,
+                    'tenant_id' => $tenantId,
                     'client_id' => $invitation->client_id,
                     'client_sub_role' => $invitation->client_sub_role,
                     'must_change_password' => false,
@@ -221,6 +231,7 @@ class UserProvisioningService
                 $user->update([
                     'password' => Hash::make($password),
                     'role' => $invitation->role,
+                    'tenant_id' => $tenantId,
                     'client_id' => $invitation->client_id,
                     'client_sub_role' => $invitation->client_sub_role,
                     'must_change_password' => false,
@@ -260,6 +271,69 @@ class UserProvisioningService
             meta: ['email' => $invitation->email],
             clientId: $invitation->client_id,
         );
+    }
+
+    /**
+     * In quale studio nasce questo utente.
+     *
+     * Tre casi, in ordine:
+     *
+     * 1. **utente cliente** → lo studio della sua azienda. È l'invariante che
+     *    tiene in piedi l'Area Cliente: se differissero, il cliente entrerebbe
+     *    in un perimetro dove la sua azienda non esiste e vedrebbe una pagina
+     *    vuota senza capire perché;
+     * 2. **utente dello staff** → lo studio di chi lo sta creando. Un admin
+     *    crea colleghi nel proprio studio, non altrove;
+     * 3. quello che l'utente aveva già (in modifica), o il default.
+     *
+     * Il superadmin fa eccezione al punto 2 soltanto perché il suo studio è
+     * comunque un vero studio: creando un collega gli dà il proprio, ed è
+     * quello che serve per creare altri superadmin.
+     */
+    private function tenantFor(User $actor, int|string|null $clientId, ?string $corrente = null): string
+    {
+        if (filled($clientId)) {
+            $tenantAzienda = Client::withoutTenancy()->whereKey($clientId)->value('tenant_id');
+
+            if (filled($tenantAzienda)) {
+                return (string) $tenantAzienda;
+            }
+        }
+
+        if (filled($actor->tenant_id)) {
+            return (string) $actor->tenant_id;
+        }
+
+        return $corrente ?? (string) config('fianca.default_tenant', 'default');
+    }
+
+    /**
+     * Lo studio di un invito: dall'azienda se è un cliente, altrimenti da chi
+     * ha invitato.
+     *
+     * Non c'è una colonna `tenant_id` su `user_invitations` perché
+     * `invited_by` la rende superflua, e una colonna in più sarebbe un secondo
+     * posto da tenere allineato.
+     */
+    private function tenantForInvitation(UserInvitation $invitation): string
+    {
+        if (filled($invitation->client_id)) {
+            $tenantAzienda = Client::withoutTenancy()
+                ->whereKey($invitation->client_id)
+                ->value('tenant_id');
+
+            if (filled($tenantAzienda)) {
+                return (string) $tenantAzienda;
+            }
+        }
+
+        $tenantInvitante = User::query()
+            ->whereKey($invitation->invited_by)
+            ->value('tenant_id');
+
+        return filled($tenantInvitante)
+            ? (string) $tenantInvitante
+            : (string) config('fianca.default_tenant', 'default');
     }
 
     /**

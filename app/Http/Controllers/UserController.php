@@ -28,6 +28,7 @@ class UserController extends Controller
         $users = User::query()
             ->with([
                 'client:id,company_name',
+                'tenant:id,name',
                 'assignedClients:id,company_name',
                 'telegramLink:id,user_id,chat_username,confirmed_until',
             ])
@@ -49,6 +50,12 @@ class UserController extends Controller
                  * mostrato un trattino — cioè «nessun cliente» proprio per il
                  * ruolo che li vede tutti.
                  */
+                'tenant' => [
+                    'id' => $user->tenant_id,
+                    // `->` e non `?->`: con `??` a destra il nullsafe e' superfluo, e il
+                    // fallback serve perche' la chiave esterna esiste solo su MariaDB.
+                    'name' => $user->tenant->name ?? $user->tenant_id,
+                ],
                 'sees_all_clients' => $user->role?->seesFullPortfolio() ?? false,
                 'needs_assignments' => $user->role?->isScopedToAssignments() ?? false,
                 'must_change_password' => (bool) $user->must_change_password,
@@ -93,6 +100,14 @@ class UserController extends Controller
 
         return Inertia::render('Users/Index', [
             'users' => $users,
+
+            /*
+             * La colonna «Studio» compare solo al superadmin.
+             *
+             * Per tutti gli altri l'elenco contiene un solo studio - il loro -
+             * e una colonna con sempre lo stesso valore e' rumore.
+             */
+            'showTenant' => (bool) $request->user()?->isSuperadmin(),
             'invitations' => $this->invitationRows(),
             'roles' => $this->roleOptions(),
             'clients' => $this->clientOptions(),

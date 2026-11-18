@@ -5,6 +5,7 @@ namespace App\Models;
 // use Illuminate\Contracts\Auth\MustVerifyEmail;
 use App\Enums\ClientSubRole;
 use App\Enums\UserRole;
+use App\Models\Concerns\BelongsToTenant;
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
@@ -19,6 +20,7 @@ use Illuminate\Support\Carbon;
 
 /**
  * @property int $id
+ * @property string $tenant_id
  * @property string $name
  * @property string $email
  * @property Carbon|null $email_verified_at
@@ -43,6 +45,7 @@ use Illuminate\Support\Carbon;
 #[Fillable([
     'name',
     'email',
+    'tenant_id',
     'password',
     'role',
     'client_id',
@@ -76,7 +79,7 @@ use Illuminate\Support\Carbon;
 class User extends Authenticatable
 {
     /** @use HasFactory<UserFactory> */
-    use HasFactory, Notifiable;
+    use BelongsToTenant, HasFactory, Notifiable;
 
     /**
      * Valori di partenza sulle istanze nuove.
@@ -130,6 +133,20 @@ class User extends Authenticatable
     public function client(): BelongsTo
     {
         return $this->belongsTo(Client::class);
+    }
+
+    /**
+     * Lo studio a cui l'utente appartiene.
+     *
+     * Colonna su `users` e non dedotta dall'azienda collegata: lo staff non ha
+     * un'azienda, e dedurla da là faceva risultare ogni operatore di ogni
+     * studio sul tenant `default`.
+     *
+     * @return BelongsTo<Tenant, $this>
+     */
+    public function tenant(): BelongsTo
+    {
+        return $this->belongsTo(Tenant::class);
     }
 
     /**

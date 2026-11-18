@@ -489,12 +489,21 @@ Il middleware e' scritto per **non bloccare quando non deve**:
   test verifica che esistano tutte: un'omissione li' produce un giro infinito
   di redirect, e restare chiusi dentro senza poter uscire non e' accettabile.
 
-## Multi-tenant (predisposizione)
+## Multi-tenant
 
-`fianca.tenancy_enforced` (default `false`) accende un global scope che filtra
-per `tenant_id` su clienti, commesse, fasi, ore e interazioni AI. Va attivato
-solo quando la piattaforma serve più studi. I test coprono entrambi gli stati
-del flag.
+`fianca.tenancy_enforced` e' **acceso per default**: ogni query sui modelli che
+usano `BelongsToTenant` (ventisette tabelle) e' filtrata per studio. Con un
+solo studio il comportamento e' identico a prima, ed e' il motivo per cui
+conviene tenerlo acceso da subito: un isolamento che si accende il giorno in
+cui arriva il secondo studio e' un isolamento mai provato in produzione.
+
+Il tenant dell'utente e' una **colonna su `users`**. Prima si dedueva
+dall'azienda collegata, che per un operatore e' vuota: tutti finivano su
+`default`, e accendendo il filtro lo staff del secondo studio non avrebbe
+visto niente.
+
+Dettagli, timbro in scrittura, `runAs()`, sospensione di uno studio e cosa non
+e' ancora per studio: `docs/MULTI_TENANT.md`.
 
 ## Come si verifica che tutto questo tenga
 
@@ -502,6 +511,7 @@ del flag.
 |---|---|
 | `Security/RouteCoverageTest` | Enumera tutte le rotte; isolamento fra due aziende per editor, viewer, utente cliente e utente senza ruolo; fallisce su una rotta nuova non protetta |
 | `Security/RoleModelTest` | Enum dei ruoli, visibilità, utente senza ruolo, token Google non esposto, multi-tenant on/off |
+| `Security/TenantIsolationTest` | **Isolamento fra studi**: lettura filtrata, 404 sull'azienda di un altro studio, superadmin che attraversa, timbro dal genitore nei job, studio sospeso, e il test che fallisce se una tabella nuova ha `tenant_id` senza il trait |
 | `Security/RoleGroupsTest` | I quattro gruppi, il gruppo inesistente che solleva, **nessuna rotta che elenca i ruoli a mano**, perimetro e doveri del supervisore, superadmin non assegnabile da un admin ne' per creazione ne' per invito, utente superadmin non modificabile da un admin |
 | `Security/DashboardVisibilityTest` | Dashboard, export CSV, elenchi e select filtrati |
 | `Security/UserProvisioningTest` | Assegnazioni, cambio ruolo, password forzata |

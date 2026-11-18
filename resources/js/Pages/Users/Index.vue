@@ -13,6 +13,7 @@ const props = defineProps({
     invitations: { type: Array, default: () => [] },
     roles: { type: Array, default: () => [] },
     clients: { type: Array, default: () => [] },
+    showTenant: { type: Boolean, default: false },
 });
 
 const page = usePage();
@@ -116,6 +117,12 @@ const statusClass = (status) => {
                     <table class="min-w-full divide-y divide-gray-200">
                         <thead class="bg-gray-50">
                             <tr>
+                                <th
+                                    v-if="showTenant"
+                                    class="px-4 py-3 text-left text-xs uppercase text-gray-500"
+                                >
+                                    Studio
+                                </th>
                                 <th class="px-4 py-3 text-left text-xs uppercase text-gray-500">Nome</th>
                                 <th class="px-4 py-3 text-left text-xs uppercase text-gray-500">Email</th>
                                 <th class="px-4 py-3 text-left text-xs uppercase text-gray-500">Ruolo</th>
@@ -126,6 +133,12 @@ const statusClass = (status) => {
                         </thead>
                         <tbody class="divide-y divide-gray-200 bg-white">
                             <tr v-for="user in users.data" :key="user.id">
+                                <td
+                                    v-if="showTenant"
+                                    class="px-4 py-3 text-sm text-gray-700"
+                                >
+                                    {{ user.tenant?.name }}
+                                </td>
                                 <td class="px-4 py-3 text-sm text-gray-900">
                                     {{ user.name }}
                                     <span v-if="user.must_change_password" class="ml-1 text-xs text-amber-700">

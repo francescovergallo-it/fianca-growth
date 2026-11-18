@@ -2,6 +2,7 @@
 
 use App\Http\Middleware\EnsurePrivacyAcknowledged;
 use App\Http\Middleware\EnsureProjectAccess;
+use App\Http\Middleware\EnsureTenantIsActive;
 use App\Http\Middleware\EnsureTwoFactor;
 use App\Http\Middleware\EnsureUserIsActivated;
 use App\Http\Middleware\EnsureUserRole;
@@ -24,6 +25,15 @@ return Application::configure(basePath: dirname(__DIR__))
             HandleInertiaRequests::class,
             AddLinkHeadersForPreloadedAssets::class,
             EnsureUserIsActivated::class,
+            /*
+             * Studio sospeso: prima di tutto il resto.
+             *
+             * Dopo l'attivazione dell'utente e prima del cambio password e del
+             * secondo fattore: chiedere a qualcuno di configurare il 2FA per
+             * poi dirgli che il suo studio e' sospeso sarebbe una perdita di
+             * tempo con un messaggio finale che non spiega niente.
+             */
+            EnsureTenantIsActive::class,
             ForcePasswordChange::class,
             /*
              * Secondo fattore, DOPO il cambio password obbligatorio.

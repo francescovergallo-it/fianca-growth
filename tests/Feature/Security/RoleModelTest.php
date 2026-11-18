@@ -5,6 +5,7 @@ namespace Tests\Feature\Security;
 use App\Enums\UserRole;
 use App\Models\Client;
 use App\Models\Project;
+use App\Models\Tenant;
 use App\Models\User;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -149,6 +150,17 @@ class RoleModelTest extends TestCase
 
     public function test_tenancy_accesa_filtra_per_tenant_dell_utente(): void
     {
+        /*
+         * Gli studi vanno creati davvero.
+         *
+         * `users.tenant_id` ha una chiave esterna verso `tenants`: su MariaDB
+         * un utente con un tenant inesistente viene rifiutato dal database.
+         * Su SQLite, che qui non ha il vincolo, passerebbe - ed e' la ragione
+         * per cui la suite si rifa' anche su MariaDB.
+         */
+        Tenant::query()->create(['id' => 'studio-1', 'name' => 'Studio uno']);
+        Tenant::query()->create(['id' => 'studio-2', 'name' => 'Studio due']);
+
         $clientStudio1 = $this->makeClient('Studio uno', 'studio-1');
         $this->makeClient('Studio due', 'studio-2');
 
@@ -164,11 +176,20 @@ class RoleModelTest extends TestCase
             'name' => 'Progetto studio 2',
         ]);
 
-        $userStudio1 = User::factory()->editor()->create(['client_id' => $clientStudio1->id]);
+        /*
+         * Il tenant sta su `users`, non dedotto dall'azienda collegata.
+         *
+         * Prima questa riga era `->create(['client_id' => ...])` e il tenant
+         * si ricavava dal join con `clients`. Per un operatore, che non ha
+         * un'azienda, quel join dava null e **ogni** utente di **ogni** studio
+         * finiva su `default`: il filtro sembrava funzionare perché il test
+         * passava un cliente a un utente dello staff, cosa che in esercizio
+         * non succede.
+         */
+        $userStudio1 = User::factory()->editor()->create(['tenant_id' => 'studio-1']);
 
         config(['fianca.tenancy_enforced' => true]);
         Client::flushResolvedTenantIds();
-        Project::flushResolvedTenantIds();
 
         $this->actingAs($userStudio1);
 

@@ -21,6 +21,7 @@ use App\Services\Invoices\Contracts\InvoiceSourceConnector;
 use App\Services\Invoices\Sources\ManualUploadInvoiceSource;
 use App\Services\Settings\SettingsApplier;
 use App\Services\Settings\SettingsManager;
+use App\Services\Tenancy\TenantContext;
 use Illuminate\Auth\Events\Failed;
 use Illuminate\Auth\Events\Lockout;
 use Illuminate\Auth\Events\Login;
@@ -43,6 +44,18 @@ class AppServiceProvider extends ServiceProvider
         // Una sola istanza per richiesta: la cache interna delle impostazioni
         // evita di rileggere la tabella a ogni accesso.
         $this->app->singleton(SettingsManager::class);
+
+        /*
+         * Lo studio corrente: UNA istanza per richiesta, obbligatoriamente.
+         *
+         * Registrato come singleton perche' tiene stato: la risoluzione in
+         * cache e il contesto forzato da `runAs()`. Con un binding normale
+         * ogni `app(TenantContext::class)` restituirebbe un'istanza nuova, e
+         * il `runAs()` impostato su una non sarebbe visto dal global scope che
+         * interroga un'altra - cioe' le query dentro il blocco non sarebbero
+         * vincolate allo studio richiesto, pur sembrando di esserlo.
+         */
+        $this->app->singleton(TenantContext::class);
 
         /*
          * Scansione antivirus dei file caricati dai clienti.

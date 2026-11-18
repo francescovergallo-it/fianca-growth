@@ -58,16 +58,26 @@ return [
 
     /*
     |--------------------------------------------------------------------------
-    | Multi-tenant soft
+    | Multi-tenant
     |--------------------------------------------------------------------------
     |
-    | La colonna `tenant_id` esiste già sulle entità core. Finché il prodotto
-    | serve un solo studio il filtro resta spento: accenderlo attiva il global
-    | scope su clients, projects, project_phases, time_entries, ai_interactions.
+    | Acceso per default. Con un solo studio il comportamento è identico a
+    | prima — tutte le righe sono sullo stesso tenant, quindi il filtro non
+    | esclude niente — e questo è esattamente il motivo per cui conviene
+    | tenerlo acceso: un isolamento che si accende solo il giorno in cui
+    | arriva il secondo studio è un isolamento mai provato in produzione.
+    |
+    | Il filtro vale sui modelli che usano `BelongsToTenant` (ventisette
+    | tabelle). Il superadmin lo attraversa; fuori da una richiesta — comandi
+    | pianificati, job in coda — non si applica, perché quei processi devono
+    | attraversare tutti gli studi. Vedi App\Services\Tenancy\TenantContext.
+    |
+    | Spegnerlo serve in un caso solo: diagnosticare se un dato mancante
+    | dipende dal filtro. Non va lasciato spento.
     |
     */
 
-    'tenancy_enforced' => (bool) env('FIANCA_TENANCY_ENFORCED', false),
+    'tenancy_enforced' => (bool) env('FIANCA_TENANCY_ENFORCED', true),
 
     'default_tenant' => (string) env('FIANCA_DEFAULT_TENANT', 'default'),
 
