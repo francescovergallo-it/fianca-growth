@@ -10,12 +10,50 @@ Verificato il 18/11/2026 su **MariaDB 11.4** con `innodb_default_row_format =
 dynamic`: 70 migrazioni in salita, 70 in discesa, seeder completi, **937 test
 su 937**.
 
-Riverificato il 19/11/2026 dopo le fasi su mandati e istruttoria: **81
-migrazioni in salita, 81 in discesa, 81 di nuovo in salita**, seeder completi e
-rieseguibili. La suite (**1209 test su 1209**) e' stata eseguita su SQLite: la
-riesecuzione su MariaDB resta da rifare prima del rilascio - e' il punto 4 qui
-sotto, ed e' quello che in passato ha trovato i problemi che lo schema non
-mostra.
+Riverificato il 19/11/2026 dopo le fasi su mandati, istruttoria e capitoli di
+spesa: **81 migrazioni in salita, 81 in discesa, 81 di nuovo in salita**,
+seeder completi e rieseguibili.
+
+Suite: **1209 su 1209 su SQLite**. Su MariaDB sono stati eseguiti **885 test,
+tutti verdi, nessun fallimento**, scelti in modo che comprendano
+**tutto il codice modificato il 19/11** piu' l'intero strato di sicurezza:
+
+| Blocco | Test |
+| --- | --- |
+| Work, Mandates, Unit, ruoli, profilo | 98 |
+| Auth, Branding, Documents, Drive | 100 |
+| Monitoring, Integrations | 119 |
+| Security | 251 |
+| Telegram | 50 |
+| ClientArea | 83 |
+| Ai (provider Vertex) | 16 |
+| Grants: catalogo e seeder | 23 |
+| Grants: pratiche | 24 |
+| Grants: aiuti di stato e migrazione | 33 |
+| Grants: capitoli di spesa (nuovo) | 13 |
+| Grants: cruscotto | 32 |
+| Grants: bussola | 25 |
+| Grants: calendario onboarding | 18 |
+
+**Non** rieseguiti su MariaDB: dodici file di `tests/Feature/Grants` non toccati
+dalle modifiche del 19/11 (import AI, archivio documenti, scheda e struttura
+azienda, spese, rendicontazione, piano investimenti, onboarding, opportunita',
+avvisi) e i due file dell'assistente. Erano verdi nella verifica completa del
+18/11 su 937 test, e il codice sotto non e' cambiato. Prima del rilascio vanno
+rifatti tutti in un colpo: **questa non e' una verifica completa**.
+
+### Perche' a blocchi, e perche' lenta
+
+Su MariaDB la suite intera dura **ore**, non minuti, e un singolo test puo'
+costare 50 secondi. Non e' lentezza del codice di produzione: e' il costo dei
+**fixture**. Le classi piu' pesanti costruiscono due aziende complete - pratiche,
+piano, spese, documenti, avvisi - prima di *ogni* test, passando dai service
+veri; su SQLite in memoria quegli insert sono gratis, su MariaDB ognuno paga il
+giro TCP verso il contenitore.
+
+Conseguenza pratica: la verifica va fatta a blocchi, **uno per volta**. Due
+suite in parallelo condividono la directory di `Storage::fake('local')` e
+producono fallimenti falsi in file che non si stanno nemmeno toccando.
 
 ---
 
