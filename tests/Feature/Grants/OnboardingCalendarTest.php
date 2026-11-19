@@ -501,13 +501,93 @@ class OnboardingCalendarTest extends TestCase
         $this->assertStringNotContainsString('Condividi con persone specifiche', $esito['message']);
     }
 
-    public function test_la_prova_riuscita_riporta_il_nome(): void
+    /**
+     * La prova riuscita ha davvero scritto.
+     *
+     * Tre richieste, in quest'ordine: elenco eventi (raggiungibilita' e
+     * scope), inserimento, eliminazione. Il test le conta perche' il punto
+     * della prova e' proprio quello: un «raggiungibile» ottenuto leggendo non
+     * dice niente su un servizio che esiste per scrivere.
+     */
+    public function test_la_prova_riuscita_ha_scritto_e_ripulito(): void
     {
-        $service = $this->fakeCalendar([$this->risposta(['summary' => 'Appuntamenti PAN'])]);
+        $service = $this->fakeCalendar([
+            $this->risposta(['items' => []]),
+            $this->risposta(['id' => 'evento-di-prova']),
+            $this->risposta([], 204),
+        ]);
 
         $esito = $service->testConnection();
 
         $this->assertTrue($esito['ok']);
-        $this->assertStringContainsString('Appuntamenti PAN', $esito['message']);
+        $this->assertStringContainsString('scrivibile', $esito['message']);
+
+        $metodi = array_map(
+            fn (array $voce): string => $voce['request']->getMethod(),
+            $this->richieste
+        );
+
+        $this->assertSame(['GET', 'POST', 'DELETE'], $metodi);
+    }
+
+    /**
+     * La prova non si interroga `calendars.get`.
+     *
+     * Quell'endpoint sta fuori dallo scope concesso (`calendar.events`):
+     * rispondeva 403 anche con il calendario condiviso a dovere, e il
+     * messaggio mandava a cambiare un'impostazione che era giusta. Il test
+     * guarda l'URL perche' e' l'unico modo di impedire che ci si torni.
+     */
+    public function test_la_prova_non_interroga_l_endpoint_fuori_scope(): void
+    {
+        $service = $this->fakeCalendar([
+            $this->risposta(['items' => []]),
+            $this->risposta(['id' => 'evento-di-prova']),
+            $this->risposta([], 204),
+        ]);
+
+        $service->testConnection();
+
+        $primo = (string) $this->richieste[0]['request']->getUri();
+
+        $this->assertStringContainsString('/events', $primo);
+    }
+
+    /**
+     * Letto ma non scrivibile: lo dice, e non dice «raggiungibile».
+     *
+     * E' il caso di un calendario condiviso con «Visualizzare tutti i
+     * dettagli»: si legge benissimo, e l'appuntamento non si creerebbe mai.
+     */
+    public function test_un_calendario_in_sola_lettura_non_passa_la_prova(): void
+    {
+        $service = $this->fakeCalendar([
+            $this->risposta(['items' => []]),
+            $this->risposta(['error' => ['code' => 403]], 403),
+        ]);
+
+        $esito = $service->testConnection();
+
+        $this->assertFalse($esito['ok']);
+        $this->assertStringContainsString('non si scrive', $esito['message']);
+        $this->assertStringContainsString('Apportare modifiche', $esito['message']);
+    }
+
+    /**
+     * Se l'evento di prova non si elimina, non resta un residuo silenzioso.
+     */
+    public function test_un_residuo_della_prova_viene_annunciato(): void
+    {
+        $service = $this->fakeCalendar([
+            $this->risposta(['items' => []]),
+            $this->risposta(['id' => 'evento-rimasto']),
+            $this->risposta(['error' => ['code' => 500]], 500),
+        ]);
+
+        $esito = $service->testConnection();
+
+        $this->assertTrue($esito['ok']);
+        $this->assertStringContainsString('evento-rimasto', $esito['message']);
+        $this->assertStringContainsString('a mano', $esito['message']);
     }
 }

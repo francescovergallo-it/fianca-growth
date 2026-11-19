@@ -166,6 +166,25 @@ class GoogleCalendarService
     /**
      * Prova la connessione e i permessi.
      *
+     * Si interroga **`events`, non `calendars`**.
+     *
+     * `calendars.get` sta fuori dallo scope concesso al client
+     * (`calendar.events`): Google risponde 403 anche con il calendario
+     * condiviso a dovere, e il 403 dello scope sbagliato è indistinguibile da
+     * quello della condivisione mancante. La prova diceva «al service account
+     * serve Apportare modifiche agli eventi» su un calendario in cui quel
+     * permesso c'era già — mandando a cambiare un'impostazione giusta.
+     *
+     * E si prova a **scrivere**, non solo a leggere: questo servizio esiste per
+     * creare eventi, e un calendario condiviso in sola lettura si legge
+     * benissimo. Un «raggiungibile» che non dice niente sulla scrittura è la
+     * risposta che fa scoprire il problema al primo appuntamento vero.
+     *
+     * La prova di scrittura crea un evento di un minuto, due anni nel passato,
+     * senza invitati, e lo elimina. Se l'eliminazione non riesce lo dice con
+     * l'id: un residuo silenzioso sul calendario dello studio è peggio di un
+     * residuo annunciato.
+     *
      * @return array{ok: bool, message: string}
      */
     public function testConnection(): array
@@ -178,18 +197,65 @@ class GoogleCalendarService
             return ['ok' => false, 'message' => 'Credenziali del service account non trovate.'];
         }
 
+        $calendarId = (string) $this->calendarId();
+
         try {
-            $info = $this->calendar()->calendars->get((string) $this->calendarId());
+            $this->calendar()->events->listEvents($calendarId, ['maxResults' => 1]);
         } catch (Throwable $exception) {
             return ['ok' => false, 'message' => $this->readableError($exception)];
         }
 
+        return $this->probeWrite($calendarId);
+    }
+
+    /**
+     * Crea e rimuove un evento di prova.
+     *
+     * @return array{ok: bool, message: string}
+     */
+    private function probeWrite(string $calendarId): array
+    {
+        $inizio = now()->subYears(2)->startOfHour();
+
+        $prova = new Event([
+            'summary' => 'FIANCA — prova di scrittura (si elimina da sé)',
+            'description' => 'Evento creato da fianca:calendar-check per verificare i permessi. '
+                .'Se lo stai leggendo, l\'eliminazione automatica non è riuscita: puoi cancellarlo.',
+            'start' => new EventDateTime([
+                'dateTime' => $inizio->toRfc3339String(),
+                'timeZone' => config('app.timezone'),
+            ]),
+            'end' => new EventDateTime([
+                'dateTime' => $inizio->copy()->addMinute()->toRfc3339String(),
+                'timeZone' => config('app.timezone'),
+            ]),
+        ]);
+
+        try {
+            $creato = $this->calendar()->events->insert($calendarId, $prova);
+        } catch (Throwable $exception) {
+            return [
+                'ok' => false,
+                'message' => 'Il calendario si legge ma non si scrive. '.$this->readableError($exception),
+            ];
+        }
+
+        $eventId = (string) ($creato->id ?? '');
+
+        if ($eventId !== '' && ! $this->deleteEvent($eventId)) {
+            return [
+                'ok' => true,
+                'message' => sprintf(
+                    'Calendario scrivibile, ma l\'evento di prova non si è eliminato: '
+                    .'cancellalo a mano (id %s).',
+                    $eventId
+                ),
+            ];
+        }
+
         return [
             'ok' => true,
-            'message' => sprintf(
-                'Calendario «%s» raggiungibile.',
-                (string) ($info->summary ?? $this->calendarId())
-            ),
+            'message' => 'Calendario raggiungibile e scrivibile: evento di prova creato ed eliminato.',
         ];
     }
 
