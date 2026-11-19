@@ -14,6 +14,14 @@ class DatabaseSeeder extends Seeder
             SurveyQuestionSeeder::class,
             NormativeReferenceSeeder::class,
             DocumentTypeSeeder::class,
+
+            // I modelli di attività dell'istruttoria entrano nel seed di
+            // default - al contrario del bando di esempio qui sotto - perché
+            // non contengono niente di normativo: sono sei attività comuni a
+            // quasi ogni pratica, con pesi e giorni da calibrare. Sbagliati
+            // non producono conseguenze, producono scadenze da correggere;
+            // assenti, la generazione delle attività non parte affatto.
+            WorkItemTemplateSeeder::class,
         ]);
 
         // Il bando di esempio NON entra nel seed di default: contiene

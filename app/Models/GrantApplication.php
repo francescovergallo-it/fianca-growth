@@ -146,6 +146,20 @@ class GrantApplication extends Model
             ->orderByDesc('id');
     }
 
+    /**
+     * Le attivita' dell'istruttoria.
+     *
+     * Il nome al plurale conta: la rotta usa `{workItem}` e `scopeBindings()`
+     * cerca sul genitore `workItems()`. Senza, l'attivita' di un'altra pratica
+     * darebbe 500 invece di 404 - cioe' sarebbe raggiungibile.
+     *
+     * @return HasMany<WorkItem, $this>
+     */
+    public function workItems(): HasMany
+    {
+        return $this->hasMany(WorkItem::class)->orderBy('sort_order');
+    }
+
     /** @return HasMany<GrantApplicationDocument, $this> */
     public function documents(): HasMany
     {

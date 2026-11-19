@@ -1,0 +1,195 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\GrantApplication;
+use App\Models\User;
+use App\Models\WorkItem;
+use App\Services\Work\WorkItemService;
+use App\Services\Work\WorkloadService;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Gate;
+use Illuminate\Validation\Rule;
+use Inertia\Inertia;
+use Inertia\Response;
+use RuntimeException;
+
+/**
+ * Le attività dell'istruttoria.
+ *
+ * Controller sottile: convalida, autorizza, delega. Le due regole che contano
+ * — una scadenza forzata non si ricalcola, e chi esegue non verifica il
+ * proprio lavoro — stanno nel servizio, perché un controllo che vive solo
+ * nell'interfaccia si aggira con una richiesta scritta a mano.
+ */
+class WorkItemController extends Controller
+{
+    public function __construct(
+        private readonly WorkItemService $items,
+        private readonly WorkloadService $workload,
+    ) {}
+
+    /**
+     * La giornata di chi sta guardando.
+     *
+     * In ritardo, per oggi, e il resto: tre gruppi e non un elenco unico
+     * ordinato per data, perché richiedono reazioni diverse e mescolarli fa
+     * sembrare tutto ugualmente urgente — che è lo stesso che non avere
+     * priorità.
+     */
+    public function mine(Request $request): Response
+    {
+        $user = $request->user();
+
+        abort_unless($user !== null && $user->canWrite(), 403);
+
+        return Inertia::render('Work/Mine', [
+            'day' => $this->workload->dayFor($user),
+        ]);
+    }
+
+    /**
+     * Il quadro del supervisore: dove il lavoro si è fermato.
+     */
+    public function supervision(Request $request): Response
+    {
+        $user = $request->user();
+
+        /*
+         * Lo vede chi vede tutto il portafoglio.
+         *
+         * Il carico delle persone è un dato sulle persone: a un operatore non
+         * serve sapere quante attività ha in mano un collega, e al supervisore
+         * sì — è il ruolo che distribuisce e verifica il lavoro.
+         */
+        abort_unless($user !== null && ($user->role?->seesFullPortfolio() ?? false), 403);
+
+        return Inertia::render('Work/Supervision', [
+            'board' => $this->workload->supervision(),
+        ]);
+    }
+
+    /**
+     * Genera le attività di una pratica dai modelli.
+     */
+    public function generate(Request $request, GrantApplication $grantApplication): RedirectResponse
+    {
+        Gate::authorize('update', $grantApplication);
+
+        try {
+            $create = $this->items->generate($grantApplication, $request->user());
+        } catch (RuntimeException $exception) {
+            return back()->with('error', $exception->getMessage());
+        }
+
+        if ($create->isEmpty()) {
+            return back()->with('success', 'Le attività c\'erano già: non ne è stata aggiunta nessuna.');
+        }
+
+        return back()->with('success', sprintf(
+            '%d attività create. Le scadenze sono calcolate a ritroso dalla data di riferimento.',
+            $create->count()
+        ));
+    }
+
+    public function store(Request $request, GrantApplication $grantApplication): RedirectResponse
+    {
+        Gate::authorize('update', $grantApplication);
+
+        $validated = $request->validate([
+            'title' => ['required', 'string', 'max:255'],
+            'description' => ['nullable', 'string', 'max:2000'],
+            'category' => ['nullable', 'string', 'max:32'],
+            'weight' => ['nullable', 'integer', 'min:1', 'max:999'],
+            'due_at' => ['nullable', 'date'],
+            'assigned_to' => ['nullable', 'integer', 'exists:users,id'],
+            'notes' => ['nullable', 'string', 'max:1000'],
+        ], [], ['title' => 'attività', 'weight' => 'peso']);
+
+        $this->items->createManual($grantApplication, $validated, $request->user());
+
+        return back()->with('success', 'Attività aggiunta.');
+    }
+
+    public function assign(Request $request, GrantApplication $grantApplication, WorkItem $workItem): RedirectResponse
+    {
+        Gate::authorize('update', $grantApplication);
+
+        $validated = $request->validate([
+            'assigned_to' => ['nullable', 'integer', 'exists:users,id'],
+            'reason' => ['nullable', 'string', 'max:500'],
+        ], [], ['assigned_to' => 'incaricato']);
+
+        $assignee = filled($validated['assigned_to'] ?? null)
+            ? User::query()->find($validated['assigned_to'])
+            : null;
+
+        try {
+            $this->items->assign($workItem, $assignee, $request->user(), $validated['reason'] ?? null);
+        } catch (RuntimeException $exception) {
+            return back()->with('error', $exception->getMessage());
+        }
+
+        return back()->with('success', $assignee === null
+            ? 'Attività tolta dalle mani di chi la aveva.'
+            : sprintf('Attività assegnata a %s.', $assignee->name));
+    }
+
+    /**
+     * Avvia, blocca o completa.
+     */
+    public function transition(Request $request, GrantApplication $grantApplication, WorkItem $workItem): RedirectResponse
+    {
+        Gate::authorize('update', $grantApplication);
+
+        $validated = $request->validate([
+            'action' => ['required', Rule::in(['start', 'block', 'complete'])],
+
+            /*
+             * Il motivo serve solo per bloccare, ma la regola sta nel
+             * servizio: un'attività ferma senza motivo e una lenta si
+             * somigliano, e il supervisore se ne accorge alla scadenza.
+             */
+            'reason' => ['nullable', 'string', 'max:1000'],
+        ]);
+
+        try {
+            match ((string) $validated['action']) {
+                'start' => $this->items->start($workItem, $request->user()),
+                'block' => $this->items->block($workItem, $request->user(), (string) ($validated['reason'] ?? '')),
+                'complete' => $this->items->complete($workItem, $request->user()),
+
+                // Irraggiungibile: la validazione sopra ammette solo i tre.
+                // Resta scritto perché aggiungere un'azione alla validazione e
+                // dimenticarla qui darebbe un errore 500 invece di un
+                // messaggio, e il primo a vederlo sarebbe l'utente.
+                default => throw new RuntimeException('Azione non riconosciuta.'),
+            };
+        } catch (RuntimeException $exception) {
+            return back()->with('error', $exception->getMessage());
+        }
+
+        return back()->with('success', 'Attività aggiornata.');
+    }
+
+    /**
+     * La verifica del supervisore.
+     */
+    public function verify(Request $request, GrantApplication $grantApplication, WorkItem $workItem): RedirectResponse
+    {
+        Gate::authorize('update', $grantApplication);
+
+        $validated = $request->validate([
+            'note' => ['nullable', 'string', 'max:1000'],
+        ]);
+
+        try {
+            $this->items->verify($workItem, $request->user(), $validated['note'] ?? null);
+        } catch (RuntimeException $exception) {
+            return back()->with('error', $exception->getMessage());
+        }
+
+        return back()->with('success', 'Attività verificata.');
+    }
+}

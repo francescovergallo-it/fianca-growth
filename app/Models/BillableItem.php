@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Attributes\Scope;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
 
 /**
@@ -52,6 +53,9 @@ class BillableItem extends Model
 
     public const STATUS_INVOICED = 'invoiced';
 
+    /** Incassata: la somma dei pagamenti RICEVUTI copre l'importo. */
+    public const STATUS_PAID = 'paid';
+
     public const STATUS_CANCELLED = 'cancelled';
 
     protected $fillable = [
@@ -96,6 +100,27 @@ class BillableItem extends Model
     public function application(): BelongsTo
     {
         return $this->belongsTo(GrantApplication::class, 'grant_application_id');
+    }
+
+    /**
+     * Gli incassi, attesi e ricevuti.
+     *
+     * Righe e non colonne: un compenso si incassa spesso in piu' volte, e con
+     * due colonne sulla voce il secondo incasso sovrascriverebbe il primo.
+     *
+     * @return HasMany<BillablePayment, $this>
+     */
+    public function payments(): HasMany
+    {
+        return $this->hasMany(BillablePayment::class, 'billable_item_id');
+    }
+
+    /**
+     * Quanto e' stato davvero incassato su questa voce.
+     */
+    public function collectedAmount(): float
+    {
+        return round((float) $this->payments->whereNotNull('received_at')->sum('amount'), 2);
     }
 
     public function kindLabel(): string

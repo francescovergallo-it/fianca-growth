@@ -54,6 +54,14 @@ class HandleInertiaRequests extends Middleware
                 'can' => [
                     'manage' => (bool) $user?->canWrite(),
                     'administer' => (bool) $user?->canAdminister(),
+
+                    /*
+                     * Chi vede l'intero portafoglio: supervisione e
+                     * contabilita'. Distinto da `administer` perche' il
+                     * supervisore non gestisce utenti ne' configurazioni, ma
+                     * vede il carico di tutti e conferma gli incassi.
+                     */
+                    'supervise' => (bool) ($user?->role?->seesFullPortfolio() ?? false),
                     'is_viewer' => (bool) $user?->isViewer(),
                     'is_client' => (bool) $user?->isClientUser(),
                     'export_bulk' => (bool) $user?->canWrite(),

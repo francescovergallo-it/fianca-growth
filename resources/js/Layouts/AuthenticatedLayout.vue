@@ -88,12 +88,39 @@ const showingNavigationDropdown = ref(false);
                                 >
                                     Bandi
                                 </NavLink>
+                                <!--
+                                    Il proprio lavoro: lo vede chi lavora.
+                                    Un visualizzatore non ha attivita' da fare,
+                                    e una voce di menu che porta a una pagina
+                                    sempre vuota si impara a ignorare.
+                                -->
+                                <NavLink
+                                    v-if="$page.props.auth.can.manage"
+                                    :href="route('work.mine')"
+                                    :active="route().current('work.mine')"
+                                >
+                                    Il mio lavoro
+                                </NavLink>
                                 <NavLink
                                     v-if="$page.props.auth.user.role === 'client'"
                                     :href="route('client-area.index')"
                                     :active="route().current('client-area.*')"
                                 >
                                     Area Cliente
+                                </NavLink>
+                                <NavLink
+                                    v-if="$page.props.auth.can.supervise"
+                                    :href="route('work.supervision')"
+                                    :active="route().current('work.supervision')"
+                                >
+                                    Supervisione
+                                </NavLink>
+                                <NavLink
+                                    v-if="$page.props.auth.can.supervise"
+                                    :href="route('work.accounting')"
+                                    :active="route().current('work.accounting')"
+                                >
+                                    Contabilità
                                 </NavLink>
                                 <NavLink
                                     v-if="$page.props.auth.user.role === 'admin'"

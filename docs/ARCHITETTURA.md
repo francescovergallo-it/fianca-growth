@@ -78,15 +78,15 @@ ruolo non accede a nulla.
 
 ```
 app/
-  Enums/              19 enum: stati, gravità, tipi, ruoli
+  Enums/              20 enum: stati, gravità, tipi, ruoli
   Http/
-    Controllers/      49 controller sottili
+    Controllers/      58 controller sottili
       ClientArea/     perimetro separato del cliente
     Middleware/       role, resource.access, privacy.ack, attivazione, password
     Requests/         validazione + authorize() PRIMA della validazione
     Resources/
       ClientArea/     API Resource con ALLOWLIST dei campi
-  Models/             59 modelli; scope #[Scope], relazioni, enum nei cast
+  Models/             77 modelli; scope #[Scope], relazioni, enum nei cast
   Policies/           6 policy: Client, Project, GrantApplication,
                       GrantProgram, ClientDocument, User
   Services/
@@ -94,21 +94,27 @@ app/
       Assistant/      catalogo strumenti + orchestrazione
     Alerts/           motore avvisi e scadenze
     Audit/            registro azioni
+    Calendar/         Google Calendar
     ClientArea/       testi versionati e accettazioni
-    Documents/        archivio, scanner antivirus (hook)
+    Documents/        archivio, carta intestata, richieste, scanner (hook)
     Drive/            Google Drive
     Grants/           catalogo bandi, pratiche, piano, spese, bussola,
                       rendicontazione, opportunità, onboarding, cruscotto
     Invoices/         FatturaPA (parser locale) e connettori
-    Monitoring/        previsto contro effettivo
+    Invoicing/        consegna a FIANCA Hub: qui NON si emettono fatture
+    Mandates/         mandati, compensi, voci da fatturare, incassi
+    Monitoring/       previsto contro effettivo
     Notifications/    notifiche dell'Area Cliente
     Projects/         ore lavorate
     Settings/         configurazioni a database
+    Telegram/         canale e agente
+    Tenancy/          contesto studio e isolamento
     Users/            provisioning e inviti
-  Jobs/               4 job: AI e Drive, mai in sincrono
-  Console/Commands/   12 comandi, 9 schedulati
-database/migrations/  65 migrazioni, ognuna con down()
-resources/js/Pages/   56 pagine Vue
+    Work/             attività dell'istruttoria e carico di lavoro
+  Jobs/               7 job: AI e Drive, mai in sincrono
+  Console/Commands/   24 comandi
+database/migrations/  81 migrazioni, ognuna con down()
+resources/js/Pages/   66 pagine Vue
 ```
 
 ## I tre perimetri
@@ -361,4 +367,9 @@ risolto uno.
 | chiedere un documento a un cliente e tenerne traccia | `RICHIESTE_DOCUMENTI.md` → il registro si chiude da solo quando il documento arriva |
 | cambiare un listino o capire da dove viene una success fee | `MANDATO_E_COMPENSI.md` → le condizioni sono congelate sul mandato, non lette dal listino |
 | capire perche' una pratica non si presenta | i blocchi in `GrantApplicationStateMachine::blockers()`, mandato compreso |
+| cambiare le attività di un'istruttoria o le loro scadenze | `ISTRUTTORIA.md` → `work_item_templates`; le date si calcolano a ritroso dalla data di riferimento |
+| capire chi è carico e chi no | `ISTRUTTORIA.md` → `WorkloadService`; il carico è in peso, la percentuale solo se la capacità è dichiarata |
+| registrare un incasso o leggere il quadro contabile | `ISTRUTTORIA.md` → `CollectionService`; conferma il supervisore, e atteso ≠ ricevuto |
+| far partire il lavoro solo a pagamento ricevuto | `ISTRUTTORIA.md` → `FIANCA_WORK_REQUIRES_PAID_SETUP` |
+| fatturare un mandato | `ISTRUTTORIA.md` → la fattura la emette FIANCA Hub; qui si consegna con `fianca:billing-handoff` |
 | mettere in produzione | la checklist di go-live |

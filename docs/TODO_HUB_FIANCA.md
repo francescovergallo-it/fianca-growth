@@ -4,6 +4,13 @@ Stato: **da fare in una fase successiva**. Qui si annota soltanto come il
 codice è stato predisposto, perché il passaggio sia una sostituzione e non un
 rifacimento.
 
+> **L'altro innesto sull'hub è la fatturazione.** L'hub ha già il suo sistema
+> fino all'emissione della fattura, e i mandati vanno fatturati con quello: la
+> cucitura (`InvoicingGateway`, `fianca:billing-handoff`) e le quattro domande
+> aperte stanno in [ISTRUTTORIA.md](ISTRUTTORIA.md) §3. I due innesti
+> condividono un pezzo: `clients.external_ref`, l'identificativo del cliente
+> nell'hub, serve a entrambi e non esiste ancora.
+
 ## Com'è oggi
 
 La registrazione pubblica è disattivata (`config('fianca.registration_enabled')`,

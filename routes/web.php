@@ -16,6 +16,7 @@ use App\Http\Controllers\ClientAreaTextController;
 use App\Http\Controllers\ClientController;
 use App\Http\Controllers\ClientDocumentController;
 use App\Http\Controllers\ClientStructureController;
+use App\Http\Controllers\CollectionController;
 use App\Http\Controllers\CompanyProfileController;
 use App\Http\Controllers\ComplianceController;
 use App\Http\Controllers\DashboardController;
@@ -45,6 +46,7 @@ use App\Http\Controllers\TimeEntryController;
 use App\Http\Controllers\TwoFactorController;
 use App\Http\Controllers\UserController;
 use App\Http\Controllers\UserInvitationController;
+use App\Http\Controllers\WorkItemController;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
 
@@ -228,6 +230,42 @@ Route::middleware('auth')->group(function () {
     | Gestione utenti (solo admin)
     |----------------------------------------------------------------------
     */
+    /*
+    | Il lavoro proprio e quello di tutti.
+    |
+    | Fuori dal gruppo `resource.access` perche' non hanno una risorsa
+    | nell'URL: elencano le attivita' di CHI GUARDA, e il filtro e' l'utente
+    | autenticato - non un id che si possa cambiare.
+    */
+    Route::middleware('role:write')->group(function () {
+        Route::get('/mio-lavoro', [WorkItemController::class, 'mine'])
+            ->name('work.mine');
+    });
+
+    Route::middleware('role:staff')->group(function () {
+        Route::get('/supervisione', [WorkItemController::class, 'supervision'])
+            ->name('work.supervision');
+
+        /*
+        | Contabilita' e performance: chi vede l'intero portafoglio.
+        |
+        | Il permesso vero lo applica il controller (e il servizio): qui basta
+        | che non entri un utente cliente. Chi lavora una pratica non conferma
+        | i propri incassi - sbloccherebbe il proprio lavoro.
+        */
+        Route::get('/contabilita', [CollectionController::class, 'index'])
+            ->name('work.accounting');
+    });
+
+    Route::middleware('role:staff')->group(function () {
+        Route::post('/contabilita/voci/{billableItem}/incassi', [CollectionController::class, 'store'])
+            ->name('collections.store');
+        Route::post('/contabilita/incassi/{billablePayment}/ricevuto', [CollectionController::class, 'markReceived'])
+            ->name('collections.received');
+        Route::delete('/contabilita/incassi/{billablePayment}', [CollectionController::class, 'destroy'])
+            ->name('collections.destroy');
+    });
+
     Route::middleware('role:admin')->group(function () {
         Route::resource('users', UserController::class)->except(['show']);
 
@@ -871,6 +909,26 @@ Route::middleware('auth')->group(function () {
             // altri.
             Route::post('/pratiche/{grantApplication}/mandato', [MandateController::class, 'attach'])
                 ->name('grant-applications.attach-mandate');
+
+            /*
+            | Istruttoria: le attivita' della pratica.
+            |
+            | `{workItem}` e non `{item}`: `scopeBindings()` cerca sul genitore
+            | una relazione chiamata Str::plural(Str::camel($param)), e
+            | `workItems()` esiste su GrantApplication. Con un nome diverso la
+            | rotta risponderebbe 500 invece di 404, e l'attivita' di un'altra
+            | pratica diventerebbe raggiungibile.
+            */
+            Route::post('/pratiche/{grantApplication}/attivita/genera', [WorkItemController::class, 'generate'])
+                ->name('grant-applications.work-items.generate');
+            Route::post('/pratiche/{grantApplication}/attivita', [WorkItemController::class, 'store'])
+                ->name('grant-applications.work-items.store');
+            Route::post('/pratiche/{grantApplication}/attivita/{workItem}/incarico', [WorkItemController::class, 'assign'])
+                ->name('grant-applications.work-items.assign');
+            Route::post('/pratiche/{grantApplication}/attivita/{workItem}/stato', [WorkItemController::class, 'transition'])
+                ->name('grant-applications.work-items.transition');
+            Route::post('/pratiche/{grantApplication}/attivita/{workItem}/verifica', [WorkItemController::class, 'verify'])
+                ->name('grant-applications.work-items.verify');
 
             // L'import crea una BOZZA: un foglio sbagliato non deve poter
             // sostituire il piano su cui si sta lavorando.

@@ -15,6 +15,9 @@ use App\Models\Project;
 use App\Models\User;
 use App\Services\Grants\GrantApplicationService;
 use App\Services\Grants\GrantApplicationStateMachine;
+use App\Services\Grants\GrantProgramDates;
+use App\Services\Work\WorkItemService;
+use App\Services\Work\WorkloadService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -35,6 +38,9 @@ class GrantApplicationController extends Controller
     public function __construct(
         private readonly GrantApplicationService $applications,
         private readonly GrantApplicationStateMachine $stateMachine,
+        private readonly WorkloadService $workload,
+        private readonly WorkItemService $workItems,
+        private readonly GrantProgramDates $programDates,
     ) {}
 
     public function index(Request $request): Response
@@ -255,7 +261,7 @@ class GrantApplicationController extends Controller
             ->with('success', 'Pratica creata. I documenti richiesti dal bando sono già in elenco.');
     }
 
-    public function show(GrantApplication $grantApplication): Response
+    public function show(Request $request, GrantApplication $grantApplication): Response
     {
         Gate::authorize('view', $grantApplication);
 
@@ -281,10 +287,34 @@ class GrantApplicationController extends Controller
             'application' => $this->payload($grantApplication),
             'completeness' => $this->applications->documentCompleteness($grantApplication),
             'transitions' => $this->stateMachine->availableTransitions($grantApplication),
+
+            /*
+             * Il lavoro della pratica: attivita', avanzamento in peso, e come
+             * si divide fra le persone.
+             *
+             * Avanzamento in PESO e non in numero di attivita': «8 su 10
+             * fatte» con le due pesanti ancora aperte racconta una pratica
+             * quasi finita che invece e' a meta'.
+             */
+            'work' => $this->workload->forApplication($grantApplication),
+
+            /*
+             * A chi conviene darlo: carico ed esperienza, non un punteggio.
+             *
+             * Resta un suggerimento - chi distribuisce il lavoro sa cose che
+             * il conteggio non sa: ferie, un cliente difficile, una persona
+             * che sta imparando.
+             */
+            'assignees' => $this->workload->suggestFor($grantApplication),
+
+            'workReadiness' => $this->workItems->readiness($grantApplication),
+            'referenceLabel' => $this->programDates->referenceLabelFor($grantApplication),
+
             'can' => [
                 'update' => Gate::allows('update', $grantApplication),
                 'transition' => Gate::allows('transition', $grantApplication),
                 'delete' => Gate::allows('delete', $grantApplication),
+                'verify_work' => $request->user()?->role?->seesFullPortfolio() ?? false,
             ],
         ]);
     }

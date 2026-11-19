@@ -98,6 +98,28 @@ return [
         'required_to_submit' => (bool) env('FIANCA_MANDATE_REQUIRED', false),
     ],
 
+    /*
+    |--------------------------------------------------------------------------
+    | Istruttoria
+    |--------------------------------------------------------------------------
+    |
+    | `requires_paid_setup` impedisce di generare le attivita' di una pratica
+    | finche' l'istruttoria del mandato non risulta **incassata** - non
+    | fatturata: fra le due cose passano settimane, e sono settimane di lavoro
+    | fatto su una promessa.
+    |
+    | L'incasso lo conferma il supervisore, non chi lavora la pratica.
+    |
+    | Spento per default: le pratiche in corso non hanno incassi registrati in
+    | piattaforma, e accenderlo su un archivio esistente bloccherebbe tutto il
+    | lavoro in essere.
+    |
+    */
+
+    'work' => [
+        'requires_paid_setup' => (bool) env('FIANCA_WORK_REQUIRES_PAID_SETUP', false),
+    ],
+
     'default_tenant' => (string) env('FIANCA_DEFAULT_TENANT', 'default'),
 
     /*

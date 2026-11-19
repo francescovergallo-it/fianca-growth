@@ -2,14 +2,19 @@
 import DangerButton from '@/Components/DangerButton.vue';
 import PrimaryButton from '@/Components/PrimaryButton.vue';
 import SecondaryButton from '@/Components/SecondaryButton.vue';
+import TextInput from '@/Components/TextInput.vue';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
-import { Head, Link, router, usePage } from '@inertiajs/vue3';
+import { Head, Link, router, useForm, usePage } from '@inertiajs/vue3';
 import { computed, ref } from 'vue';
 
 const props = defineProps({
     application: { type: Object, required: true },
     completeness: { type: Object, required: true },
     transitions: { type: Array, required: true },
+    work: { type: Object, default: () => ({ items: [], progress: {}, split: [] }) },
+    assignees: { type: Array, default: () => [] },
+    workReadiness: { type: Object, default: () => ({ allowed: true, reason: null }) },
+    referenceLabel: { type: String, default: null },
     can: { type: Object, required: true },
 });
 
@@ -18,6 +23,69 @@ const flashSuccess = computed(() => page.props.flash?.success || '');
 const flashError = computed(() => page.props.flash?.error || '');
 
 const transitionNote = ref('');
+
+// ------------------------------------------------------------------ lavoro
+
+const generateWork = () =>
+    router.post(
+        route('grant-applications.work-items.generate', props.application.id),
+        {},
+        { preserveScroll: true },
+    );
+
+const assignForm = useForm({ assigned_to: '', reason: '' });
+const assigningId = ref(null);
+
+const assign = (item) => {
+    assignForm.post(
+        route('grant-applications.work-items.assign', [props.application.id, item.id]),
+        {
+            preserveScroll: true,
+            onSuccess: () => {
+                assigningId.value = null;
+                assignForm.reset();
+            },
+        },
+    );
+};
+
+const blockForm = useForm({ action: 'block', reason: '' });
+const blockingId = ref(null);
+
+const transition = (item, action) =>
+    router.post(
+        route('grant-applications.work-items.transition', [props.application.id, item.id]),
+        { action },
+        { preserveScroll: true },
+    );
+
+const block = (item) => {
+    blockForm.post(
+        route('grant-applications.work-items.transition', [props.application.id, item.id]),
+        {
+            preserveScroll: true,
+            onSuccess: () => {
+                blockingId.value = null;
+                blockForm.reset();
+            },
+        },
+    );
+};
+
+const verify = (item) =>
+    router.post(
+        route('grant-applications.work-items.verify', [props.application.id, item.id]),
+        {},
+        { preserveScroll: true },
+    );
+
+const workStatusClass = (item) => {
+    if (item.is_late) return 'text-rose-700';
+    if (item.status === 'blocked') return 'text-rose-700';
+    if (item.status === 'done') return 'text-emerald-700';
+    if (item.status === 'in_progress') return 'text-indigo-700';
+    return 'text-gray-600';
+};
 
 const formatAmount = (value) =>
     value === null || value === undefined
@@ -477,6 +545,262 @@ const destroy = () => {
                             </dd>
                         </div>
                     </dl>
+                </div>
+
+                <!-- Istruttoria: il lavoro della pratica -->
+                <div class="rounded-lg bg-white p-6 shadow-sm">
+                    <div class="flex flex-wrap items-start justify-between gap-3">
+                        <div>
+                            <h3 class="text-base font-semibold text-gray-800">
+                                Istruttoria
+                            </h3>
+                            <p class="mt-1 max-w-3xl text-sm text-gray-500">
+                                Il lavoro spacchettato in attività con un peso.
+                                <template v-if="referenceLabel">
+                                    Le scadenze sono calcolate a ritroso dalla
+                                    <strong>{{ referenceLabel }}</strong>.
+                                </template>
+                                <template v-else>
+                                    Nessuna data di riferimento: senza
+                                    presentazione né chiusura sportello, le
+                                    attività nascono senza scadenza.
+                                </template>
+                            </p>
+                        </div>
+                        <SecondaryButton
+                            v-if="can.update"
+                            type="button"
+                            @click="generateWork"
+                        >
+                            Genera le attività
+                        </SecondaryButton>
+                    </div>
+
+                    <!-- Il vincolo del pagamento, quando è acceso -->
+                    <div
+                        v-if="!workReadiness.allowed"
+                        class="mt-3 rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900"
+                    >
+                        {{ workReadiness.reason }}
+                    </div>
+
+                    <!-- Avanzamento in peso -->
+                    <div v-if="work.items.length" class="mt-4">
+                        <div class="flex flex-wrap items-baseline justify-between gap-2 text-sm">
+                            <span class="text-gray-700">
+                                Avanzamento
+                                <strong>{{ work.progress.percent }}%</strong>
+                                <span class="text-gray-500">
+                                    ({{ work.progress.done_weight }} di
+                                    {{ work.progress.total_weight }} punti)
+                                </span>
+                            </span>
+                            <span
+                                v-if="work.progress.late_count"
+                                class="text-rose-700"
+                            >
+                                {{ work.progress.late_count }} in ritardo
+                            </span>
+                        </div>
+                        <div class="mt-1 h-2 w-full rounded bg-gray-200">
+                            <div
+                                class="h-2 rounded bg-indigo-600"
+                                :style="{ width: `${work.progress.percent}%` }"
+                            ></div>
+                        </div>
+
+                        <p
+                            v-if="work.split.length > 1"
+                            class="mt-2 text-xs text-gray-500"
+                        >
+                            Divisione:
+                            <span
+                                v-for="(quota, index) in work.split"
+                                :key="quota.user_id ?? 'none'"
+                            >
+                                {{ quota.name }} {{ quota.percent }}%<span
+                                    v-if="index < work.split.length - 1"
+                                >, </span>
+                            </span>
+                        </p>
+                    </div>
+
+                    <!-- Le attività -->
+                    <div v-if="work.items.length" class="mt-4 overflow-x-auto">
+                        <table class="min-w-full divide-y divide-gray-200 text-sm">
+                            <thead>
+                                <tr class="text-left text-xs uppercase text-gray-500">
+                                    <th class="py-2 pr-3">Attività</th>
+                                    <th class="py-2 pr-3 text-right">Peso</th>
+                                    <th class="py-2 pr-3">Incaricato</th>
+                                    <th class="py-2 pr-3">Scadenza</th>
+                                    <th class="py-2 pr-3">Stato</th>
+                                    <th v-if="can.update" class="py-2 text-right">Azioni</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-gray-100">
+                                <tr v-for="item in work.items" :key="item.id">
+                                    <td class="py-2 pr-3">
+                                        <div class="font-medium text-gray-900">{{ item.title }}</div>
+                                        <div
+                                            v-if="item.blocked_reason"
+                                            class="text-xs text-rose-700"
+                                        >
+                                            Ferma: {{ item.blocked_reason }}
+                                        </div>
+                                        <div
+                                            v-else-if="item.description"
+                                            class="text-xs text-gray-500"
+                                        >
+                                            {{ item.description }}
+                                        </div>
+                                    </td>
+                                    <td class="py-2 pr-3 text-right text-gray-700">
+                                        {{ item.weight }}
+                                    </td>
+                                    <td class="py-2 pr-3 text-gray-700">
+                                        {{ item.assignee || '—' }}
+                                        <div
+                                            v-if="item.handovers"
+                                            class="text-xs text-gray-500"
+                                        >
+                                            {{ item.handovers }} passaggi
+                                        </div>
+                                    </td>
+                                    <td class="py-2 pr-3">
+                                        <span :class="item.is_late ? 'font-semibold text-rose-700' : 'text-gray-700'">
+                                            {{ formatDate(item.due_at) }}
+                                        </span>
+                                        <div
+                                            v-if="item.due_source === 'manual'"
+                                            class="text-xs text-gray-500"
+                                        >
+                                            forzata
+                                        </div>
+                                    </td>
+                                    <td class="py-2 pr-3" :class="workStatusClass(item)">
+                                        {{ item.status_label }}
+                                        <div
+                                            v-if="item.verified_at"
+                                            class="text-xs text-emerald-700"
+                                        >
+                                            verificata da {{ item.verified_by }}
+                                        </div>
+                                        <div
+                                            v-else-if="item.awaits_verification"
+                                            class="text-xs text-amber-700"
+                                        >
+                                            da controllare
+                                        </div>
+                                    </td>
+                                    <td v-if="can.update" class="py-2 text-right">
+                                        <div class="flex flex-wrap justify-end gap-2 text-xs">
+                                            <button
+                                                v-if="item.status === 'todo'"
+                                                type="button"
+                                                class="text-indigo-700 underline"
+                                                @click="transition(item, 'start')"
+                                            >
+                                                avvia
+                                            </button>
+                                            <button
+                                                v-if="['todo', 'in_progress'].includes(item.status)"
+                                                type="button"
+                                                class="text-rose-700 underline"
+                                                @click="blockingId = blockingId === item.id ? null : item.id"
+                                            >
+                                                blocca
+                                            </button>
+                                            <button
+                                                v-if="['todo', 'in_progress', 'blocked'].includes(item.status)"
+                                                type="button"
+                                                class="text-emerald-700 underline"
+                                                @click="transition(item, 'complete')"
+                                            >
+                                                fatta
+                                            </button>
+                                            <button
+                                                type="button"
+                                                class="text-gray-700 underline"
+                                                @click="assigningId = assigningId === item.id ? null : item.id"
+                                            >
+                                                assegna
+                                            </button>
+                                            <button
+                                                v-if="item.awaits_verification && can.verify_work"
+                                                type="button"
+                                                class="text-emerald-800 underline"
+                                                @click="verify(item)"
+                                            >
+                                                verifica
+                                            </button>
+                                        </div>
+
+                                        <!-- Blocca: il motivo è obbligatorio -->
+                                        <form
+                                            v-if="blockingId === item.id"
+                                            class="mt-2 text-left"
+                                            @submit.prevent="block(item)"
+                                        >
+                                            <TextInput
+                                                v-model="blockForm.reason"
+                                                class="block w-full text-xs"
+                                                placeholder="Perché è ferma"
+                                            />
+                                            <button
+                                                type="submit"
+                                                class="mt-1 text-xs text-indigo-700 underline"
+                                            >
+                                                conferma
+                                            </button>
+                                        </form>
+
+                                        <!-- Assegna: con carico ed esperienza -->
+                                        <form
+                                            v-if="assigningId === item.id"
+                                            class="mt-2 text-left"
+                                            @submit.prevent="assign(item)"
+                                        >
+                                            <select
+                                                v-model="assignForm.assigned_to"
+                                                class="block w-full rounded-md border-gray-300 text-xs shadow-sm"
+                                            >
+                                                <option value="">— nessuno —</option>
+                                                <option
+                                                    v-for="person in assignees"
+                                                    :key="person.id"
+                                                    :value="person.id"
+                                                >
+                                                    {{ person.name }} ·
+                                                    carico {{ person.weight }}
+                                                    <template v-if="person.load_percent !== null">
+                                                        ({{ person.load_percent }}%)
+                                                    </template>
+                                                    · {{ person.experience }} su questo bando
+                                                </option>
+                                            </select>
+                                            <TextInput
+                                                v-model="assignForm.reason"
+                                                class="mt-1 block w-full text-xs"
+                                                placeholder="Motivo del passaggio (facoltativo)"
+                                            />
+                                            <button
+                                                type="submit"
+                                                class="mt-1 text-xs text-indigo-700 underline"
+                                            >
+                                                conferma
+                                            </button>
+                                        </form>
+                                    </td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <p v-else class="mt-4 text-sm text-gray-500">
+                        Nessuna attività. «Genera le attività» le crea dai
+                        modelli del bando, o da quelli generici dello studio.
+                    </p>
                 </div>
 
                 <!-- Documenti -->

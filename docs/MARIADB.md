@@ -10,6 +10,13 @@ Verificato il 18/11/2026 su **MariaDB 11.4** con `innodb_default_row_format =
 dynamic`: 70 migrazioni in salita, 70 in discesa, seeder completi, **937 test
 su 937**.
 
+Riverificato il 19/11/2026 dopo le fasi su mandati e istruttoria: **81
+migrazioni in salita, 81 in discesa, 81 di nuovo in salita**, seeder completi e
+rieseguibili. La suite (**1209 test su 1209**) e' stata eseguita su SQLite: la
+riesecuzione su MariaDB resta da rifare prima del rilascio - e' il punto 4 qui
+sotto, ed e' quello che in passato ha trovato i problemi che lo schema non
+mostra.
+
 ---
 
 ## 1. Come si prova

@@ -19,6 +19,8 @@ use App\Services\Documents\Contracts\FileScanner;
 use App\Services\Documents\Scanners\NullFileScanner;
 use App\Services\Invoices\Contracts\InvoiceSourceConnector;
 use App\Services\Invoices\Sources\ManualUploadInvoiceSource;
+use App\Services\Invoicing\Contracts\InvoicingGateway;
+use App\Services\Invoicing\Gateways\NullInvoicingGateway;
 use App\Services\Settings\SettingsApplier;
 use App\Services\Settings\SettingsManager;
 use App\Services\Tenancy\TenantContext;
@@ -79,6 +81,21 @@ class AppServiceProvider extends ServiceProvider
          * arrivano le fatture, e non deve saperlo.
          */
         $this->app->bind(InvoiceSourceConnector::class, ManualUploadInvoiceSource::class);
+
+        /*
+         * Chi emette le fatture: FIANCA Hub, non questa piattaforma.
+         *
+         * L'hub ha gia' il suo sistema fino all'emissione. Qui si decide
+         * soltanto cosa va fatturato - il mandato, le condizioni congelate,
+         * l'importo maturato - e si consegna.
+         *
+         * L'implementazione predefinita non consegna niente e lo DICHIARA:
+         * l'interfaccia puo' cosi' dire che la fatturazione non e' collegata,
+         * invece di far credere che le fatture partano da sole. Il giorno in
+         * cui l'hub espone la sua interfaccia si registra qui un'altra
+         * implementazione e il resto del codice non cambia.
+         */
+        $this->app->bind(InvoicingGateway::class, NullInvoicingGateway::class);
     }
 
     /**
