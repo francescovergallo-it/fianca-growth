@@ -156,7 +156,7 @@ Due domini che condividono il cliente e restano distinti.
 | Entità | `Project` (commessa) | `GrantApplication` (pratica) |
 | Unità di lavoro | fasi, azioni, interventi | stati della pratica, documenti, spese |
 | Domanda | «come va la commessa e chi ci lavora» | «cosa devo sbloccare sulle pratiche» |
-| Pagina d'insieme | `/dashboard` | `/cruscotto` |
+| Pagina d'insieme | `/dashboard` | `/cruscotto`, piu' `/capitoli-spesa` |
 
 Sono due cruscotti e non uno: rispondono a domande diverse, e metterli insieme
 avrebbe prodotto una pagina che non risponde bene a nessuna delle due.
@@ -350,6 +350,7 @@ risolto uno.
 | aggiungere una rotta su una commessa | `RUOLI_E_PERMESSI.md` → «Aggiungere una rotta su una commessa» |
 | aggiungere una risorsa legata a un cliente | `FINANZA_AGEVOLATA.md` → due elenchi da aggiornare insieme |
 | cambiare una regola di bando | il catalogo, non il codice |
+| capire su cosa si sta spendendo in tutto lo studio | `FINANZA_AGEVOLATA.md` → `/capitoli-spesa`; i numeri vengono dallo stesso servizio della bussola, di proposito |
 | cambiare un testo dell'Area Cliente | Configurazioni → Testi dell'Area Cliente |
 | aggiungere una lettura all'assistente | una classe in `Ai/Assistant/Tools` + una riga in `ToolRegistry::CLASSES` |
 | cambiare cosa si legge da una fattura o da un bilancio | `ESTRAZIONE_DOCUMENTI.md` |

@@ -67,6 +67,20 @@ const showingNavigationDropdown = ref(false);
                                 >
                                     Cruscotto
                                 </NavLink>
+                                <!--
+                                    Capitoli di spesa: terza pagina d'insieme,
+                                    e risponde a una domanda che le altre due
+                                    non coprono - su cosa si sta spendendo.
+                                -->
+                                <NavLink
+                                    v-if="$page.props.auth.user.role !== 'client'"
+                                    :href="route('grants.expense-chapters')"
+                                    :active="
+                                        route().current('grants.expense-chapters')
+                                    "
+                                >
+                                    Capitoli di spesa
+                                </NavLink>
                                 <NavLink
                                     v-if="$page.props.auth.user.role !== 'client'"
                                     :href="route('assistant.index')"

@@ -173,6 +173,155 @@ class CompassService
     }
 
     /**
+     * Gli stessi capitoli, su più pratiche insieme.
+     *
+     * Serve alla pagina d'insieme dei capitoli di spesa. Sta **qui** e non in
+     * un servizio nuovo perché riusa gli stessi sommatori di
+     * `forApplication()`: una seconda lettura degli stessi importi — «quali
+     * stati contano», «quanto è rendicontabile di una fattura» — avrebbe
+     * finito per dare due numeri diversi per la stessa domanda, e il primo a
+     * notarlo sarebbe stato un cliente.
+     *
+     * I capitoli si raggruppano per **bando e capitolo**, non per codice:
+     * «IMP» di due bandi diversi sono due cose diverse, e sommarle produrrebbe
+     * un totale che non significa niente.
+     *
+     * @param  iterable<int, GrantApplication>  $applications
+     * @return array<string, mixed>
+     */
+    public function chaptersAcross($applications): array
+    {
+        $righe = [];
+        $praticheSenzaPiano = 0;
+        $praticheContate = 0;
+        $nonClassificato = 0.0;
+
+        foreach ($applications as $application) {
+            $praticheContate++;
+
+            $program = $application->program()->with('expenseCategories')->first();
+
+            if ($program === null) {
+                continue;
+            }
+
+            $planVersion = $application->planVersions()
+                ->where('is_current', true)
+                ->where('is_draft', false)
+                ->with('items')
+                ->first();
+
+            if ($planVersion === null) {
+                $praticheSenzaPiano++;
+            }
+
+            $expenses = $application->expenses()->with('category')->get();
+
+            $pianificato = $planVersion?->totalsByCategory() ?? [];
+            $confermato = $this->sumByCategory($expenses, ExpenseStatus::counted());
+            $inVerifica = $this->sumByCategory($expenses, ExpenseStatus::pending());
+            $atteso = $this->expectedByCategory($planVersion->items ?? collect());
+
+            $nonClassificato += (float) $expenses
+                ->filter(fn (Expense $expense): bool => $expense->grant_expense_category_id === null
+                    && $expense->status !== ExpenseStatus::Scartata)
+                ->sum(fn (Expense $expense): float => $expense->reportableAmount());
+
+            foreach ($program->expenseCategories as $category) {
+                $id = (int) $category->id;
+
+                $valori = [
+                    'planned' => $pianificato[$id] ?? 0.0,
+                    'confirmed' => $confermato[$id] ?? 0.0,
+                    'pending' => $inVerifica[$id] ?? 0.0,
+                    'expected' => $atteso[$id] ?? 0.0,
+                ];
+
+                if (array_sum($valori) === 0.0) {
+                    // Un capitolo senza movimenti su nessuna pratica non è
+                    // un'informazione: è una riga che allunga la pagina.
+                    continue;
+                }
+
+                $chiave = $program->id.':'.$id;
+
+                $righe[$chiave] ??= [
+                    'program_id' => $program->id,
+                    'program_name' => $program->name,
+                    'category_id' => $id,
+                    'code' => $category->code,
+                    'name' => $category->name,
+                    'planned' => 0.0,
+                    'confirmed' => 0.0,
+                    'pending' => 0.0,
+                    'expected' => 0.0,
+                    'applications' => 0,
+
+                    /*
+                     * Il tetto è PER PRATICA, quindi non si somma.
+                     *
+                     * Confrontare il tetto con il totale di dieci pratiche
+                     * farebbe risultare sfondato un capitolo in cui nessuna
+                     * singola pratica ha sforato. Si contano le pratiche che
+                     * sforano, e si dice quante.
+                     */
+                    'max_amount_per_application' => $category->max_amount,
+                    'over_cap_applications' => 0,
+                ];
+
+                $righe[$chiave]['planned'] += $valori['planned'];
+                $righe[$chiave]['confirmed'] += $valori['confirmed'];
+                $righe[$chiave]['pending'] += $valori['pending'];
+                $righe[$chiave]['expected'] += $valori['expected'];
+                $righe[$chiave]['applications']++;
+
+                if ($category->max_amount !== null && $valori['confirmed'] > (float) $category->max_amount) {
+                    $righe[$chiave]['over_cap_applications']++;
+                }
+            }
+        }
+
+        $righe = array_map(function (array $riga): array {
+            foreach (['planned', 'confirmed', 'pending', 'expected'] as $campo) {
+                $riga[$campo] = round((float) $riga[$campo], 2);
+            }
+
+            $riga['remaining'] = round(max(0.0, $riga['planned'] - $riga['confirmed']), 2);
+            $riga['progress_percent'] = $riga['planned'] > 0
+                ? round(min(100.0, ($riga['confirmed'] / $riga['planned']) * 100), 1)
+                : null;
+
+            return $riga;
+        }, $righe);
+
+        usort($righe, fn (array $a, array $b): int => $b['planned'] <=> $a['planned']);
+
+        return [
+            // `usort` ha già rinumerato: arriva al frontend come elenco e non
+            // come oggetto con «bando:capitolo» per chiave.
+            'chapters' => $righe,
+            'totals' => [
+                'planned' => round(array_sum(array_column($righe, 'planned')), 2),
+                'confirmed' => round(array_sum(array_column($righe, 'confirmed')), 2),
+                'pending' => round(array_sum(array_column($righe, 'pending')), 2),
+                'expected' => round(array_sum(array_column($righe, 'expected')), 2),
+                'unclassified' => round($nonClassificato, 2),
+            ],
+            'applications_counted' => $praticheContate,
+
+            /*
+             * Le pratiche senza piano si dichiarano.
+             *
+             * I loro importi pianificati non esistono, e senza questa riga il
+             * totale sembrerebbe coprire tutte le pratiche: si leggerebbe «lo
+             * studio ha pianificato un milione» quando metà delle pratiche non
+             * ha ancora un piano.
+             */
+            'applications_without_plan' => $praticheSenzaPiano,
+        ];
+    }
+
+    /**
      * Problemi sui pagamenti.
      *
      * Una fattura confermata ma non pagata non si rendiconta, e scoprirlo in

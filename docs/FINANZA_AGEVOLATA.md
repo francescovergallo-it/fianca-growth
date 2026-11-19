@@ -561,6 +561,37 @@ Le spese **senza capitolo** — quelle appena importate — non entrano in nessu
 capitolo, ma vengono dichiarate a parte: tacerle farebbe sembrare che i totali
 non quadrino senza che nessuno capisca perché.
 
+### Gli stessi numeri su tutte le pratiche: i capitoli di spesa
+
+`/capitoli-spesa` risponde a una domanda che la bussola non copre: **su cosa si
+sta spendendo**, e dove il pianificato non si sta trasformando in speso. Non si
+ricava guardando venti bussole una per una.
+
+Vive nello **stesso servizio** della bussola
+(`CompassService::chaptersAcross()`) e non in uno nuovo. Il motivo è che le
+definizioni in gioco — quali stati contano, quanto è rendicontabile di una
+fattura, cosa resta da fatturare su una voce di piano — erano riscrivibili in un
+secondo modo, e due letture che divergono danno due risposte alla stessa
+domanda. Il test `test_i_numeri_coincidono_con_la_bussola_della_pratica`
+confronta le due su una pratica sola, capitolo per capitolo.
+
+Tre cose si possono leggere male, e la pagina le dichiara invece di tacerle:
+
+- **i capitoli si raggruppano per bando, non per codice.** «IMP» di due bandi
+  diversi sono due cose diverse — definizioni, tetti e ammissibilità propri — e
+  sommarle darebbe un totale che non significa niente;
+- **il tetto per capitolo è per pratica, quindi non si somma.** Confrontarlo con
+  il totale di dieci pratiche farebbe risultare sfondato un capitolo che nessuna
+  singola pratica ha sforato, e un allarme rosso falso insegna a ignorare quelli
+  veri. Si contano le pratiche che sforano, e si dice quante;
+- **le pratiche senza piano si dichiarano.** I loro importi pianificati non
+  esistono: senza quella riga si leggerebbe «lo studio ha pianificato un
+  milione» come se riguardasse tutte le pratiche.
+
+L'aggregato è filtrato da `visibleTo()` come ogni altro elenco: un totale di
+studio mostrato a chi non vede quei clienti sarebbe una fuga di dati travestita
+da numero.
+
 ### Le regole si verificano sulla proiezione, non sul confermato
 
 Al 30% dell'investimento ogni quota minima risulterebbe violata, e l'operatore

@@ -22,6 +22,7 @@ use App\Http\Controllers\ComplianceController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DigitalChannelController;
 use App\Http\Controllers\DocumentRequestController;
+use App\Http\Controllers\ExpenseChapterController;
 use App\Http\Controllers\ExpenseController;
 use App\Http\Controllers\GoogleWorkspaceController;
 use App\Http\Controllers\GrantApplicationController;
@@ -428,6 +429,20 @@ Route::middleware('auth')->group(function () {
         */
         Route::get('/cruscotto', [GrantDashboardController::class, 'index'])
             ->name('grants.dashboard');
+
+        /*
+        | Capitoli di spesa su tutte le pratiche.
+        |
+        | Terza pagina d'insieme, e la domanda e' un'altra ancora: non «come va
+        | questa pratica» (la bussola) ne' «cosa sblocco oggi» (il cruscotto),
+        | ma SU COSA SI STA SPENDENDO - e dove il pianificato non si sta
+        | trasformando in speso. Non si ricava guardando venti bussole.
+        |
+        | Sola lettura per tutto lo staff: i numeri sono gia' filtrati da
+        | visibleTo(), quindi ognuno vede l'aggregato dei propri clienti.
+        */
+        Route::get('/capitoli-spesa', [ExpenseChapterController::class, 'index'])
+            ->name('grants.expense-chapters');
 
         /*
         | Assistente «Chiedi a FIANCA Growth».
