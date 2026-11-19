@@ -59,6 +59,24 @@ class AiGatewayException extends RuntimeException
         );
     }
 
+    /**
+     * L'assistente dell'Area Cliente esiste nel codice ma non e' attivo.
+     *
+     * Messaggio distinto da `clientRoleForbidden`: la' il divieto e' la
+     * regola, qui e' un interruttore spento. Confonderli direbbe a un cliente
+     * «non ti e' permesso» quando la verita' e' «non e' ancora acceso», e a
+     * chi configura la piattaforma direbbe di cercare nel posto sbagliato.
+     */
+    public static function clientAssistantDisabled(): self
+    {
+        return new self(
+            'Assistente dell\'Area Cliente non attivo (fianca.client_assistant.enabled).',
+            'L\'assistente non è ancora attivo per l\'area riservata. '
+            .'Per qualunque domanda puoi scrivere allo studio dalla pagina dei contatti.',
+            'client_assistant_disabled',
+        );
+    }
+
     public static function consentMissing(string $companyName): self
     {
         return new self(

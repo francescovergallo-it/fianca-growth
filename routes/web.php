@@ -4,6 +4,7 @@ use App\Http\Controllers\AlertController;
 use App\Http\Controllers\AssistantController;
 use App\Http\Controllers\AuditLogController;
 use App\Http\Controllers\ClientArea\ApplicationController as ClientAreaApplicationController;
+use App\Http\Controllers\ClientArea\AssistantController as ClientAreaAssistantController;
 use App\Http\Controllers\ClientArea\DashboardController as ClientAreaDashboardController;
 use App\Http\Controllers\ClientArea\DocumentController as ClientAreaDocumentController;
 use App\Http\Controllers\ClientArea\ExpenseController as ClientAreaExpenseController;
@@ -210,6 +211,24 @@ Route::middleware('auth')->group(function () {
             // Guida «Come funziona»: testi scritti dall'admin, non nel codice.
             Route::get('/come-funziona', [ClientAreaGuideController::class, 'index'])
                 ->name('guide.index');
+
+            /*
+            | Assistente dell'azienda.
+            |
+            | La rotta esiste sempre, anche a interruttore spento: la pagina si
+            | apre e dice perche' non e' utilizzabile. Dichiararla solo quando
+            | l'interruttore e' acceso darebbe un 404 - che un cliente legge
+            | come un guasto, e che porta una telefonata.
+            |
+            | Il catalogo degli strumenti qui e' un altro (ClientToolRegistry):
+            | quattro letture sulla sua azienda, e nessun parametro per
+            | indicarne un'altra. Il gateway AI accetta un utente `client`
+            | soltanto da questa via, e solo con l'interruttore acceso.
+            */
+            Route::get('/assistente', [ClientAreaAssistantController::class, 'index'])
+                ->name('assistant.index');
+            Route::post('/assistente', [ClientAreaAssistantController::class, 'ask'])
+                ->name('assistant.ask');
 
             /*
             | Privacy.

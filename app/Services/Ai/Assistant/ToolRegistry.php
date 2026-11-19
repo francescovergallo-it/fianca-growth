@@ -3,6 +3,7 @@
 namespace App\Services\Ai\Assistant;
 
 use App\Models\User;
+use App\Services\Ai\Assistant\Contracts\ToolCatalogue;
 use App\Services\Ai\Assistant\Tools\AvvisiAperti;
 use App\Services\Ai\Assistant\Tools\AzioniProgrammateVsEseguite;
 use App\Services\Ai\Assistant\Tools\BaseTool;
@@ -31,7 +32,7 @@ use RuntimeException;
  * copiato per sbaglio in `Tools/` non diventa uno strumento, e aggiungerne uno
  * è un gesto esplicito che si vede nel diff.
  */
-class ToolRegistry
+class ToolRegistry implements ToolCatalogue
 {
     /**
      * @var array<int, class-string<BaseTool>>

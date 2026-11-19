@@ -35,6 +35,18 @@ class AiRequest
         public ?string $systemPrompt = null,
         public ?float $temperature = null,
         public ?int $maxOutputTokens = null,
+
+        /**
+         * La richiesta arriva dall'assistente dell'Area Cliente?
+         *
+         * E' l'UNICA porta per cui un utente con ruolo `client` puo' passare
+         * dal gateway: senza questo flag viene respinto sempre, come prima.
+         *
+         * E' un booleano esplicito e non un'etichetta da interpretare perche'
+         * un controllo di sicurezza appeso al testo di `purpose` si rompe
+         * silenziosamente il giorno in cui qualcuno riscrive quel testo.
+         */
+        public bool $clientFacing = false,
     ) {}
 
     public function hasDocuments(): bool

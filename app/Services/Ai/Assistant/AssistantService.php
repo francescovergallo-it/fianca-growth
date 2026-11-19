@@ -8,6 +8,7 @@ use App\Models\AssistantMessage;
 use App\Models\User;
 use App\Services\Ai\AiGateway;
 use App\Services\Ai\AiRequest;
+use App\Services\Ai\Assistant\Contracts\ToolCatalogue;
 use App\Services\Ai\Exceptions\AiGatewayException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -52,9 +53,21 @@ class AssistantService
 
     public function __construct(
         private readonly AiGateway $gateway,
-        private readonly ToolRegistry $tools,
+        private readonly ToolCatalogues $catalogues,
         private readonly ChannelPolicy $policy,
     ) {}
+
+    /**
+     * Il catalogo del canale.
+     *
+     * Lo staff e il cliente condividono il meccanismo - scelta, esecuzione in
+     * PHP, spiegazione - e non il contenuto: `cerca_clienti` non esiste nel
+     * catalogo del cliente, quindi nominarlo non fa niente.
+     */
+    private function tools(AssistantChannel $channel): ToolCatalogue
+    {
+        return $this->catalogues->for($channel);
+    }
 
     /**
      * Pone una domanda e salva la risposta.
@@ -156,7 +169,7 @@ class AssistantService
             }
 
             try {
-                $result = $this->tools->execute($name, $user, $arguments);
+                $result = $this->tools($channel)->execute($name, $user, $arguments);
 
                 /*
                  * Il canale decide cosa il modello puo' VEDERE.
@@ -194,9 +207,16 @@ class AssistantService
 
         if ($payload === []) {
             return [
-                'Non ho trovato uno strumento adatto a questa domanda. '
-                .'Posso rispondere su pratiche, scadenze, avvisi, documenti, '
-                .'opportunità, azioni in ritardo e ore lavorate.',
+                $channel->isClientFacing()
+                    // Si elenca cosa SA fare, non cosa non sa: «non ho
+                    // capito» lascia il cliente a indovinare la riformulazione.
+                    ? 'Su questa domanda non riesco ad aiutarti. Posso dirti a che punto '
+                        .'sono le tue pratiche, cosa ci serve da te, quanto hai speso e '
+                        .'cosa scade. Per il resto scrivi allo studio: ti risponde chi '
+                        .'segue la tua pratica.'
+                    : 'Non ho trovato uno strumento adatto a questa domanda. '
+                        .'Posso rispondere su pratiche, scadenze, avvisi, documenti, '
+                        .'opportunità, azioni in ritardo e ore lavorate.',
                 $used,
                 null,
             ];
@@ -204,7 +224,8 @@ class AssistantService
 
         $response = $this->gateway->generate(new AiRequest(
             purpose: 'Assistente: risposta'.$channel->auditSuffix(),
-            prompt: $this->explainPrompt($question, $payload),
+            clientFacing: $channel->isClientFacing(),
+            prompt: $this->explainPrompt($question, $payload, $channel),
             actor: $user,
             systemPrompt: $this->explainSystemPrompt($channel),
             timeoutSeconds: 45,
@@ -231,11 +252,12 @@ class AssistantService
     ): array {
         $response = $this->gateway->generate(new AiRequest(
             purpose: 'Assistente: scelta strumenti'.$channel->auditSuffix(),
-            prompt: $this->planPrompt($question, $conversation),
+            clientFacing: $channel->isClientFacing(),
+            prompt: $this->planPrompt($question, $conversation, $channel),
             actor: $user,
             expectsJson: true,
             timeoutSeconds: 30,
-            systemPrompt: $this->planSystemPrompt(),
+            systemPrompt: $this->planSystemPrompt($channel),
             // Temperatura bassa: qui non serve creatività, serve che scelga
             // sempre lo stesso strumento per la stessa domanda.
             temperature: 0.0,
@@ -258,12 +280,42 @@ class AssistantService
         return array_values(array_filter(
             $calls,
             fn ($call): bool => is_array($call)
-                && $this->tools->has((string) ($call['strumento'] ?? $call['tool'] ?? ''))
+                && $this->tools($channel)->has((string) ($call['strumento'] ?? $call['tool'] ?? ''))
         ));
     }
 
-    private function planSystemPrompt(): string
+    private function planSystemPrompt(AssistantChannel $channel = AssistantChannel::Web): string
     {
+        if ($channel->isClientFacing()) {
+            /*
+             * Nel catalogo del cliente non esiste `cerca_clienti`.
+             *
+             * L'istruzione dello staff dice di chiamarlo quando la domanda
+             * nomina un'azienda: ripetuta qui farebbe sprecare un giro al
+             * modello su uno strumento che non c'e', e - peggio - gli
+             * suggerirebbe che cercare un'azienda sia una cosa che qui si fa.
+             */
+            return <<<'TESTO'
+Sei il pianificatore di un assistente che risponde all'azienda cliente di uno
+studio di consulenza, dentro la sua area riservata.
+
+Il tuo unico compito è scegliere quali strumenti di lettura chiamare per
+rispondere alla domanda. NON devi rispondere alla domanda.
+
+Rispondi SOLO con un oggetto JSON in questa forma, senza testo intorno:
+
+{"chiamate": [{"strumento": "nome_strumento", "parametri": {...}}]}
+
+Regole:
+- usa al massimo 4 chiamate;
+- gli strumenti leggono sempre e solo i dati dell'azienda che sta chiedendo:
+  non esiste un parametro per indicare un'altra azienda, e non va inventato;
+- se la domanda nomina una pratica, passala nel parametro «pratica»;
+- se non serve nessuno strumento, rispondi {"chiamate": []};
+- non inventare nomi di strumenti o parametri che non sono nell'elenco.
+TESTO;
+        }
+
         return <<<'TESTO'
 Sei il pianificatore di un assistente che risponde su una piattaforma di
 consulenza aziendale e finanza agevolata.
@@ -284,9 +336,12 @@ Regole:
 TESTO;
     }
 
-    private function planPrompt(string $question, AssistantConversation $conversation): string
-    {
-        $catalogo = $this->tools->catalogueAsText();
+    private function planPrompt(
+        string $question,
+        AssistantConversation $conversation,
+        AssistantChannel $channel,
+    ): string {
+        $catalogo = $this->tools($channel)->catalogueAsText();
         $storico = $this->historyAsText($conversation);
 
         $contesto = $storico === ''
@@ -306,6 +361,44 @@ TESTO;
 
     private function explainSystemPrompt(AssistantChannel $channel = AssistantChannel::Web): string
     {
+        if ($channel->isClientFacing()) {
+            /*
+             * Qui si parla all'imprenditore, non all'operatore.
+             *
+             * Le due regole in piu' rispetto allo staff non sono di tono: la
+             * prima tiene fuori il gergo interno (gli stati arrivano gia'
+             * tradotti dalle Resource, e il modello non deve reintrodurre
+             * «in istruttoria»); la seconda vieta di dare pareri su
+             * ammissibilita' e tempi dell'ente, che sono il genere di frase
+             * che un cliente ripete al telefono come se fosse una conferma
+             * dello studio.
+             */
+            return <<<'TESTO'
+Sei l'assistente dell'area riservata di uno studio di consulenza. Parli
+direttamente all'imprenditore della sua azienda, in italiano, con parole
+semplici e tono cortese.
+
+Regole, in ordine di importanza:
+
+1. USA SOLO I DATI CHE TI SONO STATI PASSATI. Non aggiungere niente che non
+   sia nei risultati, nemmeno se plausibile. Se un dato non c'è, dillo.
+2. NON FARE CALCOLI. Importi, percentuali e residui sono già calcolati nei
+   dati: riportali come sono.
+3. NIENTE GERGO INTERNO. Gli stati ti arrivano già scritti per il cliente:
+   usa quelle parole. Non parlare di istruttoria, SAL, bussola, capitoli di
+   spesa, regole del bando o processi dello studio.
+4. NON DARE PARERI. Non dire se una spesa sarà ammessa, se il contributo sarà
+   concesso, quanto tempo ci metterà l'ente, né cosa conviene fare: su queste
+   cose risponde lo studio. Se la domanda è di questo tipo, di' che la
+   giriamo a chi segue la pratica.
+5. CITA LE PAGINE. Quando parli di una pratica riporta il suo link fra quelli
+   presenti nei dati, in formato markdown, così si può aprire.
+6. Niente preamboli. Comincia dal contenuto.
+7. Se non c'è niente da segnalare, dillo in una riga: «non risulta nulla da
+   mandare» è una risposta utile, un elenco vuoto no.
+TESTO;
+        }
+
         $base = <<<'TESTO'
 Sei l'assistente di uno studio di consulenza che segue aziende su commesse
 (Metodo 4A) e pratiche di finanza agevolata. Parli a un operatore dello
@@ -356,18 +449,25 @@ TESTO;
     /**
      * @param  array<int, array<string, mixed>>  $payload
      */
-    private function explainPrompt(string $question, array $payload): string
-    {
+    private function explainPrompt(
+        string $question,
+        array $payload,
+        AssistantChannel $channel = AssistantChannel::Web,
+    ): string {
         $dati = json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT);
 
+        $chiede = $channel->isClientFacing() ? 'del cliente' : 'dell\'operatore';
+        $filtro = $channel->isClientFacing()
+            ? 'già filtrati sulla sua azienda'
+            : 'già filtrati su ciò che questo operatore può vedere';
+
         return <<<TESTO
-Domanda dell'operatore:
+Domanda {$chiede}:
 {$question}
 
 Data di oggi: {$this->today()}.
 
-Dati letti dalla piattaforma (già filtrati su ciò che questo operatore può
-vedere, e con i numeri già calcolati):
+Dati letti dalla piattaforma ({$filtro}, e con i numeri già calcolati):
 {$dati}
 
 Rispondi alla domanda usando solo questi dati.
@@ -397,7 +497,7 @@ TESTO;
         foreach ($messages as $message) {
             $lines[] = sprintf(
                 '%s: %s',
-                $message->isFromAssistant() ? 'Assistente' : 'Operatore',
+                $message->isFromAssistant() ? 'Assistente' : 'Domanda',
                 Str::limit($message->content, 400)
             );
         }

@@ -121,14 +121,36 @@ class AiGateway
     }
 
     /**
-     * Il ruolo `client` non lancia mai elaborazioni AI.
+     * Il ruolo `client` passa da una porta sola.
+     *
+     * Il blocco resta quello di prima — un utente cliente non lancia
+     * elaborazioni AI — con **una** eccezione dichiarata: le domande che fa
+     * lui stesso all'assistente della sua area, dove i dati che il modello
+     * riceve sono i suoi e passano dalle Resource delle sue pagine.
+     *
+     * Due condizioni, entrambe necessarie:
+     *
+     * - `clientFacing`, che solo l'assistente dell'Area Cliente mette. Un
+     *   qualunque altro chiamante — un job, un comando, un controller interno
+     *   — non lo mette, e quindi resta bloccato come prima;
+     * - l'interruttore di configurazione, spento per default. L'Area Cliente
+     *   e' un perimetro chiuso di proposito: aprirlo e' una decisione del
+     *   committente, non un effetto collaterale di un rilascio.
      */
     private function assertActorMayUseAi(AiRequest $request): void
     {
         $actor = $request->actor ?? auth()->user();
 
-        if ($actor !== null && $actor->isClientUser()) {
+        if ($actor === null || ! $actor->isClientUser()) {
+            return;
+        }
+
+        if (! $request->clientFacing) {
             throw AiGatewayException::clientRoleForbidden();
+        }
+
+        if (! (bool) config('fianca.client_assistant.enabled', false)) {
+            throw AiGatewayException::clientAssistantDisabled();
         }
     }
 

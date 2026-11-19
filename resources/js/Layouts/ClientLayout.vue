@@ -31,17 +31,38 @@ const unread = computed(() => page.props.unreadNotifications ?? 0);
 
 const dismissed = ref({ success: false, error: false });
 
-const navigation = [
-    { label: 'Home', icon: 'home', route: 'client-area.index', pattern: 'client-area.index' },
-    { label: 'Documenti', icon: 'documents', route: 'client-area.documents.index', pattern: 'client-area.documents.*' },
-    {
+// La voce «Assistente» compare solo se l'assistente e' attivo: una voce che
+// porta a una pagina «non disponibile» si prova una volta e poi resta li' a
+// ricordare che qualcosa manca.
+const assistantEnabled = computed(
+    () => page.props.clientAssistantEnabled === true,
+);
+
+const navigation = computed(() => {
+    const voci = [
+        { label: 'Home', icon: 'home', route: 'client-area.index', pattern: 'client-area.index' },
+        { label: 'Documenti', icon: 'documents', route: 'client-area.documents.index', pattern: 'client-area.documents.*' },
+    ];
+
+    if (assistantEnabled.value) {
+        voci.push({
+            label: 'Assistente',
+            icon: 'chat',
+            route: 'client-area.assistant.index',
+            pattern: 'client-area.assistant.*',
+        });
+    }
+
+    voci.push({
         label: 'Notifiche',
         icon: 'bell',
         route: 'client-area.notifications.index',
         pattern: 'client-area.notifications.*',
         badge: true,
-    },
-];
+    });
+
+    return voci;
+});
 
 const isCurrent = (pattern) => route().current(pattern);
 </script>
@@ -238,6 +259,12 @@ const isCurrent = (pattern) => route().current(pattern);
                             stroke-linecap="round"
                             stroke-linejoin="round"
                             d="M19.5 14.25v-2.625a3.375 3.375 0 00-3.375-3.375h-1.5A1.125 1.125 0 0113.5 7.125v-1.5A3.375 3.375 0 0010.125 2.25H8.25m2.25 0H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 00-9-9z"
+                        />
+                        <path
+                            v-else-if="item.icon === 'chat'"
+                            stroke-linecap="round"
+                            stroke-linejoin="round"
+                            d="M8.625 12a.375.375 0 11-.75 0 .375.375 0 01.75 0zm3.75 0a.375.375 0 11-.75 0 .375.375 0 01.75 0zm3.75 0a.375.375 0 11-.75 0 .375.375 0 01.75 0zM21 12c0 4.556-4.03 8.25-9 8.25a9.764 9.764 0 01-2.555-.337A5.972 5.972 0 015.41 20.97a5.969 5.969 0 01-.474-.065 4.48 4.48 0 00.978-2.025c.09-.457-.133-.901-.467-1.226C3.93 16.178 3 14.189 3 12c0-4.556 4.03-8.25 9-8.25s9 3.694 9 8.25z"
                         />
                         <path
                             v-else

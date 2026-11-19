@@ -120,6 +120,30 @@ return [
         'requires_paid_setup' => (bool) env('FIANCA_WORK_REQUIRES_PAID_SETUP', false),
     ],
 
+    /*
+    |--------------------------------------------------------------------------
+    | Assistente dentro l'Area Cliente
+    |--------------------------------------------------------------------------
+    |
+    | Spento per default, e non per prudenza generica: l'Area Cliente e' un
+    | perimetro deliberatamente chiuso, dove il ruolo `client` e' bloccato in
+    | tre punti dal gateway AI. Accenderlo significa far arrivare a un
+    | provider esterno i dati di un'azienda su iniziativa dell'azienda stessa,
+    | ed e' una decisione del committente.
+    |
+    | `requires_consent` lega l'assistente al consenso AI che l'azienda da'
+    | dalla pagina privacy della sua area (`clients.ai_processing_consent`).
+    | Acceso per default: il consenso esiste gia', ha una sua schermata, e
+    | usarlo e' piu' difendibile che dedurlo dal fatto che il cliente ha
+    | scritto nella chat.
+    |
+    */
+
+    'client_assistant' => [
+        'enabled' => (bool) env('FIANCA_CLIENT_ASSISTANT_ENABLED', false),
+        'requires_consent' => (bool) env('FIANCA_CLIENT_ASSISTANT_REQUIRES_CONSENT', true),
+    ],
+
     'default_tenant' => (string) env('FIANCA_DEFAULT_TENANT', 'default'),
 
     /*

@@ -142,17 +142,22 @@ Il controllo gira anche in produzione, non solo nei test.
 
 ## Accesso
 
-| Ruolo | Assistente |
-| --- | --- |
-| `admin` | Sì, su tutti i clienti |
-| `editor` | Sì, sui clienti assegnati |
-| `viewer` | Sì, sui clienti assegnati (gli strumenti leggono e non scrivono) |
-| `client` | **No** |
+| Ruolo | Assistente dello studio | Assistente dell'Area Cliente |
+| --- | --- | --- |
+| `admin` | Sì, su tutti i clienti | no |
+| `supervisor` | Sì, su tutti i clienti | no |
+| `editor` | Sì, sui clienti assegnati | no |
+| `viewer` | Sì, sui clienti assegnati (gli strumenti leggono e non scrivono) | no |
+| `client` | **No** | sì, sulla sua azienda, se attivo |
 
-Il ruolo `client` è escluso a **tre livelli**: dalla rotta
-(`role:admin,editor,viewer`), dal gateway AI (`assertActorMayUseAi`) e dagli
-strumenti, che filtrano su `visibleTo`. È ridondante di proposito: questa è la
-pagina da cui si legge tutto.
+Sull'assistente **dello studio** il ruolo `client` è escluso a **tre livelli**:
+dalla rotta (`role:admin,editor,viewer`), dal gateway AI
+(`assertActorMayUseAi`) e dagli strumenti, che filtrano su `visibleTo`. È
+ridondante di proposito: quella è la pagina da cui si legge tutto.
+
+L'assistente **dell'Area Cliente** è un'altra cosa, con un catalogo suo — vedi
+§ «L'assistente del cliente» qui sotto — e un operatore non lo usa: i due
+perimetri non si incrociano in nessuna direzione.
 
 ### Canali
 
@@ -175,10 +180,95 @@ gli si chieda. Il perche' sta in [CANALE_TELEGRAM.md](CANALE_TELEGRAM.md).
 Il canale e' riservato allo staff: un utente cliente su Telegram sarebbe una
 seconda porta sull'Area Cliente con autenticazione piu' debole della prima.
 
-**[CHIEDERE]** Se in futuro servisse una versione per il cliente, sui soli
-dati propri: non è un'estensione del catalogo attuale ma un catalogo diverso,
-perché `avvisi_aperti`, `opportunita` e `kpi_portafoglio` espongono
-deliberatamente dati interni.
+## L'assistente del cliente
+
+Dal 19/11/2026 l'Area Cliente ha il suo assistente. La nota che stava qui
+diceva che non sarebbe stata un'estensione del catalogo ma **un catalogo
+diverso**, e così è: `avvisi_aperti`, `opportunita` e `kpi_portafoglio`
+espongono deliberatamente dati interni, e `cerca_clienti` non è una cosa che
+un cliente debba avere nemmeno ristretta alla sua azienda — la sola esistenza
+di quel nome nel catalogo invita a provarci.
+
+### Quattro strumenti, e sono tutto
+
+`ClientToolRegistry::CLASSES`:
+
+| Strumento | Risponde a |
+| --- | --- |
+| `le_mie_pratiche` | «a che punto è la mia domanda», «che contributo mi è stato concesso» |
+| `cosa_devo_mandare` | «cosa vi serve da me», «perché mi è stato rifiutato un documento» |
+| `la_mia_spesa` | «quanto ho speso», «quanto mi manca da fatturare» |
+| `le_mie_scadenze` | «cosa scade», «sono in ritardo su qualcosa» |
+
+Nessuno dei quattro ha un parametro per indicare un'azienda. L'azienda viene
+da `$user->client_id`, cioè dalla sessione: la domanda «e dell'azienda Rossi
+come va?» **non ha un posto dove finire**, e un test verifica che nessuno
+strumento accetti `client_id`, `azienda` o `cliente` fra i parametri.
+
+### I dati passano dalle Resource dell'Area Cliente
+
+`ApplicationSummaryResource`, `RequiredDocumentResource`, `CompassResource`,
+`AlertResource`: le stesse che costruiscono le sue pagine, con la loro
+allowlist e il loro test che attraversa i payload cercando chiavi vietate.
+
+È la ragione per cui questa fase è piccola: **l'assistente non può dire più di
+quanto il cliente legge da sé**. Scrivere qui una seconda lista di campi
+avrebbe prodotto due allowlist che col tempo divergono, e quella che diverge
+in peggio è sempre la meno guardata.
+
+Conseguenze concrete: gli stati arrivano con `clientLabel()` e non col nome
+interno; il valore tecnico dello stato non esce affatto; i link puntano alle
+pagine dell'Area Cliente e non a `grant-applications.show`, che per un cliente
+è 403 — e un link che non si apre sembra un guasto della piattaforma.
+
+### Una porta, non un muro abbassato
+
+Il gateway AI accetta un utente `client` **solo** se la richiesta porta
+`clientFacing: true`, che mette soltanto l'assistente dell'Area Cliente, e
+**solo** con l'interruttore acceso. Qualunque altro chiamante — un job, un
+comando, un controller interno che un giorno elaborasse qualcosa per conto di
+un cliente — resta bloccato come prima, e c'è un test che lo verifica.
+
+È un booleano esplicito e non un'etichetta da interpretare: un controllo di
+sicurezza appeso al testo di `purpose` si rompe silenziosamente il giorno in
+cui qualcuno riscrive quel testo.
+
+### Due interruttori
+
+| Chiave | Default | Cosa fa |
+| --- | --- | --- |
+| `FIANCA_CLIENT_ASSISTANT_ENABLED` | `false` | accende l'assistente nell'Area Cliente |
+| `FIANCA_CLIENT_ASSISTANT_REQUIRES_CONSENT` | `true` | lo lega al consenso AI dell'azienda |
+
+Spento per default, e non per prudenza generica: l'Area Cliente è un perimetro
+deliberatamente chiuso, e accenderlo significa far arrivare a un provider
+esterno i dati di un'azienda su iniziativa dell'azienda stessa. È una
+decisione del committente.
+
+Il consenso è quello che l'azienda dà dalla **sua** pagina privacy
+(`clients.ai_processing_consent`): esiste già, ha una sua schermata, e usarlo
+è più difendibile che dedurlo dal fatto che il cliente ha scritto nella chat.
+
+Quando manca, la pagina si apre comunque e dice **quale** delle condizioni
+manca, con il link alla pagina Privacy: «non posso rispondere» porta una
+telefonata allo studio, un consenso mancante si risolve in due clic dalla
+pagina accanto.
+
+### Cosa l'assistente del cliente non fa
+
+L'istruzione di sistema gli vieta di **dare pareri**: se una spesa sarà
+ammessa, se il contributo sarà concesso, quanto tempo ci metterà l'ente, cosa
+conviene fare. Su queste cose risponde lo studio, e la risposta di un
+assistente verrebbe ripetuta al telefono come se fosse una conferma.
+
+Gli vieta anche il **gergo interno**: istruttoria, SAL, bussola, capitoli di
+spesa, regole del bando. Gli stati gli arrivano già tradotti dalle Resource;
+l'istruzione serve perché non li reintroduca da sé.
+
+E le conversazioni sono **di chi le ha fatte** anche qui: due persone della
+stessa azienda non si leggono le domande a vicenda. «Perché mi avete rifiutato
+quel documento» è una domanda che si fa volentieri soltanto se nessun collega
+la rilegge.
 
 ## Le conversazioni sono di chi le ha fatte
 

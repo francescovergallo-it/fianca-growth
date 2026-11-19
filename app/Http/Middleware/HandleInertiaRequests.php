@@ -102,6 +102,18 @@ class HandleInertiaRequests extends Middleware
             'unreadNotifications' => fn (): int => $user === null
                 ? 0
                 : app(ClientNotifier::class)->unreadCountFor($user),
+            /*
+             * L'assistente dell'Area Cliente è attivo?
+             *
+             * Serve al layout del cliente per mostrare o no la voce di menu.
+             * Spento, la voce non compare: una voce che porta a una pagina che
+             * dice «non attivo» si prova una volta e poi resta lì a ricordare
+             * che qualcosa manca.
+             */
+            'clientAssistantEnabled' => $user !== null
+                && $user->isClientUser()
+                && (bool) config('fianca.client_assistant.enabled', false),
+
             // Il prodotto con cui la piattaforma si presenta.
             'product' => [
                 'name' => (string) config('fianca.product.name', 'FIANCA Growth'),
