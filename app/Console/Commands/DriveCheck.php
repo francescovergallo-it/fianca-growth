@@ -36,12 +36,23 @@ class DriveCheck extends Command
         if (! $accesso['ok']) {
             $this->error($accesso['message']);
             $this->linea();
-            $this->warn(
-                'Se il Drive condiviso esiste, va aggiunto il service account come '
-                .'membro: in Google Drive aprilo, «Gestisci membri», aggiungi '
-                .'l\'indirizzo del service account con ruolo Gestore o Autore di '
-                .'contenuti. Senza, ogni file risponde «non trovato» e sembra tutto rotto.'
-            );
+
+            /*
+             * Il consiglio sulla condivisione si dà solo se il problema può
+             * essere quello.
+             *
+             * Stampato sotto «l'API non è abilitata» direbbe due cose in
+             * contrasto, e si darebbe retta a quella sbagliata: la
+             * condivisione è già giusta, manca l'accensione del servizio.
+             */
+            if (! str_contains($accesso['message'], 'non è abilitata')) {
+                $this->warn(
+                    'Se il Drive condiviso esiste, va aggiunto il service account come '
+                    .'membro: in Google Drive aprilo, «Gestisci membri», aggiungi '
+                    .'l\'indirizzo del service account con ruolo Gestore o Autore di '
+                    .'contenuti. Senza, ogni file risponde «non trovato» e sembra tutto rotto.'
+                );
+            }
 
             return self::FAILURE;
         }

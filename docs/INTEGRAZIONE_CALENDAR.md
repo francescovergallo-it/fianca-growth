@@ -25,9 +25,24 @@ configurazioni sbagliate.
 
 ---
 
-## 2. Il passaggio che non si può fare da codice
+## 2. Due passaggi che non si possono fare da codice
 
-**Il service account va autorizzato sul calendario.** In Google Calendar:
+### 2a. L'API va accesa nel progetto
+
+**Console Google Cloud → API e servizi → Abilita API → Google Calendar API**,
+sul progetto del service account.
+
+Un progetto nuovo non ha nessuna API accesa, e un service account
+perfettamente autorizzato sul calendario riceve **403** se il servizio è
+spento: lo stesso codice di «permesso insufficiente». Con Drive è costato un
+giro a vuoto il 19/11/2026, quindi i due casi hanno messaggi diversi e quello
+dell'API spenta porta alla console invece che a Calendar.
+
+Dopo l'accensione passa un paio di minuti prima che valga.
+
+### 2b. Il service account va autorizzato sul calendario
+
+In Google Calendar:
 
 1. apri il calendario → **Impostazioni e condivisione**
 2. **Condividi con persone specifiche** → aggiungi l'indirizzo del service

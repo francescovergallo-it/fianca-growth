@@ -474,6 +474,33 @@ class OnboardingCalendarTest extends TestCase
         $this->assertStringContainsString('Apportare modifiche', $esito['message']);
     }
 
+    /**
+     * «API non abilitata» non manda a ricontrollare la condivisione.
+     *
+     * Google risponde 403 anche quando il servizio è spento nel progetto, ma
+     * l'intervento è nella console e non in Calendar. Confusi, si ricontrolla
+     * all'infinito una condivisione che è già giusta — ed è esattamente quello
+     * che è successo con Drive il 19/11/2026.
+     */
+    public function test_il_messaggio_dell_api_spenta_manda_alla_console(): void
+    {
+        $service = $this->fakeCalendar([$this->risposta([
+            'error' => [
+                'code' => 403,
+                'message' => 'Google Calendar API has not been used in project 1029501407831 '
+                    .'before or it is disabled.',
+                'status' => 'PERMISSION_DENIED',
+            ],
+        ], 403)]);
+
+        $esito = $service->testConnection();
+
+        $this->assertFalse($esito['ok']);
+        $this->assertStringContainsString('non è abilitata', $esito['message']);
+        $this->assertStringContainsString('console', $esito['message']);
+        $this->assertStringNotContainsString('Condividi con persone specifiche', $esito['message']);
+    }
+
     public function test_la_prova_riuscita_riporta_il_nome(): void
     {
         $service = $this->fakeCalendar([$this->risposta(['summary' => 'Appuntamenti PAN'])]);

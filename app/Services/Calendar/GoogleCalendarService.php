@@ -301,6 +301,23 @@ class GoogleCalendarService
     {
         $messaggio = $exception->getMessage();
 
+        /*
+         * «API non abilitata» va distinto PRIMA del 403 generico.
+         *
+         * È lo stesso codice di risposta di un permesso mancante, ma
+         * l'intervento è in un altro posto: la console Google, non la
+         * condivisione del calendario. Tradotto male manda a ricontrollare una
+         * condivisione che è già giusta - ed è successo davvero con Drive.
+         */
+        if (str_contains($messaggio, 'accessNotConfigured')
+            || str_contains($messaggio, 'SERVICE_DISABLED')
+            || str_contains($messaggio, 'has not been used in project')) {
+            return 'L\'API Google Calendar non è abilitata nel progetto Google del '
+                .'service account. Non è un problema di condivisione: va accesa dalla '
+                .'console Google (API e servizi → Abilita API → Google Calendar API), '
+                .'poi passano un paio di minuti prima che valga.';
+        }
+
         if (str_contains($messaggio, '404') || str_contains($messaggio, 'notFound')) {
             return 'Calendario non trovato. Il service account è stato autorizzato sul '
                 .'calendario? In Google Calendar: «Impostazioni e condivisione» → '

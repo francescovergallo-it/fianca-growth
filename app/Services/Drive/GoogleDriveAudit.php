@@ -316,6 +316,23 @@ class GoogleDriveAudit
     {
         $messaggio = $exception->getMessage();
 
+        /*
+         * «API non abilitata» è anch'esso un 403, e va distinto PRIMA.
+         *
+         * Confuso con un problema di permessi manda a ricontrollare la
+         * condivisione del Drive all'infinito: la condivisione è giusta, è il
+         * progetto Google che non ha il servizio acceso. È un intervento in un
+         * altro posto (console Google, non Drive) e lo fa un'altra persona.
+         */
+        if (str_contains($messaggio, 'accessNotConfigured')
+            || str_contains($messaggio, 'SERVICE_DISABLED')
+            || str_contains($messaggio, 'has not been used in project')) {
+            return 'L\'API Google Drive non è abilitata nel progetto Google del service '
+                .'account. Non è un problema di condivisione: va accesa dalla console '
+                .'Google (API e servizi → Abilita API → Google Drive API), poi '
+                .'ripassano un paio di minuti prima che valga.';
+        }
+
         if (str_contains($messaggio, 'notFound') || str_contains($messaggio, '404')) {
             return 'Non trovato: spostato, eliminato, oppure il service account '
                 .'non è membro del Drive che lo contiene.';

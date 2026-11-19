@@ -478,6 +478,39 @@ class SharedDriveTest extends TestCase
     }
 
     /**
+     * «API non abilitata» non si confonde con «non hai i permessi».
+     *
+     * Google risponde 403 in entrambi i casi, ma gli interventi sono due,
+     * in due posti diversi, e spesso li fanno due persone diverse: uno è
+     * condividere il Drive, l'altro è accendere l'API nella console. Tradotto
+     * male, il messaggio manda a ricontrollare una condivisione che è già
+     * giusta - e la prima volta e' successo davvero.
+     *
+     * Si verifica per riflessione perché l'alternativa sarebbe chiamare
+     * Google: qui si difende la **traduzione**, non la chiamata.
+     */
+    public function test_api_non_abilitata_non_si_confonde_con_un_permesso(): void
+    {
+        $metodo = new \ReflectionMethod(GoogleDriveAudit::class, 'readableError');
+
+        $apiSpenta = $metodo->invoke(app(GoogleDriveAudit::class), new \RuntimeException(
+            '{"error":{"code":403,"message":"Google Drive API has not been used in '
+            .'project 1029501407831 before or it is disabled.","status":"PERMISSION_DENIED"}}'
+        ));
+
+        $this->assertStringContainsString('non è abilitata', $apiSpenta);
+        $this->assertStringContainsString('console', $apiSpenta);
+        $this->assertStringNotContainsString('permessi', $apiSpenta);
+
+        // Il 403 «normale» continua a parlare di permessi.
+        $permessoNegato = $metodo->invoke(app(GoogleDriveAudit::class), new \RuntimeException(
+            '{"error":{"code":403,"message":"The user does not have sufficient permissions."}}'
+        ));
+
+        $this->assertStringContainsString('permessi', $permessoNegato);
+    }
+
+    /**
      * L'output si cattura con `Artisan::call`.
      *
      * `$this->artisan()` non registra ciò che passa da `warn()`, e l'avviso

@@ -392,6 +392,22 @@ piattaforma li perde tutti.
 
 `php artisan fianca:drive-check` lo dice a ogni esecuzione, finche' e' vero.
 
+### Prima di tutto: le API vanno accese nel progetto
+
+**Nella console Google Cloud del progetto del service account, abilitare
+`Google Drive API` e `Google Calendar API`.** Un progetto nuovo non ha nessuna
+API accesa, e un service account perfettamente configurato su un progetto senza
+API riceve **403** — lo stesso codice di «non hai i permessi».
+
+Trovato il 19/11/2026: il service account era stato aggiunto correttamente al
+Drive condiviso e `fianca:drive-check` rispondeva «non ha i permessi»,
+mandando a ricontrollare una condivisione che era giusta. Ora i due casi hanno
+messaggi diversi e quello dell'API spenta porta alla console, non a Drive
+(`GoogleDriveAudit::readableError`, `GoogleCalendarService::readableError`, con
+un test ciascuno).
+
+Dopo l'accensione passa un paio di minuti prima che valga.
+
 ### La procedura, nell'ordine
 
 ```bash
