@@ -59,7 +59,7 @@ aggiungendo un metodo nuovo.
 
 ### 3. Gli enum sono l'unica fonte di verità
 
-19 enum in `app/Enums`. Uno stato, una gravità, un tipo di avviso non sono
+20 enum in `app/Enums`. Uno stato, una gravità, un tipo di avviso non sono
 stringhe libere: i filtri delle pagine, le etichette e le transizioni si
 generano da lì. Una stringa libera produce un valore fantasma che nessuno
 cerca mai, e si scopre mesi dopo quando un filtro restituisce zero righe.
@@ -367,7 +367,7 @@ risolto uno.
 | chiedere un documento a un cliente e tenerne traccia | `RICHIESTE_DOCUMENTI.md` → il registro si chiude da solo quando il documento arriva |
 | cambiare un listino o capire da dove viene una success fee | `MANDATO_E_COMPENSI.md` → le condizioni sono congelate sul mandato, non lette dal listino |
 | capire perche' una pratica non si presenta | i blocchi in `GrantApplicationStateMachine::blockers()`, mandato compreso |
-| cambiare le attività di un'istruttoria o le loro scadenze | `ISTRUTTORIA.md` → `work_item_templates`; le date si calcolano a ritroso dalla data di riferimento |
+| cambiare le attività di un'istruttoria o le loro scadenze | `ISTRUTTORIA.md` → la pagina del bando per quelle sue, `/modelli-attivita` per i generici; le date si calcolano a ritroso dalla data di riferimento |
 | capire chi è carico e chi no | `ISTRUTTORIA.md` → `WorkloadService`; il carico è in peso, la percentuale solo se la capacità è dichiarata |
 | registrare un incasso o leggere il quadro contabile | `ISTRUTTORIA.md` → `CollectionService`; conferma il supervisore, e atteso ≠ ricevuto |
 | far partire il lavoro solo a pagamento ricevuto | `ISTRUTTORIA.md` → `FIANCA_WORK_REQUIRES_PAID_SETUP` |

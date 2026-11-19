@@ -46,9 +46,39 @@ sovrascrive i pesi corretti a mano.
 da calibrare. Pesi e giorni sbagliati non producono conseguenze normative,
 producono scadenze che non tornano con la realtà.
 
-> I modelli sono oggi modificabili solo da seeder o da database. L'editor
-> nell'interfaccia è l'estensione naturale della pagina del bando, accanto ai
-> capitoli di spesa — vedi «Cosa resta» in fondo.
+### Dove si modificano
+
+| Cosa | Dove |
+|---|---|
+| I modelli **di un bando** | la pagina del bando, sezione «Attività dell'istruttoria» |
+| I modelli **generici** dello studio | `/modelli-attivita`, raggiungibile dalla Supervisione |
+
+Li scrive **chi vede l'intero portafoglio** (supervisore e amministratore), non
+chi tiene il catalogo: il catalogo del bando è dato normativo e resta
+all'admin, qui si descrive *come lavora lo studio*, e lo sa chi distribuisce e
+verifica il lavoro.
+
+La pagina del bando mostra i generici **solo quando valgono davvero** — cioè
+quando il bando non ha attività proprie — e in sola lettura. Elencarli accanto
+ai propri farebbe credere che si sommino, e qualcuno li duplicherebbe su ogni
+bando «per sicurezza»; modificarli da lì cambierebbe il processo di *ogni*
+bando senza che la pagina lo dica.
+
+Due cose che il servizio impone, e che valgono più di qualunque avviso:
+
+- **un modello già usato non si cancella, si disattiva.**
+  `work_items.work_item_template_id` è `nullOnDelete`: cancellando il modello
+  il legame si spezza, e da quel momento `recalculateDueDates()` non sa più di
+  quanti giorni anticipare quelle attività — le scadenze smettono di seguire la
+  data di riferimento **senza che niente lo segnali**. Disattivato, il modello
+  non genera più niente di nuovo e le pratiche in corso continuano a
+  funzionare. L'interfaccia dice «Disattiva» invece di «Elimina» quando il
+  modello è in uso, e dice quante attività lo usano prima che si prema;
+- **correggere un modello non sposta le attività già generate.** Un'attività in
+  corso è lavoro di qualcuno, con una scadenza su cui si è organizzato:
+  riscriverla da sotto sposterebbe le date di tutti senza avvisare nessuno. Il
+  peso e i giorni nuovi valgono dalle pratiche successive, e il messaggio di
+  conferma lo dice.
 
 ### Il peso, non le ore
 
@@ -248,6 +278,8 @@ Per scrivere l'adattatore vero servono, dal committente:
 | Supervisione | `work.supervision` | supervisore e oltre |
 | Contabilità | `work.accounting` | supervisore e oltre |
 | Istruttoria della pratica | sezione in `Grants/Applications/Show` | chi vede la pratica |
+| Modelli di attività dello studio | `work-item-templates.index` | supervisore e oltre |
+| Modelli di attività di un bando | sezione in `Grants/Programs/Show` | lettura: staff · scrittura: supervisore e oltre |
 
 «Il mio lavoro» non compare ai visualizzatori: non hanno attività da fare, e
 una voce di menu che porta a una pagina sempre vuota si impara a ignorare.
@@ -284,13 +316,12 @@ up/down/up).
 |---|---|
 | `tests/Feature/Work/WorkItemTest.php` | 20 test: cascata delle scadenze, nessuna data inventata, rigenerazione senza doppioni, passaggi di mano, «chi esegue non verifica», avanzamento in peso, carico in punti, permessi, isolamento fra pratiche |
 | `tests/Feature/Mandates/CollectionTest.php` | 14 test: chi conferma, atteso ≠ ricevuto, incasso in più volte, residuo non superabile, il lavoro che parte solo a denaro entrato, quadro contabile, consegna all'hub |
+| `tests/Feature/Work/WorkItemTemplateTest.php` | 16 test: chi scrive i modelli, peso zero e giorni negativi rifiutati, correggere senza spostare le attività in corso, il modello usato che si disattiva invece di sparire, il disattivato che non genera più, quale dei due elenchi vale |
 
 ---
 
 ## Cosa resta
 
-- **Editor dei modelli di attività** nell'interfaccia (oggi seeder/DB). Casa
-  naturale: la pagina del bando, accanto ai capitoli di spesa.
 - **Adattatore FIANCA Hub** — vedi `[CHIEDERE]` sopra.
 - **Calibrazione di pesi e giorni** dei modelli generici su come lavora
   davvero lo studio: sbagliati non fanno danni normativi, fanno solo scadenze

@@ -22,7 +22,8 @@ const loadClass = (row) => {
 
     <AuthenticatedLayout>
         <template #header>
-            <div>
+            <div class="flex flex-wrap items-start justify-between gap-3">
+                <div>
                 <h2 class="text-xl font-semibold leading-tight text-gray-800">
                     Supervisione
                 </h2>
@@ -30,6 +31,12 @@ const loadClass = (row) => {
                     Dove il lavoro si è fermato, cosa aspetta un controllo, e
                     chi è pieno.
                 </p>
+                </div>
+                <Link
+                    :href="route('work-item-templates.index')"
+                    class="text-sm font-medium text-indigo-600 hover:text-indigo-500"
+                    >Modelli di attività</Link
+                >
             </div>
         </template>
 

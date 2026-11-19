@@ -2,12 +2,14 @@
 import DangerButton from '@/Components/DangerButton.vue';
 import PrimaryButton from '@/Components/PrimaryButton.vue';
 import SecondaryButton from '@/Components/SecondaryButton.vue';
+import WorkItemTemplateEditor from '@/Components/WorkItemTemplateEditor.vue';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import { Head, Link, router, usePage } from '@inertiajs/vue3';
 import { computed } from 'vue';
 
 const props = defineProps({
     program: { type: Object, required: true },
+    workTemplates: { type: Object, required: true },
     can: { type: Object, required: true },
 });
 
@@ -525,6 +527,80 @@ const destroy = () => {
                         >
                             Nessun documento configurato.
                         </p>
+                    </div>
+                </div>
+
+                <!--
+                    Le attivita' dell'istruttoria.
+                    Vive nella pagina del bando perche' la domanda «cosa si fa
+                    per questo bando» si fa guardando il bando.
+                -->
+                <div class="rounded-lg bg-white p-6 shadow-sm">
+                    <div
+                        class="flex flex-wrap items-start justify-between gap-3"
+                    >
+                        <div>
+                            <h3 class="text-base font-semibold text-gray-800">
+                                Attività dell'istruttoria
+                            </h3>
+                            <p class="mt-1 text-sm text-gray-600">
+                                {{ workTemplates.notice }}
+                            </p>
+                        </div>
+                        <span
+                            v-if="workTemplates.in_use !== 'none'"
+                            class="inline-flex rounded-full bg-gray-100 px-2.5 py-0.5 text-xs text-gray-700"
+                        >
+                            peso totale {{ workTemplates.total_weight }}
+                        </span>
+                    </div>
+
+                    <div class="mt-5">
+                        <WorkItemTemplateEditor
+                            :templates="workTemplates.own"
+                            :store-url="
+                                route(
+                                    'grant-programs.work-item-templates.store',
+                                    program.id,
+                                )
+                            "
+                            :can-manage="can.manageWorkTemplates"
+                        />
+                    </div>
+
+                    <!--
+                        I generici si mostrano solo quando valgono davvero.
+                        Elencarli accanto a quelli del bando quando non si
+                        usano farebbe credere che si sommino, e qualcuno li
+                        duplicherebbe su ogni bando per sicurezza.
+                    -->
+                    <div
+                        v-if="
+                            workTemplates.in_use === 'generic' &&
+                            workTemplates.generic.length > 0
+                        "
+                        class="mt-6 border-t border-gray-100 pt-5"
+                    >
+                        <h4 class="text-sm font-semibold text-gray-700">
+                            Modelli generici dello studio, in uso qui
+                        </h4>
+                        <p class="mt-1 text-xs text-gray-500">
+                            Si modificano
+                            <Link
+                                :href="route('work-item-templates.index')"
+                                class="font-medium text-indigo-600 hover:text-indigo-500"
+                                >dalla pagina dei modelli</Link
+                            >: da qui no, perché cambiarli cambierebbe il
+                            processo di ogni bando.
+                        </p>
+                        <div class="mt-3">
+                            <WorkItemTemplateEditor
+                                :templates="workTemplates.generic"
+                                :store-url="route('work-item-templates.store')"
+                                :can-manage="can.manageWorkTemplates"
+                                :read-only="true"
+                            />
+                        </div>
                     </div>
                 </div>
 

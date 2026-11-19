@@ -15,6 +15,7 @@ use App\Models\DocumentType;
 use App\Models\GrantDocumentRequirement;
 use App\Models\GrantProgram;
 use App\Services\Grants\GrantCatalogueService;
+use App\Services\Work\WorkItemTemplateService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -30,7 +31,10 @@ use RuntimeException;
  */
 class GrantProgramController extends Controller
 {
-    public function __construct(private readonly GrantCatalogueService $catalogue) {}
+    public function __construct(
+        private readonly GrantCatalogueService $catalogue,
+        private readonly WorkItemTemplateService $workTemplates,
+    ) {}
 
     public function index(Request $request): Response
     {
@@ -118,12 +122,30 @@ class GrantProgramController extends Controller
             'validatedBy',
         ]);
 
+        $user = request()->user();
+
         return Inertia::render('Grants/Programs/Show', [
             'program' => $this->programPayload($grantProgram),
+
+            /*
+             * Le attività dell'istruttoria di questo bando.
+             *
+             * Vive qui e non in una pagina sua perché la domanda «cosa si fa
+             * per questo bando» si fa guardando il bando. Porta con sé anche i
+             * modelli generici dello studio e **quale dei due gruppi vale**:
+             * due elenchi vicini senza quella riga si finirebbe per duplicare
+             * i generici su ogni bando.
+             */
+            'workTemplates' => $this->workTemplates->overviewFor($grantProgram),
+
             'can' => [
                 'update' => Gate::allows('update', $grantProgram),
                 'delete' => Gate::allows('delete', $grantProgram),
                 'validate' => Gate::allows('validate', $grantProgram),
+
+                // I modelli di attività li scrive chi distribuisce il lavoro,
+                // non chi tiene il catalogo: sono due competenze diverse.
+                'manageWorkTemplates' => $user?->role?->seesFullPortfolio() ?? false,
             ],
         ]);
     }

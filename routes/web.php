@@ -47,6 +47,7 @@ use App\Http\Controllers\TwoFactorController;
 use App\Http\Controllers\UserController;
 use App\Http\Controllers\UserInvitationController;
 use App\Http\Controllers\WorkItemController;
+use App\Http\Controllers\WorkItemTemplateController;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
 
@@ -255,6 +256,30 @@ Route::middleware('auth')->group(function () {
         */
         Route::get('/contabilita', [CollectionController::class, 'index'])
             ->name('work.accounting');
+    });
+
+    /*
+    | Modelli di attivita': come lavora lo studio.
+    |
+    | NON stanno con il catalogo dei bandi, che e' admin: il catalogo e' dato
+    | normativo, questi descrivono il processo interno e li scrive chi
+    | distribuisce il lavoro. Il permesso vero (seesFullPortfolio) lo applica
+    | il controller, come per la supervisione.
+    |
+    | Due rotte per creare: una annidata sul bando, una senza, per i modelli
+    | generici dello studio. Lo stesso metodo riceve il bando o null.
+    */
+    Route::middleware('role:staff')->group(function () {
+        Route::get('/modelli-attivita', [WorkItemTemplateController::class, 'index'])
+            ->name('work-item-templates.index');
+        Route::post('/modelli-attivita', [WorkItemTemplateController::class, 'store'])
+            ->name('work-item-templates.store');
+        Route::post('/bandi/{grantProgram}/modelli-attivita', [WorkItemTemplateController::class, 'store'])
+            ->name('grant-programs.work-item-templates.store');
+        Route::patch('/modelli-attivita/{workItemTemplate}', [WorkItemTemplateController::class, 'update'])
+            ->name('work-item-templates.update');
+        Route::delete('/modelli-attivita/{workItemTemplate}', [WorkItemTemplateController::class, 'destroy'])
+            ->name('work-item-templates.destroy');
     });
 
     Route::middleware('role:staff')->group(function () {
