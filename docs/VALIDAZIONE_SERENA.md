@@ -243,11 +243,13 @@ verificato**. Se validiamo un bando reale, questa tabella si compila da lì.
 
 ---
 
-## Non per Serena: la modalità degli scaglioni del compenso
+## 7. Modalità degli scaglioni del compenso — priorità **alta**
 
-Questa resta aperta ma **non è una domanda normativa**, e metterla nella scheda
-di Serena la manderebbe dalla persona sbagliata: riguarda **i vostri
-contratti**, quindi risponde chi scrive e firma i mandati.
+Attenzione: questa **non è una domanda normativa**. Riguarda cosa c'è scritto
+nei mandati che facciamo firmare, quindi la risposta non viene da una fonte ma
+dalla nostra prassi contrattuale. È in questa scheda perché è l'unica voce
+rimasta aperta sul calcolo dei compensi, e chi conosce i mandati è la stessa
+persona che legge il resto.
 
 La piattaforma calcola la success fee in due modi, e la differenza non è
 piccola:
@@ -258,18 +260,19 @@ piccola:
 | `marginal` — ogni scaglione sulla propria fetta, come l'IRPEF | 100.000 × 3% + 200.000 × 4% = **11.000 €** |
 
 Oggi il listino di esempio è impostato su `on_total`. **Non è una scelta
-tecnica:** è quello che c'è scritto nei mandati che fate firmare. Se i vostri
-contratti dicono «il 4% sulla parte eccedente», la modalità giusta è
-`marginal`, e con `on_total` fatturereste più del dovuto — su ogni pratica, e
-in modo difendibile da nessuna parte.
+tecnica:** è quello che c'è scritto nei mandati. Se i contratti dicono «il 4%
+sulla parte eccedente», la modalità giusta è `marginal`, e con `on_total` si
+fatturerebbe più del dovuto — su ogni pratica, e in modo difendibile da nessuna
+parte.
 
-Serve una riga: **quale delle due dicono i vostri mandati?** Si cambia dal
+Serve una riga: **quale delle due dicono i nostri mandati?** Si cambia dal
 listino, senza rilasci. Le condizioni dei mandati già firmati restano
-congelate su quelli e non si toccano.
+congelate su quelli e non si toccano: cambiare il listino non riscrive un
+contratto in essere.
 
 ---
 
-## 7. Cosa succede dopo
+## 8. Cosa succede dopo
 
 1. le voci confermate perdono l'etichetta «da validare» e l'interfaccia smette
    di mostrare l'avviso accanto ai numeri che ne derivano;
@@ -284,7 +287,7 @@ certo è peggio di un dato mancante, perché nessuno lo va a controllare.
 
 ---
 
-## 8. Dove stanno i valori (per chi sviluppa)
+## 9. Dove stanno i valori (per chi sviluppa)
 
 | Blocco | File |
 |---|---|
