@@ -109,7 +109,60 @@ valuta dalla più piccola alla più grande, e vince la prima che rientra.
 
 ---
 
-## 3. Validità dei documenti — priorità **media**
+## 3. DSCR — priorità **alta**, e non è ancora implementato
+
+Il DSCR non è calcolato da nessuna parte: non c'è una formula segnaposto da
+correggere, c'è una formula da **dare**. È l'unica voce di questa scheda in cui
+il sistema non sbaglia — semplicemente non risponde.
+
+Serve perché un bando che chiede sostenibilità finanziaria si valuta su quello,
+e oggi lo si calcola a mano fuori dalla piattaforma.
+
+**Cosa serve, in questa forma:**
+
+| Serve | Perché in questa forma |
+|---|---|
+| Il **numeratore**: quali voci di bilancio, con il segno | «flusso di cassa operativo» non basta: servono le voci. EBITDA? EBITDA meno imposte? meno investimenti di mantenimento? |
+| Il **denominatore**: quali voci | quota capitale + interessi dell'anno? solo quota capitale? si comprendono gli scoperti di conto? |
+| Il **periodo** | ultimo esercizio chiuso, media di due o tre esercizi, o prospettico sul piano? |
+| Il **leasing** | entra nel servizio del debito? E il canone va spezzato fra quota capitale e interessi, o si prende intero? È il punto su cui due consulenti danno due numeri diversi |
+| La **soglia** | sotto quale valore si considera non sostenibile: 1,0? 1,2? 1,3? E dipende dal bando o è una nostra regola? |
+| Da dove si prendono i dati | la piattaforma legge i bilanci (`BalanceSheetImporter`): se le voci che servono non sono fra quelle estratte, va ampliata l'estrazione |
+
+**Due domande che decidono se si può fare adesso:**
+
+1. il DSCR serve su **tutti** i bandi o solo su alcuni? Se è per bando, diventa
+   una regola parametrica del catalogo (come le altre), e la soglia si imposta
+   bando per bando;
+2. lo si calcola sui **dati storici** o sul **piano prospettico**? Sul
+   prospettico serve il piano finanziario, che oggi la piattaforma non
+   raccoglie: sarebbe una fase a sé.
+
+Finché la formula non c'è, **non ne viene inventata una**: un DSCR calcolato
+con una convenzione diversa dalla vostra darebbe un numero preciso e
+sbagliato, e qualcuno lo porterebbe in banca.
+
+---
+
+## 4. Settore de minimis dei bandi che seguiamo — priorità **alta**
+
+Questa è una tabella da compilare, non un valore da confermare: la colonna
+esiste già (`grant_programs.de_minimis_sector`) e dove è vuota il calcolo
+assume il **generale** e lo dichiara in pagina.
+
+| Bando che seguiamo | Settore de minimis | Massimale che ne deriva |
+|---|---|---|
+| | generale / agricoltura / pesca / SIEG | |
+| | | |
+| | | |
+
+I massimali differiscono di un **ordine di grandezza** (300.000 contro 50.000):
+un contributo agricolo scalato dal plafond generale fa risultare capiente
+un'azienda che non lo è, e l'errore si scopre al diniego.
+
+---
+
+## 5. Validità dei documenti — priorità **media**
 
 Giorni oltre i quali il sistema considera un documento **scaduto** e genera un
 avviso. È il valore di default: ogni bando può sovrascriverlo.
@@ -148,14 +201,14 @@ operativo, non normativo: ti va bene 60?
 
 ---
 
-## 4. Bando di esempio (MiniPIA) — priorità **bassa**
+## 6. Bando di esempio (MiniPIA) — priorità **bassa**
 
 > **Tutto il contenuto di questo bando è segnaposto.** Serve a mostrare *come*
 > si configura un bando, non a rappresentarne uno vero. Se è più comodo, lo
 > cancelliamo e configuriamo direttamente il primo bando reale: la scheda qui
 > sotto serve solo se vuoi che l'esempio sia corretto.
 
-### 4.1 Intensità di aiuto per capitolo e dimensione
+### 6.1 Intensità di aiuto per capitolo e dimensione
 
 | Capitolo | Dimensione | % nel sistema | Confermi? |
 |---|---|---|---|
@@ -170,7 +223,7 @@ Nessuna **quota minima o massima per capitolo** è stata impostata, di
 proposito: non ne è stata inventata nessuna. Se un capitolo ha un tetto (per
 esempio «le consulenze non oltre il 20% dell'investimento»), va qui.
 
-### 4.2 Regole parametriche
+### 6.2 Regole parametriche
 
 | Regola | Parametro nel sistema | Gravità | Confermi? |
 |---|---|---|---|
@@ -183,14 +236,40 @@ esempio «le consulenze non oltre il 20% dell'investimento»), va qui.
 regola bloccante sbagliata ferma una pratica legittima, una regola che doveva
 bloccare e avvisa soltanto la lascia passare.
 
-### 4.3 Documenti richiesti per fase
+### 6.3 Documenti richiesti per fase
 
 L'abbinamento documento/fase del bando di esempio è **plausibile ma non
 verificato**. Se validiamo un bando reale, questa tabella si compila da lì.
 
 ---
 
-## 5. Cosa succede dopo
+## Non per Serena: la modalità degli scaglioni del compenso
+
+Questa resta aperta ma **non è una domanda normativa**, e metterla nella scheda
+di Serena la manderebbe dalla persona sbagliata: riguarda **i vostri
+contratti**, quindi risponde chi scrive e firma i mandati.
+
+La piattaforma calcola la success fee in due modi, e la differenza non è
+piccola:
+
+| Modalità | Su 300.000 € di contributo, con scaglioni 0-100k al 3% e oltre al 4% |
+|---|---|
+| `on_total` — la percentuale dello scaglione raggiunto si applica a **tutto** | 300.000 × 4% = **12.000 €** |
+| `marginal` — ogni scaglione sulla propria fetta, come l'IRPEF | 100.000 × 3% + 200.000 × 4% = **11.000 €** |
+
+Oggi il listino di esempio è impostato su `on_total`. **Non è una scelta
+tecnica:** è quello che c'è scritto nei mandati che fate firmare. Se i vostri
+contratti dicono «il 4% sulla parte eccedente», la modalità giusta è
+`marginal`, e con `on_total` fatturereste più del dovuto — su ogni pratica, e
+in modo difendibile da nessuna parte.
+
+Serve una riga: **quale delle due dicono i vostri mandati?** Si cambia dal
+listino, senza rilasci. Le condizioni dei mandati già firmati restano
+congelate su quelli e non si toccano.
+
+---
+
+## 7. Cosa succede dopo
 
 1. le voci confermate perdono l'etichetta «da validare» e l'interfaccia smette
    di mostrare l'avviso accanto ai numeri che ne derivano;
@@ -205,7 +284,7 @@ certo è peggio di un dato mancante, perché nessuno lo va a controllare.
 
 ---
 
-## 6. Dove stanno i valori (per chi sviluppa)
+## 8. Dove stanno i valori (per chi sviluppa)
 
 | Blocco | File |
 |---|---|
