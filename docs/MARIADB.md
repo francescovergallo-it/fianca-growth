@@ -10,37 +10,33 @@ Verificato il 18/11/2026 su **MariaDB 11.4** con `innodb_default_row_format =
 dynamic`: 70 migrazioni in salita, 70 in discesa, seeder completi, **937 test
 su 937**.
 
-Riverificato il 19/11/2026 dopo le fasi su mandati, istruttoria e capitoli di
-spesa: **81 migrazioni in salita, 81 in discesa, 81 di nuovo in salita**,
-seeder completi e rieseguibili.
+Riverificato il 20/11/2026: **81 migrazioni in salita, in discesa e di nuovo
+in salita**, seeder completi e rieseguibili, e **tutte e 75 le classi di test
+eseguite su MariaDB, tutte verdi**.
 
-Suite: **1209 su 1209 su SQLite**. Su MariaDB sono stati eseguiti **885 test,
-tutti verdi, nessun fallimento**, scelti in modo che comprendano
-**tutto il codice modificato il 19/11** piu' l'intero strato di sicurezza:
+Copertura **completa per classe**, ottenuta a blocchi: Work, Mandates,
+Security, Auth, Branding, Documents, Drive, ClientArea, Monitoring,
+Integrations, Telegram, Messaging, Ai (compresi i 48 casi dell'isolamento
+degli strumenti, divisi per metodo) e tutte le 20 classi di Grants.
 
-| Blocco | Test |
-| --- | --- |
-| Work, Mandates, Unit, ruoli, profilo | 98 |
-| Auth, Branding, Documents, Drive | 100 |
-| Monitoring, Integrations | 119 |
-| Security | 251 |
-| Telegram | 50 |
-| ClientArea | 83 |
-| Ai (provider Vertex) | 16 |
-| Grants: catalogo e seeder | 23 |
-| Grants: pratiche | 24 |
-| Grants: aiuti di stato e migrazione | 33 |
-| Grants: capitoli di spesa (nuovo) | 13 |
-| Grants: cruscotto | 32 |
-| Grants: bussola | 25 |
-| Grants: calendario onboarding | 18 |
+Resta **una** cosa, e va detta: non e' mai stata fatta **una sola corsa
+ininterrotta** di `php artisan test` contro MariaDB. In questo ambiente dura
+ore e la finestra di esecuzione la interrompe. Prima del rilascio va fatta su
+una macchina che la possa portare a termine: una corsa unica verifica anche
+cio' che i blocchi non vedono, cioe' le interferenze fra test di aree diverse.
 
-**Non** rieseguiti su MariaDB: dodici file di `tests/Feature/Grants` non toccati
-dalle modifiche del 19/11 (import AI, archivio documenti, scheda e struttura
-azienda, spese, rendicontazione, piano investimenti, onboarding, opportunita',
-avvisi) e i due file dell'assistente. Erano verdi nella verifica completa del
-18/11 su 937 test, e il codice sotto non e' cambiato. Prima del rilascio vanno
-rifatti tutti in un colpo: **questa non e' una verifica completa**.
+### Un fallimento che non era del codice
+
+Durante la verifica `GrantReportTest` e' fallito su 2 test, e poi e' passato
+28 su 28 due volte di fila. La corsa fallita era stata lanciata **subito dopo
+aver interrotto** un'altra corsa che usava gli stessi file: il processo ucciso
+teneva ancora la directory condivisa di `Storage::fake('local')`.
+
+Regola che ne esce, piu' stretta di «una suite alla volta»: **dopo aver
+interrotto una corsa, verificare che il processo sia uscito** prima di
+lanciarne un'altra. Un fallimento del genere non assomiglia a un problema di
+ambiente - assomiglia a un bug negli export - e si inseguirebbe nel posto
+sbagliato.
 
 ### Perche' a blocchi, e perche' lenta
 
@@ -51,9 +47,11 @@ piano, spese, documenti, avvisi - prima di *ogni* test, passando dai service
 veri; su SQLite in memoria quegli insert sono gratis, su MariaDB ognuno paga il
 giro TCP verso il contenitore.
 
-Conseguenza pratica: la verifica va fatta a blocchi, **uno per volta**. Due
-suite in parallelo condividono la directory di `Storage::fake('local')` e
-producono fallimenti falsi in file che non si stanno nemmeno toccando.
+Conseguenza pratica: la verifica va fatta a blocchi, **uno per volta**, e
+dopo aver interrotto un blocco si aspetta che il processo esca. Due suite che
+si sovrappongono condividono la directory di `Storage::fake('local')` e
+producono fallimenti falsi in file che non si stanno nemmeno toccando - vedi
+il caso di `GrantReportTest` qui sopra.
 
 ---
 

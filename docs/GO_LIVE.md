@@ -496,7 +496,7 @@ Windows). `deploy-check --production` fallisce sui controlli del punto 1.
 
 | # | Voce | Stato |
 | --- | --- | --- |
-| 1 | `.env` di produzione | pronto · suite completa su MariaDB 11.4 il 18/11/2026; il 19/11 migrazioni 81 su-giu'-su e **885 test su MariaDB** (tutto il codice nuovo piu' sicurezza), ma **la suite intera su MariaDB va rifatta prima del rilascio** — vedi [MARIADB.md](MARIADB.md) |
+| 1 | `.env` di produzione | pronto · MariaDB 11.4: migrazioni 81 su-giu'-su e **tutte e 75 le classi di test verdi** (20/11/2026), ma **a blocchi**: manca una corsa unica ininterrotta di `php artisan test`, che in questo ambiente dura ore — vedi [MARIADB.md](MARIADB.md) |
 | 2 | Token Google fuori dal frontend | pronto |
 | 3 | Autenticazione a due fattori | **pronto** (17/11/2026): admin+editor, a ogni accesso, sblocco da pannello e artisan |
 | 4 | Header di sicurezza e CSP | pronto |
