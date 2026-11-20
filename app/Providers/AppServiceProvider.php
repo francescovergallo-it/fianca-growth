@@ -21,6 +21,8 @@ use App\Services\Invoices\Contracts\InvoiceSourceConnector;
 use App\Services\Invoices\Sources\ManualUploadInvoiceSource;
 use App\Services\Invoicing\Contracts\InvoicingGateway;
 use App\Services\Invoicing\Gateways\NullInvoicingGateway;
+use App\Services\Messaging\Contracts\InboundMailSource;
+use App\Services\Messaging\Sources\NullInboundMailSource;
 use App\Services\Settings\SettingsApplier;
 use App\Services\Settings\SettingsManager;
 use App\Services\Tenancy\TenantContext;
@@ -96,6 +98,17 @@ class AppServiceProvider extends ServiceProvider
          * implementazione e il resto del codice non cambia.
          */
         $this->app->bind(InvoicingGateway::class, NullInvoicingGateway::class);
+
+        /*
+         * Posta in arrivo: nessuna sorgente collegata.
+         *
+         * Come sopra, e per lo stesso motivo. Qui manca però una DECISIONE
+         * prima dell'implementazione: casella IMAP che la piattaforma legge,
+         * oppure indirizzo della piattaforma a cui si inoltra. Sono due
+         * architetture diverse, e scriverne una prima della risposta sarebbe
+         * stato lavoro buttato per metà.
+         */
+        $this->app->bind(InboundMailSource::class, NullInboundMailSource::class);
     }
 
     /**

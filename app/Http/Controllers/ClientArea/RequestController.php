@@ -7,10 +7,12 @@ use App\Enums\ClientNotificationType;
 use App\Http\Controllers\Controller;
 use App\Models\GrantApplication;
 use App\Services\Alerts\AlertEngine;
+use App\Services\Messaging\MessageThreadService;
 use App\Services\Notifications\ClientNotifier;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
+use RuntimeException;
 
 /**
  * Richiesta di approfondimento scritta dal cliente.
@@ -19,6 +21,16 @@ use Illuminate\Support\Str;
  * casella di qualcuno. La differenza è che un avviso si assegna, si prende in
  * carico e si chiude: una richiesta arrivata per email la legge chi c'è, e se
  * quel giorno non c'è nessuno non la legge nessuno.
+ *
+ * Dal 20/11/2026 apre anche un **filo di conversazione**, ed è la parte che
+ * mancava: l'avviso dice allo studio che c'è qualcosa da fare, il filo è il
+ * posto dove si risponde. Prima la risposta usciva dalla piattaforma —
+ * telefono o email — e tre mesi dopo «ve l'avevo detto» non si poteva né
+ * confermare né smentire.
+ *
+ * Le due cose restano **entrambe** e non una sola: togliendo l'avviso, una
+ * richiesta sarebbe visibile solo a chi apre la pagina delle conversazioni, e
+ * il lavoro dello studio si organizza sugli avvisi. L'avviso punta al filo.
  *
  * Il testo del cliente va in `staff_message`, cioè nel campo che gli
  * operatori leggono. In `client_message` va la conferma che la richiesta è
@@ -38,6 +50,7 @@ class RequestController extends Controller
     public function __construct(
         private readonly AlertEngine $alerts,
         private readonly ClientNotifier $notifier,
+        private readonly MessageThreadService $threads,
     ) {}
 
     public function store(Request $request): RedirectResponse
@@ -84,6 +97,27 @@ class RequestController extends Controller
             );
         }
 
+        /*
+         * Il filo prima dell'avviso.
+         *
+         * Se l'apertura del filo fallisce — il limite di conversazioni
+         * aperte, per esempio — non si crea un avviso per una richiesta che
+         * il cliente non ha potuto mandare: lo studio inseguirebbe qualcosa
+         * che non esiste.
+         */
+        try {
+            $thread = $this->threads->openByClient(
+                $user,
+                '',
+                trim($validated['message']),
+                $applicationId === null
+                    ? null
+                    : GrantApplication::query()->find($applicationId)
+            );
+        } catch (RuntimeException $exception) {
+            return back()->with('error', $exception->getMessage());
+        }
+
         $alert = $this->alerts->raise(
             type: AlertType::ClientRequest,
             // Chiave unica per richiesta: due richieste diverse sono due
@@ -103,6 +137,10 @@ class RequestController extends Controller
                 'context' => [
                     'client_request' => true,
                     'asked_by' => $user->id,
+
+                    // Dove si risponde. Un avviso che dice «il cliente ha
+                    // chiesto» senza dire dove rispondere fa cercare.
+                    'thread_id' => $thread->id,
                 ],
             ],
         );
@@ -121,16 +159,19 @@ class RequestController extends Controller
             context: [
                 'alert_id' => $alert->id,
                 'application_id' => $applicationId,
-                'route' => $applicationId === null
-                    ? 'client-area.index'
-                    : 'client-area.applications.show',
-                'parameter' => $applicationId,
+                // Porta alla conversazione e non alla pratica: e' li' che
+                // arrivera' la risposta, ed e' li' che il cliente deve
+                // imparare a tornare.
+                'route' => 'client-area.threads.show',
+                'parameter' => $thread->id,
             ],
         );
 
-        return back()->with(
-            'success',
-            'Richiesta inviata. Vi rispondiamo noi: non serve richiamare.'
-        );
+        return redirect()
+            ->route('client-area.threads.show', $thread->id)
+            ->with(
+                'success',
+                'Richiesta inviata. Vi rispondiamo qui dentro: non serve richiamare.'
+            );
     }
 }

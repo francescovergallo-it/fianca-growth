@@ -122,6 +122,19 @@ const showingNavigationDropdown = ref(false);
                                 >
                                     Area Cliente
                                 </NavLink>
+                                <!--
+                                    Conversazioni: lo vede tutto lo staff, non
+                                    solo chi risponde. Un visualizzatore che
+                                    non sa cosa il cliente ha chiesto risponde
+                                    al telefono cose diverse da quelle scritte.
+                                -->
+                                <NavLink
+                                    v-if="$page.props.auth.user.role !== 'client'"
+                                    :href="route('threads.index')"
+                                    :active="route().current('threads.*')"
+                                >
+                                    Conversazioni
+                                </NavLink>
                                 <NavLink
                                     v-if="$page.props.auth.can.supervise"
                                     :href="route('work.supervision')"

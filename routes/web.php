@@ -13,6 +13,7 @@ use App\Http\Controllers\ClientArea\NotificationController as ClientAreaNotifica
 use App\Http\Controllers\ClientArea\OpportunityController as ClientAreaOpportunityController;
 use App\Http\Controllers\ClientArea\PrivacyController as ClientAreaPrivacyController;
 use App\Http\Controllers\ClientArea\RequestController as ClientAreaRequestController;
+use App\Http\Controllers\ClientArea\ThreadController as ClientAreaThreadController;
 use App\Http\Controllers\ClientAreaTextController;
 use App\Http\Controllers\ClientController;
 use App\Http\Controllers\ClientDocumentController;
@@ -34,6 +35,7 @@ use App\Http\Controllers\IntegrationsController;
 use App\Http\Controllers\InterventionController;
 use App\Http\Controllers\InvestmentPlanController;
 use App\Http\Controllers\MandateController;
+use App\Http\Controllers\MessageThreadController;
 use App\Http\Controllers\OnboardingController;
 use App\Http\Controllers\OpportunityController;
 use App\Http\Controllers\ProcessController;
@@ -213,6 +215,26 @@ Route::middleware('auth')->group(function () {
                 ->name('guide.index');
 
             /*
+            | Conversazioni con lo studio.
+            |
+            | Sono dell'AZIENDA, non della singola persona: due utenti della
+            | stessa azienda vedono la stessa conversazione. E' il contrario
+            | delle conversazioni con l'assistente, che sono di chi le ha
+            | fatte - e la differenza e' che qui dall'altra parte c'e' lo
+            | studio, e una risposta data all'azienda e' data all'azienda.
+            */
+            Route::get('/conversazioni', [ClientAreaThreadController::class, 'index'])
+                ->name('threads.index');
+            Route::post('/conversazioni', [ClientAreaThreadController::class, 'store'])
+                ->name('threads.store');
+            Route::get('/conversazioni/{thread}', [ClientAreaThreadController::class, 'show'])
+                ->whereNumber('thread')
+                ->name('threads.show');
+            Route::post('/conversazioni/{thread}/risposta', [ClientAreaThreadController::class, 'reply'])
+                ->whereNumber('thread')
+                ->name('threads.reply');
+
+            /*
             | Assistente dell'azienda.
             |
             | La rotta esiste sempre, anche a interruttore spento: la pagina si
@@ -276,6 +298,44 @@ Route::middleware('auth')->group(function () {
         */
         Route::get('/contabilita', [CollectionController::class, 'index'])
             ->name('work.accounting');
+    });
+
+    /*
+    | Conversazioni con i clienti.
+    |
+    | Leggono tutti gli operatori che vedono quel cliente (il filtro e'
+    | `visibleTo` nello scope del modello); risponde chi puo' scrivere.
+    | Un visualizzatore legge e non risponde: assegnargli un filo
+    | produrrebbe una conversazione che il destinatario non puo' portare
+    | avanti.
+    |
+    | Tutto quello che sta in un filo il CLIENTE LO VEDE: non esistono
+    | messaggi interni qui dentro, e la nota fra colleghi ha il suo posto
+    | nelle note dell'azienda.
+    */
+    Route::middleware('role:staff')->group(function () {
+        Route::get('/conversazioni', [MessageThreadController::class, 'index'])
+            ->name('threads.index');
+        Route::get('/conversazioni/{messageThread}', [MessageThreadController::class, 'show'])
+            ->whereNumber('messageThread')
+            ->name('threads.show');
+    });
+
+    Route::middleware('role:write')->group(function () {
+        Route::post('/conversazioni', [MessageThreadController::class, 'store'])
+            ->name('threads.store');
+        Route::post('/conversazioni/{messageThread}/risposta', [MessageThreadController::class, 'reply'])
+            ->whereNumber('messageThread')
+            ->name('threads.reply');
+        Route::post('/conversazioni/{messageThread}/incarico', [MessageThreadController::class, 'assign'])
+            ->whereNumber('messageThread')
+            ->name('threads.assign');
+        Route::post('/conversazioni/{messageThread}/chiudi', [MessageThreadController::class, 'close'])
+            ->whereNumber('messageThread')
+            ->name('threads.close');
+        Route::post('/conversazioni/{messageThread}/riapri', [MessageThreadController::class, 'reopen'])
+            ->whereNumber('messageThread')
+            ->name('threads.reopen');
     });
 
     /*

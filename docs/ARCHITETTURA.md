@@ -103,6 +103,7 @@ app/
     Invoices/         FatturaPA (parser locale) e connettori
     Invoicing/        consegna a FIANCA Hub: qui NON si emettono fatture
     Mandates/         mandati, compensi, voci da fatturare, incassi
+    Messaging/        conversazioni con il cliente, posta in arrivo
     Monitoring/       previsto contro effettivo
     Notifications/    notifiche dell'Area Cliente
     Projects/         ore lavorate
@@ -373,4 +374,6 @@ risolto uno.
 | registrare un incasso o leggere il quadro contabile | `ISTRUTTORIA.md` → `CollectionService`; conferma il supervisore, e atteso ≠ ricevuto |
 | far partire il lavoro solo a pagamento ricevuto | `ISTRUTTORIA.md` → `FIANCA_WORK_REQUIRES_PAID_SETUP` |
 | fatturare un mandato | `ISTRUTTORIA.md` → la fattura la emette FIANCA Hub; qui si consegna con `fianca:billing-handoff` |
+| rispondere a un cliente, o capire cosa gli e' stato detto | `CONVERSAZIONI.md` → il filo sta sulla pratica, e tutto quello che c'e' dentro il cliente lo vede |
+| collegare le email dei clienti | `CONVERSAZIONI.md` → `[CHIEDERE]`: l'innesto c'e', manca la decisione su come arrivano |
 | mettere in produzione | la checklist di go-live |
