@@ -588,8 +588,22 @@ class ValidationSheet extends Command
             $riga++;
         }
 
-        $this->style($secondo, 'A1:E1', [12, 10, 90, 40, 26], $riga - 1);
-        $secondo->getStyle('C2:C'.max(2, $riga - 1))->getAlignment()->setWrapText(true);
+        $this->style($secondo, 'A1:E1', [12, 10, 72, 60, 26], $riga - 1);
+
+        /*
+         * Domanda e risposta vanno a capo dentro la cella.
+         *
+         * Qui si risponde per iscritto, e una formula di bilancio o una regola
+         * di aggregazione non sta su una riga: senza il ritorno a capo il
+         * testo scritto sparisce sotto la colonna accanto e chi compila crede
+         * di averlo perso.
+         */
+        $ultima = max(2, $riga - 1);
+
+        foreach (['C', 'D'] as $colonna) {
+            $secondo->getStyle($colonna.'2:'.$colonna.$ultima)
+                ->getAlignment()->setWrapText(true)->setVertical(Alignment::VERTICAL_TOP);
+        }
 
         /*
          * Le tabelle da compilare da zero.
@@ -659,7 +673,9 @@ class ValidationSheet extends Command
             ['invece di essere cancellate, così resta la traccia della decisione.'],
             [],
             ['Il foglio «Domande aperte» contiene le cose che non sono un valore da spuntare:'],
-            ['regole che mancano, formule da definire, tabelle da compilare da zero.'],
+            ['regole che mancano e formule da definire. Si risponde nella colonna «Risposta»,'],
+            ['riga per riga: le domande sono già spezzate per singolo aspetto, così non serve'],
+            ['scrivere un testo unico. Il testo va a capo dentro la cella.'],
         ], null, 'A1');
 
         $terzo->getColumnDimension('A')->setWidth(95);
