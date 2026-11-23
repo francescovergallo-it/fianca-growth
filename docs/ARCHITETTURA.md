@@ -104,6 +104,7 @@ app/
     Invoicing/        consegna a FIANCA Hub: qui NON si emettono fatture
     Mandates/         mandati, compensi, voci da fatturare, incassi
     Messaging/        conversazioni con il cliente, posta in arrivo
+    Sales/            attribuzione del fatturato, obiettivi, riconciliazione
     Monitoring/       previsto contro effettivo
     Notifications/    notifiche dell'Area Cliente
     Projects/         ore lavorate
@@ -374,6 +375,8 @@ risolto uno.
 | registrare un incasso o leggere il quadro contabile | `ISTRUTTORIA.md` → `CollectionService`; conferma il supervisore, e atteso ≠ ricevuto |
 | far partire il lavoro solo a pagamento ricevuto | `ISTRUTTORIA.md` → `FIANCA_WORK_REQUIRES_PAID_SETUP` |
 | fatturare un mandato | `ISTRUTTORIA.md` → la fattura la emette FIANCA Hub; qui si consegna con `fianca:billing-handoff` |
+| capire chi ha venduto cosa, o dove siamo con gli obiettivi | `PERFORMANCE_E_INCASSI.md` → l'attribuzione si scrive quando la voce nasce, e un anno chiuso non si muove |
+| far diventare «incassato» un bonifico dell'estratto conto | `PERFORMANCE_E_INCASSI.md` → l'AI trascrive, PHP abbina, il supervisore conferma |
 | rispondere a un cliente, o capire cosa gli e' stato detto | `CONVERSAZIONI.md` → il filo sta sulla pratica, e tutto quello che c'e' dentro il cliente lo vede |
 | collegare le email dei clienti | `CONVERSAZIONI.md` → `[CHIEDERE]`: l'innesto c'e', manca la decisione su come arrivano |
 | mettere in produzione | la checklist di go-live |

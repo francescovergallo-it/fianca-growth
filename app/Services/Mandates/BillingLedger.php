@@ -6,6 +6,7 @@ use App\Models\BillableItem;
 use App\Models\GrantApplication;
 use App\Models\Mandate;
 use App\Models\User;
+use App\Services\Sales\AttributionService;
 use Illuminate\Support\Carbon;
 
 /**
@@ -29,6 +30,12 @@ use Illuminate\Support\Carbon;
  * «ammessa» non crea una seconda riga. Due fatture per lo stesso servizio se ne
  * accorge il cliente, non noi.
  *
+ * L'attribuzione commerciale si scrive QUI, quando la voce nasce
+ * (`AttributionService::resolveFor`): chi ha venduto e a chi conta il
+ * fatturato restano sulla riga. Risolverli in lettura avrebbe fatto cambiare
+ * il fatturato di un anno chiuso il giorno in cui un cliente passa a un altro
+ * collega.
+ *
  * La difesa sta qui, in `firstOrCreate`, e **solo in parte** a database:
  * l'indice unico su `(mandate_id, grant_application_id, kind)` ammette più
  * NULL, quindi non copre l'istruttoria, che di pratica non ne ha. Dirlo serve:
@@ -36,7 +43,10 @@ use Illuminate\Support\Carbon;
  */
 class BillingLedger
 {
-    public function __construct(private readonly FeeCalculator $fees) {}
+    public function __construct(
+        private readonly FeeCalculator $fees,
+        private readonly AttributionService $attribution,
+    ) {}
 
     /**
      * Il mandato è stato firmato: matura l'istruttoria.
@@ -53,6 +63,7 @@ class BillingLedger
             'mandate_id' => $mandate->id,
             'grant_application_id' => null,
             'kind' => BillableItem::KIND_SETUP,
+            ...$this->attribution->resolveFor($mandate),
             'description' => sprintf('Istruttoria — mandato %s', $mandate->code),
             'amount' => (float) $mandate->setup_fee,
             'explanation' => 'Dovuta alla firma del mandato, a prescindere dall\'esito.',
@@ -96,6 +107,7 @@ class BillingLedger
             'mandate_id' => $mandate->id,
             'grant_application_id' => $application->id,
             'kind' => BillableItem::KIND_SUCCESS,
+            ...$this->attribution->resolveFor($mandate),
             'description' => sprintf('Compenso di successo — pratica %s', $application->code),
             'amount' => (float) $compenso['amount'],
             'explanation' => $compenso['explanation'],

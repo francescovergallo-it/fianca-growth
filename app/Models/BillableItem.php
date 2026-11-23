@@ -20,6 +20,8 @@ use Illuminate\Support\Carbon;
  *
  * @property int $id
  * @property int $client_id
+ * @property int|null $sold_by
+ * @property int|null $credited_to
  * @property string $kind
  * @property float $amount
  * @property string $status
@@ -59,6 +61,8 @@ class BillableItem extends Model
     public const STATUS_CANCELLED = 'cancelled';
 
     protected $fillable = [
+        'sold_by',
+        'credited_to',
         'tenant_id',
         'client_id',
         'mandate_id',
@@ -132,5 +136,25 @@ class BillableItem extends Model
     protected function pending(Builder $query): void
     {
         $query->where('status', self::STATUS_PENDING);
+    }
+
+    /**
+     * Chi ha portato l'affare.
+     *
+     * @return BelongsTo<User, $this>
+     */
+    public function soldBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'sold_by');
+    }
+
+    /**
+     * A chi conta questo fatturato per gli obiettivi.
+     *
+     * @return BelongsTo<User, $this>
+     */
+    public function creditedTo(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'credited_to');
     }
 }

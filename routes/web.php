@@ -3,6 +3,7 @@
 use App\Http\Controllers\AlertController;
 use App\Http\Controllers\AssistantController;
 use App\Http\Controllers\AuditLogController;
+use App\Http\Controllers\BankStatementController;
 use App\Http\Controllers\ClientArea\ApplicationController as ClientAreaApplicationController;
 use App\Http\Controllers\ClientArea\AssistantController as ClientAreaAssistantController;
 use App\Http\Controllers\ClientArea\DashboardController as ClientAreaDashboardController;
@@ -41,6 +42,7 @@ use App\Http\Controllers\OpportunityController;
 use App\Http\Controllers\ProcessController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\ProjectController;
+use App\Http\Controllers\SalesPerformanceController;
 use App\Http\Controllers\SettingsController;
 use App\Http\Controllers\SurveyController;
 use App\Http\Controllers\TechCensusController;
@@ -298,6 +300,46 @@ Route::middleware('auth')->group(function () {
         */
         Route::get('/contabilita', [CollectionController::class, 'index'])
             ->name('work.accounting');
+    });
+
+    /*
+    | Estratti conto, riconciliazione e performance commerciali.
+    |
+    | Tutto riservato a chi vede l'intero portafoglio: qui si decide che un
+    | cliente ha pagato, e si guarda il fatturato delle persone. Il permesso
+    | vero lo applica il controller, come per gli incassi.
+    |
+    | L'ESTRATTO CONTO NON E' UN DOCUMENTO DI UN CLIENTE: e' nostro, sta in
+    | archivio privato e non passa dalle policy dei documenti cliente.
+    */
+    Route::middleware('role:staff')->group(function () {
+        Route::get('/estratti-conto', [BankStatementController::class, 'index'])
+            ->name('statements.index');
+        Route::post('/estratti-conto', [BankStatementController::class, 'store'])
+            ->name('statements.store');
+        Route::get('/estratti-conto/{bankStatement}', [BankStatementController::class, 'show'])
+            ->whereNumber('bankStatement')
+            ->name('statements.show');
+        Route::get('/estratti-conto/{bankStatement}/scarica', [BankStatementController::class, 'download'])
+            ->whereNumber('bankStatement')
+            ->name('statements.download');
+        Route::post('/estratti-conto/{bankStatement}/ricontrolla', [BankStatementController::class, 'rematch'])
+            ->whereNumber('bankStatement')
+            ->name('statements.rematch');
+        Route::post('/estratti-conto/righe/{bankStatementLine}/conferma', [BankStatementController::class, 'confirm'])
+            ->whereNumber('bankStatementLine')
+            ->name('statements.lines.confirm');
+        Route::post('/estratti-conto/righe/{bankStatementLine}/da-parte', [BankStatementController::class, 'ignore'])
+            ->whereNumber('bankStatementLine')
+            ->name('statements.lines.ignore');
+
+        Route::get('/performance', [SalesPerformanceController::class, 'index'])
+            ->name('sales.performance');
+        Route::post('/performance/obiettivi', [SalesPerformanceController::class, 'storeTarget'])
+            ->name('sales.targets.store');
+        Route::post('/contabilita/voci/{billableItem}/attribuzione', [SalesPerformanceController::class, 'attribute'])
+            ->whereNumber('billableItem')
+            ->name('sales.items.attribute');
     });
 
     /*

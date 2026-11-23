@@ -139,6 +139,54 @@ return [
     |
     */
 
+    /*
+    |--------------------------------------------------------------------------
+    | Fatturazione e riconciliazione bancaria
+    |--------------------------------------------------------------------------
+    |
+    | `vat_rate` serve a ricostruire il LORDO di un compenso: in banca arriva
+    | l'importo con IVA, le voci da fatturare della piattaforma sono il netto.
+    | DA VALIDARE con chi tiene la contabilita': se l'aliquota e' sbagliata
+    | nessun bonifico combacia, e la pagina sembra rotta invece di sembrare
+    | mal configurata. Un regime diverso - split payment, esenzione - cambia
+    | il numero e va detto.
+    |
+    | `match_tolerance` sono i centesimi di scarto ammessi sull'importo.
+    | `match_window_days` e' la finestra intorno alla scadenza entro cui la
+    | data del movimento conta come indizio: non e' un requisito, perche' si
+    | paga anche in ritardo di mesi e scartare per la data farebbe perdere
+    | proprio gli incassi vecchi, che sono quelli che interessano.
+    |
+    */
+
+    'invoicing' => [
+        'vat_rate' => (float) env('FIANCA_VAT_RATE', 22),
+        'match_tolerance' => (float) env('FIANCA_MATCH_TOLERANCE', 0.02),
+        'match_window_days' => (int) env('FIANCA_MATCH_WINDOW_DAYS', 180),
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Lettura dell'estratto conto con AI
+    |--------------------------------------------------------------------------
+    |
+    | L'estratto conto e' un documento NOSTRO, non di un cliente: il consenso
+    | AI delle aziende non c'entra e non si applica. Pero' dentro ci sono i
+    | nomi dei clienti che hanno pagato, e sono proprio il dato con cui si
+    | abbina: mandando il PDF al provider, quelle ragioni sociali escono dal
+    | perimetro. Non c'e' modo di mascherarle e abbinare allo stesso tempo.
+    |
+    | Acceso per default perche' e' la funzione richiesta, ma e' spegnibile:
+    | spento, le righe si inseriscono a mano e tutto il resto - abbinamento,
+    | suggerimento, conferma - funziona identico, perche' l'abbinamento non lo
+    | fa l'AI.
+    |
+    */
+
+    'statement_reading' => [
+        'ai_enabled' => (bool) env('FIANCA_STATEMENT_AI_ENABLED', true),
+    ],
+
     'client_assistant' => [
         'enabled' => (bool) env('FIANCA_CLIENT_ASSISTANT_ENABLED', false),
         'requires_consent' => (bool) env('FIANCA_CLIENT_ASSISTANT_REQUIRES_CONSENT', true),

@@ -15,6 +15,8 @@ use Illuminate\Support\Carbon;
 
 /**
  * @property int $id
+ * @property int|null $sold_by
+ * @property int|null $credited_to
  * @property string $tenant_id
  * @property string $company_name
  * @property string|null $vat_number
@@ -72,6 +74,8 @@ class Client extends Model
     use BelongsToTenant, HasFactory, SoftDeletes;
 
     protected $fillable = [
+        'sold_by',
+        'credited_to',
         'tenant_id',
         'company_name',
         'vat_number',

@@ -149,6 +149,27 @@ const showingNavigationDropdown = ref(false);
                                 >
                                     Contabilità
                                 </NavLink>
+                                <!--
+                                    Performance ed estratti conto: chi vede
+                                    l'intero portafoglio. La prima confronta le
+                                    persone fra loro, e aperta a tutti cambia
+                                    significato; il secondo decide che un
+                                    cliente ha pagato.
+                                -->
+                                <NavLink
+                                    v-if="$page.props.auth.can.supervise"
+                                    :href="route('sales.performance')"
+                                    :active="route().current('sales.performance')"
+                                >
+                                    Performance
+                                </NavLink>
+                                <NavLink
+                                    v-if="$page.props.auth.can.supervise"
+                                    :href="route('statements.index')"
+                                    :active="route().current('statements.*')"
+                                >
+                                    Estratti conto
+                                </NavLink>
                                 <NavLink
                                     v-if="$page.props.auth.user.role === 'admin'"
                                     :href="route('users.index')"

@@ -21,6 +21,8 @@ use Illuminate\Support\Carbon;
  *
  * @property int $id
  * @property int $client_id
+ * @property int|null $sold_by
+ * @property int|null $credited_to
  * @property string $code
  * @property string $scope
  * @property string $status
@@ -89,6 +91,8 @@ class Mandate extends Model
     public const SIGNATURE_PAPER = 'paper';
 
     protected $fillable = [
+        'sold_by',
+        'credited_to',
         'tenant_id',
         'client_id',
         'code',
