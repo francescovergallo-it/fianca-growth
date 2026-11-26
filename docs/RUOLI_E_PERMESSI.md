@@ -170,6 +170,51 @@ distinte `export` e `exportBulk` di `ProjectPolicy` e `ClientPolicy`.
 Le policy **negano per default**: un'abilità non prevista è vietata, non
 permessa. L'admin è abilitato in un unico punto (`Gate::before`).
 
+## I permessi della rendicontazione (26/11/2026)
+
+Il brief sui flussi documentali di rendicontazione chiede tre permessi nuovi.
+Due esistono come comportamento, uno **non esiste di proposito**.
+
+### Gestione del catalogo delle spese
+
+Il **censimento delle spese** (tassonomia e ammissibilità per bando) lo
+**scrive l'amministrazione** e lo consulta tutto il personale. È la stessa
+scelta già fatta per il catalogo dei bandi, e per lo stesso motivo: una
+sottocategoria classificata male, o un'ammissibilità sbagliata, non si vede
+subito — si vede in rendicontazione, su tutte le pratiche collegate insieme.
+Allargare il permesso dopo è una riga; riparare un catalogo corrotto no.
+
+**[CHIEDERE]** Il brief prevede un permesso dedicato «gestione catalogo» per
+chi non è amministratore. Serve una decisione su **chi lo riceve**: oggi i ruoli
+sono admin / supervisor / editor / viewer, e assegnarlo da sé significherebbe
+dare a qualcuno la scrittura su un catalogo che regge la rendicontazione di
+tutte le pratiche.
+
+### Verifica degli estratti conto
+
+Gli estratti conto sono **documenti sensibili**: contengono i movimenti di un
+conto aziendale. Oggi valgono le regole generali dei documenti del cliente —
+accesso a chi vede la pratica, download registrato in `audit_logs` — e c'è un
+controllo in più al caricamento: un estratto conto che contiene ancora un
+**livello di testo** viene rifiutato, perché i movimenti coperti con rettangoli
+neri si possono selezionare e copiare (vedi `RedactionGuard`).
+
+**[CHIEDERE]** se la verifica degli estratti conto debba essere un permesso a
+sé, più stretto della visibilità sulla pratica.
+
+### `signature.use` — non esiste, e non deve
+
+Il modulo deleghe/firme è **bloccato fino al parere legale** (§10 del brief).
+Non esiste nessuna tabella per immagini di firma o timbro, quindi non esiste
+nemmeno un permesso per usarle: un permesso senza la funzione sarebbe un
+invito a implementarla.
+
+Le regole già decise per quel giorno — permesso dedicato e non tutti gli
+editor, cifratura a riposo, mai all'AI, nessuna applicazione automatica,
+nessuna credenziale di firma conservata — stanno scritte in
+`docs/RENDICONTAZIONE.md` e nella migrazione del registro, perché non vengano
+riscoperte da zero.
+
 ## Aggiungere una rotta su una commessa
 
 Va dentro il gruppo `resource.access` di `routes/web.php`, nel sotto-gruppo
