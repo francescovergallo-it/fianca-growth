@@ -6,6 +6,7 @@ use App\Enums\AidForm;
 use App\Enums\AidScheme;
 use App\Enums\GrantPhase;
 use App\Enums\GrantProgramStatus;
+use App\Enums\SpendingConstraint;
 use App\Enums\ValidationState;
 use Illuminate\Database\Eloquent\Attributes\Scope;
 use Illuminate\Database\Eloquent\Builder;
@@ -38,6 +39,8 @@ use Illuminate\Support\Collection;
  * @property string|null $cumulation_notes
  * @property int|null $retention_months
  * @property string $partial_payment_reporting
+ * @property SpendingConstraint $spending_constraint
+ * @property string|null $spending_constraint_note
  * @property Carbon|null $window_opens_at
  * @property Carbon|null $window_closes_at
  * @property GrantProgramStatus $status
@@ -89,6 +92,16 @@ class GrantProgram extends Model
          * perche'.
          */
         'partial_payment_reporting',
+
+        /*
+         * Quanto strettamente il bando lega la spesa al previsto.
+         *
+         * Decide se un acquisto diverso da quello in piano e' una variazione
+         * da chiedere o un fatto normale: sbagliarlo nel verso permissivo fa
+         * perdere la spesa in rendicontazione.
+         */
+        'spending_constraint',
+        'spending_constraint_note',
         'window_opens_at',
         'window_closes_at',
         'status',
@@ -114,6 +127,7 @@ class GrantProgram extends Model
         return [
             'aid_scheme' => AidScheme::class,
             'retention_months' => 'integer',
+            'spending_constraint' => SpendingConstraint::class,
             'aid_forms' => 'array',
             'status' => GrantProgramStatus::class,
             'eligible_company_sizes' => 'array',

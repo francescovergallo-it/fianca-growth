@@ -156,7 +156,155 @@ senza sospetto.
 
 ---
 
-## Cosa resta di questa fase
+# Variazioni, tolleranze ed effetto incentivazione
+
+> Terza fase del brief (§3 e §4).
+
+## Il vincolo di spesa: quanto il bando lega la spesa al previsto
+
+`grant_programs.spending_constraint` decide una cosa sola, ma pesante: se un
+acquisto diverso dal previsto è una **variazione da chiedere** o un fatto
+normale.
+
+| Valore | Significato |
+|---|---|
+| `vincolo_dettaglio_preventivo` | la spesa è legata al **bene** dettagliato nel preventivo presentato. Citati nella riunione: Nidi, TecnoNidi, Resto al Sud |
+| `vincolo_categoria` | dentro la stessa **categoria** si può variare. Citato: MiniPIA |
+| `altro` | regole proprie, descritte a parole |
+
+Il default è il **più restrittivo**, e `altro` si comporta come lui: se il dato
+non è stato inserito, la piattaforma chiede una variazione che forse non
+serviva, invece di tacere su una che serviva. Sbagliare nel verso permissivo fa
+perdere la spesa in rendicontazione.
+
+**Spostare importi fra capitoli diversi richiede sempre una richiesta**, in
+qualunque tipo di bando: cambia le quote su cui l'ente ha deliberato.
+
+## Il simulatore «cosa succede se»
+
+Riproduce il caso della riunione: 180.000 previsti di scaffalature, 170.000
+spesi, 10.000 da destinare a vetrate divisorie — che rientrano nelle opere
+murarie, categoria che il bando limita al 20% del totale.
+
+**Non salva niente.** È una domanda, non una decisione: trasformarla in una
+modifica del piano cambierebbe il riferimento del controllo su una simulazione.
+
+Quattro risposte e una proposta:
+
+1. **le quote prima e dopo**, e quali regole del bando si violerebbero;
+2. la destinazione è **ammissibile**? (dal censimento);
+3. serve una **richiesta formale**? (dal vincolo di spesa);
+4. nascono **titoli tecnici**? (dalla sottocategoria di destinazione);
+5. le **alternative con capienza**, se qualcosa non va.
+
+### Solo le violazioni nuove
+
+Il simulatore confronta prima e dopo e segnala le regole che passano **da
+rispettate a violate**. Un bando già fuori regola prima dello spostamento
+resterebbe fuori regola comunque, e attribuire quella violazione alla
+variazione farebbe scartare una proposta innocente — oppure, peggio, farebbe
+cercare la causa nel posto sbagliato.
+
+Una regola **non valutabile** (manca il suo parametro nel catalogo del bando)
+non conta come violata: non si sa, e il valutatore la segnala per conto suo.
+Contarla qui farebbe scartare variazioni per un buco nel catalogo.
+
+### Le alternative solo quando servono
+
+Proporle sempre trasformerebbe un «si può fare» in una scelta fra opzioni, e
+chi legge si convincerebbe di dover decidere qualcosa.
+
+«Vuota nel piano» è un'informazione, non un merito: una categoria vuota ha
+capienza per definizione, ma può essere vuota perché quel bene non serve
+all'azienda. La proposta resta un consiglio da verificare.
+
+## Le richieste di variazione
+
+`bozza` → `in_valutazione_interna` → `inviata` → `approvata` | `respinta`
+
+**Prima dell'approvazione non modificano nulla.** Una richiesta che cambiasse
+il piano in attesa di risposta darebbe un piano che non è né quello presentato
+né quello approvato: in istruttoria non si saprebbe più quale si sta
+rendicontando.
+
+Gli stati **non si saltano**: «approvata» senza essere mai stata inviata sarebbe
+una variazione che l'ente non ha mai visto, e il piano cambierebbe su
+un'autorizzazione che non esiste.
+
+L'approvazione genera una **nuova versione** del piano, legata alla richiesta
+che l'ha autorizzata: senza quel legame, fra un anno nessuno sa perché il piano
+è cambiato — e il «perché» è la prima domanda di qualunque controllo.
+L'operazione è **idempotente**: una seconda approvazione non genera una seconda
+versione, altrimenti la pratica avrebbe due piani «correnti» a un secondo di
+distanza.
+
+Le proposte che arrivano **dall'azienda** (`origin = cliente`) si distinguono:
+una domanda del cliente non deve risultare una decisione dello studio.
+
+## Le tolleranze
+
+`tolerance_rules`, per categoria o sottocategoria, con **override per bando**.
+
+«Entro 100 euro è irrilevante» è l'esempio della riunione, **non una norma**:
+dove non c'è una riga, ogni scostamento è rilevante. Una soglia inventata fa
+passare in silenzio differenze che nessuno ha accettato; una soglia mancante fa
+comparire un avviso in più, che si chiude in dieci secondi guardando i due
+numeri.
+
+**La riga più specifica vince**, per punteggio: bando + sottocategoria → bando →
+sottocategoria → categoria → riga generale. Senza un ordine, la tolleranza
+applicata dipenderebbe da quale riga il database restituisce prima, e
+cambierebbe senza che nessuno abbia cambiato niente.
+
+`entrambi` significa che **basta una delle due** soglie: è la lettura che la
+riunione ha dato dell'esempio. L'altra — servono entrambe — renderebbe la
+percentuale inutile su importi piccoli.
+
+## Effetto incentivazione
+
+Il **preventivo** può essere datato prima della domanda: è un'offerta del
+fornitore, non un impegno dell'impresa. **Accettazione, conferma d'ordine,
+contratto, fatture, DDT e pagamenti no.**
+
+### Tre esiti, non due
+
+| Esito | Significato | Blocca «completo»? |
+|---|---|---|
+| nessun problema | tutte le date sono successive | no |
+| data anteriore o **mancante** | possibile perdita dell'effetto incentivazione | **sì** |
+| **controllo non eseguito** | manca la data della domanda | **no** |
+
+Una data **mancante** è un problema, non un'assenza di problema: senza data non
+si può dire che il documento sia successivo, e trattarla come «va bene»
+sposterebbe il rischio sull'operatore che non ha compilato un campo.
+
+Un controllo **non eseguito** non è «a posto» — e lo dice — ma non blocca:
+pretendere quello che non si è potuto verificare fermerebbe ogni dossier di
+ogni pratica non ancora presentata, cioè esattamente quelle su cui si sta
+lavorando. Resta nell'elenco di «cosa manca», che è dove serve che si veda.
+
+### Blocca il dossier, non la pratica
+
+La domanda si può ancora presentare; il dossier non si dichiara chiuso finché
+qualcuno non ha guardato quelle date. Il verdetto lo dà una persona: una data
+anteriore può avere una spiegazione, e bloccare automaticamente su un sospetto
+fermerebbe lavoro legittimo — ma tacere lascerebbe presentare una domanda che
+l'ente respinge.
+
+**Le date estratte dall'AI non valgono** in questo controllo finché una persona
+non le ha confermate: un controllo normativo deciso su un dato letto da
+un'immagine è un controllo che non esiste.
+
+### [CHIEDERE] l'evento di riferimento
+
+Il brief prevede che l'evento sia configurabile per bando (presentazione della
+domanda, o altro). Finché la decisione non c'è si usa la presentazione — che è
+il caso di tutti i bandi citati nella riunione — e non si è creata una
+configurazione vuota con l'aria di una funzione.
+
+---
+
+## Cosa resta
 
 **L'interfaccia del dossier** (vista affiancata progetto ↔ contratto ↔ fatture
 ↔ pagamenti, §5.2) arriva con la fase 4, dove c'è l'abbinamento.
@@ -195,3 +343,26 @@ prodotto una tabella vuota con l'aria di una funzione.
 | `none` dà zero, `pro_quota` dà il pagato | la differenza è tutta sulle spese pagate a metà |
 | un documento di un'altra azienda non si allega | il riepilogo porterebbe una spesa non sua |
 | lo stesso documento non si allega due volte con lo stesso ruolo | un doppio clic sfonderebbe il contrattuale |
+
+`tests/Feature/Grants/VariationTest.php` (27 test) e
+`tests/Feature/Grants/IncentiveEffectTest.php` (11 test).
+
+| Proprietà | Perché è lei a essere difesa |
+|---|---|
+| il simulatore **non salva niente** | è una domanda, non una decisione |
+| segnala solo le violazioni **nuove** | una regola già violata prima non è colpa della variazione |
+| ricalcola le quote del caso scaffalature → vetrate | 10% → 15%, sotto il 20% |
+| propone gli **arredi** quando le opere non ci stanno | è la proposta della riunione |
+| non propone alternative se non serve | trasformerebbe un «si può fare» in una scelta |
+| spostare più di quello che c'è viene segnalato | un capitolo negativo con il totale giusto sembra coerente |
+| fra capitoli serve **sempre** una richiesta | cambia le quote su cui l'ente ha deliberato |
+| `altro` si comporta come il più restrittivo | «regole da leggere» non vuol dire «nessuna regola» |
+| non si approva una richiesta mai inviata | il piano cambierebbe su un'autorizzazione che non esiste |
+| approvare due volte non genera due versioni | la pratica avrebbe due piani correnti |
+| una voce di un'altra pratica non si usa | genererebbe un piano con una voce che non c'entra |
+| senza righe di tolleranza ogni scostamento è rilevante | una soglia inventata passa in silenzio |
+| 100 € dentro, 101 € fuori, e la riga specifica vince | l'esempio della riunione, e l'ordine che lo rende ripetibile |
+| il preventivo anteriore va bene, l'accettazione no | è l'unica eccezione della regola |
+| una data **mancante** è un problema | senza data non si può dire che sia successiva |
+| il controllo **non eseguito** non blocca, ma lo dichiara | pretendere l'inverificabile fermerebbe ogni pratica in preparazione |
+| lo stesso giorno della domanda va bene | un ordine firmato quel giorno non è un impegno anteriore |

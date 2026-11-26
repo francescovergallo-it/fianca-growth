@@ -43,6 +43,8 @@ use RuntimeException;
  */
 class ProcurementService
 {
+    public function __construct(private readonly IncentiveEffectChecker $incentive) {}
+
     /**
      * Registra un acquisto.
      *
@@ -228,6 +230,9 @@ class ProcurementService
         // --- 4. Pagamento ---
         $passi[] = $this->passoPagamento($acquisto);
 
+        // --- 4-bis. Effetto incentivazione ---
+        $passi[] = $this->passoIncentivazione($acquisto);
+
         // --- 5. Estratto conto ---
         $passi[] = [
             'key' => 'estratto_conto',
@@ -381,6 +386,53 @@ class ProcurementService
     }
 
     /**
+     * Le date dei documenti rispettano l'effetto incentivazione?
+     *
+     * Sta nella checklist e non in un controllo a parte perche' e' una
+     * condizione per chiudere il dossier: un avviso in un'altra pagina si
+     * legge dopo, e «dopo» qui vuol dire a domanda presentata.
+     *
+     * @return array<string, mixed>
+     */
+    private function passoIncentivazione(Procurement $acquisto): array
+    {
+        $esito = $this->incentive->check($acquisto);
+
+        return [
+            'key' => 'effetto_incentivazione',
+            'label' => "Date coerenti con l'effetto incentivazione",
+            'detail' => "Il preventivo puo' essere anteriore alla domanda; accettazione, "
+                .'contratto, fatture, DDT e pagamenti no.',
+
+            /*
+             * Tre esiti e non due: «non controllato» non e' «a posto».
+             *
+             * Senza la data della domanda il controllo non si fa, e dirlo
+             * «caricato» farebbe credere verificata una pratica che non lo e'.
+             */
+            'status' => match (true) {
+                $esito['checked'] === false => 'da_verificare',
+                $esito['problems'] !== [] => 'mancante',
+                default => 'caricato',
+            },
+            'roles' => [],
+            'note' => $esito['message'],
+            'problems' => $esito['problems'],
+
+            /*
+             * Blocca solo quando c'e' un problema vero.
+             *
+             * Un controllo NON ESEGUITO - perche' manca la data della domanda -
+             * non si puo' pretendere: bloccherebbe ogni dossier di ogni
+             * pratica non ancora presentata, cioe' esattamente quelle su cui
+             * si sta lavorando. Resta nell'elenco di «cosa manca», che e' dove
+             * serve che si veda.
+             */
+            'blocks' => $esito['blocks_completion'],
+        ];
+    }
+
+    /**
      * @return array<string, mixed>
      */
     private function passoPagamento(Procurement $acquisto): array
@@ -504,6 +556,18 @@ class ProcurementService
     {
         foreach ($this->checklist($acquisto) as $passo) {
             if (($passo['optional'] ?? false) === true) {
+                continue;
+            }
+
+            /*
+             * Un passo puo' dichiarare di non bloccare.
+             *
+             * Serve al controllo delle date: quando non e' stato eseguito non
+             * si puo' pretendere, ma resta scritto fra le cose da sistemare.
+             * Confondere «non verificato» con «verificato» e' il modo in cui
+             * un controllo diventa decorativo.
+             */
+            if (($passo['blocks'] ?? true) === false) {
                 continue;
             }
 
