@@ -469,6 +469,104 @@ class DocumentTypeSeeder extends Seeder
                 'is_base_document' => true,
                 'requires_year' => false,
             ],
+            /*
+             * I documenti del CICLO DI UNA SPESA.
+             *
+             * Dal brief sulla rendicontazione (§2.1). Nessuno di questi ha una
+             * scadenza: sono prove di fatti avvenuti in una data, e una
+             * «scadenza» su una contabile di bonifico non vorrebbe dire niente
+             * — il bonifico è stato eseguito, e quello resta vero.
+             */
+            [
+                'code' => 'accettazione_preventivo',
+                'name' => 'Accettazione del preventivo',
+                'description' => 'Preventivo controfirmato o lettera di accettazione. È il documento '
+                    .'che dimostra l\'impegno di spesa, e la sua data deve essere successiva alla '
+                    .'domanda: il preventivo da solo può essere datato prima.',
+                'default_validity_days' => null,
+                'expiry_source' => DocumentType::EXPIRY_NONE,
+                'is_base_document' => false,
+                'requires_year' => false,
+            ],
+            [
+                'code' => 'conferma_ordine',
+                'name' => 'Conferma d\'ordine',
+                'description' => 'In alternativa al contratto o al preventivo accettato.',
+                'default_validity_days' => null,
+                'expiry_source' => DocumentType::EXPIRY_NONE,
+                'is_base_document' => false,
+                'requires_year' => false,
+            ],
+            [
+                'code' => 'ddt',
+                'name' => 'DDT (documento di trasporto)',
+                'description' => 'Prova della consegna. Richiesto per i beni fisici, non per '
+                    .'servizi e software.',
+                'default_validity_days' => null,
+                'expiry_source' => DocumentType::EXPIRY_NONE,
+                'is_base_document' => false,
+                'requires_year' => false,
+            ],
+            [
+                'code' => 'fattura_accompagnatoria',
+                'name' => 'Fattura accompagnatoria',
+                'description' => 'Vale anche come documento di trasporto: sostituisce il DDT, '
+                    .'non si aggiunge.',
+                'default_validity_days' => null,
+                'expiry_source' => DocumentType::EXPIRY_NONE,
+                'is_base_document' => false,
+                'requires_year' => false,
+            ],
+            [
+                'code' => 'contabile_bonifico',
+                'name' => 'Contabile del bonifico',
+                'description' => 'Prova del pagamento ESEGUITO, con CRO/TRN. Una disposizione '
+                    .'inserita e non ancora eseguita non vale come prova.',
+                'default_validity_days' => null,
+                'expiry_source' => DocumentType::EXPIRY_NONE,
+                'is_base_document' => false,
+                'requires_year' => false,
+            ],
+            [
+                'code' => 'estratto_conto',
+                'name' => 'Estratto conto',
+                'description' => 'Estratto conto UFFICIALE della banca, non una lista movimenti, '
+                    .'con il movimento della pratica evidenziato e gli altri oscurati. '
+                    .'Documento sensibile: accesso limitato e download registrato.',
+                'default_validity_days' => null,
+                'expiry_source' => DocumentType::EXPIRY_NONE,
+                'is_base_document' => false,
+                'requires_year' => false,
+            ],
+            [
+                'code' => 'liberatoria_fornitore',
+                'name' => 'Liberatoria del fornitore',
+                'description' => 'Dichiarazione del fornitore di aver ricevuto il pagamento. '
+                    .'Buona prassi; l\'obbligatorietà dipende dal bando.',
+                'default_validity_days' => null,
+                'expiry_source' => DocumentType::EXPIRY_NONE,
+                'is_base_document' => false,
+                'requires_year' => false,
+            ],
+            [
+                'code' => 'contratto_leasing',
+                'name' => 'Contratto di leasing',
+                'description' => 'Il piano canoni deve risultare dal contratto: se manca, '
+                    .'il ciclo non si può chiudere.',
+                'default_validity_days' => null,
+                'expiry_source' => DocumentType::EXPIRY_NONE,
+                'is_base_document' => false,
+                'requires_year' => false,
+            ],
+            [
+                'code' => 'piano_rate',
+                'name' => 'Piano rate',
+                'description' => 'Numero, data e importo dei canoni.',
+                'default_validity_days' => null,
+                'expiry_source' => DocumentType::EXPIRY_NONE,
+                'is_base_document' => false,
+                'requires_year' => false,
+            ],
             [
                 'code' => 'altro',
                 'name' => 'Altro documento',

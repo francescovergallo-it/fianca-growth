@@ -32,6 +32,7 @@ use Illuminate\Support\Collection;
  * @property int $id
  * @property string $tenant_id
  * @property int $grant_application_id
+ * @property int|null $procurement_id
  * @property int|null $grant_expense_category_id
  * @property int|null $investment_plan_item_id
  * @property int|null $supplier_id
@@ -96,6 +97,18 @@ class Expense extends Model
     protected $fillable = [
         'tenant_id',
         'grant_application_id',
+
+        /*
+         * L'acquisto a cui la fattura appartiene.
+         *
+         * Nullable: le fatture esistenti non hanno un acquisto, e crearne uno
+         * finto per ognuna avrebbe inventato acquisti che nessuno ha
+         * registrato. Ma deve stare fra i campi assegnabili, altrimenti il
+         * collegamento viene scartato in silenzio e ogni acquisto risulta
+         * senza fatture.
+         */
+        'procurement_id',
+
         'grant_expense_category_id',
         'investment_plan_item_id',
         'supplier_id',
@@ -148,6 +161,12 @@ class Expense extends Model
             'confirmed_at' => 'datetime',
             'size_bytes' => 'integer',
         ];
+    }
+
+    /** @return BelongsTo<Procurement, $this> */
+    public function procurement(): BelongsTo
+    {
+        return $this->belongsTo(Procurement::class);
     }
 
     /** @return BelongsTo<GrantApplication, $this> */

@@ -37,6 +37,7 @@ use Illuminate\Support\Collection;
  * @property array<int, string>|null $aid_forms
  * @property string|null $cumulation_notes
  * @property int|null $retention_months
+ * @property string $partial_payment_reporting
  * @property Carbon|null $window_opens_at
  * @property Carbon|null $window_closes_at
  * @property GrantProgramStatus $status
@@ -78,6 +79,16 @@ class GrantProgram extends Model
         'aid_forms',
         'cumulation_notes',
         'retention_months',
+
+        /*
+         * Quanta parte di una spesa pagata a meta' e' rendicontabile.
+         *
+         * Fra gli assegnabili perche' altrimenti l'aggiornamento si perde in
+         * silenzio e il bando resta sul default `none`: si rendiconterebbe
+         * zero su spese che il bando ammette pro quota, e nessuno capirebbe
+         * perche'.
+         */
+        'partial_payment_reporting',
         'window_opens_at',
         'window_closes_at',
         'status',
