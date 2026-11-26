@@ -44,6 +44,8 @@ use Illuminate\Support\Collection;
  * @property bool|null $requires_cup_in_payment_reason
  * @property bool|null $requires_invoice_in_payment_reason
  * @property int|null $integration_response_days
+ * @property bool|null $requires_supplier_release
+ * @property string|null $supplier_release_template
  * @property Carbon|null $window_opens_at
  * @property Carbon|null $window_closes_at
  * @property GrantProgramStatus $status
@@ -125,6 +127,17 @@ class GrantProgram extends Model
          * organizzare il lavoro su una data che l'ente non riconosce.
          */
         'integration_response_days',
+
+        /*
+         * La liberatoria del fornitore e' obbligatoria su questo bando?
+         *
+         * NULLABLE: nullo significa «nessuno l'ha letto nell'Avviso», e la
+         * liberatoria resta consigliata senza bloccare. Un `true` predefinito
+         * bloccherebbe acquisti che il bando considera a posto; un `false`
+         * affermerebbe che non serve, su una regola non verificata.
+         */
+        'requires_supplier_release',
+        'supplier_release_template',
         'window_opens_at',
         'window_closes_at',
         'status',
@@ -154,6 +167,7 @@ class GrantProgram extends Model
             'requires_cup_in_payment_reason' => 'boolean',
             'requires_invoice_in_payment_reason' => 'boolean',
             'integration_response_days' => 'integer',
+            'requires_supplier_release' => 'boolean',
             'aid_forms' => 'array',
             'status' => GrantProgramStatus::class,
             'eligible_company_sizes' => 'array',

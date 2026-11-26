@@ -623,6 +623,117 @@ ritardo non suo lo manda a cercare una cosa che non ha.
 
 ---
 
+# Gli output: riepilogo per l'ente e liberatorie
+
+> Ottava fase del brief (§9).
+
+## Nel riepilogo entrano solo gli acquisti completi
+
+Gli altri vanno in un **foglio separato**, con il motivo per cui non ci sono.
+
+Non tutti insieme con una colonna «stato»: un riepilogo che contiene righe non
+rendicontabili è un riepilogo che l'ente **scarta**, e lo scarto arriva su tutta
+la rendicontazione, non su quella riga. Il foglio separato dice la stessa cosa
+senza metterla nel documento che si invia.
+
+### Il motivo, non lo stato
+
+«Documentazione in corso» non dice che fare. «Restano 470.000 € da fatturare»
+sì. Il foglio «Da completare» serve a **chiudere** i dossier, non a contarli:
+senza il motivo sarebbe un elenco da riaprire uno per uno.
+
+### Una riga per fattura, non per acquisto
+
+L'ente chiede il dettaglio dei documenti: un acquisto con acconto e saldo sono
+due fatture e due bonifici, e accorparli su una riga nasconderebbe proprio i
+numeri che l'ente confronta con i propri.
+
+Le date e i CRO di **tutti** i bonifici della fattura, separati: una fattura
+pagata in tre volte ha tre riferimenti, e scriverne uno solo renderebbe il resto
+non verificabile.
+
+### L'anteprima, prima di generare
+
+Dice quanti acquisti restano fuori **e quanto valgono in euro**: è il numero che
+fa decidere se inviare adesso o aspettare. Due acquisti fuori su venti non sono
+un problema; due acquisti fuori che valgono metà dell'investimento sì.
+
+### «Rendicontato» si marca dopo l'invio
+
+Un foglio generato e non inviato non ha rendicontato niente: marcarlo
+renderebbe quegli acquisti non più disponibili per il riepilogo vero.
+
+## La liberatoria del fornitore
+
+### Due documenti, e non si confondono
+
+Il **facsimile** lo manda lo studio; la **liberatoria firmata** torna dal
+fornitore. Se il documento che arriva è lo stesso che abbiamo mandato, il
+servizio lo rifiuta: il dossier risulterebbe completo con un documento scritto
+da noi.
+
+### Il facsimile dichiara che cosa manca
+
+Un facsimile con i campi vuoti è peggio di nessun facsimile: il fornitore lo
+firma così com'è, e la liberatoria torna con «importo ______» — che non dimostra
+niente e va rifatta.
+
+Manca il fornitore? Non c'è nessuna fattura? Le fatture non hanno pagamenti
+registrati — e la liberatoria dichiara di aver **incassato**? Si dice prima.
+
+### Il link di caricamento monouso
+
+Il fornitore non è un utente della piattaforma e non deve diventarlo: un'utenza
+in più è una cosa da creare, disattivare e ricordare, per una persona che carica
+un file una volta nella vita.
+
+Il token apre **una sola pagina** — quel caricamento — e **non** mostra la
+pratica, né l'importo del contributo, né gli altri documenti: il fornitore ha
+diritto di sapere che gli si chiede una liberatoria su una sua fattura, non
+quanto l'impresa prende di agevolazione.
+
+**Si chiude al primo uso.** Un link che resta valido dopo l'uso gira nelle email
+del fornitore per mesi, e un indirizzo email non è un posto sicuro. Un link
+nuovo riapre il caricamento, per il caso «il fornitore ha caricato il file
+sbagliato»: senza, il secondo link resterebbe chiuso dall'uso del primo e
+nessuno capirebbe perché.
+
+**Il motivo per cui un link non funziona si dice.** «Pagina non trovata»
+manderebbe il fornitore a scrivere all'impresa, che scrive allo studio, che
+rigenera il link: tre casi distinti — non generato, già usato, scaduto — e
+dirlo risparmia due passaggi.
+
+### L'obbligatorietà ha tre esiti
+
+| Valore sul bando | Effetto |
+|---|---|
+| `true` | il bando la pretende |
+| `false` | non la pretende, resta buona prassi |
+| **`null`** | nessuno ha letto l'Avviso: consigliata, **non blocca** |
+
+Un `true` predefinito bloccherebbe il completamento di acquisti che il bando
+considera a posto; un `false` affermerebbe che non serve, su una regola non
+verificata.
+
+## Che cosa manca di questa fase
+
+**Il facsimile in DOCX con i segnaposto.** Il brief chiede un modello DOCX; il
+servizio prepara i **dati** e il testo del modello per bando, e la generazione
+passerebbe dal servizio documenti con la carta intestata, che produce PDF.
+Generare DOCX richiede una dipendenza nuova (PhpWord), e l'installazione in
+questa sessione è stata negata: serve il via libera.
+
+**L'invio email al fornitore** usa l'infrastruttura di notifica esistente e non
+è ancora cucito: il servizio registra `sent_at` e l'indirizzo, la pagina e il
+mittente restano da fare. [CHIEDERE] chi spedisce, lo studio o l'impresa.
+
+**Le colonne configurabili per bando** (§9.1): finché non c'è un modello
+regionale vero da seguire, un sistema di colonne configurabili resterebbe una
+configurazione vuota con l'aria di una funzione. Le colonne attuali sono quelle
+minime elencate nella riunione.
+
+---
+
 ## Cosa resta
 
 **L'interfaccia del dossier** (vista affiancata progetto ↔ contratto ↔ fatture
@@ -740,3 +851,21 @@ prodotto una tabella vuota con l'aria di una funzione.
 | «fornito senza documento» si distingue | in un controllo l'uno si dimostra e l'altro no |
 | al cliente si scrive solo se manca qualcosa di suo | un sollecito non suo lo manda a cercare una cosa che non ha |
 | le soglie sono 10/5/2 giorni | un preavviso di 30 su un termine di 15 non arriverebbe mai |
+
+`tests/Feature/Grants/RegionalSummaryTest.php` (16 test).
+
+| Proprietà | Perché è lei a essere difesa |
+|---|---|
+| **nel riepilogo entrano solo i completi**, e il foglio si apre per verificarlo | un riepilogo con righe non rendicontabili lo scarta l'ente, e lo scarto arriva su tutta la rendicontazione |
+| il foglio «Da completare» dice **470.000 € da fatturare**, non «documentazione in corso» | serve a chiudere i dossier, non a contarli |
+| senza acquisti fuori il foglio lo dice | un foglio vuoto fa pensare a un errore |
+| l'anteprima dice quanto resta fuori **in euro** | due acquisti fuori che valgono metà dell'investimento non sono come due su venti |
+| «rendicontato» si marca **dopo l'invio** | un foglio generato e non inviato non ha rendicontato niente |
+| il **facsimile non diventa la liberatoria** | il dossier risulterebbe completo con un documento scritto da noi |
+| il facsimile dichiara che cosa manca | con i campi vuoti il fornitore firma «importo ______» |
+| il link si chiude al primo uso | resterebbe valido nelle email del fornitore per mesi |
+| un link nuovo riapre il caricamento | per il file sbagliato: senza, nessuno capirebbe perché è chiuso |
+| il motivo per cui un link non va si dice | «pagina non trovata» costa due passaggi di telefonate |
+| non si verifica una liberatoria che non è arrivata | «verificata» su niente |
+| il rifiuto pretende il motivo | il fornitore rimanderebbe lo stesso file |
+| l'obbligatorietà ha **tre** esiti | `null` è «nessuno ha letto l'Avviso», e non blocca |

@@ -13,6 +13,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 /**
  * Un acquisto: tutti i documenti della stessa spesa, nel loro ordine.
@@ -94,6 +95,12 @@ class Procurement extends Model
     public function documents(): HasMany
     {
         return $this->hasMany(ProcurementDocument::class);
+    }
+
+    /** @return HasOne<SupplierRelease, $this> */
+    public function supplierRelease(): HasOne
+    {
+        return $this->hasOne(SupplierRelease::class);
     }
 
     /** @return HasMany<LeaseInstalment, $this> */
