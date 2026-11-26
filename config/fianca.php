@@ -212,6 +212,32 @@ return [
     | In nessun caso una proposta vale da sola: l'abbinamento diventa valido
     | solo con la conferma di una persona.
     */
+    /*
+    |--------------------------------------------------------------------------
+    | Modulo deleghe, firme e timbri — BLOCCATO
+    |--------------------------------------------------------------------------
+    |
+    | Nella riunione del 26/11/2026 e' emersa l'ipotesi di caricare in
+    | piattaforma firma e timbro del cliente. La consulente ha segnalato i
+    | rischi, ed e' stato deciso di SENTIRE UN LEGALE e di predisporre un
+    | mandato per l'uso di timbro, firma e firma digitale.
+    |
+    | Finche' il parere non arriva, esiste solo il REGISTRO delle deleghe: non
+    | c'e' nessuna tabella per immagini di firma o timbro, e nessun modo di
+    | applicarle a un documento.
+    |
+    | Questo interruttore accende la pagina del registro. Resta SPENTO per
+    | impostazione predefinita: una pagina «Deleghe e mandati» visibile
+    | suggerisce che la piattaforma gestisca le firme, e qualcuno ci caricherebbe
+    | un timbro aspettandosi che serva a qualcosa.
+    |
+    | NON va acceso per abilitare l'uso di firme: quell'uso non esiste, e
+    | quando esistera' avra' le sue regole - permesso dedicato, cifratura a
+    | riposo, nessuna applicazione automatica, nessuna credenziale di firma
+    | conservata. Vedi la migrazione del registro e docs/RENDICONTAZIONE.md.
+    */
+    'signature_module_enabled' => (bool) env('FIANCA_SIGNATURE_MODULE_ENABLED', false),
+
     'classification' => [
         'client_classification_enabled' => (bool) env('FIANCA_CLIENT_CLASSIFICATION_ENABLED', false),
         'low_confidence_below' => (float) env('FIANCA_CLASSIFICATION_LOW_CONFIDENCE', 70),

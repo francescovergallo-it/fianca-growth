@@ -734,6 +734,112 @@ minime elencate nella riunione.
 
 ---
 
+# Deleghe, firme e timbri — MODULO BLOCCATO
+
+> Nona fase del brief (§10). Il brief la dichiara **bloccata fino al parere
+> legale**, e questa fase costruisce **solo** le tre cose che autorizza.
+
+## Perché è bloccata
+
+Nella riunione è emersa l'ipotesi di caricare in piattaforma **firma e timbro**
+del cliente. La consulente ha segnalato i rischi, ed è stato deciso di sentire
+un legale e di predisporre un mandato per l'uso di timbro, firma e firma
+digitale, con la parte sul trattamento dei dati personali.
+
+**L'uso di firme e timbri non si implementa** finché Francesco non conferma per
+iscritto che il parere legale è arrivato e quali usi autorizza.
+
+## Cosa c'è, e cosa non c'è
+
+C'è il **registro delle deleghe** — chi autorizza chi, a fare cosa, entro quali
+limiti, con quale documento firmato e fino a quando. Serve adesso: i mandati
+esistono già su carta, e averli in un posto solo con le loro scadenze è utile a
+prescindere dal parere.
+
+**Non c'è nessuna tabella per immagini di firma o timbro**, e nessun modo di
+applicarle a un documento. C'è un test che lo verifica: se un giorno qualcuno
+aggiungesse una tabella `signatures` o `stamps`, quel test fallirebbe — e la
+discussione si riaprirebbe **prima** del codice, invece che dopo.
+
+L'interruttore `FIANCA_SIGNATURE_MODULE_ENABLED` accende solo la pagina del
+registro, e resta **spento**: una pagina «Deleghe e mandati» visibile suggerisce
+che la piattaforma gestisca le firme, e qualcuno ci caricherebbe un timbro
+aspettandosi che serva a qualcosa. Il parere legale arriverebbe su una funzione
+già in uso.
+
+### Non si chiama `mandates`
+
+`mandates` esiste già ed è un'altra cosa: il **mandato professionale**, cioè
+l'incarico con cui lo studio viene pagato. Il registro delle deleghe si chiama
+`delegations` — dare lo stesso nome a due cose diverse sarebbe il modo di
+cercare un giorno le condizioni economiche in mezzo alle procure.
+
+## Le regole di sicurezza, scritte perché non si perdano
+
+Nessuna è implementabile oggi — la funzione non c'è — ma stanno nella
+migrazione e qui, perché il giorno in cui si implementa non vengano riscoperte
+da zero:
+
+1. dopo il caricamento, i dati di firma e timbro **non sono più visibili né
+   scaricabili dal cliente**, e sono accessibili solo al personale interno con
+   un **permesso dedicato** — non a tutti gli editor;
+2. immagini **cifrate a riposo**, mai servite da URL pubblici, **mai inviate
+   all'AI**;
+3. **nessuna applicazione automatica**: ogni uso su un documento è un'azione
+   esplicita, con conferma, registrata (chi, quando, su quale documento, in base
+   a quale mandato);
+4. la piattaforma **non conserva mai** PIN, OTP, password o credenziali di firma
+   digitale o remota. La firma digitale resta nelle mani del titolare.
+
+**[CHIEDERE al legale]** se l'impresa debba poter vedere almeno il *registro
+degli utilizzi*, anche se non vede più l'immagine.
+
+## Una delega in vigore pretende tre cose
+
+Non revocata, **documentata** da un atto firmato, e dentro le date.
+Accontentarsi di due su tre è il modo di usare una delega scaduta perché «il
+documento c'è».
+
+Senza documento firmato è un **appunto**: agire su di essa significherebbe
+agire su un'autorizzazione che esiste solo nel database.
+
+E il motivo per cui non è utilizzabile si **dice**: «revocata il 3 marzo» si
+risolve con una delega nuova, «manca il mandato firmato» caricandolo, «scade fra
+due giorni» prima che sia tardi. Un booleano non basta a chi deve rimediare.
+
+I **limiti** restano testo e non caselle: un mandato è un documento scritto, e
+ridurlo a opzioni selezionate farebbe perdere le condizioni — «previa
+autorizzazione scritta per ogni invio» — che sono la parte che conta.
+
+## I documenti firmati digitalmente
+
+Si riconoscono: **CAdES** (`.p7m`, sbustato con OpenSSL) e **PAdES** (il PDF
+firmato, riconosciuto dalla struttura).
+
+### Dice «firmato da X», non «firma valida»
+
+«Firma valida» è un'affermazione legale: una verifica vera richiede la catena
+dei certificati, le liste di revoca, il controllo temporale. Produrla da
+un'ispezione del file significherebbe dichiarare valido anche un certificato
+**revocato o scaduto**.
+
+Le date che si leggono sono quelle del **certificato**, non della firma: un
+certificato valido oggi non dice che lo fosse al momento della firma, e
+chiamarla «data della firma» sarebbe un'affermazione falsa su un documento che
+potrebbe essere di tre anni fa.
+
+### «Non si può dire» non è «non firmato»
+
+Senza OpenSSL, su un file illeggibile, su una busta malformata: la risposta è
+`null`, non `false`. Dire che un documento firmato non lo è farebbe **rifiutare
+un documento valido**, e chi chiama deve poter distinguere «non firmato» da «non
+si è potuto guardare» — nel secondo caso qualcuno deve aprirlo.
+
+E «non firmato» **non è un difetto**: la maggior parte dei documenti non deve
+essere firmata, e dirlo come un problema produrrebbe un avviso su ogni fattura.
+
+---
+
 ## Cosa resta
 
 **L'interfaccia del dossier** (vista affiancata progetto ↔ contratto ↔ fatture
@@ -869,3 +975,18 @@ prodotto una tabella vuota con l'aria di una funzione.
 | non si verifica una liberatoria che non è arrivata | «verificata» su niente |
 | il rifiuto pretende il motivo | il fornitore rimanderebbe lo stesso file |
 | l'obbligatorietà ha **tre** esiti | `null` è «nessuno ha letto l'Avviso», e non blocca |
+
+`tests/Feature/Documents/DelegationAndSignatureTest.php` (17 test).
+
+| Proprietà | Perché è lei a essere difesa |
+|---|---|
+| **non esiste nessuna tabella per firme o timbri** | se esistesse, qualcuno ci caricherebbe un'immagine e il parere legale arriverebbe su una funzione in uso |
+| l'interruttore del modulo è **spento** | una pagina visibile suggerisce che la piattaforma gestisca le firme |
+| il registro non si chiama come il mandato professionale | si cercherebbero le condizioni economiche fra le procure |
+| una delega in vigore pretende **tre** condizioni | due su tre è il modo di usare una delega scaduta perché «il documento c'è» |
+| senza documento firmato è un appunto | si agirebbe su un'autorizzazione che esiste solo nel database |
+| il motivo si **dice** (revocata il…, scaduta il…, manca il mandato) | un booleano non basta a chi deve rimediare |
+| i limiti restano testo | ridurli a caselle perde «previa autorizzazione scritta» |
+| l'ispezione dice «firmato da X», **non** «firma valida» | dichiarerebbe valido anche un certificato revocato |
+| un file illeggibile non si dichiara «non firmato» | rifiuterebbe un documento valido |
+| «non firmato» non è un difetto | produrrebbe un avviso su ogni fattura |
