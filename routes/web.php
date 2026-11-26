@@ -27,6 +27,7 @@ use App\Http\Controllers\DigitalChannelController;
 use App\Http\Controllers\DocumentRequestController;
 use App\Http\Controllers\ExpenseChapterController;
 use App\Http\Controllers\ExpenseController;
+use App\Http\Controllers\ExpenseTaxonomyController;
 use App\Http\Controllers\GoogleWorkspaceController;
 use App\Http\Controllers\GrantApplicationController;
 use App\Http\Controllers\GrantDashboardController;
@@ -391,6 +392,44 @@ Route::middleware('auth')->group(function () {
     | Due rotte per creare: una annidata sul bando, una senza, per i modelli
     | generici dello studio. Lo stesso metodo riceve il bando o null.
     */
+    /*
+    |--------------------------------------------------------------------------
+    | Censimento delle spese: tassonomia comune e ammissibilita' per bando
+    |--------------------------------------------------------------------------
+    |
+    | Lo consulta tutto il personale, lo SCRIVE l'amministrazione: una
+    | sottocategoria classificata male o un'ammissibilita' sbagliata non si
+    | vede subito, si vede in rendicontazione su tutte le pratiche collegate
+    | insieme. Il permesso lo applica il controller con le Gate del catalogo
+    | bandi, per la stessa ragione e con la stessa regola.
+    */
+    Route::middleware('role:staff')->group(function () {
+        Route::get('/censimento-spese', [ExpenseTaxonomyController::class, 'index'])
+            ->name('taxonomy.index');
+        Route::get('/censimento-spese/cerca', [ExpenseTaxonomyController::class, 'search'])
+            ->name('taxonomy.search');
+        Route::get('/censimento-spese/foglio', [ExpenseTaxonomyController::class, 'exportSheet'])
+            ->name('taxonomy.sheet.export');
+        Route::post('/censimento-spese/foglio', [ExpenseTaxonomyController::class, 'importSheet'])
+            ->name('taxonomy.sheet.import');
+        Route::post('/censimento-spese/categorie', [ExpenseTaxonomyController::class, 'storeCategory'])
+            ->name('taxonomy.categories.store');
+        Route::post(
+            '/censimento-spese/categorie/{category}/sottocategorie',
+            [ExpenseTaxonomyController::class, 'storeSubcategory']
+        )->name('taxonomy.subcategories.store');
+        Route::delete(
+            '/censimento-spese/sottocategorie/{subcategory}',
+            [ExpenseTaxonomyController::class, 'destroySubcategory']
+        )->name('taxonomy.subcategories.destroy');
+        Route::post('/censimento-spese/unisci', [ExpenseTaxonomyController::class, 'merge'])
+            ->name('taxonomy.merge');
+        Route::post('/censimento-spese/ammissibilita', [ExpenseTaxonomyController::class, 'setEligibility'])
+            ->name('taxonomy.eligibility.store');
+        Route::post('/censimento-spese/valida', [ExpenseTaxonomyController::class, 'validateRow'])
+            ->name('taxonomy.validate');
+    });
+
     Route::middleware('role:staff')->group(function () {
         Route::get('/modelli-attivita', [WorkItemTemplateController::class, 'index'])
             ->name('work-item-templates.index');
