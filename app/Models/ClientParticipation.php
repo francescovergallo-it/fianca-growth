@@ -36,7 +36,11 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property int $owner_client_id
  * @property int|null $participated_client_id
  * @property string $participated_name
+ * @property string $direction
  * @property float $ownership_percent
+ * @property float|null $voting_percent
+ * @property bool $is_public_entity
+ * @property string|null $investor_exception
  * @property string|null $relation_type
  * @property bool|null $has_control
  */
@@ -64,9 +68,38 @@ class ClientParticipation extends Model
         'collegata' => 'Collegata',
     ];
 
+    /** Il nostro cliente possiede l'altra impresa. */
+    public const DIRECTION_OUT = 'out';
+
+    /** L'altra impresa possiede il nostro cliente. */
+    public const DIRECTION_IN = 'in';
+
+    /**
+     * Gli investitori che fino al 50% NON rendono associata l'impresa.
+     *
+     * Allegato I Reg. (UE) 651/2014 art. 3 par. 2, secondo comma. Quale
+     * eccezione si applica va scritto e non dedotto: i limiti sono diversi
+     * (il business angel ha un tetto di 1.250.000 euro) e fra un anno nessuno
+     * ricorda perché quel 30% non contava.
+     *
+     * @var array<string, string>
+     */
+    public const INVESTOR_EXCEPTIONS = [
+        'societa_pubblica_partecipazione' => 'Società pubblica di partecipazione',
+        'venture_capital' => 'Società di venture capital',
+        'business_angel' => 'Business angel (entro 1.250.000 €)',
+        'universita_ricerca' => 'Università o centro di ricerca senza scopo di lucro',
+        'investitore_istituzionale' => 'Investitore istituzionale',
+        'ente_locale_piccolo' => 'Ente locale con bilancio sotto 10 mln e meno di 5.000 abitanti',
+    ];
+
     protected $fillable = [
         'tenant_id',
         'owner_client_id',
+        'direction',
+        'voting_percent',
+        'is_public_entity',
+        'investor_exception',
         'participated_client_id',
         'participated_name',
         'participated_vat_number',
@@ -84,8 +117,50 @@ class ClientParticipation extends Model
     {
         return [
             'ownership_percent' => 'float',
+            'voting_percent' => 'float',
             'has_control' => 'boolean',
+            'is_public_entity' => 'boolean',
         ];
+    }
+
+    /**
+     * La percentuale che conta: la più alta fra capitale e diritti di voto.
+     *
+     * Allegato I Reg. (UE) 651/2014 art. 3 par. 2: non coincidono, e una quota
+     * del 20% con voto maggiorato può dare il controllo. Guardando il solo
+     * capitale quel caso risulterebbe «ininfluente».
+     *
+     * I voti nulli NON si assumono uguali alle quote: si usa il capitale e la
+     * pagina dice che i voti non sono dichiarati. Assumerli avrebbe prodotto
+     * una classificazione che sembra verificata.
+     */
+    public function effectivePercent(): float
+    {
+        return max(
+            (float) $this->ownership_percent,
+            (float) ($this->voting_percent ?? 0)
+        );
+    }
+
+    public function isIncoming(): bool
+    {
+        return $this->direction === self::DIRECTION_IN;
+    }
+
+    /**
+     * L'investitore è fra quelli che non fanno scattare l'associazione?
+     */
+    public function isExcludedInvestor(): bool
+    {
+        return $this->investor_exception !== null
+            && array_key_exists($this->investor_exception, self::INVESTOR_EXCEPTIONS);
+    }
+
+    public function investorExceptionLabel(): ?string
+    {
+        return $this->investor_exception === null
+            ? null
+            : (self::INVESTOR_EXCEPTIONS[$this->investor_exception] ?? $this->investor_exception);
     }
 
     /**

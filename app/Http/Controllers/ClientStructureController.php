@@ -67,12 +67,21 @@ class ClientStructureController extends Controller
      */
     private function normalizePercent(Request $request): void
     {
-        $valore = $request->input('ownership_percent');
+        /*
+         * Anche i diritti di voto, non solo le quote.
+         *
+         * Si scrive «51,5%» come si scrive in italiano: senza la
+         * normalizzazione la validazione `numeric` rifiuta la virgola, e il
+         * messaggio parla di un numero non valido su un numero scritto bene.
+         */
+        foreach (['ownership_percent', 'voting_percent'] as $campo) {
+            $valore = $request->input($campo);
 
-        if (is_string($valore) && $valore !== '') {
-            $request->merge([
-                'ownership_percent' => str_replace([' ', '%', ','], ['', '', '.'], $valore),
-            ]);
+            if (is_string($valore) && $valore !== '') {
+                $request->merge([
+                    $campo => str_replace([' ', '%', ','], ['', '', '.'], $valore),
+                ]);
+            }
         }
     }
 
@@ -149,12 +158,40 @@ class ClientStructureController extends Controller
              * studio non esisterebbe comunque per questa richiesta.
              */
             'participated_client_id' => ['nullable', 'integer', 'exists:clients,id'],
+
+            /*
+             * Il verso della partecipazione.
+             *
+             * `in` = l'altra impresa possiede il nostro cliente, ed è il caso
+             * che prima non si poteva registrare: senza, un cliente
+             * controllato da una grande impresa risultava autonomo, restava
+             * micro e la domanda cadeva in istruttoria.
+             */
+            'direction' => [
+                'nullable',
+                Rule::in([ClientParticipation::DIRECTION_OUT, ClientParticipation::DIRECTION_IN]),
+            ],
+
             'ownership_percent' => ['required', 'numeric', 'min:0', 'max:100'],
+
+            // I diritti di voto, quando differiscono dalle quote: conta la
+            // percentuale più alta fra i due.
+            'voting_percent' => ['nullable', 'numeric', 'min:0', 'max:100'],
+
             'relation_type' => [
                 'nullable',
                 Rule::in(array_keys(ClientParticipation::RELATION_TYPES)),
             ],
             'has_control' => ['nullable', 'boolean'],
+
+            // Dal 25% in mano a enti pubblici l'impresa non è PMI, fuori da
+            // qualunque formula sulle soglie.
+            'is_public_entity' => ['nullable', 'boolean'],
+
+            'investor_exception' => [
+                'nullable',
+                Rule::in(array_keys(ClientParticipation::INVESTOR_EXCEPTIONS)),
+            ],
             'source' => ['nullable', 'string', 'max:24'],
             'source_document_id' => [
                 'nullable',

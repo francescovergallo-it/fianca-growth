@@ -156,6 +156,25 @@ class CompanyStructureService
             'participated_name' => trim((string) $data['participated_name']),
             'participated_vat_number' => $this->upperOrNull($data['participated_vat_number'] ?? null),
             'ownership_percent' => $this->toPercent($data['ownership_percent'] ?? null) ?? 0.0,
+
+            /*
+             * Il verso, i voti, l'ente pubblico e l'investitore escluso.
+             *
+             * Sono i quattro dati che servono ad aggregare associate e
+             * collegate. `direction` cade su «out» perché è il verso di tutte
+             * le righe scritte prima che il campo esistesse: erano le sole
+             * registrabili.
+             *
+             * `voting_percent` resta NULLO quando non è dichiarato: non si
+             * assume che i voti seguano le quote. Spesso è vero, non sempre, e
+             * assumerlo farebbe sembrare verificata una classificazione che
+             * non lo è.
+             */
+            'direction' => $data['direction'] ?? ClientParticipation::DIRECTION_OUT,
+            'voting_percent' => $this->toPercent($data['voting_percent'] ?? null),
+            'is_public_entity' => (bool) ($data['is_public_entity'] ?? false),
+            'investor_exception' => $data['investor_exception'] ?? null,
+
             'relation_type' => $data['relation_type'] ?? null,
             'has_control' => array_key_exists('has_control', $data) && $data['has_control'] !== null
                 ? (bool) $data['has_control']
@@ -230,6 +249,15 @@ class CompanyStructureService
                 'declared_name' => $p->participated_name,
                 'participated_vat_number' => $p->participated_vat_number,
                 'ownership_percent' => $p->ownership_percent,
+
+                // I quattro dati che servono ad aggregare.
+                'direction' => $p->direction,
+                'voting_percent' => $p->voting_percent,
+                'effective_percent' => $p->effectivePercent(),
+                'is_public_entity' => $p->is_public_entity,
+                'investor_exception' => $p->investor_exception,
+                'investor_exception_label' => $p->investorExceptionLabel(),
+
                 'relation_type' => $p->relation_type,
                 'relation_label' => $p->relationLabel(),
                 'has_control' => $p->has_control,

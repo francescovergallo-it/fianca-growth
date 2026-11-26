@@ -24,8 +24,8 @@ perché è stata trascritta.
 | Cumulo fra plafond | **mancava**: agricoltura e pesca confluiscono nel generale | **corretto** |
 | Soglie dimensionali | **confermate**; il confronto ULA era già giusto | test che lo fissano |
 | Due esercizi consecutivi | **mancava** | **corretto** |
-| Controllo pubblico ≥ 25% | **manca** | da fare (serve un dato nuovo) |
-| Aggregazione associate/collegate | **regole ottenute** | da implementare |
+| Controllo pubblico ≥ 25% | **mancava** | **corretto** |
+| Aggregazione associate/collegate | **regole ottenute** | **implementate** |
 | Validità documenti | 4 voci su 11 **corrette** | da applicare |
 | DSCR | **nessuna formula normativa**: è una scelta | **decisione dello studio** |
 | Bando di esempio MiniPIA | più voci **errate** | da correggere |
@@ -190,7 +190,7 @@ Serena: il DM 18/04/2005 non riproduce la regola, ma nei bandi in esenzione che
 richiamano l'Allegato I si applica. Test:
 `tests/Feature/Grants/CompanySizeConsolidationTest.php`.*
 
-### Aggregazione di associate e collegate: regole ottenute, da implementare
+### Aggregazione di associate e collegate: implementata il 26/11/2026
 
 **Classificazione** — si usa la percentuale **più alta** fra capitale e diritti
 di voto:
@@ -226,8 +226,12 @@ e centri di ricerca senza scopo di lucro, investitori istituzionali, enti
 locali con bilancio sotto 10 mln e meno di 5.000 abitanti.
 
 **Fuori formula**: partecipazione pubblica ≥ 25% di capitale o voti → **non è
-PMI**, qualunque siano i numeri. Oggi non implementato, e serve un dato nuovo:
-la quota in mano a enti pubblici.
+PMI**, qualunque siano i numeri. **Implementato** il 26/11/2026: il dato si
+registra sulla partecipazione (`is_public_entity`), e le eccezioni — società
+pubbliche di partecipazione, enti locali piccoli — non escludono.
+
+Come è implementata, e le cinque cose che il calcolo di proposito NON fa, in
+[STRUTTURA_SOCIETARIA.md](STRUTTURA_SOCIETARIA.md) § 6.
 
 *Fonte: Allegato I artt. 3, 4, 6; DM 18/04/2005 artt. 2-3; Guida dell'utente
 alla definizione di PMI (2020), pp. 7, 11, 16-23, 34-36. Serena non ha trovato
@@ -432,9 +436,7 @@ calcolo**. Il listino resta su `on_total`, che è il valore con cui il sistema
 
 | Cosa | Perché non è già fatto |
 |---|---|
-| Controllo pubblico ≥ 25% → non PMI | serve un dato nuovo: la quota in mano a enti pubblici |
-| Aggregazione associate e collegate | le regole ci sono (§ 2), è una fase a sé |
-| Impresa unica nel conteggio del plafond | le partecipazioni sono registrate, manca l'uso nel registro aiuti |
+| Impresa unica nel conteggio del plafond | le partecipazioni sono registrate e ora classificate, manca l'uso nel registro aiuti: il plafond si conta ancora per singolo cliente |
 | Periodo a esercizi finanziari per la pesca | oggi la finestra è mobile per tutti i settori |
 | Correzione validità dei 4 documenti | valori del seeder, da applicare anche alle righe esistenti |
 | Correzione del bando di esempio MiniPIA | dipende dalla decisione 3 e 4 |

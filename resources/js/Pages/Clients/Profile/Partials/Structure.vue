@@ -117,12 +117,34 @@ const participationForm = useForm({
     participated_name: '',
     participated_vat_number: '',
     participated_client_id: '',
+
+    // Il verso: `out` = la nostra azienda possiede l'altra, `in` = l'altra
+    // possiede la nostra. Senza il secondo caso, un cliente controllato da
+    // una grande impresa risultava autonomo e restava micro.
+    direction: 'out',
+
     ownership_percent: '',
+
+    // I voti si lasciano vuoti quando seguono le quote: vuoto significa
+    // «non dichiarato», e il sistema non li assume uguali al capitale.
+    voting_percent: '',
+
     relation_type: '',
     has_control: '',
+    is_public_entity: false,
+    investor_exception: '',
     source_document_id: '',
     notes: '',
 });
+
+const investorExceptions = {
+    societa_pubblica_partecipazione: 'Società pubblica di partecipazione',
+    venture_capital: 'Società di venture capital',
+    business_angel: 'Business angel (entro 1.250.000 €)',
+    universita_ricerca: 'Università o centro di ricerca senza scopo di lucro',
+    investitore_istituzionale: 'Investitore istituzionale',
+    ente_locale_piccolo: 'Ente locale piccolo (bilancio < 10 mln, < 5.000 abitanti)',
+};
 
 // Collegando un'azienda in anagrafica il nome si compila da sé: è il
 // collegamento che conta, il nome scritto a mano resta solo come dichiarato.
@@ -523,8 +545,9 @@ const hasIdentityProblem = computed(
                     }}
                     non collegat{{ aggregation.unlinked_count === 1 ? 'a' : 'e' }} a
                     un'anagrafica ({{ aggregation.unlinked_names.join(', ') }}): di
-                    quelle società non abbiamo i dati, quindi non entrerebbero in
-                    nessun calcolo nemmeno quando la regola sarà attiva.
+                    quelle società non abbiamo i dati, quindi il calcolo aggregato
+                    resta INCOMPLETO e la classe dimensionale continua a essere
+                    quella della singola impresa.
                 </span>
             </div>
 
@@ -664,8 +687,9 @@ const hasIdentityProblem = computed(
                             </option>
                         </select>
                         <p class="mt-1 text-xs text-gray-500">
-                            Collegandola, i suoi dati saranno disponibili al
-                            dimensionamento aggregato quando la regola sarà attiva.
+                            Collegandola, i suoi dati entrano nel dimensionamento
+                            aggregato: senza il collegamento il gruppo resta
+                            incompleto e la classe non si calcola sul gruppo.
                         </p>
                     </div>
                     <div>
@@ -688,7 +712,27 @@ const hasIdentityProblem = computed(
 
                 <div class="grid gap-3 md:grid-cols-3">
                     <div>
-                        <InputLabel for="participation_percent" value="Quota (%)" />
+                        <InputLabel for="participation_direction" value="Verso" />
+                        <select
+                            id="participation_direction"
+                            v-model="participationForm.direction"
+                            class="mt-1 block w-full rounded-md border-gray-300 text-sm shadow-sm"
+                        >
+                            <option value="out">
+                                questa azienda possiede l'altra
+                            </option>
+                            <option value="in">
+                                l'altra possiede questa azienda
+                            </option>
+                        </select>
+                        <p class="mt-1 text-xs text-gray-500">
+                            Le partecipazioni in entrata contano quanto quelle in
+                            uscita: un'azienda controllata da una grande non è una
+                            micro.
+                        </p>
+                    </div>
+                    <div>
+                        <InputLabel for="participation_percent" value="Quota di capitale (%)" />
                         <TextInput
                             id="participation_percent"
                             v-model="participationForm.ownership_percent"
@@ -700,6 +744,23 @@ const hasIdentityProblem = computed(
                             :message="participationForm.errors.ownership_percent"
                             class="mt-1"
                         />
+                    </div>
+                    <div>
+                        <InputLabel for="voting_percent" value="Diritti di voto (%)" />
+                        <TextInput
+                            id="voting_percent"
+                            v-model="participationForm.voting_percent"
+                            class="mt-1 block w-full"
+                            inputmode="decimal"
+                        />
+                        <InputError
+                            :message="participationForm.errors.voting_percent"
+                            class="mt-1"
+                        />
+                        <p class="mt-1 text-xs text-gray-500">
+                            Solo se differiscono dalle quote: conta la più alta
+                            delle due. Vuoto = non dichiarati.
+                        </p>
                     </div>
                     <div>
                         <InputLabel
@@ -730,6 +791,49 @@ const hasIdentityProblem = computed(
                         </select>
                         <p class="mt-1 text-xs text-gray-500">
                             Lo decide una persona: la percentuale da sola non basta.
+                        </p>
+                    </div>
+                </div>
+
+                <div class="grid gap-3 md:grid-cols-2">
+                    <div>
+                        <label class="flex items-start gap-2 text-sm text-gray-700">
+                            <input
+                                v-model="participationForm.is_public_entity"
+                                type="checkbox"
+                                class="mt-0.5 rounded border-gray-300 text-indigo-600 focus:ring-indigo-500"
+                            />
+                            <span>
+                                È un ente pubblico
+                                <span class="block text-xs text-gray-500">
+                                    Dal 25% in entrata l'impresa NON è una PMI,
+                                    qualunque siano i dati dimensionali.
+                                </span>
+                            </span>
+                        </label>
+                    </div>
+                    <div>
+                        <InputLabel
+                            for="investor_exception"
+                            value="Investitore escluso (facoltativo)"
+                        />
+                        <select
+                            id="investor_exception"
+                            v-model="participationForm.investor_exception"
+                            class="mt-1 block w-full rounded-md border-gray-300 text-sm shadow-sm"
+                        >
+                            <option value="">nessuna eccezione</option>
+                            <option
+                                v-for="(label, value) in investorExceptions"
+                                :key="value"
+                                :value="value"
+                            >
+                                {{ label }}
+                            </option>
+                        </select>
+                        <p class="mt-1 text-xs text-gray-500">
+                            Questi investitori, fino al 50%, non rendono associata
+                            l'impresa e non entrano nei dati di gruppo.
                         </p>
                     </div>
                 </div>

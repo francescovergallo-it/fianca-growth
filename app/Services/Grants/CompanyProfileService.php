@@ -18,11 +18,18 @@ use RuntimeException;
  *
  * Due calcoli che **non sono decisioni**.
  *
- * La **dimensione d'impresa** si calcola dai bilanci, ma imprese associate e
- * collegate vanno valutate da una persona: il calcolo non conosce la
- * compagine societaria. Per questo il risultato resta `company_size_computed`
- * e non sovrascrive il valore dichiarato in anagrafica, e resta marcato come
- * non verificato finché un operatore non lo conferma.
+ * La **dimensione d'impresa** si calcola dai bilanci e, dal 26/11/2026, sui
+ * dati di gruppo quando ci sono: le soglie si applicano ai dati aggregati con
+ * associate e collegate, non a quelli della singola impresa (Allegato I Reg.
+ * UE 651/2014 art. 6). L'aggregazione vale però **solo se completa**: se di
+ * una collegata manca il bilancio, la classe resta quella della singola
+ * impresa e lo si dichiara — un totale più basso del vero classificherebbe
+ * l'impresa troppo in basso, cioè l'errore di partenza travestito da calcolo.
+ *
+ * Il risultato resta `company_size_computed` e non sovrascrive il valore
+ * dichiarato in anagrafica, e resta marcato come non verificato finché un
+ * operatore non lo conferma: i rapporti tramite persone fisiche e le
+ * operazioni sulla proprietà il calcolo non li vede.
  *
  * Il **plafond de minimis** si calcola sul registro degli aiuti, ma il
  * registro è completo solo se qualcuno lo ha riempito. Il risultato è un
@@ -33,6 +40,8 @@ use RuntimeException;
  */
 class CompanyProfileService
 {
+    public function __construct(private readonly CompanyAggregationService $aggregation) {}
+
     /**
      * Calcola la classe dimensionale dai dati di bilancio.
      *
@@ -90,7 +99,7 @@ class CompanyProfileService
             $balanceOk = $balance !== null && $balance <= $maxBalance;
 
             if ($revenueOk || $balanceOk) {
-                return [
+                return $this->withAggregate($client, [
                     'class' => $class,
                     'year' => (int) $financial->year,
                     'reason' => sprintf(
@@ -104,12 +113,12 @@ class CompanyProfileService
                     // La regola dei due esercizi consecutivi: non cambia la
                     // classe, dice se il cambio e' consolidato.
                     'consolidation' => $this->consolidation($esercizi, $class),
-                ];
+                ]);
             }
         }
 
         // Nessuna classe PMI applicabile: grande impresa.
-        return [
+        return $this->withAggregate($client, [
             'class' => CompanySizeClass::Grande,
             'year' => (int) $financial->year,
             'reason' => sprintf(
@@ -117,7 +126,78 @@ class CompanyProfileService
                 $financial->year
             ),
             'consolidation' => $this->consolidation($esercizi, CompanySizeClass::Grande),
-        ];
+        ]);
+    }
+
+    /**
+     * Applica i dati di gruppo, quando si può.
+     *
+     * Le soglie si applicano ai dati **aggregati** con associate e collegate,
+     * non a quelli della singola impresa: una micro collegata a una grande non
+     * è micro. Ma l'aggregazione vale solo se è **completa**.
+     *
+     * Tre esiti, e la distinzione è tutto:
+     *
+     * - **nessuna partecipazione rilevante** → la classe della singola impresa
+     *   è anche quella di gruppo;
+     * - **gruppo completo** → la classe diventa quella aggregata, e si dice da
+     *   dove viene;
+     * - **gruppo incompleto** (manca un bilancio) → la classe **resta** quella
+     *   della singola impresa e lo si dichiara. Usare un totale più basso del
+     *   vero classificherebbe l'impresa troppo in basso: l'errore di partenza,
+     *   con l'aggravante di sembrare calcolato.
+     *
+     * La partecipazione pubblica ≥ 25% vince su tutto: l'impresa non è PMI
+     * qualunque siano i numeri (Allegato I art. 3 par. 4).
+     *
+     * @param  array<string, mixed>  $esito
+     * @return array<string, mixed>
+     */
+    private function withAggregate(Client $client, array $esito): array
+    {
+        $gruppo = $this->aggregation->forClient($client, $esito['year'] ?? null);
+
+        $esito['aggregate'] = $gruppo;
+
+        if ($gruppo['public_ownership']['excludes_sme'] === true) {
+            $esito['class'] = CompanySizeClass::Grande;
+            $esito['class_source'] = 'public_ownership';
+            $esito['reason'] = $gruppo['note'];
+
+            return $esito;
+        }
+
+        if ($gruppo['has_relations'] === false) {
+            $esito['class_source'] = 'single';
+
+            return $esito;
+        }
+
+        if ($gruppo['complete'] === true && $gruppo['class_on_aggregate'] !== null) {
+            $aggregata = CompanySizeClass::tryFrom((string) $gruppo['class_on_aggregate']);
+
+            if ($aggregata !== null) {
+                $esito['class_before_aggregation'] = $esito['class']->value;
+                $esito['class'] = $aggregata;
+                $esito['class_source'] = 'aggregate';
+                $esito['reason'] = sprintf(
+                    '%s Con i dati di gruppo (%s ULA, %s di fatturato, %s di attivo) la '
+                    .'classe è «%s».',
+                    $esito['reason'],
+                    rtrim(rtrim(number_format((float) $gruppo['aggregated']['employees_ula'], 2, ',', '.'), '0'), ','),
+                    number_format((float) $gruppo['aggregated']['revenue'], 0, ',', '.').' EUR',
+                    number_format((float) $gruppo['aggregated']['balance_sheet_total'], 0, ',', '.').' EUR',
+                    $aggregata->label()
+                );
+            }
+
+            return $esito;
+        }
+
+        $esito['class_source'] = 'single_incomplete_group';
+        $esito['reason'] = $esito['reason'].' '.$gruppo['note'];
+
+        return $esito;
     }
 
     /**

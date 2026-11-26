@@ -175,6 +175,84 @@ nell'ATECO.
 
 ---
 
+---
+
+## 6. Dati di gruppo: associate e collegate
+
+Dal 26/11/2026 la piattaforma **aggrega**, con le regole validate
+(`CompanyAggregationService`).
+
+### La sequenza
+
+1. per ogni partecipazione, a monte **e** a valle, si prende la percentuale
+   **più alta** fra capitale e diritti di voto;
+2. si classifica: **collegata** se c'è controllo — e tre delle quattro
+   relazioni non dipendono dalla percentuale — altrimenti **associata** se
+   ≥ 25%, altrimenti ininfluente;
+3. dati di gruppo = propri + **100%** di ogni collegata + **quota %** di ogni
+   associata di primo livello;
+4. le soglie si applicano al risultato.
+
+### Le quattro cose che mancavano nei dati
+
+| Dato | Perché serve |
+|---|---|
+| `direction` | si registrava solo cosa il cliente possiede. Senza le partecipazioni **in entrata**, un cliente controllato da una grande impresa risultava autonomo, restava micro e la domanda cadeva in istruttoria |
+| `voting_percent` | conta la percentuale più alta fra capitale e voti: una quota del 20% con voto maggiorato dà il controllo, e col solo capitale risultava «ininfluente» |
+| `is_public_entity` | dal 25% in entrata l'impresa **non è PMI**, fuori da qualunque formula |
+| `investor_exception` | fino al 50% venture capital, business angel, università e gli altri **non** rendono associata l'impresa: senza il flag un fondo al 30% gonfiava i dati di gruppo e faceva perdere l'agevolazione a chi ne ha diritto |
+
+### Quello che il calcolo non fa, e perché
+
+**L'aggregazione incompleta non classifica.** Se di una collegata manca il
+bilancio — non è un cliente della piattaforma, o non ha un esercizio
+utilizzabile dello stesso anno — il totale di gruppo è più basso del vero.
+Usarlo per classificare ricreerebbe l'errore di partenza *con l'aggravante di
+sembrare calcolato*. In quel caso: `complete: false`, l'elenco di chi manca, e
+la classe resta quella della singola impresa, dichiarata come tale.
+
+**Si aggrega sullo stesso esercizio.** Sommare il 2025 di una società al 2023
+di un'altra darebbe un totale che non esiste.
+
+**Non sovrascrive la classificazione scritta da una persona.** Quando il
+calcolo dice «ininfluente» e l'operatore ha scritto «collegata», si dicono
+**entrambe**: lui può sapere di un patto fra soci che il sistema non vede, ma
+tacere la differenza sarebbe peggio.
+
+**Non deduce i rapporti tramite persone fisiche.** Due imprese controllate
+dalla stessa persona sono collegate *se operano su mercati contigui*, e il
+criterio del DM (stessa divisione ATECO, oppure una fattura all'altra ≥ 25% del
+fatturato) richiede dati su imprese che non sono nostre. Si **segnala** la
+domanda al socio rilevante invece di inventare un collegamento.
+
+**I voti non dichiarati non si assumono uguali alle quote.** Spesso è vero, non
+sempre; e assumerlo farebbe sembrare verificata una classificazione che non lo
+è. Si usa il capitale e si dice che i voti non sono dichiarati.
+
+*Fonte: Allegato I Reg. (UE) 651/2014 artt. 3, 4, 6; DM 18/04/2005 art. 3;
+Guida dell'utente alla definizione di PMI (2020), pp. 16-23. Test:
+`tests/Feature/Grants/CompanyAggregationTest.php` (17 test).*
+
+---
+
+## 7. La regola dei due esercizi consecutivi
+
+La qualifica di PMI si acquisisce o si perde **solo** su due esercizi
+consecutivi. Il sistema guardava il solo ultimo bilancio e sbagliava in due
+direzioni: un'azienda cresciuta in un anno si presentava con l'intensità più
+bassa (ci perdeva); una appena rientrata risultava PMI quando non lo era (la
+domanda cade).
+
+La classe resta quella dell'ultimo esercizio e si dichiara il
+**consolidamento**. Non decide al posto di una persona perché l'eccezione
+conta: per fusione, acquisizione o ingresso in un gruppo il cambio è
+**immediato**, e il sistema non sa se c'è stata.
+
+*Fonte: Allegato I art. 4 par. 2-3. Test:
+`tests/Feature/Grants/CompanySizeConsolidationTest.php`.*
+
+---
+
 ## Ogni dato ha una fonte
 
 Tutte le tabelle nuove hanno `source` e `source_document_id`. Senza, fra sei
@@ -188,8 +266,7 @@ dichiarato.
 
 | Cosa | Perché non è qui |
 |---|---|
-| Calcolo dimensionale **aggregato** | soglie e regole [DA VALIDARE]: vedi `docs/VALIDAZIONE_SERENA.md` |
-| **DSCR** | formula e trattamento del leasing [DA VALIDARE] |
+| **DSCR** | formula e trattamento del leasing: nessuna norma li fissa, è una decisione dello studio — vedi `docs/VALIDAZIONE_SERENA.md` § 3 |
 | Estrazione AI dei soggetti dalla visura | la visura si legge già: resta da mappare amministratori e soci su `client_people` |
 | Interfaccia per unità locali e ATECO secondari | i campi esistono e il matching li usa; il form di modifica arriva con la scheda azienda estesa |
 
