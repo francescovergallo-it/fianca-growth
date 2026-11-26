@@ -212,7 +212,7 @@ Da rifare prima di ogni deploy: gli advisory escono continuamente.
 
 ---
 
-## 7. Backup — [pronto il codice, da fare la prova]
+## 7. Backup — [pronto il codice, prova parziale il 26/11/2026]
 
 `scripts/backup.sh` fa il dump del database e l'archivio dello storage
 privato, ruota a 30 giorni e sincronizza offsite se `BACKUP_OFFSITE_TARGET` è
@@ -236,27 +236,68 @@ Tre scelte dentro lo script che vale la pena conoscere:
   clienti *e* la chiave per leggerli dal Drive è un singolo file che
   compromette tutto. Vanno conservate a parte, in un gestore di segreti.
 
-### La prova di ripristino — [da fare]
+### La prova di ripristino — [script pronto, parte eseguita il 26/11/2026]
 
 **RPO 24 ore** (backup giornaliero: nel caso peggiore si perde una giornata).
-**RTO: ignoto finché non si prova**, e un RTO ignoto non è un RTO.
+**RTO: ancora ignoto**, e un RTO ignoto non è un RTO — vedi sotto perché.
 
-La prova da fare e documentare, una volta:
+La prova non è più una procedura a mano: è `scripts/restore-drill.sh`. Una
+prova fatta una volta a mano scade al primo cambio di schema e **nessuno se ne
+accorge**, perché il backup continua a girare e sembra tutto a posto.
 
-1. su una macchina pulita, `composer install --no-dev && npm ci && npm run build`;
-2. ripristinare il dump su un database vuoto;
-3. scompattare l'archivio dello storage;
-4. `.env` dai segreti conservati a parte, **con una `APP_KEY` identica a
-   quella di produzione** — senza, `google_workspace_token` e i segreti in
-   `app_settings` non si decifrano e il ripristino è incompleto senza
-   nessun errore;
-5. `php artisan migrate --pretend` deve dire che non c'è niente da fare;
-6. aprire una pratica, scaricare un documento del cliente, verificare che il
-   file arrivi;
-7. **misurare il tempo** e scriverlo qui.
+```bash
+./scripts/backup.sh                 # produce dump + archivio
+./scripts/restore-drill.sh          # ripristina e verifica l'ultimo backup
+```
 
-Il punto 4 è quello che fa fallire i ripristini: si scopre mesi dopo, quando
-serve.
+Cosa verifica, e perché proprio queste cose:
+
+| Verifica | Il guasto che intercetta |
+|---|---|
+| le **credenziali Google non sono nell'archivio** | un file con i dati dei clienti *e* la chiave per leggere il loro Drive compromette tutto |
+| i **backup precedenti non sono nell'archivio** | altrimenti ogni backup contiene i precedenti e raddoppia ogni giorno, finché il disco finisce — di solito la notte prima che serva |
+| il dump **si ripristina su un database vuoto** e `migrate --pretend` non ha niente da fare | un dump che si ripristina senza errori ma con uno schema vecchio: l'applicazione parte e cade al primo inserimento |
+| **i file dei documenti ci sono tutti** (`fianca:verify-restore`) | il database contiene i *percorsi*, non i documenti: un ripristino del solo database dà una piattaforma dove ogni download risponde «file non trovato», e sembra funzionare |
+| il **tempo** | senza misura l'RTO resta ignoto |
+
+Il database di prova si chiama `<DB_DATABASE>_restore_drill` e viene ricreato a
+ogni corsa: non è quello di produzione e non lo tocca.
+
+#### Cosa è stato verificato davvero, il 26/11/2026
+
+Su questa macchina, e vale la pena distinguerlo da quello che non è stato
+provato:
+
+- **l'esclusione delle credenziali funziona**, verificata sull'archivio vero e
+  non fidandosi della riga `--exclude`: 157 percorsi archiviati, zero file
+  sotto `storage/app/private/google`, zero backup precedenti. Nello storage di
+  sviluppo ci sono **tre** file di service account, quindi se l'esclusione
+  fosse rotta ogni archivio porterebbe le chiavi del Drive accanto ai dati;
+- **la frase sull'`APP_KEY` è vera**, provata cifrando con una chiave e
+  decifrando con un'altra: lancia `DecryptException — The MAC is invalid`.
+  Dettaglio che vale: **fallisce con un'eccezione**, non restituisce un valore
+  sbagliato. Il sintomo di un ripristino con la chiave errata è il pannello
+  delle impostazioni che va in errore, non dei valori plausibili e falsi;
+- **`fianca:verify-restore` non mente su un archivio vuoto**: con zero
+  documenti dichiara «non ha controllato nulla» invece di dire ok. Senza quella
+  riga la prova risulterebbe superata senza aver verificato niente, ed è
+  esattamente così che una prova di backup finisce per mentire.
+
+#### Cosa NON è stato provato, e perché
+
+**Il ripristino del database.** Su questa macchina non ci sono `mysqldump`,
+`mysql` né `sqlite3`, e il contenitore MariaDB di prova richiede Docker in
+esecuzione. Lo script si ferma dicendolo invece di proseguire: un backup
+«verificato» a metà è peggio di uno non verificato.
+
+**Il tempo**, che è il punto della prova: si misura solo quando il ripristino
+del database gira per intero. Va fatto sul server, dove i client MySQL ci sono,
+e il numero va scritto qui.
+
+**L'`APP_KEY` di produzione.** Lo script non può confrontarla: non la conosce,
+e non deve conoscerla. È il punto che fa fallire i ripristini e si scopre mesi
+dopo, quando serve — va controllato a mano aprendo il pannello delle
+impostazioni sul ripristino.
 
 ---
 
@@ -504,7 +545,7 @@ Windows). `deploy-check --production` fallisce sui controlli del punto 1.
 | 4 | Header di sicurezza e CSP | pronto |
 | 5 | HTTPS e proxy fidati | pronto |
 | 6 | Dipendenze senza vulnerabilità | pronto (fatto il 17/11/2026) |
-| 7 | Backup | script pronto · **prova di ripristino da fare** |
+| 7 | Backup | script pronto · prova **parziale** (26/11/2026): esclusione delle credenziali verificata sull'archivio vero, `fianca:verify-restore` in opera, prova dell'`APP_KEY` superata. Resta il **ripristino del database** — su questa macchina mancano i client MySQL — e quindi **l'RTO resta ignoto**. Si riesegue con `./scripts/restore-drill.sh` |
 | 8 | Pagine di errore | pronto |
 | 9 | Monitoraggio e worker | **da configurare sul server** |
 | 10 | Cache di config/rotte/viste | pronto |
