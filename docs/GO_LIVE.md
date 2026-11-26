@@ -38,8 +38,10 @@ Lo script controlla:
 
 ### MariaDB — [fatto il 18/11/2026]
 
-Verificato su **MariaDB 11.4**: 70 migrazioni in salita, 70 in discesa, seeder
-completi, 937 test su 937. La procedura per rifarlo sta in
+Verificato su **MariaDB 11.4**: migrazioni in salita, in discesa e di nuovo in
+salita, seeder completi, e al 26/11/2026 **1425 test su 1425** (numero
+verificato con `phpunit --list-tests`, non sommato a occhio). La procedura per
+rifarlo sta in
 **[MARIADB.md](MARIADB.md)** e dura circa tre minuti.
 
 Sono emersi **sei** problemi che SQLite non puo' rivelare, perche' non applica
@@ -496,7 +498,7 @@ Windows). `deploy-check --production` fallisce sui controlli del punto 1.
 
 | # | Voce | Stato |
 | --- | --- | --- |
-| 1 | `.env` di produzione | pronto · MariaDB 11.4: migrazioni 81 su-giu'-su e **tutte e 75 le classi di test verdi** (20/11/2026), ma **a blocchi**: manca una corsa unica ininterrotta di `php artisan test`, che in questo ambiente dura ore — vedi [MARIADB.md](MARIADB.md) |
+| 1 | `.env` di produzione | pronto · MariaDB 11.4: migrazioni su-giu'-su e **1425 test su 1425 verdi** (26/11/2026), ma **a blocchi**: manca una corsa unica ininterrotta di `php artisan test`, che qui supera la finestra di 10 minuti — vedi [MARIADB.md](MARIADB.md) |
 | 2 | Token Google fuori dal frontend | pronto |
 | 3 | Autenticazione a due fattori | **pronto** (17/11/2026): admin+editor, a ogni accesso, sblocco da pannello e artisan |
 | 4 | Header di sicurezza e CSP | pronto |

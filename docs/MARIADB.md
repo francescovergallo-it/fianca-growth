@@ -14,16 +14,22 @@ Riverificato il 20/11/2026: **81 migrazioni in salita, in discesa e di nuovo
 in salita**, seeder completi e rieseguibili, e **tutte e 75 le classi di test
 eseguite su MariaDB, tutte verdi**.
 
-Copertura **completa per classe**, ottenuta a blocchi: Work, Mandates,
-Security, Auth, Branding, Documents, Drive, ClientArea, Monitoring,
-Integrations, Telegram, Messaging, Ai (compresi i 48 casi dell'isolamento
-degli strumenti, divisi per metodo) e tutte le 20 classi di Grants.
+Riverificato il **26/11/2026** dopo la validazione normativa: schema ricreato
+da zero con i seeder completi e **1425 test su 1425**, zero fallimenti, in 24
+blocchi sequenziali.
+
+Il numero e' stato **verificato e non sommato a occhio**: `phpunit
+--list-tests` conta 1425 casi in totale, e la somma dei blocchi fa 1425. E' il
+controllo che distingue «tutta la base di test e' passata» da «sono passati i
+blocchi che mi sono ricordato di lanciare» - e la differenza non si vede
+guardando i risultati, perche' un blocco dimenticato non lascia traccia.
 
 Resta **una** cosa, e va detta: non e' mai stata fatta **una sola corsa
-ininterrotta** di `php artisan test` contro MariaDB. In questo ambiente dura
-ore e la finestra di esecuzione la interrompe. Prima del rilascio va fatta su
-una macchina che la possa portare a termine: una corsa unica verifica anche
-cio' che i blocchi non vedono, cioe' le interferenze fra test di aree diverse.
+ininterrotta** di `php artisan test` contro MariaDB. In questo ambiente la
+finestra di esecuzione e' di 10 minuti e la suite dura di piu'; i blocchi piu'
+pesanti ne prendono 4-7 da soli. Prima del rilascio va fatta su una macchina
+che la possa portare a termine: una corsa unica verifica anche cio' che i
+blocchi non vedono, cioe' le interferenze fra test di aree diverse.
 
 ### Un fallimento che non era del codice
 
