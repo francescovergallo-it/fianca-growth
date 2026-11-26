@@ -31,8 +31,26 @@ return [
     | Il periodo è "mobile": si guardano gli ultimi N mesi a partire da oggi,
     | non gli anni di calendario.
     |
-    | DA VALIDARE CON SERENA: massimali e durata del periodo. I valori qui
-    | sotto sono di partenza e l'interfaccia li mostra come non validati.
+    | VALIDATO il 26/11/2026 da Serena, con le fonti riportate in
+    | docs/VALIDAZIONE_SERENA.md. Due cose che la validazione ha corretto:
+    |
+    | 1. il periodo NON e' uguale per tutti. Generale, agricoltura e SIEG: tre
+    |    anni mobili contati a ritroso in giorni dalla data della NUOVA
+    |    concessione. Pesca e acquacoltura: tre ESERCIZI FINANZIARI
+    |    dell'impresa, che non e' un periodo mobile e dipende dalla data di
+    |    chiusura del bilancio. Qui sotto `period_months` resta il default per
+    |    i tre regolamenti mobili; per la pesca il calcolo a esercizi NON e'
+    |    implementato e la capienza lo dichiara.
+    |
+    | 2. gli aiuti agricoli e ittici SI SOMMANO a quelli generali entro il
+    |    tetto di 300.000 euro. Contando solo per settore, un'azienda con
+    |    50.000 agricoli e 280.000 generali risultava capiente su entrambi i
+    |    contatori e aveva sfondato il tetto combinato di 30.000. Vedi
+    |    `cumulates_into`.
+    |
+    | Fonti: Reg. (UE) 2023/2831 artt. 1, 3 par. 2-3, 5; Reg. (UE) 1408/2013
+    | art. 3 par. 2 come modificato dal Reg. (UE) 2024/3118; Reg. (UE)
+    | 717/2014 art. 3 par. 2 e 2 bis; Reg. (UE) 2023/2832 art. 3 par. 2.
     |
     */
     'de_minimis' => [
@@ -43,8 +61,35 @@ return [
         'ceilings' => [
             'general' => (float) env('FINANZA_DE_MINIMIS_CEILING_GENERAL', 300000),
             'agriculture' => (float) env('FINANZA_DE_MINIMIS_CEILING_AGRICULTURE', 50000),
+
+            /*
+             * Pesca: 40.000 perche' l'Italia ha un registro centrale
+             * nazionale. Il massimale base del regolamento e' 30.000
+             * (art. 3 par. 2); i 40.000 stanno al par. 2 bis, introdotto dal
+             * Reg. (UE) 2023/2391, per gli Stati membri che hanno il
+             * registro. Che l'Italia applichi 40.000 e' riscontrato su bandi
+             * e schede italiane, non su un atto ministeriale: resta da
+             * confermare con chi gestisce pratiche pesca.
+             */
             'fishery' => (float) env('FINANZA_DE_MINIMIS_CEILING_FISHERY', 40000),
+
             'sgei' => (float) env('FINANZA_DE_MINIMIS_CEILING_SGEI', 750000),
+        ],
+
+        /*
+         * Quali settori confluiscono in quale tetto comune.
+         *
+         * Gli aiuti agricoli e ittici consumano anche il plafond generale: il
+         * loro massimale di settore e' un sotto-limite dentro i 300.000, non
+         * un plafond parallelo. Il SIEG invece e' cumulabile per intero e non
+         * confluisce da nessuna parte.
+         *
+         * Sta in configurazione e non nel codice perche' e' una regola
+         * normativa: cambiando i regolamenti cambia qui.
+         */
+        'cumulates_into' => [
+            'agriculture' => 'general',
+            'fishery' => 'general',
         ],
 
         // Percentuale di consumo del plafond oltre la quale si genera un

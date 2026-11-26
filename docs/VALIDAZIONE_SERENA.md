@@ -1,300 +1,441 @@
-# Scheda di validazione normativa
+# Validazione normativa — esiti
 
-> Per **Serena**. Nessuno dei valori qui sotto è stato verificato su fonte
-> normativa: sono stati messi per far funzionare il sistema e sono **dichiarati
-> come non validati** anche nell'interfaccia, che mostra un avviso «Regola da
-> validare» accanto a ogni numero che viene da qui.
+> **Compilata da Serena il 26/11/2026.** Questo documento non contiene più
+> domande: contiene le **risposte con le fonti**, cosa è stato corretto nel
+> codice, e cosa resta aperto — distinguendo ciò che aspetta una fonte da ciò
+> che aspetta una **decisione dello studio**.
 >
-> Non serve leggere codice. Per ogni riga: **confermi / correggi / non si
-> applica**, e dove possibile la fonte (norma, articolo, bando).
+> Il file originale compilato è l'allegato
+> `Scheda-validazione-normativa-FIANCA-compilata.xlsx`.
 
-Compilata la scheda, i valori si cambiano **da interfaccia o da
-configurazione**, senza rilasci: nessuna di queste cifre è scritta dentro la
-logica del programma.
-
----
-
-## 1. Plafond de minimis — priorità **alta**
-
-È il blocco che pesa più di tutti: se un massimale è sbagliato, il sistema
-dice a un cliente che ha capienza quando non l'ha, e l'errore si scopre al
-diniego.
-
-Periodo mobile su cui si sommano gli aiuti ricevuti (non anni di calendario,
-ma gli ultimi N mesi a partire da oggi):
-
-| Voce | Valore nel sistema | Confermi? | Fonte |
-|---|---|---|---|
-| Durata del periodo | **36 mesi** | | |
-
-Massimali per settore:
-
-| Settore | Valore nel sistema | Confermi? | Fonte |
-|---|---|---|---|
-| Generale | **300.000 €** | | |
-| Agricoltura | **50.000 €** | | |
-| Pesca e acquacoltura | **40.000 €** | | |
-| SIEG (servizi di interesse economico generale) | **750.000 €** | | |
-
-**Domande aperte**
-
-1. il periodo di 36 mesi si conta sull'**impresa unica** (comprese
-   collegate/controllate) o sulla singola partita IVA? Oggi il registro è per
-   singolo cliente: se la risposta è «impresa unica», serve un collegamento
-   fra le anagrafiche;
-2. quali settori mancano all'elenco?
-
-   Collegata: ogni **bando** ora dichiara in quale settore de minimis ricade
-   (`grant_programs.de_minimis_sector`). Dove non e' dichiarato il calcolo
-   assume il **generale** e lo scrive in pagina. I bandi che seguiamo in quale
-   settore ricadono? I massimali differiscono di un ordine di grandezza, quindi
-   un contributo agricolo scalato dal plafond generale fa risultare capiente
-   un'azienda che non lo e'.
-3. l'aiuto si imputa alla data di **concessione** o di **erogazione**? Oggi il
-   registro usa la data di concessione (`granted_at`), ed e' la data da cui
-   decorre il periodo mobile di 36 mesi. Dal 18/11/2026 la registrazione e'
-   **automatica** alla concessione di una pratica, quindi questa risposta
-   decide quando un aiuto entra ed esce dal plafond per tutte le pratiche: se
-   l'imputazione corretta fosse l'erogazione, il punto da cambiare e'
-   `StateAidLedger::syncFromApplication()`.
-
-> La soglia di avviso all'**80%** del plafond non è normativa, è una scelta
-> operativa: serve a sapere che il plafond si sta chiudendo *prima* di
-> presentare una domanda. Dimmi solo se 80% ti va bene.
+Le risposte di Serena sono riportate con le loro avvertenze. Dove lei ha
+scritto «non verificato su fonte ufficiale» o «da confermare», la riga resta
+**non validata** anche qui: una fonte dichiarata incerta non diventa certa
+perché è stata trascritta.
 
 ---
 
-## 2. Soglie di dimensione d'impresa — priorità **alta**
+## Quadro sintetico
 
-Determinano l'intensità di aiuto e l'ammissibilità: una media impresa
-classificata come piccola si presenta con la percentuale sbagliata.
-
-Regola applicata: una classe vale se gli **ULA sono sotto il limite** *e*
-almeno uno fra fatturato e attivo di bilancio è sotto il proprio limite. Si
-valuta dalla più piccola alla più grande, e vince la prima che rientra.
-
-| Classe | ULA massimi | Fatturato massimo | Attivo di bilancio massimo | Confermi? |
-|---|---|---|---|---|
-| Micro | **10** | **2.000.000 €** | **2.000.000 €** | |
-| Piccola | **50** | **10.000.000 €** | **10.000.000 €** | |
-| Media | **250** | **50.000.000 €** | **43.000.000 €** | |
-| Grande | oltre | oltre | oltre | |
-
-**Domande aperte**
-
-1. la regola «ULA *e* (fatturato *o* attivo)» è corretta così?
-2. imprese **associate e collegate**. Dal 18/11/2026 la piattaforma **registra**
-   le partecipazioni (società A → società B, con percentuale e documento di
-   origine) ma **non le aggrega**: il risultato resta marcato come «calcolato
-   sui dati della singola impresa». Mancano le regole, e sono queste:
-
-   | Serve | Oggi |
-   |---|---|
-   | soglie autonoma / associata / collegata | nessuna: la classificazione la scrive una persona |
-   | come si sommano le associate (pro quota?) | non implementato |
-   | come si sommano le collegate (al 100%?) | non implementato |
-   | se contano i soli rapporti diretti o anche quelli indiretti | non implementato |
-   | se il controllo di fatto conta oltre alla percentuale | registrato come campo, non usato in nessun calcolo |
-
-   Nel brief del 18/11 le soglie sono indicate come «<25% autonoma, 25-50%
-   associata, >50% collegata» ma **espresse in modo confuso in riunione**:
-   non sono state implementate. Serve il foglio di calcolo di riferimento.
-
-   Conseguenza pratica: finché manca, una micro impresa collegata a una grande
-   risulta micro, si presenta con l'intensità di aiuto della micro e in
-   istruttoria la domanda cade.
-3. quanti esercizi servono per consolidare un cambio di classe (il principio
-   dei due esercizi consecutivi)? Oggi il sistema guarda l'ultimo bilancio
-   inserito.
-
----
-
-## 3. DSCR — priorità **alta**, e non è ancora implementato
-
-Il DSCR non è calcolato da nessuna parte: non c'è una formula segnaposto da
-correggere, c'è una formula da **dare**. È l'unica voce di questa scheda in cui
-il sistema non sbaglia — semplicemente non risponde.
-
-Serve perché un bando che chiede sostenibilità finanziaria si valuta su quello,
-e oggi lo si calcola a mano fuori dalla piattaforma.
-
-**Cosa serve, in questa forma:**
-
-| Serve | Perché in questa forma |
-|---|---|
-| Il **numeratore**: quali voci di bilancio, con il segno | «flusso di cassa operativo» non basta: servono le voci. EBITDA? EBITDA meno imposte? meno investimenti di mantenimento? |
-| Il **denominatore**: quali voci | quota capitale + interessi dell'anno? solo quota capitale? si comprendono gli scoperti di conto? |
-| Il **periodo** | ultimo esercizio chiuso, media di due o tre esercizi, o prospettico sul piano? |
-| Il **leasing** | entra nel servizio del debito? E il canone va spezzato fra quota capitale e interessi, o si prende intero? È il punto su cui due consulenti danno due numeri diversi |
-| La **soglia** | sotto quale valore si considera non sostenibile: 1,0? 1,2? 1,3? E dipende dal bando o è una nostra regola? |
-| Da dove si prendono i dati | la piattaforma legge i bilanci (`BalanceSheetImporter`): se le voci che servono non sono fra quelle estratte, va ampliata l'estrazione |
-
-**Due domande che decidono se si può fare adesso:**
-
-1. il DSCR serve su **tutti** i bandi o solo su alcuni? Se è per bando, diventa
-   una regola parametrica del catalogo (come le altre), e la soglia si imposta
-   bando per bando;
-2. lo si calcola sui **dati storici** o sul **piano prospettico**? Sul
-   prospettico serve il piano finanziario, che oggi la piattaforma non
-   raccoglie: sarebbe una fase a sé.
-
-Finché la formula non c'è, **non ne viene inventata una**: un DSCR calcolato
-con una convenzione diversa dalla vostra darebbe un numero preciso e
-sbagliato, e qualcuno lo porterebbe in banca.
-
----
-
-## 4. Settore de minimis dei bandi che seguiamo — priorità **alta**
-
-Questa è una tabella da compilare, non un valore da confermare: la colonna
-esiste già (`grant_programs.de_minimis_sector`) e dove è vuota il calcolo
-assume il **generale** e lo dichiara in pagina.
-
-| Bando che seguiamo | Settore de minimis | Massimale che ne deriva |
+| Area | Esito | Nel codice |
 |---|---|---|
-| | generale / agricoltura / pesca / SIEG | |
-| | | |
-| | | |
-
-I massimali differiscono di un **ordine di grandezza** (300.000 contro 50.000):
-un contributo agricolo scalato dal plafond generale fa risultare capiente
-un'azienda che non lo è, e l'errore si scopre al diniego.
-
----
-
-## 5. Validità dei documenti — priorità **media**
-
-Giorni oltre i quali il sistema considera un documento **scaduto** e genera un
-avviso. È il valore di default: ogni bando può sovrascriverlo.
-
-| Documento | Validità nel sistema | Confermi? | Fonte |
-|---|---|---|---|
-| Visura camerale | **180 giorni** | | |
-| Centrale dei Rischi | **nessuna scadenza** | | |
-| Titolo di disponibilità della sede | **nessuna scadenza** | | |
-| DURC | **120 giorni** | | |
-| Bilancio d'esercizio | per anno, nessuna scadenza | | |
-| Dichiarazione dei redditi | per anno, nessuna scadenza | | |
-| Documento d'identità del legale rappresentante | nessuna scadenza | | |
-| Statuto | nessuna scadenza | | |
-| Atto costitutivo | nessuna scadenza | | |
-| Dichiarazione di dimensione d'impresa | nessuna scadenza | | |
-| Dichiarazione de minimis | nessuna scadenza | | |
-
-Sulla **visura** il dubbio è esplicito: molti bandi chiedono «non anteriore a
-6 mesi», altri «90 giorni». Oggi c'è 180. Se la pratica più restrittiva è 90,
-conviene mettere 90 come default e alzarlo per i bandi che lo consentono — il
-contrario produce avvisi che arrivano troppo tardi.
-
-**Documenti che mancano all'elenco?** Oggi ci sono anche: preventivo, fattura,
-quietanza di pagamento, domanda presentata, provvedimento di concessione,
-«altro».
-
-Sulla **Centrale dei Rischi**: la segnalazione è mensile, ma quanto si possa
-considerare attuale è una valutazione di merito. Oggi non ha scadenza: se un
-rapporto di tre mesi fa non è più utilizzabile per validare i finanziamenti in
-essere, dimmi entro quanti giorni.
-
-Sui **documenti d'identità di amministratori e soci**: la scadenza ora è
-registrata sulla persona, e il sistema avvisa **60 giorni prima**. È un valore
-operativo, non normativo: ti va bene 60?
+| Massimali de minimis | **confermati** tutti e quattro | nessuna modifica necessaria |
+| Periodo de minimis | **corretto**: non è uguale per tutti i settori | documentato; pesca non implementata |
+| Cumulo fra plafond | **mancava**: agricoltura e pesca confluiscono nel generale | **corretto** |
+| Soglie dimensionali | **confermate**; il confronto ULA era già giusto | test che lo fissano |
+| Due esercizi consecutivi | **mancava** | **corretto** |
+| Controllo pubblico ≥ 25% | **manca** | da fare (serve un dato nuovo) |
+| Aggregazione associate/collegate | **regole ottenute** | da implementare |
+| Validità documenti | 4 voci su 11 **corrette** | da applicare |
+| DSCR | **nessuna formula normativa**: è una scelta | **decisione dello studio** |
+| Bando di esempio MiniPIA | più voci **errate** | da correggere |
+| Scaglioni del compenso | non determinabile da fonti | **decisione dello studio** |
 
 ---
 
-## 6. Bando di esempio (MiniPIA) — priorità **bassa**
+## 1. Plafond de minimis
 
-> **Tutto il contenuto di questo bando è segnaposto.** Serve a mostrare *come*
-> si configura un bando, non a rappresentarne uno vero. Se è più comodo, lo
-> cancelliamo e configuriamo direttamente il primo bando reale: la scheda qui
-> sotto serve solo se vuoi che l'esempio sia corretto.
+### Massimali: confermati
 
-### 6.1 Intensità di aiuto per capitolo e dimensione
+| Settore | Valore | Fonte |
+|---|---|---|
+| Generale | **300.000 €** | Reg. (UE) 2023/2831 art. 3 par. 2, in vigore 01/01/2024 – 31/12/2030 |
+| Agricoltura (produzione **primaria**) | **50.000 €** | Reg. (UE) 1408/2013 art. 3 par. 2, come modificato dal Reg. (UE) 2024/3118; proroga al 31/12/2032 |
+| Pesca e acquacoltura (produzione **primaria**) | **40.000 €** | Reg. (UE) 717/2014 art. 3 par. 2 bis (introdotto dal Reg. 2023/2391) |
+| SIEG | **750.000 €** | Reg. (UE) 2023/2832 art. 3 par. 2 |
 
-| Capitolo | Dimensione | % nel sistema | Confermi? |
-|---|---|---|---|
-| Attivi produttivi (PROD) | Micro | **45%** | |
-| Attivi produttivi (PROD) | Piccola | **45%** | |
-| Attivi produttivi (PROD) | Media | **35%** | |
-| Innovazione tecnologica (INN) | tutte | **50%** | |
-| Comunicazione e marketing (MKT) | tutte | **50%** | |
-| Consulenze (CONS) | tutte | **50%** | |
+Tre precisazioni che cambiano l'uso dei numeri:
 
-Nessuna **quota minima o massima per capitolo** è stata impostata, di
-proposito: non ne è stata inventata nessuna. Se un capitolo ha un tetto (per
-esempio «le consulenze non oltre il 20% dell'investimento»), va qui.
+- il massimale ridotto per l'**autotrasporto merci conto terzi** (100.000 €
+  del vecchio Reg. 1407/2013) **non esiste più**;
+- **trasformazione e commercializzazione** di prodotti agricoli e ittici
+  ricadono nel **generale**, non nei massimali di settore: i 50.000 e i 40.000
+  valgono solo per la produzione primaria;
+- i 40.000 della pesca valgono **perché l'Italia ha un registro centrale
+  nazionale**; il massimale base del regolamento è 30.000. Serena segnala che
+  l'applicazione dei 40.000 in Italia l'ha riscontrata su bandi e schede, **non
+  su un atto ministeriale**: resta da confermare con chi gestisce pratiche
+  pesca. Esiste anche un limite nazionale cumulativo (38.524.000 €) con nulla
+  osta MASAF.
 
-### 6.2 Regole parametriche
+### Periodo: corretto
 
-| Regola | Parametro nel sistema | Gravità | Confermi? |
-|---|---|---|---|
-| Innovazione + marketing devono pesare almeno una quota dell'investimento | **10%** | bloccante | |
-| L'investimento va concluso entro N mesi dalla concessione | **18 mesi** | avviso | |
-| La visura non deve essere anteriore a N giorni | **180 giorni** | avviso | |
+Il sistema usava **36 mesi per tutti**. La risposta:
 
-«Bloccante» significa che il sistema **impedisce** l'avanzamento della pratica;
-«avviso» che lo segnala e lascia decidere. Dimmi se la gravità è giusta: una
-regola bloccante sbagliata ferma una pratica legittima, una regola che doveva
-bloccare e avvisa soltanto la lascia passare.
-
-### 6.3 Documenti richiesti per fase
-
-L'abbinamento documento/fase del bando di esempio è **plausibile ma non
-verificato**. Se validiamo un bando reale, questa tabella si compila da lì.
-
----
-
-## 7. Modalità degli scaglioni del compenso — priorità **alta**
-
-Attenzione: questa **non è una domanda normativa**. Riguarda cosa c'è scritto
-nei mandati che facciamo firmare, quindi la risposta non viene da una fonte ma
-dalla nostra prassi contrattuale. È in questa scheda perché è l'unica voce
-rimasta aperta sul calcolo dei compensi, e chi conosce i mandati è la stessa
-persona che legge il resto.
-
-La piattaforma calcola la success fee in due modi, e la differenza non è
-piccola:
-
-| Modalità | Su 300.000 € di contributo, con scaglioni 0-100k al 3% e oltre al 4% |
+| Settori | Periodo |
 |---|---|
-| `on_total` — la percentuale dello scaglione raggiunto si applica a **tutto** | 300.000 × 4% = **12.000 €** |
-| `marginal` — ogni scaglione sulla propria fetta, come l'IRPEF | 100.000 × 3% + 200.000 × 4% = **11.000 €** |
+| Generale, agricoltura, SIEG | **tre anni mobili**, contati a ritroso **in giorni** dalla data della nuova concessione |
+| Pesca e acquacoltura | **tre esercizi finanziari** dell'impresa — non è un periodo mobile |
 
-Oggi il listino di esempio è impostato su `on_total`. **Non è una scelta
-tecnica:** è quello che c'è scritto nei mandati. Se i contratti dicono «il 4%
-sulla parte eccedente», la modalità giusta è `marginal`, e con `on_total` si
-fatturerebbe più del dovuto — su ogni pratica, e in modo difendibile da nessuna
-parte.
+Per i tre regolamenti mobili «36 mesi» equivale a «tre anni» e il
+comportamento attuale è corretto. Per la **pesca** no: servirebbe la data di
+chiusura dell'esercizio dell'impresa. **Non implementato**, e la configurazione
+lo dichiara: è l'unico settore su cui la finestra calcolata può essere
+sbagliata.
 
-Serve una riga: **quale delle due dicono i nostri mandati?** Si cambia dal
-listino, senza rilasci. Le condizioni dei mandati già firmati restano
-congelate su quelli e non si toccano: cambiare il listino non riscrive un
-contratto in essere.
+### Imputazione: confermata la concessione
+
+L'aiuto si imputa alla **data di concessione** — quando l'impresa acquisisce il
+diritto a riceverlo — non all'erogazione. `granted_at` è il campo giusto e
+`StateAidLedger::syncFromApplication()` **non va cambiato**.
+
+Dettagli utili: gli aiuti erogabili in più quote si imputano **per intero**
+alla concessione, attualizzati; per gli aiuti fiscali automatici il RNA usa la
+data di registrazione dell'Agenzia delle Entrate.
+
+*Fonte: Reg. (UE) 2023/2831 art. 3 par. 3 e 6; Reg. 2023/2832 art. 3 par. 3;
+Reg. 717/2014 art. 3 par. 4.*
+
+### Impresa unica: confermata, e non è la partita IVA
+
+Il plafond si conta sull'**impresa unica**, non sulla singola partita IVA.
+Formano impresa unica le imprese fra cui esiste una di queste relazioni:
+maggioranza dei diritti di voto; potere di nominare o revocare la maggioranza
+degli amministratori; influenza dominante per contratto o statuto; controllo
+della maggioranza dei voti per accordo fra soci. Vale anche **attraverso altre
+imprese**.
+
+Tre precisazioni:
+
+1. contano solo i rapporti di **controllo** (le «collegate»), **non** le
+   associate al 25-50%;
+2. il massimale è **per Stato membro**;
+3. imprese legate solo perché controllate dallo **stesso ente pubblico** non
+   formano impresa unica.
+
+Il Registro Nazionale Aiuti calcola già la Visura de minimis a livello di
+impresa unica — che è la via più affidabile.
+
+**Conseguenza per noi**: il registro è per singolo cliente, quindi serve il
+collegamento fra anagrafiche. Le partecipazioni sono già registrate
+(`client_participations`); manca l'uso nel conteggio del plafond. **Da fare.**
+
+*Fonte: Reg. (UE) 2023/2831 art. 2 par. 2, art. 3 par. 2; DM 115/2017 art. 1
+lett. v) e art. 14 c. 2-3.*
+
+### Cumulo fra plafond: era il buco, ora è chiuso
+
+> Gli aiuti **agricoli e ittici si sommano a quelli generali** entro il tetto
+> di 300.000 €. Il SIEG è cumulabile per intero.
+
+Il sistema contava i settori **separatamente**. Conseguenza concreta:
+un'azienda con 50.000 agricoli e 280.000 generali risultava capiente su
+entrambi i contatori, **con il tetto comune sfondato di 30.000** — l'errore
+che si scopre al diniego.
+
+**Corretto** (`CompanyProfileService::withCumulation()` +
+`finanza.de_minimis.cumulates_into`): il massimale di settore resta come
+sotto-limite e si aggiunge il controllo sul tetto comune. Il controllo di
+capienza prima di presentare verifica adesso **entrambi** i vincoli, e il caso
+«ci sta nel settore e sfonda il comune» ha un messaggio suo.
+
+*Fonte: Reg. (UE) 2023/2831 art. 5. Test:
+`tests/Feature/Grants/DeMinimisCumulationTest.php`.*
+
+### Il quinto valore: «non de minimis»
+
+Serena segnala che molti bandi sono **aiuti in esenzione** (GBER, Reg.
+651/2014) e non consumano alcun plafond — il MiniPIA è fra questi.
+
+Nella piattaforma questo caso **esiste già**: `aid_scheme = exemption`, e
+`StateAidLedger::consumesDeMinimis()` non registra nulla. Il settore de minimis
+non viene nemmeno guardato. Quindi non serve un quinto valore nel campo
+settore: serve che il bando abbia **lo schema di aiuto giusto**, ed è una voce
+del catalogo.
+
+**Da verificare in configurazione**: che i bandi in esenzione abbiano
+`aid_scheme = exemption` e non `de_minimis`.
 
 ---
 
-## 8. Cosa succede dopo
+## 2. Dimensione d'impresa
 
-1. le voci confermate perdono l'etichetta «da validare» e l'interfaccia smette
-   di mostrare l'avviso accanto ai numeri che ne derivano;
-2. le voci corrette si cambiano da **Configurazioni** (plafond e soglie
-   dimensionali) o dalla **scheda del bando** (intensità, regole, documenti);
-3. le voci «non si applica» si disattivano invece di essere cancellate, così
-   resta la traccia della decisione.
+### Soglie: confermate
 
-**Finché una voce resta da validare, il numero che ne deriva viene mostrato con
-l'avviso.** È voluto: un massimale non verificato che appare come un dato
-certo è peggio di un dato mancante, perché nessuno lo va a controllare.
+Micro < 10 ULA e ≤ 2 mln; piccola < 50 e ≤ 10 mln; media < 250, ≤ 50 mln di
+fatturato **o** ≤ 43 mln di attivo.
 
----
+Due chiarimenti che il sistema **già rispettava**, e che ora hanno un test che
+li fissa:
 
-## 9. Dove stanno i valori (per chi sviluppa)
+- gli ULA sono **«meno di»**, non «fino a»: con 10,00 ULA l'impresa è già
+  piccola. Il confronto era già `<`; l'etichetta `max_employees_ula: 10` è
+  ambigua e leggendola verrebbe naturale «correggerla» in `<=` — e sarebbe una
+  classe sbagliata su ogni azienda da esattamente 10 ULA;
+- fra fatturato e attivo basta rispettarne **uno**: si è grandi solo
+  superandole **entrambe**.
 
-| Blocco | File |
+*Fonte: Allegato I Reg. (UE) 651/2014 (= Racc. 2003/361/CE) art. 2; DM
+18/04/2005 art. 2, con gli esempi applicativi (9 = micro, 10 = piccola).*
+
+### Due esercizi consecutivi: corretto
+
+> La qualifica si acquisisce o si perde **solo** se le soglie sono superate, o
+> rientrate, per **due esercizi contabili consecutivi**.
+
+Il sistema guardava il solo ultimo bilancio, e sbagliava in due direzioni:
+un'azienda cresciuta in un anno risultava già di classe superiore e si
+presentava con l'intensità più bassa (ci perdeva); una appena rientrata sotto
+le soglie risultava PMI quando non lo era ancora (la domanda cade in
+istruttoria).
+
+**Corretto**: la classe resta quella dell'ultimo esercizio e si dichiara il
+**consolidamento** — confermato, in attesa del secondo esercizio, o non
+verificabile. Non decide al posto di una persona, perché l'**eccezione** conta:
+per fusione, acquisizione o ingresso in un gruppo il cambio è **immediato**, e
+il sistema non sa se c'è stata.
+
+*Fonte: Allegato I art. 4 par. 2-3; Guida dell'utente p. 14. Avvertenza di
+Serena: il DM 18/04/2005 non riproduce la regola, ma nei bandi in esenzione che
+richiamano l'Allegato I si applica. Test:
+`tests/Feature/Grants/CompanySizeConsolidationTest.php`.*
+
+### Aggregazione di associate e collegate: regole ottenute, da implementare
+
+**Classificazione** — si usa la percentuale **più alta** fra capitale e diritti
+di voto:
+
+| Tipo | Quando |
 |---|---|
-| Plafond de minimis, soglie dimensionali | `config/finanza.php` |
-| Tipi di documento e validità | `database/seeders/DocumentTypeSeeder.php` |
-| Bando di esempio: capitoli, intensità, regole, documenti | `database/seeders/MiniPiaExampleSeeder.php` |
+| **Autonoma** | nessuna partecipazione, in entrata o in uscita, ≥ 25% |
+| **Associata** | ≥ 25% senza controllo |
+| **Collegata** | maggioranza dei voti, **oppure** diritto di nominare/revocare la maggioranza degli amministratori, **oppure** influenza dominante per contratto o statuto, **oppure** controllo della maggioranza dei voti per accordo fra soci |
 
-Ogni riga non validata porta `validation_state = 'da_validare'` a database, ed
-è quel campo — non un commento nel codice — che fa comparire l'avviso
-nell'interfaccia.
+**Come si sommano:**
+
+- **collegate: al 100%**, dirette e indirette, tutta la catena — salvo che
+  siano già in un bilancio consolidato (e allora non si somma due volte);
+- **associate: pro quota**, e **solo il primo livello** (immediatamente a monte
+  o a valle dell'impresa e delle sue collegate). Le associate delle associate
+  **non** si contano. Prima di applicare la quota, al dato dell'associata si
+  somma il **100% delle sue collegate**;
+- **persone fisiche**: due imprese controllate dalla stessa persona, o da un
+  gruppo che agisce di concerto, sono **collegate** se operano sullo stesso
+  mercato o su mercati contigui. Il DM rende il criterio operativo: stessa
+  divisione ATECO, oppure una fattura all'altra ≥ 25% del proprio fatturato. La
+  Guida considera i legami familiari sufficienti a presumere il concerto.
+
+**Il controllo di fatto conta**, e decide: tre delle quattro relazioni di
+collegamento **non dipendono dalla percentuale**. Il campo che già registriamo
+deve poter portare a «collegata» un'impresa anche **sotto il 50%**, e va sempre
+accompagnato dal documento che lo prova.
+
+**Eccezioni** (fino al 50% non rendono associata): società pubbliche di
+partecipazione, venture capital, business angel entro 1.250.000 €, università
+e centri di ricerca senza scopo di lucro, investitori istituzionali, enti
+locali con bilancio sotto 10 mln e meno di 5.000 abitanti.
+
+**Fuori formula**: partecipazione pubblica ≥ 25% di capitale o voti → **non è
+PMI**, qualunque siano i numeri. Oggi non implementato, e serve un dato nuovo:
+la quota in mano a enti pubblici.
+
+*Fonte: Allegato I artt. 3, 4, 6; DM 18/04/2005 artt. 2-3; Guida dell'utente
+alla definizione di PMI (2020), pp. 7, 11, 16-23, 34-36. Serena non ha trovato
+un foglio di calcolo ufficiale: la Guida contiene un modello di dichiarazione
+con le schede di calcolo, il DM ha note esplicative in appendice.*
+
+---
+
+## 3. DSCR — nessuna formula normativa: è una decisione
+
+> «Nessuna norma fissa la formula: è una convenzione e va scelta da voi.»
+
+Le fonti concordano su un punto: **l'EBITDA da solo non è il numeratore**,
+vanno tolte almeno imposte e investimenti.
+
+### Le tre convenzioni documentate
+
+| | Numeratore | Denominatore |
+|---|---|---|
+| **A** — CNDCEC, budget di tesoreria | cassa iniziale + entrate previste − tutte le uscite **tranne** i rimborsi di capitale (quindi al netto di imposte, investimenti e interessi) | **solo quota capitale** dei debiti finanziari in scadenza |
+| **B** — CNDCEC, OIC 10 | flusso operativo (OIC 10 §§ 26-31) − ciclo investimenti (§§ 32-37) + liquidità iniziale + linee di credito utilizzabili | capitale + interessi, più debiti fiscali/contributivi scaduti o rateizzati, più fornitori oltre il fisiologico, più linee in scadenza salvo rinnovo |
+| **C** — prassi bancaria (SACE) | flusso disponibile al servizio del debito, netto di tasse, investimenti e spese operative | quota capitale + interessi |
+
+**Periodo**: sempre **prospettico**. CNDCEC sei mesi, estendibili alla durata
+residua dell'esercizio; prassi bancaria dodici mesi. Nessuna fonte prescrive la
+media di due o tre esercizi storici.
+
+**Soglia**: l'unica documentata è **1,0** (sotto 1 il CNDCEC lo considera
+indice di crisi). Non esiste una soglia di legge a 1,2 o 1,3: SACE indica 1,2
+come valore «generalmente» considerato buono. È quindi una nostra regola, salvo
+indicazione del bando o della banca.
+
+**Leasing — da decidere, e nessuna fonte lo regola.** Nota tecnica di Serena,
+dichiarata come sua e non tratta dalle fonti: nei bilanci OIC il canone è un
+costo operativo (B8) **già sottratto dall'EBITDA**; mettendolo anche nel
+denominatore **si conta due volte**. Le due strade coerenti: canone intero
+lasciato come costo nel numeratore e fuori dal denominatore; oppure canone
+riaggiunto al numeratore e messo nel denominatore, spezzato come un mutuo.
+Danno due numeri diversi: **la convenzione va scritta accanto al risultato**.
+
+**Su quali bandi**: solo su alcuni → parametro del catalogo, **spento per
+default**. Nel MiniPIA il DSCR non compare. È una metrica della banca più che
+del bando, e il MiniPIA richiede la delibera bancaria: la banca lo calcolerà
+con la propria convenzione. Utile come controllo interno prima di andare in
+banca, **dichiarando quale convenzione si è usata**.
+
+**I dati del bilancio non bastano.** Servono: budget di tesoreria (A) o
+rendiconto OIC 10 prospettico (B); piani di ammortamento con quota capitale e
+interessi per scadenza; fidi accordati e utilizzati (Centrale dei Rischi);
+debiti tributari e contributivi scaduti o rateizzati. Dal bilancio si ricavano
+solo EBITDA, imposte, oneri finanziari e debiti entro/oltre l'esercizio:
+abbastanza per una **stima storica indicativa**, non per il DSCR delle fonti.
+
+> **Non implementato, e di proposito.** Finché non è scelta la convenzione, un
+> DSCR calcolato darebbe un numero preciso con una convenzione diversa dalla
+> vostra, e finirebbe in banca. Vedi «Decisioni aperte».
+
+*Fonte: CNDCEC «Crisi d'impresa – Gli indici dell'allerta», bozza 20/10/2019,
+§§ 3.1.2, 3.2.2 e 5.3, note 6-7; SACE Education; Orientamenti ABE/GL/2020/06
+parr. 118-119, 128-134, 150; OIC 10.*
+
+---
+
+## 4. Settore de minimis dei bandi
+
+| Bando | Regime | Note |
+|---|---|---|
+| **MiniPIA ordinario** (Regione Puglia) | **non de minimis**: aiuti in esenzione, Reg. 651/2014 artt. 14, 18, 19, 28, 29, 31, 38, 41 | nessun plafond consumato; valgono intensità e cumulo dell'Avviso |
+| **MiniPIA Taranto (JTF)** | **da verificare**, verosimilmente come l'ordinario | l'articolo sui regimi non è stato letto: sito regionale non raggiungibile |
+| **TecnoNidi** (Regione Puglia) | **da verificare** | controllare l'articolo «regimi di aiuto» dell'Avviso (BURP 23/11/2023) |
+
+L'elenco completo dei bandi seguiti **è un dato nostro** e va completato.
+
+*Fonte: Avviso MiniPIA, Det. Sez. Competitività n. 89 del 06/02/2024, BURP
+n. 12 dell'08/02/2024, art. 1 c. 3 e art. 16.*
+
+---
+
+## 5. Validità dei documenti
+
+### Confermati
+
+Centrale dei Rischi (nessuna scadenza di legge), DURC **120 giorni** dalla
+richiesta, bilancio e dichiarazione dei redditi per anno, statuto e atto
+costitutivo senza scadenza.
+
+Sulla **visura**: 180 giorni è una regola **prudenziale corretta, non un
+obbligo**. Il DPR 445/2000 art. 41 riguarda i *certificati*; la visura in senso
+stretto non è un certificato e non ha scadenza di legge. Va tenuta come
+**avviso, non come blocco** — ed è così che è implementata.
+
+Sulla **Centrale dei Rischi**: i dati cambiano ogni mese, e quanto debba essere
+recente è una **nostra** regola operativa, ancora da decidere.
+
+### Da correggere — quattro voci
+
+| Documento | Oggi | Corretto |
+|---|---|---|
+| **Titolo di disponibilità della sede** | nessuna scadenza | **la data di fine del contratto** (locazione, comodato…); nessuna scadenza solo per la proprietà. Va confrontata con la durata del vincolo del bando — per MiniPIA: fine investimento + 3 anni |
+| **Documento d'identità del legale rappresentante** | nessuna scadenza | **la data stampata sul documento** |
+| **Dichiarazione di dimensione d'impresa** | nessuna scadenza | vale per la **singola domanda**; da rifare a ogni nuovo bilancio approvato e a ogni variazione delle partecipazioni |
+| **Dichiarazione de minimis** | nessuna scadenza | vale per la **singola domanda** |
+
+Sulle **carte d'identità cartacee**: dal 03/08/2026 hanno perso validità (Reg.
+UE 2025/1208) e il DL 108/2026 art. 11 le lascia utilizzabili, se non scadute,
+solo fino al **31/01/2027** per i rapporti con la PA. Un documento scaduto può
+ancora essere esibito se l'interessato dichiara in calce che i dati non sono
+variati (DPR 445/2000 art. 45 c. 3). Serena segnala come **non verificata su
+fonte ufficiale** la notizia della CIE senza scadenza per gli over 70.
+
+Sulla **dichiarazione de minimis**: dal 01/07/2020 la verifica degli importi
+avviene sul **Registro Nazionale Aiuti** e l'autocertificazione degli aiuti
+ricevuti non è più dovuta. Resta la dichiarazione sul perimetro di impresa
+unica e sugli aiuti non ancora in RNA. **Sostituirla con la «Visura de minimis»
+RNA è più affidabile.**
+
+### Documenti che mancano all'elenco
+
+Dichiarazione sostitutiva sui requisiti; dichiarazione **DNSH** (fino a
+250.000 € di investimenti produttivi) o matrice ambientale, check list e
+relazione sulla verifica climatica (oltre); relazione tecnico-estimativa
+asseverata; computo metrico su Prezziario Regione Puglia; perizia giurata per
+forniture da società collegate; CV dei consulenti; delibera del finanziamento
+bancario; libro soci e bilanci di associate e collegate; bilanci degli ultimi
+due o tre esercizi; **Visura de minimis RNA**; attestazioni per le premialità
+(rating di legalità, certificazione parità di genere, società benefit).
+
+*Elenco dichiarato non esaustivo: la modulistica completa non è stata letta.*
+
+### Preavviso di 60 giorni sui documenti d'identità
+
+Nessuna norma lo fissa: è una nostra scelta, e 60 giorni è compatibile con i
+tempi di rinnovo. Per le carte **cartacee** conviene un avviso immediato.
+
+---
+
+## 6. Bando di esempio MiniPIA — più voci errate
+
+> **Il 45% a sistema è il MiniPIA *Taranto*, non l'ordinario.** Va chiarito
+> quale dei due vogliamo come esempio.
+
+| Voce | A sistema | Corretto |
+|---|---|---|
+| PROD micro e piccola | 45% | **35%** sovvenzione diretta (ordinario), tetto 55% con le aggiuntive; **45%** diretta a Taranto (tetto 65%) |
+| PROD media | 35% | le **medie non sono beneficiarie**. Esiste solo la «piccola che acquisisce la qualifica di media tramite partecipazioni»: 25% ordinario, 35% Taranto |
+| Regola innovazione+marketing ≥ 10% | 10% bloccante | la regola è **investimenti produttivi ≤ 90%** del progetto integrato: nel 10% residuo contano anche formazione, tutela ambientale, consulenze e fiere |
+| Conclusione investimento | 18 mesi dalla concessione | **24 mesi dalla comunicazione dell'esito positivo delle verifiche**, prorogabili su richiesta motivata |
+| Visura entro N giorni | 180 | **non presente nell'Avviso**: tenerla come avviso generale, non come regola del bando |
+
+**Una incoerenza nostra, segnalata**: nelle righe PROD il sistema usa la **sola
+sovvenzione diretta**, mentre INN/MKT/CONS usano il **tetto complessivo**
+(30% + fino a 20%). Non sono omogenei: così il contributo stimato per
+l'innovazione è **sovrastimato di 20 punti** rispetto agli investimenti
+produttivi. Va scelta una sola base.
+
+Altre note: la voce «comunicazione e marketing» **non esiste** nell'Avviso —
+esistono consulenze specialistiche/internazionalizzazione (tetto 500.000 €) e
+partecipazione a fiere (tetto 500.000 €); le tariffe dei consulenti vanno da
+300 a 600 €/giornata. Altri termini: delibera bancaria entro 6 mesi, richiesta
+di erogazione entro 3 mesi dalla conclusione.
+
+*Serena segnala: nuove domande MiniPIA ordinario sospese dal 03/03/2026 (fonti
+secondarie concordi); il testo integrale delle versioni 2025-2026 sul sito
+regionale non era raggiungibile.*
+
+---
+
+## 7. Scaglioni del compenso — non determinabile da fonti
+
+> «Lo dice solo il testo dei vostri mandati.»
+
+Serena ha verificato l'aritmetica dei due esempi (12.000 contro 11.000 su un
+contributo da 300.000) e **non ha trovato mandati P.A.N. o Growth Solution
+Technology con scaglioni**: nel Drive c'era solo un preventivo di terzi con
+percentuali fisse sull'intero progetto, che non risolve la domanda.
+
+Come si riconosce leggendo la clausola:
+
+- «la percentuale dello scaglione raggiunto si applica all'intero importo» →
+  `on_total`;
+- «per la parte eccedente», «sulla quota compresa fra» → `marginal`.
+
+Se il mandato non lo specifica, **va chiarito per iscritto prima di attivare il
+calcolo**. Il listino resta su `on_total`, che è il valore con cui il sistema
+è partito: non è una conferma.
+
+---
+
+## Decisioni aperte — dello studio, non di Serena
+
+1. **Convenzione DSCR**: quale delle tre (A, B, C), come trattare il leasing,
+   quale soglia. Senza, il DSCR non si implementa.
+2. **Scaglioni**: quale modalità dicono i mandati.
+3. **Quale MiniPIA** è il bando di esempio: ordinario o Taranto.
+4. **Base di calcolo** delle intensità: sovvenzione diretta o tetto
+   complessivo, per tutte le voci.
+5. **Freschezza della Centrale dei Rischi**: entro quanti giorni la
+   consideriamo utilizzabile.
+6. **Elenco completo dei bandi seguiti**, con il regime di aiuto di ciascuno.
+
+## Da fare nel codice
+
+| Cosa | Perché non è già fatto |
+|---|---|
+| Controllo pubblico ≥ 25% → non PMI | serve un dato nuovo: la quota in mano a enti pubblici |
+| Aggregazione associate e collegate | le regole ci sono (§ 2), è una fase a sé |
+| Impresa unica nel conteggio del plafond | le partecipazioni sono registrate, manca l'uso nel registro aiuti |
+| Periodo a esercizi finanziari per la pesca | oggi la finestra è mobile per tutti i settori |
+| Correzione validità dei 4 documenti | valori del seeder, da applicare anche alle righe esistenti |
+| Correzione del bando di esempio MiniPIA | dipende dalla decisione 3 e 4 |
+| DSCR | dipende dalla decisione 1 |

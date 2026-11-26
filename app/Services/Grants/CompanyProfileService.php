@@ -10,6 +10,7 @@ use App\Models\ClientStateAid;
 use App\Models\GrantApplication;
 use App\Models\User;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
 use RuntimeException;
 
 /**
@@ -43,12 +44,15 @@ class CompanyProfileService
      */
     public function computeCompanySize(Client $client): ?array
     {
-        /** @var ClientFinancial|null $financial */
-        $financial = ClientFinancial::query()
+        $esercizi = ClientFinancial::query()
             ->where('client_id', $client->id)
             ->orderByDesc('year')
             ->get()
-            ->first(fn (ClientFinancial $row): bool => $row->isUsableForSizing());
+            ->filter(fn (ClientFinancial $row): bool => $row->isUsableForSizing())
+            ->values();
+
+        /** @var ClientFinancial|null $financial */
+        $financial = $esercizi->first();
 
         if ($financial === null) {
             return null;
@@ -96,6 +100,10 @@ class CompanyProfileService
                         $revenue === null ? 'dato assente' : number_format($revenue, 0, ',', '.').' EUR',
                         $balance === null ? 'dato assente' : number_format($balance, 0, ',', '.').' EUR'
                     ),
+
+                    // La regola dei due esercizi consecutivi: non cambia la
+                    // classe, dice se il cambio e' consolidato.
+                    'consolidation' => $this->consolidation($esercizi, $class),
                 ];
             }
         }
@@ -108,7 +116,156 @@ class CompanyProfileService
                 'Esercizio %d: i parametri superano le soglie delle PMI.',
                 $financial->year
             ),
+            'consolidation' => $this->consolidation($esercizi, CompanySizeClass::Grande),
         ];
+    }
+
+    /**
+     * La regola dei DUE ESERCIZI CONSECUTIVI.
+     *
+     * Validata il 26/11/2026 (Allegato I Reg. UE 651/2014 art. 4 par. 2;
+     * Guida dell'utente alla definizione di PMI, p. 14): la qualifica di
+     * micro, piccola o media si acquisisce o si perde **solo** se le soglie
+     * sono superate, o rientrate, per due esercizi contabili consecutivi.
+     *
+     * Guardare il solo ultimo bilancio è quindi sbagliato, ed è quello che il
+     * sistema faceva: un'azienda cresciuta in un anno risultava già di classe
+     * superiore, si presentava con l'intensità di aiuto più bassa e ci
+     * perdeva; nel verso opposto, una appena rientrata sotto le soglie
+     * risultava PMI quando non lo era ancora — e quella domanda cade in
+     * istruttoria.
+     *
+     * Questo metodo NON cambia la classe: ne dichiara il consolidamento. La
+     * classe resta quella dell'ultimo esercizio, e qui si dice se è
+     * consolidata, se aspetta il secondo esercizio, o se non si può sapere
+     * perché manca lo storico. La decisione resta a una persona, perché
+     * l'eccezione dei cambi di proprietà — fusione, acquisizione, ingresso in
+     * un gruppo — rende il cambio immediato, e il sistema non sa se c'è stata.
+     *
+     * @param  Collection<int, ClientFinancial>  $esercizi
+     * @return array<string, mixed>
+     */
+    private function consolidation($esercizi, CompanySizeClass $classe): array
+    {
+        $ultimo = $esercizi->first();
+
+        if ($ultimo === null) {
+            return ['confirmed' => false, 'reason' => 'Nessun esercizio utilizzabile.'];
+        }
+
+        $precedente = $esercizi->get(1);
+
+        if ($precedente === null) {
+            /*
+             * Un solo bilancio non è un errore: le imprese nuove non ne hanno.
+             * Ma va detto che la classe non è consolidata, perché chi legge
+             * «micro» non immagina che manchi metà della verifica.
+             */
+            return [
+                'confirmed' => false,
+                'years_available' => 1,
+                'reason' => sprintf(
+                    'Un solo esercizio utilizzabile (%d). La qualifica si consolida su DUE '
+                    .'esercizi consecutivi: serve anche il bilancio precedente. Per '
+                    .'un impresa nuova la stima in buona fede è ammessa.',
+                    $ultimo->year
+                ),
+            ];
+        }
+
+        $classePrecedente = $this->classFor($precedente);
+
+        if ($classePrecedente === null) {
+            return [
+                'confirmed' => false,
+                'years_available' => $esercizi->count(),
+                'reason' => sprintf(
+                    'L esercizio %d non ha i dati per calcolare la classe: il '
+                    .'consolidamento non si può verificare.',
+                    $precedente->year
+                ),
+            ];
+        }
+
+        if ($classePrecedente === $classe) {
+            return [
+                'confirmed' => true,
+                'years_available' => $esercizi->count(),
+                'years' => [(int) $ultimo->year, (int) $precedente->year],
+                'reason' => sprintf(
+                    'Stessa classe in due esercizi consecutivi (%d e %d): qualifica consolidata.',
+                    $ultimo->year,
+                    $precedente->year
+                ),
+            ];
+        }
+
+        /*
+         * Il cambio NON è ancora effettivo, e questa è la frase che cambia una
+         * decisione: dato per fatto, si presenta una domanda con l'intensità
+         * sbagliata.
+         */
+        return [
+            'confirmed' => false,
+            'years_available' => $esercizi->count(),
+            'previous_class' => $classePrecedente->value,
+            'years' => [(int) $ultimo->year, (int) $precedente->year],
+            'reason' => sprintf(
+                'Nell esercizio %d la classe era «%s», nel %d è «%s»: il cambio NON è '
+                .'ancora consolidato e serve un secondo esercizio. Fino ad allora vale la '
+                .'classe precedente, salvo che il cambio derivi da un operazione sulla '
+                .'proprietà (fusione, acquisizione, ingresso in un gruppo): in quel caso '
+                .'è immediato, e lo sa solo chi segue l azienda.',
+                $precedente->year,
+                $classePrecedente->label(),
+                $ultimo->year,
+                $classe->label()
+            ),
+        ];
+    }
+
+    /**
+     * La classe di un singolo esercizio, con le stesse soglie.
+     *
+     * Estratto per poter confrontare due esercizi senza duplicare il
+     * confronto: due copie delle soglie sarebbero divergite al primo
+     * aggiornamento normativo.
+     */
+    private function classFor(ClientFinancial $financial): ?CompanySizeClass
+    {
+        if (! $financial->isUsableForSizing()) {
+            return null;
+        }
+
+        /** @var array<string, array<string, float|int>> $thresholds */
+        $thresholds = (array) config('finanza.company_size.thresholds', []);
+
+        $ula = (float) $financial->employees_ula;
+
+        foreach ($thresholds as $key => $limits) {
+            $class = CompanySizeClass::tryFrom($key);
+
+            if ($class === null) {
+                continue;
+            }
+
+            // «Meno di», non «fino a»: con 10,00 ULA l'impresa è già piccola.
+            if ($ula >= (float) ($limits['max_employees_ula'] ?? 0)) {
+                continue;
+            }
+
+            $revenueOk = $financial->revenue !== null
+                && $financial->revenue <= (float) ($limits['max_revenue'] ?? 0);
+
+            $balanceOk = $financial->balance_sheet_total !== null
+                && $financial->balance_sheet_total <= (float) ($limits['max_balance_sheet_total'] ?? 0);
+
+            if ($revenueOk || $balanceOk) {
+                return $class;
+            }
+        }
+
+        return CompanySizeClass::Grande;
     }
 
     /**
@@ -207,6 +364,123 @@ class CompanyProfileService
             ];
         }
 
+        return $this->withCumulation($status);
+    }
+
+    /**
+     * Aggiunge il tetto COMUNE dove la norma lo prevede.
+     *
+     * Gli aiuti agricoli e ittici consumano anche il plafond generale: il loro
+     * massimale di settore è un sotto-limite dentro i 300.000, non un plafond
+     * parallelo. Contando solo per settore, un'azienda con 50.000 agricoli e
+     * 280.000 generali risultava capiente su entrambi i contatori **e aveva
+     * sfondato di 30.000** il tetto combinato — che è l'errore che si scopre
+     * al diniego.
+     *
+     * Il cumulo si **aggiunge** e non sostituisce: il sotto-limite di settore
+     * resta e va rispettato anche lui. Due vincoli, entrambi veri.
+     *
+     * Validato il 26/11/2026 (Reg. UE 2023/2831 art. 5; Reg. 1408/2013;
+     * Reg. 717/2014). Il SIEG non confluisce da nessuna parte.
+     *
+     * @param  array<string, array<string, mixed>>  $status
+     * @return array<string, array<string, mixed>>
+     */
+    private function withCumulation(array $status): array
+    {
+        /** @var array<string, string> $cumuli */
+        $cumuli = (array) config('finanza.de_minimis.cumulates_into', []);
+
+        foreach ($status as $settore => $dati) {
+            $verso = $cumuli[$settore] ?? null;
+
+            if ($verso === null || ! isset($status[$verso])) {
+                $status[$settore]['cumulates_into'] = null;
+                $status[$settore]['combined'] = null;
+
+                continue;
+            }
+
+            $tetto = (float) $status[$verso]['ceiling'];
+
+            /*
+             * Il consumo del tetto comune: questo settore, quello in cui
+             * confluisce, e gli altri che confluiscono nello stesso.
+             *
+             * Non si somma tutto con tutto: sommare anche il SIEG darebbe una
+             * capienza più bassa del vero e farebbe rinunciare a domande
+             * legittime.
+             */
+            $usatoComune = (float) $dati['used'] + (float) $status[$verso]['used'];
+
+            foreach ($cumuli as $altro => $destinazione) {
+                if ($altro !== $settore && $destinazione === $verso && isset($status[$altro])) {
+                    $usatoComune += (float) $status[$altro]['used'];
+                }
+            }
+
+            $status[$settore]['cumulates_into'] = $verso;
+            $status[$settore]['combined'] = [
+                'sector' => $verso,
+                'sector_label' => $status[$verso]['sector_label'] ?? $verso,
+                'ceiling' => $tetto,
+                'used' => round($usatoComune, 2),
+                'remaining' => round(max(0.0, $tetto - $usatoComune), 2),
+                'used_percent' => $tetto > 0 ? round($usatoComune / $tetto * 100, 1) : 0.0,
+                'exceeded' => $usatoComune > $tetto,
+                'note' => sprintf(
+                    'Gli aiuti di questo settore consumano anche il plafond %s: il '
+                    .'massimale di settore è un sotto-limite dentro i %s euro, non un '
+                    .'plafond a parte.',
+                    mb_strtolower((string) ($status[$verso]['sector_label'] ?? $verso)),
+                    number_format($tetto, 0, ',', '.')
+                ),
+            ];
+        }
+
+        /*
+         * Sul plafond che riceve si dice quanto se ne sta mangiando il resto.
+         *
+         * Chi guarda il generale deve vedere che non è tutto suo: 50.000 di
+         * agricolo lo riducono, e senza questa riga «rimangono 300.000» è
+         * falso.
+         */
+        foreach (array_unique(array_values($cumuli)) as $destinazione) {
+            if (! isset($status[$destinazione])) {
+                continue;
+            }
+
+            $daAltri = 0.0;
+
+            foreach ($cumuli as $settore => $verso) {
+                if ($verso === $destinazione && isset($status[$settore])) {
+                    $daAltri += (float) $status[$settore]['used'];
+                }
+            }
+
+            $tetto = (float) $status[$destinazione]['ceiling'];
+            $proprio = (float) $status[$destinazione]['used'];
+
+            $status[$destinazione]['consumed_by_other_sectors'] = round($daAltri, 2);
+
+            $status[$destinazione]['combined'] = $daAltri <= 0.009 ? null : [
+                'sector' => $destinazione,
+                'sector_label' => $status[$destinazione]['sector_label'] ?? $destinazione,
+                'ceiling' => $tetto,
+                'used' => round($proprio + $daAltri, 2),
+                'remaining' => round(max(0.0, $tetto - $proprio - $daAltri), 2),
+                'used_percent' => $tetto > 0
+                    ? round(($proprio + $daAltri) / $tetto * 100, 1)
+                    : 0.0,
+                'exceeded' => ($proprio + $daAltri) > $tetto,
+                'note' => sprintf(
+                    'Di questo plafond %s euro sono consumati da aiuti agricoli o '
+                    .'ittici, che confluiscono qui.',
+                    number_format($daAltri, 0, ',', '.')
+                ),
+            ];
+        }
+
         return $status;
     }
 
@@ -239,6 +513,74 @@ class CompanyProfileService
         $projected = $sectorStatus['used'] + $newAmount;
         $exceeds = $projected > $sectorStatus['ceiling'];
 
+        /*
+         * Il tetto comune e' il SECONDO vincolo, e va controllato anche lui.
+         *
+         * Un nuovo aiuto agricolo da 20.000 puo' starci nel sotto-limite di
+         * 50.000 e sfondare i 300.000 comuni. Controllando solo il settore si
+         * sarebbe risposto «ci sta» a una domanda che non ci sta — e lo si
+         * sarebbe scoperto al diniego.
+         */
+        $comune = $sectorStatus['combined'] ?? null;
+        $comuneSfonda = false;
+        $comuneProiettato = null;
+
+        if ($comune !== null) {
+            $comuneProiettato = (float) $comune['used'] + $newAmount;
+            $comuneSfonda = $comuneProiettato > (float) $comune['ceiling'];
+        }
+
+        $sfondaQualcosa = $exceeds || $comuneSfonda;
+
+        $messaggio = match (true) {
+            $exceeds && $comuneSfonda => sprintf(
+                'Con questa agevolazione si supererebbero SIA il massimale di settore '
+                .'(%s EUR, di circa %s) SIA il plafond comune di %s EUR (di circa %s). '
+                .'Verifica il registro degli aiuti prima di procedere.',
+                number_format($sectorStatus['ceiling'], 0, ',', '.'),
+                number_format($projected - $sectorStatus['ceiling'], 0, ',', '.'),
+                number_format((float) $comune['ceiling'], 0, ',', '.'),
+                number_format($comuneProiettato - (float) $comune['ceiling'], 0, ',', '.')
+            ),
+
+            $exceeds => sprintf(
+                'Con questa agevolazione il massimale di settore (%s EUR su %d mesi) '
+                .'verrebbe superato di circa %s EUR. Verifica il registro degli aiuti '
+                .'prima di procedere.',
+                number_format($sectorStatus['ceiling'], 0, ',', '.'),
+                $sectorStatus['period_months'],
+                number_format($projected - $sectorStatus['ceiling'], 0, ',', '.')
+            ),
+
+            /*
+             * Il caso che prima passava in silenzio.
+             *
+             * Sta nel sotto-limite di settore e sfonda il tetto comune: e'
+             * precisamente la combinazione che il conteggio per settore non
+             * vedeva.
+             */
+            $comuneSfonda => sprintf(
+                'Nel massimale di settore ci sta, ma gli aiuti di questo settore '
+                .'consumano anche il plafond %s: il totale arriverebbe a %s EUR su un '
+                .'tetto di %s, cioe'."'".' circa %s EUR di troppo.',
+                mb_strtolower((string) $comune['sector_label']),
+                number_format($comuneProiettato, 0, ',', '.'),
+                number_format((float) $comune['ceiling'], 0, ',', '.'),
+                number_format($comuneProiettato - (float) $comune['ceiling'], 0, ',', '.')
+            ),
+
+            default => sprintf(
+                'Dopo questa agevolazione resterebbero circa %s EUR di plafond de minimis%s.',
+                number_format($sectorStatus['ceiling'] - $projected, 0, ',', '.'),
+                $comune === null
+                    ? ''
+                    : sprintf(
+                        ' di settore, e %s EUR sul plafond comune',
+                        number_format((float) $comune['ceiling'] - $comuneProiettato, 0, ',', '.')
+                    )
+            ),
+        };
+
         return [
             'checked' => true,
             'sector' => $sector,
@@ -247,21 +589,24 @@ class CompanyProfileService
             'already_used' => $sectorStatus['used'],
             'new_amount' => round($newAmount, 2),
             'projected' => round($projected, 2),
-            'exceeds' => $exceeds,
+            'exceeds' => $sfondaQualcosa,
+            'exceeds_sector' => $exceeds,
+            'exceeds_combined' => $comuneSfonda,
             'overflow' => $exceeds ? round($projected - $sectorStatus['ceiling'], 2) : 0.0,
             'remaining_after' => $exceeds ? 0.0 : round($sectorStatus['ceiling'] - $projected, 2),
-            'message' => $exceeds
-                ? sprintf(
-                    'Con questa agevolazione il plafond de minimis (%s EUR su %d mesi) verrebbe superato '
-                    .'di circa %s EUR. Verifica il registro degli aiuti prima di procedere.',
-                    number_format($sectorStatus['ceiling'], 0, ',', '.'),
-                    $sectorStatus['period_months'],
-                    number_format($projected - $sectorStatus['ceiling'], 0, ',', '.')
-                )
-                : sprintf(
-                    'Dopo questa agevolazione resterebbero circa %s EUR di plafond de minimis.',
-                    number_format($sectorStatus['ceiling'] - $projected, 0, ',', '.')
-                ),
+
+            'combined' => $comune === null ? null : [
+                'sector_label' => $comune['sector_label'],
+                'ceiling' => (float) $comune['ceiling'],
+                'already_used' => (float) $comune['used'],
+                'projected' => round((float) $comuneProiettato, 2),
+                'exceeds' => $comuneSfonda,
+                'overflow' => $comuneSfonda
+                    ? round($comuneProiettato - (float) $comune['ceiling'], 2)
+                    : 0.0,
+            ],
+
+            'message' => $messaggio,
             'validation_state' => $sectorStatus['validation_state'],
         ];
     }
