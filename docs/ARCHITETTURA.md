@@ -380,3 +380,14 @@ risolto uno.
 | rispondere a un cliente, o capire cosa gli e' stato detto | `CONVERSAZIONI.md` → il filo sta sulla pratica, e tutto quello che c'e' dentro il cliente lo vede |
 | collegare le email dei clienti | `CONVERSAZIONI.md` → `[CHIEDERE]`: l'innesto c'e', manca la decisione su come arrivano |
 | mettere in produzione | la checklist di go-live |
+
+## I flussi documentali di rendicontazione (26/11/2026)
+
+Dieci fasi, dal brief sui flussi documentali. La documentazione sta in:
+
+- [TASSONOMIA_SPESE.md](TASSONOMIA_SPESE.md) - il censimento delle spese
+- [RENDICONTAZIONE.md](RENDICONTAZIONE.md) - ciclo documentale, variazioni,
+  abbinamento, pagamenti, titoli tecnici, integrazioni, output, deleghe
+- [PROVA_ABBINAMENTI.md](PROVA_ABBINAMENTI.md) - la prova su pratica reale
+- [DOMANDE_APERTE_RENDICONTAZIONE.md](DOMANDE_APERTE_RENDICONTAZIONE.md) - le
+  decisioni che non si prendono scrivendo codice

@@ -1,0 +1,118 @@
+# Domande aperte sulla rendicontazione
+
+> Ultimo deliverable del brief (§14). Tutte le dieci fasi sono implementate; qui
+> ci sono le decisioni che **non si possono prendere scrivendo codice**, perché
+> dipendono da un Avviso da leggere, da una scelta dello studio o da un parere
+> legale.
+>
+> Ognuna è segnata nel codice come `[CHIEDERE]` nel punto in cui serve.
+
+## A. Per Francesco — decisioni dello studio
+
+### A1. Il permesso «gestione catalogo»
+
+Il censimento delle spese oggi lo **scrive l'amministrazione**, come il
+catalogo dei bandi. Il brief prevede un permesso dedicato per chi non è
+amministratore.
+
+**Chi lo riceve?** I ruoli sono admin / supervisor / editor / viewer.
+Assegnarlo da sé significherebbe dare a qualcuno la scrittura su un catalogo
+che regge la rendicontazione di tutte le pratiche: una sottocategoria
+classificata male non si vede subito, si vede in rendicontazione su tutte le
+pratiche collegate insieme.
+
+### A2. La verifica degli estratti conto
+
+Oggi valgono le regole generali dei documenti: accesso a chi vede la pratica,
+download registrato. **Serve un permesso più stretto?** Sono i movimenti di un
+conto aziendale.
+
+### A3. Chi spedisce la liberatoria al fornitore
+
+Lo studio o l'impresa? Cambia il mittente dell'email e chi il fornitore
+richiama se non capisce.
+
+### A4. La soglia di confidenza della classificazione assistita
+
+Oggi 70: sotto, una proposta va in coda invece di essere pronta da confermare.
+Alzarla manda più righe in coda, abbassarla ne lascia passare qualcuna
+sbagliata. **Nessuno dei due versi è gratis**, e lo decide chi guarda la coda —
+dopo la prova sul campo (`docs/PROVA_ABBINAMENTI.md`).
+
+### A5. La classificazione da parte del cliente: si tiene?
+
+`FIANCA_CLIENT_CLASSIFICATION_ENABLED` è **spenta**. È un'ipotesi da provare,
+non un requisito: la pagina delle statistiche misura la percentuale di proposte
+accettate, e **sotto le 20 proposte non pubblica nessuna percentuale** — «il
+100% accettate» su due casi è vero e non significa niente.
+
+### A6. Il parere legale su firme e timbri
+
+Il modulo è **bloccato**. Non esiste nessuna tabella per immagini di firma o
+timbro, e c'è un test che lo verifica: se qualcuno ne aggiungesse una, quel test
+fallirebbe.
+
+Serve la conferma **per iscritto** che il parere è arrivato e **quali usi
+autorizza**. E per il legale: *l'impresa deve poter vedere almeno il registro
+degli utilizzi, anche se non vede più l'immagine?*
+
+## B. Da leggere negli Avvisi — dato per bando
+
+Ognuno di questi è un campo che esiste, è **nullo**, e finché è nullo il
+controllo corrispondente **si dichiara non fatto** invece di assumere una
+risposta.
+
+| Dato | Campo | Cosa cambia |
+|---|---|---|
+| **rendicontabilità parziale** | `partial_payment_reporting` | `none` = zero finché non è pagata per intero; `pro_quota` = la quota pagata. Il default è `none`, il verso prudente |
+| **vincolo di spesa** | `spending_constraint` | se un acquisto diverso dal previsto è una variazione da chiedere o un fatto normale. Il default è il più restrittivo |
+| **durata del vincolo** | `retention_months` | 36 per MiniPIA (art. 16). Serve a confrontarlo con la scadenza del titolo di sede |
+| **CUP in causale** | `requires_cup_in_payment_reason` | nullo = non si pretende, e il controllo lo dichiara non fatto |
+| **riferimento fattura in causale** | `requires_invoice_in_payment_reason` | come sopra |
+| **termine per le integrazioni** | `integration_response_days` | si **propone**, non si calcola |
+| **liberatoria obbligatoria** | `requires_supplier_release` | nullo = consigliata, non blocca |
+| **quali canoni di leasing sono ammissibili** | `is_eligible` sulla rata | nullo = da decidere, e si contano. Interessi, maxicanone e riscatto spesso non lo sono |
+| **evento di riferimento per l'effetto incentivazione** | — | oggi è la presentazione della domanda, che è il caso di tutti i bandi citati. Il brief lo vuole configurabile |
+| **facsimile della liberatoria** | `supplier_release_template` | se un Avviso impone un modello suo, quello vince |
+| **colonne del riepilogo regionale** | — | finché non c'è un modello regionale vero, un sistema di colonne configurabili sarebbe una configurazione vuota |
+
+## C. Dipendenze da autorizzare
+
+Due funzioni del brief sono **ferme su una dipendenza** che in questa sessione
+non si è potuta installare:
+
+| Funzione | Dipendenza | Che cosa c'è intanto |
+|---|---|---|
+| **oscuramento dell'estratto conto nel browser** (§6.4) | `pdfjs-dist` | il controllo lato server c'è e **rifiuta** i PDF non rasterizzati: la proprietà di sicurezza è difesa, manca l'interfaccia che li produce |
+| **facsimile della liberatoria in DOCX** (§9.2) | `phpoffice/phpword` | il servizio prepara i **dati** e il testo del modello; la generazione passerebbe dal servizio documenti, che produce PDF |
+
+## D. Cose che restano da scrivere, senza decisioni da prendere
+
+- **la soglia DNSH applicata** (250.000 € di investimenti produttivi): oggi è
+  nella *descrizione* del tipo di documento, non applicata — è una regola
+  dell'Avviso, e non c'è un campo sul bando dove metterla;
+- **la perizia giurata pretesa da sola** quando il fornitore è una collegata:
+  ora le collegate si riconoscono, l'obbligo automatico no;
+- **l'annullamento di un import** prima della conferma finale: oggi è una
+  cancellazione a mano. Una procedura di annullamento non affidabile sarebbe
+  peggio di nessuna, perché si userebbe credendo che pulisca tutto;
+- **l'invio email della liberatoria**: il servizio registra destinatario e data,
+  la pagina e il mittente restano da cucire (vedi A3);
+- **la vista affiancata in interfaccia**: il servizio `MatchingService` produce
+  già i confronti, la pagina Vue no;
+- **le pagine Vue** delle fasi 2-10 in generale: i servizi, i modelli e i
+  controlli ci sono e sono coperti da test; l'interfaccia esiste solo per il
+  censimento (fase 1).
+
+## E. Quello che la prova sul campo dirà, e nessun altro
+
+`docs/PROVA_ABBINAMENTI.md` è una procedura da eseguire su **una pratica
+MiniPIA vera**, in un database dedicato, prima dell'import massivo.
+
+Dirà cinque cose che oggi nessuno può sapere: se il riconoscimento dei tipi dal
+nome funziona, quanti abbinamenti sono corretti, **quanti alert erano veri** —
+un sistema che genera dieci avvisi di cui due veri insegna a ignorarli — quanto
+tempo costa, e quali casi il sistema non ha saputo trattare.
+
+Gli ultimi sono quelli che valgono: ognuno è una decisione da prendere o un
+pezzo da scrivere.
