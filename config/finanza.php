@@ -38,9 +38,8 @@ return [
     |    anni mobili contati a ritroso in giorni dalla data della NUOVA
     |    concessione. Pesca e acquacoltura: tre ESERCIZI FINANZIARI
     |    dell'impresa, che non e' un periodo mobile e dipende dalla data di
-    |    chiusura del bilancio. Qui sotto `period_months` resta il default per
-    |    i tre regolamenti mobili; per la pesca il calcolo a esercizi NON e'
-    |    implementato e la capienza lo dichiara.
+    |    chiusura del bilancio. `period_months` resta il default per i tre
+    |    regolamenti mobili; la pesca va a esercizi, vedi `period_mode`.
     |
     | 2. gli aiuti agricoli e ittici SI SOMMANO a quelli generali entro il
     |    tetto di 300.000 euro. Contando solo per settore, un'azienda con
@@ -55,6 +54,40 @@ return [
     */
     'de_minimis' => [
         'period_months' => (int) env('FINANZA_DE_MINIMIS_PERIOD_MONTHS', 36),
+
+        /*
+         * Come si misura il periodo, per settore.
+         *
+         * `rolling`: N mesi a ritroso dalla data della nuova concessione. Vale
+         * per il generale, l'agricoltura e il SIEG.
+         *
+         * `fiscal_years`: gli ultimi tre ESERCIZI FINANZIARI dell'impresa, che
+         * non e' un periodo mobile e dipende da quando l'impresa chiude il
+         * bilancio. Vale per la pesca e l'acquacoltura (Reg. UE 717/2014 art.
+         * 3 par. 2).
+         *
+         * La differenza non e' accademica: un aiuto appena fuori dai 36 mesi
+         * puo' essere ancora dentro il terzo esercizio, e la capienza
+         * dichiarata col conteggio mobile non esiste.
+         *
+         * VALIDATO il 26/11/2026.
+         */
+        'period_mode' => [
+            'general' => 'rolling',
+            'agriculture' => 'rolling',
+            'sieg' => 'rolling',
+            'fishery' => 'fiscal_years',
+        ],
+
+        // Quanti esercizi, dove il periodo e' a esercizi.
+        'period_fiscal_years' => (int) env('FINANZA_DE_MINIMIS_FISCAL_YEARS', 3),
+
+        // Chiusura d'esercizio assunta quando l'anagrafica non la dichiara.
+        // Si assume il 31/12 e si DICE: un'assunzione detta si corregge.
+        'default_fiscal_year_end' => [
+            'month' => 12,
+            'day' => 31,
+        ],
 
         // Massimali per settore. La chiave è il valore salvato su
         // client_state_aids.de_minimis_sector.

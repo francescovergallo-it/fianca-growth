@@ -86,9 +86,19 @@ class ClientDocumentService
                 'reference_year' => $this->toYear($data['reference_year'] ?? null),
                 'document_date' => $documentDate,
 
-                // La scadenza si calcola dal tipo: è l'unico modo per far
-                // funzionare il riuso fra pratiche senza ricordarselo a mano.
-                'expires_at' => $type->expiryFor($documentDate),
+                /*
+                 * La scadenza: calcolata dal tipo, oppure trascritta.
+                 *
+                 * Per visura e DURC è una formula sulla data del documento.
+                 * Per il documento d'identità e il titolo di disponibilità
+                 * della sede nessuna formula la conosce: sta stampata sul
+                 * documento, e chi lo carica la scrive. Senza questo ramo
+                 * quei due risultavano eterni - validi, requisito
+                 * soddisfatto, pratica presentata con una carta scaduta.
+                 */
+                'expires_at' => $type->expiresOnDocument()
+                    ? $this->toDate($data['expires_at'] ?? null)
+                    : $type->expiryFor($documentDate),
 
                 'version' => ($previous->version ?? 0) + 1,
                 'supersedes_id' => $previous?->id,

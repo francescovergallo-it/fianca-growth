@@ -152,7 +152,24 @@ class ClientStateAid extends Model
          * Per una verifica che si fa poco prima di presentare una domanda,
          * oggi e' esattamente il giorno sbagliato in cui essere in errore.
          */
-        $query->whereDate('granted_at', '>=', $reference->copy()->subMonths($months)->toDateString())
-            ->whereDate('granted_at', '<=', $reference->toDateString());
+        $this->grantedBetween($query, $reference->copy()->subMonths($months), $reference);
+    }
+
+    /**
+     * Aiuti concessi in una finestra qualsiasi.
+     *
+     * Esiste perche' il periodo non e' sempre un numero di mesi: per la pesca
+     * sono tre esercizi finanziari dell'impresa, e la finestra la calcola chi
+     * conosce la data di chiusura del bilancio.
+     *
+     * `whereDate` per lo stesso motivo di `inRollingPeriod`: la colonna e' una
+     * data ma Laravel vi scrive l'ora, e il confronto come stringa lascerebbe
+     * fuori l'aiuto concesso nel giorno di chiusura della finestra.
+     */
+    #[Scope]
+    protected function grantedBetween(Builder $query, Carbon $from, Carbon $to): void
+    {
+        $query->whereDate('granted_at', '>=', $from->toDateString())
+            ->whereDate('granted_at', '<=', $to->toDateString());
     }
 }

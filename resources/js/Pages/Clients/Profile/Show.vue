@@ -386,11 +386,56 @@ const showAidForm = ref(false);
                                     Residuo {{ formatAmount(row.remaining) }}.
                                 </span>
                                 <span class="text-xs text-gray-500">
-                                    Periodo mobile di
-                                    {{ row.period_months }} mesi, dal
+                                    <!--
+                                        Il periodo non e' lo stesso per tutti i
+                                        settori: la pesca si conta a esercizi
+                                        finanziari, non a mesi mobili. La frase
+                                        la scrive il calcolo, perche' scritta
+                                        qui sarebbe falsa per un settore su
+                                        quattro.
+                                    -->
+                                    {{ row.period_note }} Dal
                                     {{ formatDate(row.period_from) }} ·
                                     {{ row.aid_count }} aiuti registrati
                                 </span>
+                            </p>
+
+                            <!--
+                                Su quante imprese e' contato.
+
+                                Il numero da solo non dice se e' affidabile: un
+                                residuo calcolato senza gli aiuti di una
+                                collegata e' un residuo MASSIMO, e la
+                                differenza decide se si presenta la domanda.
+                            -->
+                            <p
+                                v-if="row.single_undertaking && !row.single_undertaking.complete"
+                                class="mt-2 rounded-md bg-rose-50 px-3 py-2 text-xs text-rose-900 ring-1 ring-rose-200"
+                            >
+                                <strong>Conteggio incompleto.</strong>
+                                {{
+                                    row.single_undertaking.unresolved.join(', ')
+                                }}
+                                {{
+                                    row.single_undertaking.unresolved.length === 1
+                                        ? 'è una collegata che non è'
+                                        : 'sono collegate che non sono'
+                                }}
+                                in anagrafica, quindi i loro aiuti de minimis
+                                non sono contati: il consumo reale è più alto
+                                di questo. Il RNA calcola il plafond
+                                sull'impresa unica.
+                            </p>
+                            <p
+                                v-else-if="row.single_undertaking && row.single_undertaking.is_group"
+                                class="mt-2 text-xs text-gray-600"
+                            >
+                                Contato sull'impresa unica:
+                                {{ row.single_undertaking.members }} imprese
+                                collegate ({{
+                                    Object.values(row.single_undertaking.names).join(', ')
+                                }}). Le associate non entrano in questo
+                                conteggio.
                             </p>
 
                             <p

@@ -24,6 +24,12 @@ const props = defineProps({
 const form = useForm({
     company_name: props.client?.company_name ?? '',
     company_size: props.client?.company_size ?? 'micro',
+
+    // Chiusura dell'esercizio: serve al plafond de minimis della pesca, che
+    // si conta a esercizi finanziari e non a mesi mobili. Vuoto = 31/12
+    // assunto, e il calcolo lo dichiara.
+    fiscal_year_end_day: props.client?.fiscal_year_end_day ?? '',
+    fiscal_year_end_month: props.client?.fiscal_year_end_month ?? '',
     sector: props.client?.sector ?? '',
     vat_number: props.client?.vat_number ?? '',
     fiscal_code: props.client?.fiscal_code ?? '',
@@ -87,6 +93,43 @@ const submit = () => {
                             <InputLabel for="sector" value="Settore" />
                             <TextInput id="sector" v-model="form.sector" class="mt-1 block w-full" />
                             <InputError class="mt-2" :message="form.errors.sector" />
+                        </div>
+                        <div>
+                            <InputLabel value="Chiusura dell'esercizio" />
+                            <div class="mt-1 flex items-center gap-2">
+                                <TextInput
+                                    id="fiscal_year_end_day"
+                                    v-model="form.fiscal_year_end_day"
+                                    type="number"
+                                    min="1"
+                                    max="31"
+                                    placeholder="31"
+                                    class="block w-20"
+                                />
+                                <span class="text-sm text-gray-500">/</span>
+                                <TextInput
+                                    id="fiscal_year_end_month"
+                                    v-model="form.fiscal_year_end_month"
+                                    type="number"
+                                    min="1"
+                                    max="12"
+                                    placeholder="12"
+                                    class="block w-20"
+                                />
+                            </div>
+                            <p class="mt-1 text-xs text-gray-500">
+                                Da compilare solo se l'esercizio non chiude il
+                                31 dicembre. Cambia il periodo del plafond de
+                                minimis per la pesca, che si conta su tre
+                                esercizi finanziari e non su 36 mesi.
+                            </p>
+                            <InputError
+                                class="mt-2"
+                                :message="
+                                    form.errors.fiscal_year_end_day ||
+                                    form.errors.fiscal_year_end_month
+                                "
+                            />
                         </div>
                     </div>
 

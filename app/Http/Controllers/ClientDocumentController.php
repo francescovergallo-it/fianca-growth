@@ -59,7 +59,26 @@ class ClientDocumentController extends Controller
                 ->active()
                 ->orderBy('sort_order')
                 ->orderBy('name')
-                ->get(['id', 'name', 'requires_year', 'default_validity_days', 'is_base_document'])
+                ->get(['id', 'name', 'requires_year', 'default_validity_days', 'is_base_document', 'expiry_source'])
+                ->map(fn (DocumentType $type): array => [
+                    'id' => $type->id,
+                    'name' => $type->name,
+                    'requires_year' => $type->requires_year,
+                    'default_validity_days' => $type->default_validity_days,
+                    'is_base_document' => $type->is_base_document,
+
+                    /*
+                     * Da dove viene la scadenza.
+                     *
+                     * Serve al form: per un tipo che ha la data stampata sopra
+                     * il campo va mostrato e compilato, e la frase «la
+                     * scadenza viene calcolata da sola» sarebbe falsa.
+                     */
+                    'expiry_source' => $type->expiry_source,
+                    'expiry_source_label' => $type->expirySourceLabel(),
+                    'expires_on_document' => $type->expiresOnDocument(),
+                    'per_application' => $type->isPerApplication(),
+                ])
                 ->all(),
             'expiring' => $this->documents->expiringDocuments($client)
                 ->map(fn (ClientDocument $document): array => [

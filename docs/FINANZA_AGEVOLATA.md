@@ -214,15 +214,37 @@ erDiagram
 **`client_state_aids`** — il registro degli aiuti: `authority`,
 `measure_name`, `aid_scheme`, `granted_at`, `amount`, `source` ∈ `manual`,
 `rna`, `rna_reference`, `grant_application_id` (se è una nostra pratica).
-Da qui si calcola il **plafond de minimis su periodo mobile**, con massimale e
-durata **da configurazione**.
+Da qui si calcola il **plafond de minimis**, con massimale e durata **da
+configurazione**. Dal 26/11/2026, con due correzioni validate:
+
+- si conta sull'**impresa unica** — le imprese legate da una relazione di
+  controllo, in modo transitivo, le associate no (Reg. UE 2023/2831 art. 2 par.
+  2). Contando solo il singolo cliente il consumo risultava più basso del vero:
+  capienza dichiarata che non c'era, e il superamento scoperto a revoca, perché
+  il RNA il plafond lo calcola a livello di impresa unica. Quando una collegata
+  non è in anagrafica il conteggio si dichiara **incompleto** invece di
+  restituire un numero rassicurante;
+- il **periodo non è lo stesso per tutti**: 36 mesi mobili per generale,
+  agricoltura e SIEG; **tre esercizi finanziari dell'impresa** per pesca e
+  acquacoltura (Reg. UE 717/2014 art. 3 par. 2). Un aiuto di 38 mesi fa, che il
+  conteggio mobile ha già dimenticato, può essere ancora dentro il terzo
+  esercizio. La chiusura d'esercizio si dichiara su `clients`; quando manca si
+  assume il 31/12 **e lo si dice**.
 
 **Dimensione d'impresa.** `clients.company_size` esistente resta il valore
 dichiarato. Si aggiungono `company_size_computed` (dai dati di bilancio e dalle
 soglie configurate), `company_size_verified_by_operator`,
-`company_size_verified_at`, `company_size_note`. Il calcolo **non decide**:
-imprese associate e collegate vanno valutate da una persona, e l'interfaccia lo
-dice.
+`company_size_verified_at`, `company_size_note`.
+
+Dal 26/11/2026 il calcolo **aggrega** associate e collegate, come prescrive
+l'Allegato I art. 6: collegate al 100%, associate pro quota. Ma solo quando il
+gruppo è **completo** — se manca il bilancio di una collegata la classe resta
+quella della singola impresa, dichiarata come tale. Dettagli e le cinque cose
+che il calcolo di proposito non fa: [STRUTTURA_SOCIETARIA.md](STRUTTURA_SOCIETARIA.md)
+§ 6.
+
+Il calcolo continua a **non decidere**: i rapporti tramite persone fisiche e le
+operazioni sulla proprietà non li vede, e l'interfaccia lo dice.
 
 ### 2.6 Avvisi, rendicontazione, abbinamento
 

@@ -417,6 +417,119 @@ class CompanyAggregationService
     }
 
     /**
+     * L'«impresa unica»: le imprese che condividono il plafond de minimis.
+     *
+     * Perché non coincide con l'aggregazione dimensionale
+     * ---------------------------------------------------
+     * Il plafond si conta sull'impresa unica, e l'impresa unica comprende
+     * **solo le imprese legate da una delle quattro relazioni di controllo** —
+     * le collegate. Le **associate non entrano**: nel dimensionamento pesano
+     * pro quota, qui non pesano affatto.
+     *
+     * Ed è **transitiva**: se A controlla B e B controlla C, tutte e tre sono
+     * la stessa impresa unica, anche se fra A e C non c'è nessun rapporto
+     * diretto. Per questo si cammina il grafo invece di guardare i soli
+     * rapporti del cliente.
+     *
+     * Il verso non conta. Che sia il cliente a controllare o a essere
+     * controllato, il plafond è lo stesso.
+     *
+     * Perché l'errore qui è il più caro di tutti
+     * ------------------------------------------
+     * Contando solo il singolo cliente il consumo risulta **più basso** del
+     * vero: la piattaforma dichiara capienza che non c'è, l'aiuto si chiede,
+     * si ottiene, e il superamento emerge dopo — a **revoca con interessi**,
+     * perché il RNA il plafond lo calcola a livello di impresa unica. È il
+     * verso dell'errore che non perdona: sovrastimare il consumo fa perdere
+     * un'occasione, sottostimarlo fa restituire i soldi.
+     *
+     * Per questo, quando il gruppo non è ricostruibile, il risultato dice
+     * `complete: false` ed elenca chi manca, invece di restituire un numero
+     * rassicurante.
+     *
+     * *Reg. (UE) 2023/2831 art. 2 par. 2.*
+     *
+     * @return array<string, mixed>
+     */
+    public function singleUndertaking(Client $client): array
+    {
+        $trovati = [$client->id => true];
+        $nomi = [];
+        $irrisolti = [];
+
+        $frontiera = [$client->id];
+
+        /*
+         * Il grafo si cammina a livelli, con un tetto di giri.
+         *
+         * Il tetto non è difensivismo: le partecipazioni circolari esistono
+         * (A possiede B che possiede A), e senza un limite il ciclo
+         * girerebbe per sempre. `$trovati` lo evita già, il tetto copre il
+         * caso di dati che non ci aspettiamo.
+         */
+        for ($giro = 0; $giro < 10 && $frontiera !== []; $giro++) {
+            $righe = ClientParticipation::query()
+                ->where(function ($query) use ($frontiera): void {
+                    $query->whereIn('owner_client_id', $frontiera)
+                        ->orWhereIn('participated_client_id', $frontiera);
+                })
+                ->get();
+
+            $prossima = [];
+
+            foreach ($righe as $riga) {
+                // Solo il controllo: le associate non fanno impresa unica.
+                if ($this->classifyRelation($riga, $riga->effectivePercent()) !== 'collegata') {
+                    continue;
+                }
+
+                if ($riga->participated_client_id === null) {
+                    /*
+                     * Una collegata che non è in anagrafica.
+                     *
+                     * I suoi aiuti de minimis non li possiamo contare: il
+                     * plafond che mostriamo è più basso del vero, e va detto.
+                     */
+                    $irrisolti[$riga->participated_name] = $riga->participated_name;
+
+                    continue;
+                }
+
+                foreach ([$riga->owner_client_id, $riga->participated_client_id] as $altro) {
+                    $altro = (int) $altro;
+
+                    if (isset($trovati[$altro])) {
+                        continue;
+                    }
+
+                    $trovati[$altro] = true;
+                    $prossima[] = $altro;
+                }
+            }
+
+            $frontiera = $prossima;
+        }
+
+        $ids = array_map('intval', array_keys($trovati));
+
+        if (count($ids) > 1) {
+            $nomi = Client::query()
+                ->whereIn('id', $ids)
+                ->pluck('company_name', 'id')
+                ->all();
+        }
+
+        return [
+            'client_ids' => $ids,
+            'names' => $nomi,
+            'members' => count($ids),
+            'is_group' => count($ids) > 1,
+            'unresolved' => array_values($irrisolti),
+            'complete' => $irrisolti === [],
+        ];
+    }
+
+    /**
      * I soci persona fisica che potrebbero creare un collegamento.
      *
      * Non deduce: elenca. Due imprese controllate dalla stessa persona sono

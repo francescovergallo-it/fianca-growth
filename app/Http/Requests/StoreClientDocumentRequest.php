@@ -50,6 +50,16 @@ class StoreClientDocumentRequest extends FormRequest
             'title' => ['nullable', 'string', 'max:255'],
             'reference_year' => ['nullable', 'integer', 'min:1900', 'max:2100'],
             'document_date' => ['nullable', 'date'],
+
+            /*
+             * La scadenza trascritta dal documento.
+             *
+             * Si accetta solo per i tipi che scadono «sul documento»: per gli
+             * altri la calcola il tipo, e lasciarla scrivere a mano
+             * permetterebbe di allungare la validità di una visura a piacere.
+             */
+            'expires_at' => ['nullable', 'date'],
+
             'notes' => ['nullable', 'string', 'max:2000'],
         ];
     }
@@ -78,10 +88,30 @@ class StoreClientDocumentRequest extends FormRequest
                 );
             }
 
-            // Un tipo che scade senza data del documento non ha scadenza
-            // calcolabile: il riuso fra pratiche non potrebbe funzionare, e
-            // il documento risulterebbe valido per sempre.
-            if ($type->expires() && $this->input('document_date') === null) {
+            /*
+             * La scadenza stampata sul documento va chiesta, non dedotta.
+             *
+             * Il documento d'identità e il titolo di disponibilità della sede
+             * hanno la data sopra, e nessuna formula la conosce. Senza questo
+             * controllo venivano archiviati senza scadenza, cioè come eterni:
+             * il requisito risultava soddisfatto e la pratica partiva con una
+             * carta scaduta. Nessun errore a video, e il problema emergeva in
+             * istruttoria.
+             */
+            if ($type->expiresOnDocument() && blank($this->input('expires_at'))) {
+                $validator->errors()->add(
+                    'expires_at',
+                    "«{$type->name}» ha la scadenza scritta sopra: trascrivila, "
+                        .'altrimenti il documento risulterebbe valido per sempre.'
+                );
+            }
+
+            // Un tipo che scade a giorni, senza data del documento, non ha
+            // scadenza calcolabile: il riuso fra pratiche non potrebbe
+            // funzionare, e il documento risulterebbe valido per sempre.
+            if ($type->expires()
+                && ! $type->expiresOnDocument()
+                && $this->input('document_date') === null) {
                 $validator->errors()->add(
                     'document_date',
                     "«{$type->name}» ha una validità di {$type->default_validity_days} giorni: "
@@ -101,6 +131,7 @@ class StoreClientDocumentRequest extends FormRequest
             'file' => 'file',
             'reference_year' => 'anno di riferimento',
             'document_date' => 'data del documento',
+            'expires_at' => 'data di scadenza',
         ];
     }
 }

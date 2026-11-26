@@ -26,8 +26,10 @@ use Illuminate\Support\Carbon;
  * @property string|null $ateco_code
  * @property string|null $ateco_description
  * @property string $company_size
- *                                Classe dimensionale CALCOLATA dai bilanci, distinta da $company_size che e'
- *                                il valore dichiarato in anagrafica e ammette anche startup.
+ * @property int|null $fiscal_year_end_month
+ * @property int|null $fiscal_year_end_day
+ *                                         Classe dimensionale CALCOLATA dai bilanci, distinta da $company_size che e'
+ *                                         il valore dichiarato in anagrafica e ammette anche startup.
  * @property string|null $company_size_computed
  * @property int|null $company_size_computed_year
  * @property bool $company_size_verified_by_operator
@@ -129,6 +131,8 @@ class Client extends Model
         'ai_processing_consent_note',
         'created_by',
         'updated_by',
+        'fiscal_year_end_month',
+        'fiscal_year_end_day',
     ];
 
     /**
@@ -144,6 +148,14 @@ class Client extends Model
     protected function casts(): array
     {
         return [
+            /*
+             * La chiusura dell'esercizio, per il periodo de minimis della
+             * pesca: tre esercizi finanziari, non 36 mesi mobili. Interi e non
+             * una data, perche' la chiusura si ripete ogni anno.
+             */
+            'fiscal_year_end_month' => 'integer',
+            'fiscal_year_end_day' => 'integer',
+
             'is_multi_site' => 'boolean',
             'share_capital' => 'decimal:2',
             'ai_processing_consent' => 'boolean',

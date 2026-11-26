@@ -20,6 +20,17 @@ class StoreClientRequest extends FormRequest
             'fiscal_code' => ['nullable', 'string', 'max:20'],
             'sector' => ['nullable', 'string', 'max:100'],
             'company_size' => ['required', 'in:micro,piccola,media,startup'],
+
+            /*
+             * Chiusura dell'esercizio, facoltativa.
+             *
+             * Serve al plafond de minimis della pesca, che si conta su tre
+             * esercizi finanziari e non su 36 mesi mobili. Facoltativa perche'
+             * quasi tutte le societa' italiane chiudono il 31/12: quando manca
+             * il calcolo assume quella data e lo dichiara.
+             */
+            'fiscal_year_end_month' => ['nullable', 'integer', 'min:1', 'max:12'],
+            'fiscal_year_end_day' => ['nullable', 'integer', 'min:1', 'max:31'],
             'legal_form' => ['nullable', 'string', 'max:50'],
             'address' => ['nullable', 'string'],
             'city' => ['nullable', 'string', 'max:100'],

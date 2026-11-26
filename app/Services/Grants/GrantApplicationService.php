@@ -7,6 +7,7 @@ use App\Enums\GrantApplicationStatus;
 use App\Jobs\ProvisionDriveFolders;
 use App\Jobs\SyncToNotion;
 use App\Models\ClientDocument;
+use App\Models\DocumentType;
 use App\Models\GrantApplication;
 use App\Models\GrantApplicationDocument;
 use App\Models\GrantDocumentRequirement;
@@ -321,6 +322,21 @@ class GrantApplicationService
         $application = $document->application;
 
         if ($application === null) {
+            return false;
+        }
+
+        /*
+         * Il controllo sta anche qui, e non solo sul requisito.
+         *
+         * `linkFromArchive()` è pubblico e viene chiamato anche a mano
+         * dall'operatore: se il rifiuto stesse solo in
+         * `isReusableFromArchive()`, il collegamento manuale di una
+         * dichiarazione de minimis di un'altra domanda passerebbe. Due
+         * controlli per la stessa regola, perché le porte sono due.
+         */
+        $tipo = DocumentType::query()->find($typeId);
+
+        if ($tipo?->isPerApplication() === true) {
             return false;
         }
 

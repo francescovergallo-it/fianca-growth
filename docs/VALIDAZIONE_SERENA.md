@@ -20,13 +20,14 @@ perché è stata trascritta.
 | Area | Esito | Nel codice |
 |---|---|---|
 | Massimali de minimis | **confermati** tutti e quattro | nessuna modifica necessaria |
-| Periodo de minimis | **corretto**: non è uguale per tutti i settori | documentato; pesca non implementata |
+| Periodo de minimis | **corretto**: non è uguale per tutti i settori | **implementato**: 36 mesi mobili, tre esercizi per la pesca |
 | Cumulo fra plafond | **mancava**: agricoltura e pesca confluiscono nel generale | **corretto** |
 | Soglie dimensionali | **confermate**; il confronto ULA era già giusto | test che lo fissano |
 | Due esercizi consecutivi | **mancava** | **corretto** |
 | Controllo pubblico ≥ 25% | **mancava** | **corretto** |
 | Aggregazione associate/collegate | **regole ottenute** | **implementate** |
-| Validità documenti | 4 voci su 11 **corrette** | da applicare |
+| Impresa unica nel plafond | **non contata**: si contava il singolo cliente | **corretto** |
+| Validità documenti | 4 voci su 11 **corrette** | **applicate** |
 | DSCR | **nessuna formula normativa**: è una scelta | **decisione dello studio** |
 | Bando di esempio MiniPIA | più voci **errate** | da correggere |
 | Scaglioni del compenso | non determinabile da fonti | **decisione dello studio** |
@@ -68,10 +69,17 @@ Il sistema usava **36 mesi per tutti**. La risposta:
 | Pesca e acquacoltura | **tre esercizi finanziari** dell'impresa — non è un periodo mobile |
 
 Per i tre regolamenti mobili «36 mesi» equivale a «tre anni» e il
-comportamento attuale è corretto. Per la **pesca** no: servirebbe la data di
-chiusura dell'esercizio dell'impresa. **Non implementato**, e la configurazione
-lo dichiara: è l'unico settore su cui la finestra calcolata può essere
-sbagliata.
+comportamento attuale è corretto.
+
+Per la **pesca** era sbagliato, ed è stato corretto il 26/11/2026: la finestra
+si calcola sugli ultimi tre esercizi dell'impresa, con la data di chiusura
+dichiarata in anagrafica (`clients.fiscal_year_end_month/day`). Quando non è
+dichiarata si assume il 31/12 — il caso di quasi tutte le società italiane — e
+**lo si dice** nella nota del plafond.
+
+La differenza non è accademica, e il verso che fa danno è uno: un aiuto di 38
+mesi fa, già dimenticato dal conteggio mobile, può essere ancora dentro il
+terzo esercizio. Lì la capienza dichiarata non esiste.
 
 ### Imputazione: confermata la concessione
 
@@ -436,8 +444,21 @@ calcolo**. Il listino resta su `on_total`, che è il valore con cui il sistema
 
 | Cosa | Perché non è già fatto |
 |---|---|
-| Impresa unica nel conteggio del plafond | le partecipazioni sono registrate e ora classificate, manca l'uso nel registro aiuti: il plafond si conta ancora per singolo cliente |
-| Periodo a esercizi finanziari per la pesca | oggi la finestra è mobile per tutti i settori |
-| Correzione validità dei 4 documenti | valori del seeder, da applicare anche alle righe esistenti |
-| Correzione del bando di esempio MiniPIA | dipende dalla decisione 3 e 4 |
+| Correzione del bando di esempio MiniPIA | dipende dalle decisioni 3 e 4 |
 | DSCR | dipende dalla decisione 1 |
+| Modalità scaglioni (`on_total` o `marginal`) | dipende dalla decisione 5 |
+| Confronto fra scadenza del titolo di sede e vincolo del bando | serve la durata del vincolo sul bando, che non è un dato che abbiamo |
+| Visura de minimis RNA e gli altri tipi di documento mancanti (§ 5) | ognuno ha una validità da stabilire: inventarla sarebbe peggio che non averlo |
+| Avviso sulla finestra delle carte d'identità cartacee (31/01/2027) | non è una scadenza del tipo: è una data limite su un formato |
+
+### Fatto il 26/11/2026
+
+| Cosa | Dove |
+|---|---|
+| Aggregazione di associate e collegate | `CompanyAggregationService`; [STRUTTURA_SOCIETARIA.md](STRUTTURA_SOCIETARIA.md) § 6 |
+| Regola dei due esercizi consecutivi | `CompanyProfileService::consolidation()` |
+| Controllo pubblico ≥ 25% → non PMI | `CompanyAggregationService::publicOwnership()` |
+| Cumulo agricoltura/pesca nel tetto comune | `config/finanza.php`, `withCumulation()` |
+| **Impresa unica** nel conteggio del plafond | `CompanyAggregationService::singleUndertaking()` |
+| **Periodo a esercizi finanziari** per la pesca | `CompanyProfileService::periodFor()`, `clients.fiscal_year_end_*` |
+| **Validità dei quattro documenti** | `document_types.expiry_source`; [SCADENZE_DOCUMENTI.md](SCADENZE_DOCUMENTI.md) |

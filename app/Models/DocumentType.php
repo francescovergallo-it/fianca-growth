@@ -20,6 +20,7 @@ use Illuminate\Support\Carbon;
  * @property string $name
  * @property string|null $description
  * @property int|null $default_validity_days
+ * @property string $expiry_source
  * @property bool $is_base_document
  * @property bool $requires_year
  * @property int $sort_order
@@ -29,11 +30,48 @@ class DocumentType extends Model
 {
     use HasFactory;
 
+    /** Scade N giorni dopo la data del documento: visura, DURC. */
+    public const EXPIRY_FIXED_DAYS = 'fixed_days';
+
+    /**
+     * La scadenza è scritta sul documento stesso.
+     *
+     * Il titolo di disponibilità della sede scade con il contratto; il
+     * documento d'identità alla data che ha stampata sopra. Nessuna formula
+     * la può dedurre dalla data di emissione: va letta e trascritta, e il
+     * sistema deve chiederla invece di considerare il documento eterno.
+     */
+    public const EXPIRY_ON_DOCUMENT = 'on_document';
+
+    /**
+     * Vale per una domanda sola.
+     *
+     * Le dichiarazioni di dimensione d'impresa e de minimis non scadono nel
+     * tempo: si riferiscono a una domanda specifica. Riusare quella dell'anno
+     * scorso non è usare un documento vecchio, è allegare una dichiarazione
+     * che dice il falso.
+     */
+    public const EXPIRY_PER_APPLICATION = 'per_application';
+
+    /** Statuto, atto costitutivo: non scadono. */
+    public const EXPIRY_NONE = 'none';
+
+    /**
+     * @var array<string, string>
+     */
+    public const EXPIRY_SOURCES = [
+        self::EXPIRY_FIXED_DAYS => 'Giorni dalla data del documento',
+        self::EXPIRY_ON_DOCUMENT => 'Data scritta sul documento',
+        self::EXPIRY_PER_APPLICATION => 'Valido per la singola domanda',
+        self::EXPIRY_NONE => 'Non scade',
+    ];
+
     protected $fillable = [
         'code',
         'name',
         'description',
         'default_validity_days',
+        'expiry_source',
         'is_base_document',
         'requires_year',
         'sort_order',
@@ -51,13 +89,21 @@ class DocumentType extends Model
     }
 
     /**
-     * Data di scadenza di un documento di questo tipo.
+     * Data di scadenza calcolabile di un documento di questo tipo.
      *
-     * Restituisce null quando il tipo non scade: è diverso da «scade oggi», e
-     * confonderli renderebbe tutti i documenti perennemente in scadenza.
+     * Restituisce null quando il tipo non scade **o quando la scadenza non si
+     * può calcolare**, e sono due casi diversi che portavano allo stesso
+     * silenzio: il documento d'identità risultava eterno perché nessuna
+     * formula sapeva dedurre la data stampata sopra. Per distinguerli ci sono
+     * `expiresOnDocument()` e `isPerApplication()`, e chi salva un documento
+     * deve guardarli.
      */
     public function expiryFor(?Carbon $documentDate): ?Carbon
     {
+        if ($this->expirySource() !== self::EXPIRY_FIXED_DAYS) {
+            return null;
+        }
+
         if ($documentDate === null || $this->default_validity_days === null) {
             return null;
         }
@@ -65,9 +111,58 @@ class DocumentType extends Model
         return $documentDate->copy()->addDays($this->default_validity_days);
     }
 
+    /**
+     * Il tipo ha una scadenza, da qualunque parte arrivi.
+     */
     public function expires(): bool
     {
-        return $this->default_validity_days !== null;
+        return match ($this->expirySource()) {
+            self::EXPIRY_FIXED_DAYS => $this->default_validity_days !== null,
+            self::EXPIRY_ON_DOCUMENT => true,
+            default => false,
+        };
+    }
+
+    /**
+     * La data di scadenza va letta sul documento e trascritta a mano.
+     */
+    public function expiresOnDocument(): bool
+    {
+        return $this->expirySource() === self::EXPIRY_ON_DOCUMENT;
+    }
+
+    /**
+     * Vale per una domanda sola: non si riusa da un'altra pratica.
+     */
+    public function isPerApplication(): bool
+    {
+        return $this->expirySource() === self::EXPIRY_PER_APPLICATION;
+    }
+
+    public function expirySourceLabel(): string
+    {
+        return self::EXPIRY_SOURCES[$this->expirySource()] ?? $this->expirySource();
+    }
+
+    /**
+     * Il valore in colonna, con la vecchia semantica come ripiego.
+     *
+     * Una riga creata da codice che non conosce `expiry_source` resta
+     * leggibile: con i giorni valorizzati vale `fixed_days`, senza vale
+     * `none`. È lo stesso comportamento di prima della colonna, e non un
+     * default che cambia di nascosto il senso del dato.
+     */
+    private function expirySource(): string
+    {
+        $valore = (string) ($this->expiry_source ?? '');
+
+        if (array_key_exists($valore, self::EXPIRY_SOURCES)) {
+            return $valore;
+        }
+
+        return $this->default_validity_days === null
+            ? self::EXPIRY_NONE
+            : self::EXPIRY_FIXED_DAYS;
     }
 
     #[Scope]

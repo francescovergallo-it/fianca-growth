@@ -27,6 +27,7 @@ const form = useForm({
     title: '',
     reference_year: '',
     document_date: '',
+    expires_at: '',
     notes: '',
 });
 
@@ -201,13 +202,33 @@ const previousVersions = computed(() =>
                                     </option>
                                 </select>
                                 <p
-                                    v-if="selectedType?.default_validity_days"
+                                    v-if="
+                                        selectedType?.default_validity_days &&
+                                        !selectedType?.expires_on_document
+                                    "
                                     class="mt-1 text-xs text-gray-500"
                                 >
                                     Questo documento vale
                                     {{ selectedType.default_validity_days }}
                                     giorni dalla sua data: la scadenza viene
                                     calcolata da sola.
+                                </p>
+                                <p
+                                    v-else-if="selectedType?.expires_on_document"
+                                    class="mt-1 text-xs text-amber-800"
+                                >
+                                    La scadenza di questo documento è scritta
+                                    sul documento stesso: va trascritta qui
+                                    sotto, altrimenti risulterebbe valido per
+                                    sempre.
+                                </p>
+                                <p
+                                    v-else-if="selectedType?.per_application"
+                                    class="mt-1 text-xs text-amber-800"
+                                >
+                                    Vale per una domanda sola: non viene
+                                    riutilizzato su altre pratiche, va rifatto
+                                    per ognuna.
                                 </p>
                                 <InputError
                                     class="mt-2"
@@ -262,6 +283,27 @@ const previousVersions = computed(() =>
                                 <InputError
                                     class="mt-2"
                                     :message="form.errors.document_date"
+                                />
+                            </div>
+                            <div v-if="selectedType?.expires_on_document">
+                                <InputLabel
+                                    for="expires_at"
+                                    value="Scadenza (come scritta sul documento)"
+                                />
+                                <TextInput
+                                    id="expires_at"
+                                    v-model="form.expires_at"
+                                    type="date"
+                                    class="mt-1 block w-full"
+                                />
+                                <p class="mt-1 text-xs text-gray-500">
+                                    Per il titolo di disponibilità della sede è
+                                    la fine del contratto; per il documento
+                                    d'identità la data stampata sopra.
+                                </p>
+                                <InputError
+                                    class="mt-2"
+                                    :message="form.errors.expires_at"
                                 />
                             </div>
                             <div v-if="selectedType?.requires_year">

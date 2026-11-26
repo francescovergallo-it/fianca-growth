@@ -29,6 +29,7 @@ use App\Services\Grants\ExpenseService;
 use App\Services\Grants\GrantApplicationService;
 use App\Services\Grants\InvestmentPlanService;
 use App\Services\Grants\OpportunityService;
+use App\Services\Messaging\MessageThreadService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
@@ -480,12 +481,29 @@ class ClientAreaIsolationTest extends TestCase
             ->where('client_id', $this->other->id)
             ->firstOrFail();
 
+        /*
+         * Un filo di conversazione dell'altra azienda.
+         *
+         * Le rotte dei thread sono arrivate dopo questo test, e la mappa non
+         * le conosceva: il test è fallito dicendo esattamente quale parametro
+         * non sapeva allestire, che è il motivo per cui l'assertArrayHasKey
+         * sta lì invece di un `continue` silenzioso. Con un `continue` quelle
+         * rotte sarebbero rimaste senza guardiano e il test avrebbe continuato
+         * a passare.
+         */
+        $otherThread = app(MessageThreadService::class)->openByClient(
+            $this->otherClientUser,
+            'SENTINELLA-ALTRO-FILO',
+            'Messaggio dell\'altra azienda.'
+        );
+
         // Parametro della rotta => id di una risorsa dell'ALTRA azienda.
         $altrui = [
             'application' => $otherGranted->id,
             'document' => $otherDocument->id,
             'opportunity' => $otherOpportunity->id,
             'notification' => $otherNotification->id,
+            'thread' => $otherThread->id,
         ];
 
         $verificate = 0;

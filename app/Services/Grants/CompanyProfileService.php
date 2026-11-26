@@ -408,18 +408,63 @@ class CompanyProfileService
         $ceilings = (array) config('finanza.de_minimis.ceilings', []);
         $warnPercent = (float) config('finanza.de_minimis.warning_threshold_percent', 80);
 
+        /*
+         * Il plafond si conta sull'IMPRESA UNICA, non sul singolo cliente.
+         *
+         * Comprende le imprese legate da una relazione di controllo, in
+         * modo transitivo, e non le associate (Reg. UE 2023/2831 art. 2 par.
+         * 2). Contando solo il cliente il consumo risultava più basso del
+         * vero: capienza dichiarata che non c'era, aiuto chiesto e ottenuto, e
+         * il superamento scoperto dopo - a revoca con interessi, perché il RNA
+         * il plafond lo calcola a livello di impresa unica.
+         */
+        $impresaUnica = $this->aggregation->singleUndertaking($client);
+
+        /*
+         * Il periodo NON e' lo stesso per tutti i settori.
+         *
+         * Generale, agricoltura e SIEG: 36 mesi mobili. Pesca: tre ESERCIZI
+         * FINANZIARI dell'impresa. Si calcolano prima tutte le finestre, poi
+         * si interroga una volta sola sulla piu' larga: due query sarebbero
+         * due verita' sullo stesso registro, e la prima a cambiare lascerebbe
+         * l'altra indietro.
+         */
+        $finestre = [];
+
+        foreach (array_keys($ceilings) as $sector) {
+            $finestre[$sector] = $this->periodFor($client, (string) $sector, $reference, $months);
+        }
+
+        $piuLontana = collect($finestre)
+            ->map(fn (array $finestra): Carbon => $finestra['from'])
+            ->sortBy(fn (Carbon $data): string => $data->toDateString())
+            ->first() ?? $reference->copy()->subMonths($months);
+
         $aids = ClientStateAid::query()
-            ->where('client_id', $client->id)
+            ->whereIn('client_id', $impresaUnica['client_ids'])
             ->deMinimis()
-            ->inRollingPeriod($months, $reference)
+            ->grantedBetween($piuLontana, $reference)
             ->get();
 
         $status = [];
 
         foreach ($ceilings as $sector => $ceiling) {
-            $used = (float) $aids
+            $finestra = $finestre[$sector];
+
+            /*
+             * Il filtro per settore e' anche un filtro per finestra.
+             *
+             * La query ha preso la finestra piu' larga: senza questo secondo
+             * taglio un aiuto ittico di quattro anni fa consumerebbe il
+             * plafond della pesca perche' rientra nei 36 mesi di un altro
+             * settore.
+             */
+            $delSettore = $aids
                 ->where('de_minimis_sector', $sector)
-                ->sum('amount');
+                ->filter(fn (ClientStateAid $aiuto): bool => $aiuto->granted_at !== null
+                    && $aiuto->granted_at->betweenIncluded($finestra['from'], $finestra['to']));
+
+            $used = (float) $delSettore->sum('amount');
 
             $ceiling = (float) $ceiling;
             $remaining = max(0.0, $ceiling - $used);
@@ -432,19 +477,143 @@ class CompanyProfileService
                 'used' => round($used, 2),
                 'remaining' => round($remaining, 2),
                 'used_percent' => round($percent, 1),
-                'period_months' => $months,
-                'period_from' => $reference->copy()->subMonths($months)->toDateString(),
+                'period_months' => $finestra['months'],
+                'period_from' => $finestra['from']->toDateString(),
+                'period_to' => $finestra['to']->toDateString(),
+                'period_mode' => $finestra['mode'],
+                'period_note' => $finestra['note'],
                 'exceeded' => $used > $ceiling,
                 'near_ceiling' => $percent >= $warnPercent && $used <= $ceiling,
-                'aid_count' => $aids->where('de_minimis_sector', $sector)->count(),
+                'aid_count' => $delSettore->count(),
 
                 // I massimali sono un dato normativo non verificato: va detto
                 // a chi legge il numero.
                 'validation_state' => (string) config('finanza.de_minimis.validation_state', 'da_validare'),
+
+                /*
+                 * Su quante imprese è contato, e se il conto è ricostruibile.
+                 *
+                 * Sta dentro ogni settore e non accanto perché questo array è
+                 * indicizzato per settore: una chiave di altro tipo al primo
+                 * livello finirebbe nei cicli che lo scorrono come se fosse un
+                 * settore.
+                 */
+                'single_undertaking' => $impresaUnica,
             ];
         }
 
         return $this->withCumulation($status);
+    }
+
+    /**
+     * La finestra su cui si somma il de minimis, per settore.
+     *
+     * Due modi, e la norma non li mescola:
+     *
+     * - **mobile**: N mesi a ritroso dalla data della nuova concessione.
+     *   Generale, agricoltura, SIEG;
+     * - **a esercizi**: gli ultimi tre esercizi finanziari dell'impresa. Pesca
+     *   e acquacoltura (Reg. UE 717/2014 art. 3 par. 2).
+     *
+     * Perché la differenza conta
+     * --------------------------
+     * Un'impresa che chiude il 30 giugno, il 1° luglio è nel suo esercizio
+     * successivo: un aiuto di 35 mesi fa, dentro i 36 mesi mobili, può essere
+     * **fuori** dai tre esercizi — e, nel verso che fa danno, un aiuto di 38
+     * mesi fa può essere **dentro** il terzo esercizio mentre il conteggio
+     * mobile lo ha già dimenticato. Lì la capienza dichiarata non esiste.
+     *
+     * La chiusura assunta
+     * -------------------
+     * Quando l'anagrafica non dichiara la data di chiusura si assume il 31/12,
+     * che è il caso di quasi tutte le società italiane, e **lo si dice** nella
+     * nota. Un'assunzione dichiarata si corregge; una nascosta diventa un
+     * numero che nessuno mette in dubbio.
+     *
+     * @return array{from: Carbon, to: Carbon, months: int|null, mode: string, note: string}
+     */
+    private function periodFor(Client $client, string $sector, Carbon $reference, int $months): array
+    {
+        /** @var array<string, string> $modi */
+        $modi = (array) config('finanza.de_minimis.period_mode', []);
+
+        $modo = $modi[$sector] ?? 'rolling';
+
+        if ($modo !== 'fiscal_years') {
+            return [
+                'from' => $reference->copy()->subMonths($months),
+                'to' => $reference->copy(),
+                'months' => $months,
+                'mode' => 'rolling',
+                'note' => sprintf('Periodo mobile di %d mesi a ritroso da oggi.', $months),
+            ];
+        }
+
+        $esercizi = max(1, (int) config('finanza.de_minimis.period_fiscal_years', 3));
+
+        [$mese, $giorno, $assunta] = $this->fiscalYearEnd($client);
+
+        /*
+         * La chiusura dell'esercizio in corso.
+         *
+         * Si parte dalla chiusura che cade nell'anno di riferimento: se è già
+         * passata, l'esercizio in corso è quello che chiude l'anno dopo.
+         */
+        $chiusura = Carbon::create($reference->year, $mese, $giorno)?->startOfDay()
+            ?? $reference->copy()->endOfYear();
+
+        if ($chiusura->lessThan($reference)) {
+            $chiusura = $chiusura->copy()->addYear();
+        }
+
+        // L'esercizio in corso inizia il giorno dopo la chiusura precedente.
+        $inizioCorrente = $chiusura->copy()->subYear()->addDay();
+
+        $inizio = $inizioCorrente->copy()->subYears($esercizi - 1);
+
+        return [
+            'from' => $inizio,
+            'to' => $reference->copy(),
+            'months' => null,
+            'mode' => 'fiscal_years',
+            'note' => sprintf(
+                "Ultimi %d esercizi finanziari dell'impresa, dal %s (esercizio in corso "
+                .'dal %s, chiusura al %02d/%02d).%s',
+                $esercizi,
+                $inizio->format('d/m/Y'),
+                $inizioCorrente->format('d/m/Y'),
+                $giorno,
+                $mese,
+                $assunta
+                    ? " Data di chiusura ASSUNTA al 31/12: se l'esercizio chiude in "
+                        ."un'altra data, il periodo cambia e va dichiarata in anagrafica."
+                    : ''
+            ),
+        ];
+    }
+
+    /**
+     * Mese e giorno di chiusura dell'esercizio, e se sono assunti.
+     *
+     * @return array{0: int, 1: int, 2: bool}
+     */
+    private function fiscalYearEnd(Client $client): array
+    {
+        /** @var array<string, int> $predefinita */
+        $predefinita = (array) config('finanza.de_minimis.default_fiscal_year_end', []);
+
+        $mese = $client->fiscal_year_end_month;
+        $giorno = $client->fiscal_year_end_day;
+
+        if ($mese === null || $giorno === null) {
+            return [
+                (int) ($predefinita['month'] ?? 12),
+                (int) ($predefinita['day'] ?? 31),
+                true,
+            ];
+        }
+
+        return [(int) $mese, (int) $giorno, false];
     }
 
     /**
@@ -623,13 +792,20 @@ class CompanyProfileService
                 number_format($comuneProiettato - (float) $comune['ceiling'], 0, ',', '.')
             ),
 
+            /*
+             * Il periodo si DICE, non si assume in mesi.
+             *
+             * Per la pesca sono tre esercizi finanziari e `period_months` e'
+             * nullo: con un %d avrebbe stampato «su 0 mesi», che e' il tipo di
+             * numero che nessuno mette in dubbio perche' sembra un dettaglio.
+             */
             $exceeds => sprintf(
-                'Con questa agevolazione il massimale di settore (%s EUR su %d mesi) '
-                .'verrebbe superato di circa %s EUR. Verifica il registro degli aiuti '
-                .'prima di procedere.',
+                'Con questa agevolazione il massimale di settore (%s EUR) verrebbe '
+                .'superato di circa %s EUR. %s Verifica il registro degli aiuti prima '
+                .'di procedere.',
                 number_format($sectorStatus['ceiling'], 0, ',', '.'),
-                $sectorStatus['period_months'],
-                number_format($projected - $sectorStatus['ceiling'], 0, ',', '.')
+                number_format($projected - $sectorStatus['ceiling'], 0, ',', '.'),
+                (string) $sectorStatus['period_note']
             ),
 
             /*
@@ -661,10 +837,40 @@ class CompanyProfileService
             ),
         };
 
+        /** @var array<string, mixed> $impresaUnica */
+        $impresaUnica = $sectorStatus['single_undertaking'];
+
+        /*
+         * Il gruppo non ricostruibile cambia il senso della risposta.
+         *
+         * «Resterebbero 120.000» calcolato su una collegata di cui non
+         * sappiamo gli aiuti non è un residuo: è un residuo massimo. La
+         * differenza decide se si presenta la domanda, e sta nella frase, non
+         * in un campo che nessuno legge.
+         */
+        if ($impresaUnica['complete'] === false) {
+            $messaggio .= sprintf(
+                ' ATTENZIONE: %d collegat%s (%s) non %s in anagrafica, quindi i loro '
+                .'aiuti de minimis non sono contati. Il consumo reale è PIÙ ALTO di '
+                ."questo, e il RNA conta il plafond sull'impresa unica.",
+                count($impresaUnica['unresolved']),
+                count($impresaUnica['unresolved']) === 1 ? 'a' : 'e',
+                implode(', ', $impresaUnica['unresolved']),
+                count($impresaUnica['unresolved']) === 1 ? 'è' : 'sono'
+            );
+        } elseif ($impresaUnica['is_group'] === true) {
+            $messaggio .= sprintf(
+                " Conteggio sull'impresa unica: %d imprese (%s).",
+                $impresaUnica['members'],
+                implode(', ', array_values($impresaUnica['names']))
+            );
+        }
+
         return [
             'checked' => true,
             'sector' => $sector,
             'sector_label' => $sectorStatus['sector_label'],
+            'single_undertaking' => $impresaUnica,
             'ceiling' => $sectorStatus['ceiling'],
             'already_used' => $sectorStatus['used'],
             'new_amount' => round($newAmount, 2),

@@ -77,6 +77,21 @@ class GrantDocumentRequirement extends Model
 
     public function isReusableFromArchive(): bool
     {
+        /*
+         * Le dichiarazioni valide per la singola domanda non si riusano.
+         *
+         * Sono documenti aziendali a tutti gli effetti - stesso cliente,
+         * stesso contenuto - e per questo finivano riusati dall'archivio e
+         * marcati «verificato». Ma la dichiarazione di dimensione d'impresa e
+         * quella de minimis si riferiscono a UNA domanda: riusare quella
+         * dell'anno scorso non è allegare un documento vecchio, è allegare una
+         * dichiarazione che dice il falso. E nessuno se ne accorge, perché il
+         * requisito risulta soddisfatto.
+         */
+        if ($this->documentType?->isPerApplication() === true) {
+            return false;
+        }
+
         return $this->scope === self::SCOPE_BASE;
     }
 
