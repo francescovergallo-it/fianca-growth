@@ -304,6 +304,132 @@ configurazione vuota con l'aria di una funzione.
 
 ---
 
+# Abbinamento progetto / documenti
+
+> Quarta fase del brief (§5).
+
+## Il riferimento è la voce prevista nel progetto
+
+Ogni documento si confronta con quella: contratto, fatture, pagamenti.
+L'abbinamento atteso è uno a uno, e qualsiasi discordanza produce un avviso.
+Non si dà per scontato che un documento si classifichi da se.
+
+**Senza voce di piano il confronto non si fa, e lo dice**: dire «tutto
+corrisponde» significherebbe confrontare un documento con se stesso.
+
+## Quattro esiti, e due assenze diverse
+
+| Esito | Significato |
+|---|---|
+| `corrispondente` | gli importi coincidono |
+| `entro_tolleranza` | differenza che si e deciso di accettare, **con il suo numero** |
+| `scostamento_rilevante` | da guardare |
+| `mancante` | il confronto si potrebbe fare e il documento non c'è |
+| `non_confrontabile` | il termine di confronto non esiste: non c'è niente da fare |
+
+Le ultime due sono assenze diverse e confonderle costa attenzione: mettere
+`non_confrontabile` fra le cose da sistemare farebbe sembrare problematico ogni
+acquisto a cui manca un dato che nessuno ha mai inserito nel piano.
+
+**«Entro tolleranza» non è «uguale»**: resta leggibile, con la differenza in
+euro e la regola che l'ha accettata.
+
+## Due confronti che di proposito non sono automatici
+
+**Il fornitore diverso è informativo**, non un errore: cambiare fornitore a
+parità di bene è normale e in molti bandi non richiede niente. Trattarlo come
+scostamento rilevante riempirebbe la pagina di allarmi su fatti regolari, e
+dopo il terzo nessuno guarderebbe piu nemmeno quelli veri.
+
+**Il confronto fra descrizioni lo fa una persona.** «Scaffalatura metallica 5
+ripiani» e «scaffali magazzino» sono lo stesso bene; «server» e «servizio» si
+somigliano e non lo sono. Qualunque soglia di somiglianza produrrebbe sia falsi
+allarmi sia silenzi, e di una classificazione sbagliata nessuno saprebbe il
+perché.
+
+## Le righe di fattura: classificare e imputare sono due cose
+
+**Classificare** = che cosa è questo bene (sottocategoria della tassonomia).
+**Imputare** = su quale voce di piano va, e per quanto.
+
+Tenerle insieme obbligherebbe a inventare una voce di piano per poter
+classificare una riga.
+
+### La ripartizione
+
+Una riga può essere divisa su piu voci: 10.000 euro di impianto su due voci da
+6.000 e 4.000. Senza una tabella di imputazioni quella ripartizione non si
+potrebbe esprimere, e si finirebbe per **spezzare la riga della fattura** —
+falsificando il documento per far quadrare il sistema.
+
+Ripartire di nuovo **sostituisce** le imputazioni precedenti: se si sommassero,
+il secondo salvataggio sfonderebbe il totale e l'operatore vedrebbe un errore
+su una ripartizione scritta giusta.
+
+### Il resto non imputato resta visibile
+
+Azzerarlo d'ufficio, o ripartirlo in proporzione, produrrebbe un totale che
+quadra su numeri che nessuno ha scelto — e l'ente leggerebbe quei numeri come
+una dichiarazione dell'impresa.
+
+Si dichiara anche lo **scarto fra la somma delle righe e l'imponibile di
+testata** (una riga non letta, uno sconto a piè di fattura): scegliere in
+silenzio uno dei due numeri significherebbe rendicontare un importo che non sta
+sul documento.
+
+Una fattura **senza righe** non è «quadrata»: l'imponibile esiste e non è stato
+assegnato a nessuna voce.
+
+## Vale solo da confermato
+
+Una proposta — dell'AI, di chi ha caricato il documento, del riconoscimento a
+parole chiave — **non imputa niente**. Se imputasse, la responsabilità della
+rendicontazione finirebbe su un modello.
+
+La conferma è l'unico punto in cui un abbinamento diventa valido, e porta un
+nome e una data: un abbinamento senza autore non si può ricondurre a nessuna
+decisione, e in un controllo è la prima cosa che si chiede.
+
+La quadratura si verifica **alla conferma**, non alla proposta: due ipotesi
+sulla stessa riga sono normali, ed è confermandole che si decide.
+
+## La coda «da abbinare», con il motivo
+
+Tre casi, e il motivo cambia il lavoro:
+
+| Motivo | Come si risolve |
+|---|---|
+| nessuna proposta | guardandola |
+| **proposte in disaccordo** | scegliendo |
+| confidenza bassa | controllando il documento |
+
+Il secondo è quello che il brief chiede di non perdere: una proposta dell'AI e
+una classificazione di chi ha caricato che non coincidono. Scegliere una delle
+due in automatico significherebbe decidere nel punto in cui si sa di non
+sapere.
+
+Una proposta **senza confidenza dichiarata** conta come bassa: l'assenza di un
+dato non è un dato buono.
+
+## Le statistiche, per decidere dopo la prova
+
+Proposte, confermate, per origine. Senza numeri la decisione se tenere la
+classificazione del cliente si prenderebbe sull'impressione dell'ultimo caso
+andato male.
+
+**La percentuale non si pubblica sotto le 20 proposte**: «il 100% accettate» su
+due proposte è vero e non significa niente, e pubblicarlo farebbe tenere una
+funzione su due casi.
+
+## L'interruttore della classificazione del cliente
+
+`FIANCA_CLIENT_CLASSIFICATION_ENABLED`, **spento**. È un'ipotesi da provare sul
+campo, non un requisito: accenderla per impostazione predefinita
+significherebbe mandare in produzione una funzione che la riunione ha deciso di
+sperimentare.
+
+---
+
 ## Cosa resta
 
 **L'interfaccia del dossier** (vista affiancata progetto ↔ contratto ↔ fatture
@@ -366,3 +492,24 @@ prodotto una tabella vuota con l'aria di una funzione.
 | una data **mancante** è un problema | senza data non si può dire che sia successiva |
 | il controllo **non eseguito** non blocca, ma lo dichiara | pretendere l'inverificabile fermerebbe ogni pratica in preparazione |
 | lo stesso giorno della domanda va bene | un ordine firmato quel giorno non è un impegno anteriore |
+
+`tests/Feature/Grants/MatchingTest.php` (27 test).
+
+| Proprietà | Perché è lei a essere difesa |
+|---|---|
+| **una proposta non imputa niente** | se imputasse, la rendicontazione dipenderebbe da un modello |
+| la conferma porta un nome e una data | un abbinamento senza autore non si riconduce a nessuna decisione |
+| la somma delle imputazioni non supera la riga, **verificata alla conferma** | due ipotesi sulla stessa riga sono normali |
+| una riga si ripartisce su più voci | senza, si spezzerebbe la riga della fattura per far quadrare il sistema |
+| ripartire di nuovo **sostituisce** | sommarsi darebbe un errore su una ripartizione scritta giusta |
+| il resto non imputato resta visibile | azzerarlo darebbe un totale che quadra su numeri che nessuno ha scelto |
+| lo scarto fra righe e testata si dichiara | scegliere in silenzio rendiconterebbe un importo che non sta sul documento |
+| una fattura senza righe non è quadrata | l'imponibile esiste e non è assegnato |
+| «entro tolleranza» non è «corrispondente» | è una differenza accettata, e resta leggibile |
+| senza voce di piano il confronto si dichiara impossibile | confronterebbe un documento con se stesso |
+| il fornitore diverso è **informativo** | allarmi su fatti regolari si smettono di leggere |
+| il confronto fra descrizioni resta a una persona | nomi diversi possono essere lo stesso bene |
+| la coda dice **perché** una riga è là | «nessuna proposta», «in disaccordo» e «confidenza bassa» si risolvono in tre modi diversi |
+| una proposta senza confidenza conta come bassa | l'assenza di un dato non è un dato buono |
+| la percentuale non si pubblica sotto 20 proposte | «100% accettate» su due casi farebbe tenere la funzione |
+| l'interruttore della classificazione del cliente è **spento** | è un'ipotesi da provare, non un requisito |

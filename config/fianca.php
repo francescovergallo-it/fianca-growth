@@ -192,6 +192,31 @@ return [
         'requires_consent' => (bool) env('FIANCA_CLIENT_ASSISTANT_REQUIRES_CONSENT', true),
     ],
 
+    /*
+    |--------------------------------------------------------------------------
+    | Classificazione assistita dei documenti di spesa
+    |--------------------------------------------------------------------------
+    |
+    | `client_classification_enabled` e' l'interruttore della proposta del
+    | brief: far classificare i documenti anche all'imprenditrice o
+    | all'imprenditore, che conosce la fornitura ricevuta. SPENTO per
+    | impostazione predefinita, perche' e' un'ipotesi da provare sul campo e
+    | non un requisito: va accesa per la prova e misurata.
+    |
+    | `low_confidence_below` e' la soglia sotto la quale una proposta va in
+    | coda da abbinare invece di essere pronta da confermare. E' una scelta
+    | operativa: alzarla manda piu' righe in coda, abbassarla ne manda meno e
+    | ne lascia passare qualcuna sbagliata. Nessuno dei due versi e' gratis,
+    | quindi lo decide chi guarda la coda.
+    |
+    | In nessun caso una proposta vale da sola: l'abbinamento diventa valido
+    | solo con la conferma di una persona.
+    */
+    'classification' => [
+        'client_classification_enabled' => (bool) env('FIANCA_CLIENT_CLASSIFICATION_ENABLED', false),
+        'low_confidence_below' => (float) env('FIANCA_CLASSIFICATION_LOW_CONFIDENCE', 70),
+    ],
+
     'default_tenant' => (string) env('FIANCA_DEFAULT_TENANT', 'default'),
 
     /*
