@@ -22,6 +22,24 @@ class DatabaseSeeder extends Seeder
             // non producono conseguenze, producono scadenze da correggere;
             // assenti, la generazione delle attività non parte affatto.
             WorkItemTemplateSeeder::class,
+
+            /*
+             * La STRUTTURA della tassonomia delle spese e i tipi di titolo
+             * abilitativo entrano nel seed di default.
+             *
+             * Come i modelli di attivita', e per lo stesso motivo: non
+             * contengono niente di normativo. La tassonomia ha otto categorie
+             * e una o due sottocategorie d'esempio, tutte «da validare», e il
+             * censimento vero lo compila la consulente; i tipi di titolo sono
+             * sigle con la loro spiegazione, e i giorni tipici sono
+             * dichiarati come indicazioni.
+             *
+             * Assenti, pero', la classificazione delle spese non si appoggia
+             * a niente e i suggerimenti dei titoli non partono: un catalogo
+             * vuoto non e' prudenza, e' una funzione che non si accende.
+             */
+            ExpenseTaxonomySeeder::class,
+            TechnicalRequirementTypeSeeder::class,
         ]);
 
         // Il bando di esempio NON entra nel seed di default: contiene

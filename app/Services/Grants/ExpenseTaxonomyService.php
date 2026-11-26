@@ -555,8 +555,19 @@ class ExpenseTaxonomyService
         }
 
         if (is_string($valore)) {
-            // Dal foglio Excel arrivano separati da virgola o punto e virgola.
-            $pezzi = preg_split('/[;,\n]+/', $valore) ?: [];
+            /*
+             * Il separatore è il PUNTO E VIRGOLA, non la virgola.
+             *
+             * «SCIA (possibile, da valutare sull'intervento)» è *un* titolo
+             * che contiene una virgola: separando anche su quella diventava
+             * due titoli — «SCIA (possibile» e «da valutare sull'intervento)»
+             * — e la pratica si ritrovava un requisito tecnico con un nome
+             * tronco che nessuno avrebbe capito da dove venisse.
+             *
+             * La virgola dentro un titolo o un sinonimo è normale; il punto e
+             * virgola no, ed è quello che le istruzioni del foglio chiedono.
+             */
+            $pezzi = preg_split('/[;\n]+/', $valore) ?: [];
         } elseif (is_array($valore)) {
             $pezzi = $valore;
         } else {

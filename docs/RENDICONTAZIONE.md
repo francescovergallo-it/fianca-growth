@@ -430,6 +430,110 @@ sperimentare.
 
 ---
 
+# Rendicontazione tecnica: titoli abilitativi
+
+> Sesta fase del brief (§7).
+
+## Non sono tutti richiesti per ogni progetto
+
+SCIA, permesso di costruire, agibilità, certificato di prevenzione incendi:
+dipendono dall'intervento. Un catalogo che li aprisse tutti su ogni pratica
+produrrebbe una checklist piena di voci «non necessario», e una checklist così
+si chiude senza leggerla.
+
+## I requisiti nascono in due modi, e nessuno dei due decide
+
+**Dichiarati in domanda**: alla creazione della pratica si indica quali titoli
+l'investimento prevede.
+
+**Suggeriti dalla tassonomia**: una tettoia o delle vetrate divisorie *possono*
+richiedere una SCIA, e la sottocategoria lo dichiara. Quando una di quelle voci
+entra nel piano - attraverso un acquisto che la classifica - nasce un
+**suggerimento**.
+
+Il suggerimento resta tale finché una persona non lo conferma. Le stesse
+vetrate possono stare in edilizia libera: un requisito aperto da sé
+produrrebbe pratiche edilizie su interventi che non le richiedono.
+
+**I suggerimenti si contano a parte dai requisiti**: sommarli farebbe sembrare
+in ritardo una pratica che non ha ancora niente da chiedere.
+
+### Senza sottocategoria non si suggerisce niente
+
+Il piano porta il capitolo del bando, non la sottocategoria della tassonomia:
+quella si conosce dagli **acquisti** collegati alla voce. Dedurre il titolo dal
+nome della voce produrrebbe titoli su parole somiglianti.
+
+### Un titolo dichiarato «non necessario» non si riapre
+
+Rieseguire i suggerimenti e idempotente, e non tocca gli stati: riaprire un
+titolo chiuso cancellerebbe una decisione presa, e la decisione tornerebbe da
+chiudere ogni volta che il piano cambia.
+
+## Lo stato «presentato» esiste per i titoli lunghi
+
+`suggerito` → `non_avviato` → `in_preparazione` → **`presentato`** →
+`ottenuto` | `non_necessario`
+
+L'agibilità dipende da un ufficio esterno. Caricare la **protocollazione** e
+proseguire con il resto del dossier è il comportamento giusto — ed è il caso di
+Ostuni citato nella riunione. Senza quello stato intermedio il dossier
+resterebbe fermo, e il lavoro che si può fare non si farebbe.
+
+**«Presentato» pretende il protocollo.** Senza protocollazione è
+un'affermazione senza prova, e il dossier proseguirebbe su una parola.
+
+**«Non necessario» pretende un motivo.** «Non serve» senza spiegazione, fra un
+anno, non si distingue da una dimenticanza — e in istruttoria è la stessa cosa.
+
+## L'avvio in deroga si registra, non si decide
+
+La riunione **non ha definito una regola comune** sull'avvio dell'attività
+senza agibilità. Qui non c'è nessuna logica: c'è un campo con tre valori
+(`attendere`, `procedere_in_deroga`, `da_decidere`), la nota, chi ha deciso e
+quando.
+
+Una regola inventata su una materia che va valutata caso per caso
+autorizzerebbe un avvio che nessuno ha autorizzato.
+
+**Procedere in deroga pretende una nota**; attendere no. La prima è la
+decisione che espone l'impresa: senza il ragionamento scritto, fra sei mesi
+nessuno sa su che base si è partiti. La seconda è la scelta prudente, e
+pretendere una giustificazione per la prudenza è burocrazia.
+
+## La checklist tecnica è separata da quella finanziaria
+
+E in Area Cliente i titoli si spiegano in **linguaggio semplice**: «SCIA» non
+vuol dire niente a chi non fa questo lavoro, e un elenco di sigle si traduce in
+una telefonata per ogni riga.
+
+Dove la spiegazione semplice manca si usa il nome tecnico e **non si inventa
+una parafrasi**: una spiegazione sbagliata di un titolo abilitativo e peggio di
+una sigla da chiedere.
+
+**«Nessun titolo registrato» non è «nessun titolo serve»**: per l'edilizia
+libera non serve, per altri interventi sì, e la differenza non la sa il
+sistema. Il messaggio lo dice invece di rassicurare.
+
+## I giorni tipici non sono una promessa
+
+Il seeder porta sei tipi di titolo con i giorni tipici: dipendono dal Comune,
+dal periodo, dalla completezza della pratica. Servono a pianificare — un valore
+assente farebbe programmare l'investimento senza tenerne conto — ma un numero
+preso per una promessa farebbe programmare su un tempo che non è quello. Per
+questo il campo si chiama «tipici».
+
+## Un difetto trovato qui
+
+Gli elenchi della tassonomia si separavano anche sulla **virgola**: «SCIA
+(possibile, da valutare sull'intervento)» diventava due titoli, «SCIA
+(possibile» e «da valutare sull'intervento)». La pratica si sarebbe ritrovata
+un requisito tecnico con un nome tronco che nessuno avrebbe capito da dove
+venisse. Ora il separatore è il solo punto e virgola, che è quello che le
+istruzioni del foglio chiedono.
+
+---
+
 ## Cosa resta
 
 **L'interfaccia del dossier** (vista affiancata progetto ↔ contratto ↔ fatture
@@ -513,3 +617,20 @@ prodotto una tabella vuota con l'aria di una funzione.
 | una proposta senza confidenza conta come bassa | l'assenza di un dato non è un dato buono |
 | la percentuale non si pubblica sotto 20 proposte | «100% accettate» su due casi farebbe tenere la funzione |
 | l'interruttore della classificazione del cliente è **spento** | è un'ipotesi da provare, non un requisito |
+
+`tests/Feature/Grants/TechnicalRequirementTest.php` (21 test).
+
+| Proprietà | Perché è lei a essere difesa |
+|---|---|
+| **un suggerimento non è un requisito** | le stesse vetrate possono stare in edilizia libera |
+| i suggerimenti si contano a parte | sommarli farebbe sembrare in ritardo una pratica che non ha niente da chiedere |
+| senza sottocategoria non si suggerisce niente | dedurlo dal nome darebbe titoli su parole somiglianti |
+| rieseguirlo non duplica e **non riapre** un «non necessario» | cancellerebbe una decisione presa |
+| il nome del tipo si normalizza | il testo della tassonomia è scritto a mano: un refuso non deve perdere il suggerimento |
+| «presentato» pretende il **protocollo** | senza, il dossier proseguirebbe su una parola |
+| «non necessario» pretende un **motivo** | fra un anno non si distingue da una dimenticanza |
+| «presentato» permette di **proseguire** | è il caso di Ostuni: l'agibilità dipende da un ufficio esterno |
+| procedere in deroga pretende una nota, attendere no | la prima espone l'impresa, la seconda è prudenza |
+| una decisione inventata viene rifiutata | i tre valori sono quelli, e non si allargano a runtime |
+| «nessun titolo registrato» non rassicura | per l'edilizia libera non serve, per altri interventi sì |
+| senza spiegazione semplice si usa il nome tecnico | una parafrasi sbagliata è peggio di una sigla |
