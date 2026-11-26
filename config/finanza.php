@@ -433,6 +433,15 @@ return [
          */
         'suspended_payments_steps' => [90, 60, 30],
 
+        /*
+         * Le soglie dell'avviso sulle richieste d'integrazione.
+         *
+         * Piu' strette delle altre, e di proposito: il termine di una
+         * richiesta d'integrazione e' di giorni, non di mesi, e un preavviso
+         * di 30 giorni su un termine di 15 non arriverebbe mai.
+         */
+        'integration_request_steps' => [10, 5, 2],
+
         // Giorni di permanenza nello stesso stato oltre i quali la pratica
         // viene segnalata come ferma.
         'stale_application_days' => (int) env('FINANZA_ALERT_STALE_APPLICATION_DAYS', 45),

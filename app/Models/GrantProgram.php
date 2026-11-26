@@ -43,6 +43,7 @@ use Illuminate\Support\Collection;
  * @property string|null $spending_constraint_note
  * @property bool|null $requires_cup_in_payment_reason
  * @property bool|null $requires_invoice_in_payment_reason
+ * @property int|null $integration_response_days
  * @property Carbon|null $window_opens_at
  * @property Carbon|null $window_closes_at
  * @property GrantProgramStatus $status
@@ -115,6 +116,15 @@ class GrantProgram extends Model
          */
         'requires_cup_in_payment_reason',
         'requires_invoice_in_payment_reason',
+
+        /*
+         * Il termine standard per rispondere a una richiesta d'integrazione.
+         *
+         * Nullable: si PROPONE quando c'e' e non si calcola. Un termine
+         * calcolato sbagliato e' peggio di un termine assente, perche' fa
+         * organizzare il lavoro su una data che l'ente non riconosce.
+         */
+        'integration_response_days',
         'window_opens_at',
         'window_closes_at',
         'status',
@@ -143,6 +153,7 @@ class GrantProgram extends Model
             'spending_constraint' => SpendingConstraint::class,
             'requires_cup_in_payment_reason' => 'boolean',
             'requires_invoice_in_payment_reason' => 'boolean',
+            'integration_response_days' => 'integer',
             'aid_forms' => 'array',
             'status' => GrantProgramStatus::class,
             'eligible_company_sizes' => 'array',

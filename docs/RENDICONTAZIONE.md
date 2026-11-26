@@ -534,6 +534,95 @@ istruzioni del foglio chiedono.
 
 ---
 
+# Richieste d'integrazione dalla Regione
+
+> Settima fase del brief (§8).
+
+## Il problema vero non è il software
+
+La PEC arriva **al cliente**, non allo studio, e il termine decorre da quel
+momento. Il tempo fra l'arrivo e il momento in cui lo studio lo sa è tempo
+tolto alla risposta, e **non lo si recupera lavorando più in fretta**.
+
+Quello che il codice può fare:
+
+- il pulsante in Area Cliente che la carica subito e notifica il personale;
+- la data di **ricezione** distinta da quella di registrazione: il termine
+  decorre da quando l'ente ha scritto, e usare la data di registrazione
+  accorcerebbe il termine reale senza dirlo;
+- `origin`, che registra da dove è entrata. Se arrivano quasi tutte dal cliente
+  a giorni di distanza, il problema non è la piattaforma né chi la usa: è che
+  l'ente scrive a un indirizzo che nessuno guarda in giornata — e il numero lo
+  dice.
+
+## Il termine si propone, non si calcola
+
+`due_date` si scrive a mano leggendo la PEC. Quando il bando dichiara un
+termine standard (`integration_response_days`) lo si **propone**.
+
+Un termine calcolato sbagliato è peggio di un termine assente: fa organizzare
+il lavoro su una data che l'ente non riconosce.
+
+**Senza termine, i giorni restanti sono `null`, non zero.** Zero
+significherebbe «scade oggi» e farebbe comparire la richiesta in cima
+all'elenco delle urgenze; `null` dice che non sappiamo la scadenza, che è una
+cosa diversa e va risolta leggendo la PEC.
+
+Ma l'avviso arriva **comunque**: una richiesta di cui non sappiamo la scadenza
+è *più* rischiosa di una con il termine fra un mese, perché il termine c'è lo
+stesso — sta nella PEC che nessuno ha letto fino in fondo.
+
+## Gli elementi richiesti sono righe, non un testo
+
+Una richiesta chiede tre, cinque, dieci cose diverse, e alcune le deve fornire
+l'**impresa**, altre lo **studio**, altre un **terzo** (il tecnico, la banca).
+
+Tenerle in un campo di testo significa non poter dire **che cosa manca e a
+chi** — e quello che manca all'impresa è esattamente ciò che l'Area Cliente
+deve mostrarle. Senza il filtro, il cliente vedrebbe anche le righe che non lo
+riguardano e chiederebbe conto di cose che non può fare.
+
+### Lo stato segue gli elementi, con una distinzione
+
+| Situazione | Stato |
+|---|---|
+| manca solo roba dell'impresa | `in_attesa_cliente` |
+| manca anche roba dello studio | `in_lavorazione` |
+| non manca niente | `pronta` |
+
+Dire «in attesa dell'impresa» mentre c'è del lavoro da fare qui scaricherebbe
+l'attesa sul cliente, che lo scoprirebbe **sollecitato per un ritardo non suo**.
+
+`non_applicabile` conta come chiuso — è una risposta, non un buco — ma
+**pretende il motivo**: senza spiegazione, in una risposta all'ente, è la riga
+su cui verrà chiesto conto.
+
+Un elemento marcato «fornito» **senza documento** si distingue: può essere
+giusto, alcune integrazioni si evadono con una dichiarazione nel portale, ma in
+un controllo quella con il file si dimostra e l'altra no.
+
+## Non si invia con elementi da fornire
+
+La piattaforma non manda niente all'ente: la risposta sul portale regionale
+resta un'attività manuale, e automatizzarla richiederebbe le credenziali del
+portale dentro la piattaforma.
+
+Ma marcarla «inviata» mentre manca un documento farebbe chiudere la pratica su
+una risposta incompleta — e l'incompletezza la contesterebbe l'ente. Dopo
+l'invio lo stato **non si ricalcola**: dipende da un atto esterno, e un elemento
+aggiunto dopo non riapre la richiesta.
+
+## Le soglie dell'avviso sono più strette
+
+10, 5, 2 giorni — non 90, 60, 30 come per i pagamenti. Il termine di una
+richiesta d'integrazione è di giorni, non di mesi, e un preavviso di 30 giorni
+su un termine di 15 non arriverebbe mai.
+
+Al cliente si scrive **solo se manca qualcosa di suo**: un sollecito su un
+ritardo non suo lo manda a cercare una cosa che non ha.
+
+---
+
 ## Cosa resta
 
 **L'interfaccia del dossier** (vista affiancata progetto ↔ contratto ↔ fatture
@@ -634,3 +723,20 @@ prodotto una tabella vuota con l'aria di una funzione.
 | una decisione inventata viene rifiutata | i tre valori sono quelli, e non si allargano a runtime |
 | «nessun titolo registrato» non rassicura | per l'edilizia libera non serve, per altri interventi sì |
 | senza spiegazione semplice si usa il nome tecnico | una parafrasi sbagliata è peggio di una sigla |
+
+`tests/Feature/Grants/IntegrationRequestTest.php` (23 test).
+
+| Proprietà | Perché è lei a essere difesa |
+|---|---|
+| la data di **ricezione** è obbligatoria | usare quella di registrazione accorcerebbe il termine reale |
+| il termine si propone solo se il bando lo dichiara | una data calcolata sbagliata fa organizzare il lavoro su un termine che l'ente non riconosce |
+| senza termine i giorni restanti sono `null`, **non zero** | zero significherebbe «scade oggi» |
+| ma l'avviso arriva comunque | una richiesta senza scadenza nota è più rischiosa, non meno |
+| «in attesa dell'impresa» solo se manca **solo** roba sua | altrimenti il cliente è sollecitato per un ritardo non suo |
+| `non_applicabile` pretende il motivo e conta come chiuso | è una risposta, non un buco, ma senza motivo è una dimenticanza |
+| non si invia con elementi da fornire | chiuderebbe la pratica su una risposta incompleta |
+| dopo l'invio lo stato non si ricalcola | dipende da un atto esterno |
+| il cliente vede solo quello che deve fornire lui | il resto non lo riguarda e non può farlo |
+| «fornito senza documento» si distingue | in un controllo l'uno si dimostra e l'altro no |
+| al cliente si scrive solo se manca qualcosa di suo | un sollecito non suo lo manda a cercare una cosa che non ha |
+| le soglie sono 10/5/2 giorni | un preavviso di 30 su un termine di 15 non arriverebbe mai |

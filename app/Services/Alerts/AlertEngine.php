@@ -16,6 +16,8 @@ use App\Models\DocumentRequest;
 use App\Models\GrantApplication;
 use App\Models\GrantApplicationDocument;
 use App\Models\GrantProgram;
+use App\Models\IntegrationRequest;
+use App\Models\IntegrationRequestItem;
 use App\Models\NotionSyncLink;
 use App\Models\Procurement;
 use App\Models\User;
@@ -587,6 +589,107 @@ class AlertEngine
      * @return array<int, string>
      */
     /**
+     * Richieste d'integrazione in scadenza.
+     *
+     * Le soglie sono piu' strette delle altre, di proposito: il termine di una
+     * richiesta d'integrazione e' di giorni, non di mesi, e un preavviso di 30
+     * giorni su un termine di 15 non arriverebbe mai.
+     *
+     * Una richiesta SENZA termine genera comunque un avviso, e non per
+     * eccesso di zelo: una richiesta di cui non sappiamo la scadenza e' piu'
+     * rischiosa di una con il termine fra un mese, perche' il termine c'e'
+     * comunque - sta nella PEC che nessuno ha ancora letto fino in fondo.
+     *
+     * @return array<int, string>
+     */
+    private function integrationRequestAlerts(GrantApplication $application): array
+    {
+        $keys = [];
+
+        /** @var array<int, int> $soglie */
+        $soglie = (array) config('finanza.alerts.integration_request_steps', [10, 5, 2]);
+        $primaSoglia = $soglie === [] ? 10 : max($soglie);
+
+        $richieste = IntegrationRequest::query()
+            ->where('grant_application_id', $application->id)
+            ->openRequests()
+            ->with('items')
+            ->get();
+
+        foreach ($richieste as $richiesta) {
+            $giorni = $richiesta->daysLeft();
+
+            if ($giorni !== null && $giorni > $primaSoglia) {
+                continue;
+            }
+
+            $mancanti = $richiesta->items
+                ->where('status', IntegrationRequestItem::STATUS_REQUESTED);
+
+            $key = "integration_request:{$richiesta->id}";
+
+            $this->raise(
+                AlertType::IntegrationRequestDue,
+                $key,
+                (int) $application->client_id,
+                $giorni === null
+                    ? sprintf(
+                        "Richiesta d'integrazione ricevuta il %s SENZA termine registrato: "
+                        .'il termine sta nella PEC e va letto. Mancano %d element%s.',
+                        $richiesta->received_at->format('d/m/Y'),
+                        $mancanti->count(),
+                        $mancanti->count() === 1 ? 'o' : 'i'
+                    )
+                    : sprintf(
+                        "Richiesta d'integrazione da inviare entro il %s%s. Mancano %d "
+                        .'element%s: %s.',
+                        $richiesta->due_date?->format('d/m/Y') ?? '—',
+                        $giorni < 0 ? " — IL TERMINE E' PASSATO" : sprintf(' (fra %d giorni)', $giorni),
+                        $mancanti->count(),
+                        $mancanti->count() === 1 ? 'o' : 'i',
+                        $mancanti->take(3)->pluck('description')->implode('; ')
+                    ),
+                [
+                    'tenant_id' => $application->tenant_id ?? 'default',
+                    'grant_application_id' => $application->id,
+                    'due_date' => $richiesta->due_date,
+                    'assigned_to' => $application->owner_user_id,
+                    'severity' => $giorni !== null && $giorni < 0
+                        ? RuleSeverity::Blocking
+                        : RuleSeverity::Warning,
+
+                    /*
+                     * Al cliente si scrive solo quello che deve fornire lui.
+                     *
+                     * Se non manca niente di suo, non si scrive: un
+                     * sollecito su un ritardo non suo lo manda a cercare una
+                     * cosa che non ha.
+                     */
+                    'client_message' => $richiesta->clientItems()->isEmpty()
+                        ? null
+                        : sprintf(
+                            "La Regione ha chiesto un'integrazione sulla pratica%s. Da te "
+                            .'servono: %s.',
+                            $richiesta->due_date === null
+                                ? ''
+                                : ' entro il '.$richiesta->due_date->format('d/m/Y'),
+                            $richiesta->clientItems()->pluck('description')->implode('; ')
+                        ),
+
+                    'context' => [
+                        'integration_request_id' => $richiesta->id,
+                        'items_pending' => $mancanti->count(),
+                    ],
+                ]
+            );
+
+            $keys[] = $key;
+        }
+
+        return $keys;
+    }
+
+    /**
      * Pagamenti sospesi su un acquisto, e il termine entro cui pagarli.
      *
      * Non è «la fattura non è pagata»: è «questo acquisto ha un residuo e il
@@ -914,6 +1017,9 @@ class AlertEngine
 
         // --- Pagamenti sospesi e canoni scaduti ---
         $keys = array_merge($keys, $this->suspendedPaymentAlerts($application));
+
+        // --- Richieste d'integrazione in scadenza ---
+        $keys = array_merge($keys, $this->integrationRequestAlerts($application));
 
         // --- Pratica ferma ---
         $staleDays = (int) config('finanza.alerts.stale_application_days', 45);

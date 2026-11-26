@@ -86,6 +86,16 @@ enum AlertType: string
      */
     case SuspendedPayments = 'suspended_payments';
 
+    /*
+     * Richiesta d'integrazione dalla Regione in scadenza.
+     *
+     * Il termine decorre dalla PEC, che arriva al CLIENTE: il tempo fra
+     * l'arrivo e il momento in cui lo studio lo sa e' tempo tolto alla
+     * risposta, e non si recupera. L'avviso serve a non perdere anche il
+     * resto.
+     */
+    case IntegrationRequestDue = 'integration_request_due';
+
     /* Un canone di leasing scaduto e non pagato. */
     case LeaseInstalmentOverdue = 'lease_instalment_overdue';
 
@@ -123,6 +133,7 @@ enum AlertType: string
             self::SiteTitleShorterThanRetention => 'Sede non coperta per il vincolo',
             self::PaperIdentityCardDeadline => "Carta d'identita' cartacea da sostituire",
             self::SuspendedPayments => 'Pagamenti sospesi',
+            self::IntegrationRequestDue => 'Integrazione da inviare',
             self::LeaseInstalmentOverdue => 'Canone di leasing scaduto',
             self::DocumentRejected => 'Documento rifiutato',
             self::PlanVariantCreated => 'Variante al piano',
@@ -160,6 +171,7 @@ enum AlertType: string
             self::PaperIdentityCardDeadline,
             self::SuspendedPayments,
             self::LeaseInstalmentOverdue,
+            self::IntegrationRequestDue,
         ];
     }
 
@@ -203,6 +215,7 @@ enum AlertType: string
             self::PaperIdentityCardDeadline,
             self::SuspendedPayments,
             self::LeaseInstalmentOverdue,
+            self::IntegrationRequestDue,
 
             self::DocumentRequestOverdue,
             self::DocumentExpiring,
