@@ -56,6 +56,26 @@ enum AlertType: string
     case IdentityDocumentExpiring = 'identity_document_expiring';
     case IdentityDocumentExpired = 'identity_document_expired';
 
+    /*
+     * La sede non copre il vincolo del bando.
+     *
+     * Il titolo di disponibilita' e' valido ORA e insufficiente per la misura:
+     * la locazione scade prima della fine del vincolo, e il controllo dopo
+     * l'erogazione trova un'azienda senza titolo sulla sede finanziata. E' il
+     * caso che nessun controllo di scadenza vedeva, perche' il documento alla
+     * data della domanda era in regola.
+     */
+    case SiteTitleShorterThanRetention = 'site_title_shorter_than_retention';
+
+    /*
+     * Carta d'identita' cartacea e finestra che si chiude.
+     *
+     * Non e' una scadenza del documento: il documento puo' essere valido
+     * ancora per anni. E' una data oltre la quale quel FORMATO non vale verso
+     * la pubblica amministrazione, e nessun controllo di scadenza la vedeva.
+     */
+    case PaperIdentityCardDeadline = 'paper_identity_card_deadline';
+
     case DocumentRejected = 'document_rejected';
     case PlanVariantCreated = 'plan_variant_created';
 
@@ -87,6 +107,8 @@ enum AlertType: string
             self::UnpaidInvoice => 'Fattura non pagata',
             self::PaymentWithoutGrantReference => 'Pagamento senza riferimento al bando',
             self::ExpenseWithoutCategory => 'Spesa senza capitolo',
+            self::SiteTitleShorterThanRetention => 'Sede non coperta per il vincolo',
+            self::PaperIdentityCardDeadline => "Carta d'identita' cartacea da sostituire",
             self::DocumentRejected => 'Documento rifiutato',
             self::PlanVariantCreated => 'Variante al piano',
             self::ClientRequest => 'Richiesta del cliente',
@@ -119,6 +141,8 @@ enum AlertType: string
             self::UnpaidInvoice,
             self::PaymentWithoutGrantReference,
             self::ExpenseWithoutCategory,
+            self::SiteTitleShorterThanRetention,
+            self::PaperIdentityCardDeadline,
         ];
     }
 
@@ -149,6 +173,18 @@ enum AlertType: string
             self::IdentityDocumentExpired => RuleSeverity::Blocking,
 
             self::IdentityDocumentExpiring,
+
+            /*
+             * Avviso e non bloccante, di proposito.
+             *
+             * Il titolo c'e' e la domanda si presenta: quello che manca e' la
+             * copertura FUTURA, e si risolve con una proroga o un contratto
+             * nuovo. Bloccare la pratica fermerebbe un lavoro che si puo'
+             * fare; tacere lascerebbe scoprire il buco al controllo.
+             */
+            self::SiteTitleShorterThanRetention,
+            self::PaperIdentityCardDeadline,
+
             self::DocumentRequestOverdue,
             self::DocumentExpiring,
             self::ApplicationDeadline,

@@ -36,6 +36,7 @@ use Illuminate\Support\Collection;
  * @property string|null $de_minimis_sector
  * @property array<int, string>|null $aid_forms
  * @property string|null $cumulation_notes
+ * @property int|null $retention_months
  * @property Carbon|null $window_opens_at
  * @property Carbon|null $window_closes_at
  * @property GrantProgramStatus $status
@@ -76,6 +77,7 @@ class GrantProgram extends Model
         'de_minimis_sector',
         'aid_forms',
         'cumulation_notes',
+        'retention_months',
         'window_opens_at',
         'window_closes_at',
         'status',
@@ -100,6 +102,7 @@ class GrantProgram extends Model
     {
         return [
             'aid_scheme' => AidScheme::class,
+            'retention_months' => 'integer',
             'aid_forms' => 'array',
             'status' => GrantProgramStatus::class,
             'eligible_company_sizes' => 'array',

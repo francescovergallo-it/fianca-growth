@@ -64,6 +64,16 @@ class MiniPiaExampleSeeder extends Seeder
                 'aid_forms' => [AidForm::Grant->value, AidForm::SubsidizedLoan->value],
                 'cumulation_notes' => 'DA VALIDARE: verificare la cumulabilità con altri aiuti '
                     .'sugli stessi costi e il rispetto dell\'intensità massima complessiva.',
+                /*
+                 * Il vincolo: tre anni dalla fine dell'investimento.
+                 *
+                 * VALIDATO il 26/11/2026 (Avviso MiniPIA art. 16). Serve a
+                 * confrontarlo con la scadenza del titolo di disponibilità
+                 * della sede: una locazione che finisce prima è valida alla
+                 * domanda e insufficiente per la misura.
+                 */
+                'retention_months' => 36,
+
                 'status' => GrantProgramStatus::Open,
                 'eligible_company_sizes' => [
                     CompanySizeClass::Micro->value,

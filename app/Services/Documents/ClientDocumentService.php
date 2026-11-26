@@ -97,7 +97,9 @@ class ClientDocumentService
                  * soddisfatto, pratica presentata con una carta scaduta.
                  */
                 'expires_at' => $type->expiresOnDocument()
-                    ? $this->toDate($data['expires_at'] ?? null)
+                    ? ($data['has_no_expiry'] ?? false
+                        ? null
+                        : $this->toDate($data['expires_at'] ?? null))
                     : $type->expiryFor($documentDate),
 
                 'version' => ($previous->version ?? 0) + 1,

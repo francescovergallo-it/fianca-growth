@@ -60,6 +60,21 @@ class StoreClientDocumentRequest extends FormRequest
              */
             'expires_at' => ['nullable', 'date'],
 
+            /*
+             * «Questo documento non ha scadenza», dichiarato.
+             *
+             * Serve per i casi veri: la sede in PROPRIETA' non ha una fine del
+             * contratto, e un comodato puo' essere a tempo indeterminato.
+             * Senza questa casella l'operatore era bloccato - o, peggio,
+             * inventava una data per far passare il modulo, che e' il modo
+             * piu' rapido per avere in archivio una scadenza falsa.
+             *
+             * E' una dichiarazione esplicita e non il valore di partenza: il
+             * campo vuoto resta un errore, perche' la svista deve fermarsi
+             * qui.
+             */
+            'has_no_expiry' => ['nullable', 'boolean'],
+
             'notes' => ['nullable', 'string', 'max:2000'],
         ];
     }
@@ -98,11 +113,15 @@ class StoreClientDocumentRequest extends FormRequest
              * carta scaduta. Nessun errore a video, e il problema emergeva in
              * istruttoria.
              */
-            if ($type->expiresOnDocument() && blank($this->input('expires_at'))) {
+            if ($type->expiresOnDocument()
+                && blank($this->input('expires_at'))
+                && ! $this->boolean('has_no_expiry')) {
                 $validator->errors()->add(
                     'expires_at',
                     "«{$type->name}» ha la scadenza scritta sopra: trascrivila, "
-                        .'altrimenti il documento risulterebbe valido per sempre.'
+                        .'altrimenti il documento risulterebbe valido per sempre. Se '
+                        .'davvero non scade (sede in proprieta, durata indeterminata), '
+                        .'dichiaralo con la casella accanto.'
                 );
             }
 

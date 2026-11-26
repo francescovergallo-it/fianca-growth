@@ -185,6 +185,34 @@ return [
         'disk' => (string) env('FINANZA_DOCUMENTS_DISK', 'local'),
         'path_prefix' => 'private/clients',
 
+        /*
+         * Carte d'identita' CARTACEE: ultimo giorno utile verso la PA.
+         *
+         * Dal 03/08/2026 hanno perso validita' (Reg. UE 2025/1208); il DL
+         * 108/2026 art. 11 le lascia utilizzabili, se non scadute, fino al
+         * 31/01/2027 per i rapporti con la pubblica amministrazione.
+         * VALIDATO il 26/11/2026.
+         *
+         * E' un dato normativo e sta in configurazione: le proroghe su queste
+         * finestre sono frequenti, e una data inchiodata nel codice
+         * continuerebbe ad allarmare dopo una proroga - o, peggio, a tacere
+         * dopo un anticipo.
+         *
+         * Vuoto = nessun avviso: se la finestra viene abolita si svuota il
+         * valore, invece di aspettare un rilascio.
+         */
+        'paper_identity_card_deadline' => (string) env(
+            'FINANZA_PAPER_ID_CARD_DEADLINE',
+            '2027-01-31'
+        ),
+
+        // Quanto prima avvisare che la finestra si chiude. Una nostra scelta:
+        // 90 giorni sono il tempo tipico per ottenere una CIE in Comune.
+        'paper_identity_card_lead_days' => (int) env(
+            'FINANZA_PAPER_ID_CARD_LEAD_DAYS',
+            90
+        ),
+
         'max_file_size_kb' => (int) env('FINANZA_MAX_FILE_SIZE_KB', 20480),
 
         // Tipi MIME ammessi, verificati sul contenuto reale del file e non

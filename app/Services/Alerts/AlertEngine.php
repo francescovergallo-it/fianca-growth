@@ -21,6 +21,7 @@ use App\Models\User;
 use App\Services\Grants\CompanyProfileService;
 use App\Services\Grants\CompanyStructureService;
 use App\Services\Grants\CompassService;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use RuntimeException;
@@ -211,6 +212,10 @@ class AlertEngine
         }
 
         foreach ($this->identityDocumentAlerts($client) as $key) {
+            $keys[] = $key;
+        }
+
+        foreach ($this->paperIdentityCardAlerts($client) as $key) {
             $keys[] = $key;
         }
 
@@ -469,6 +474,184 @@ class AlertEngine
     }
 
     /**
+     * Le carte d'identità cartacee e la finestra che si chiude.
+     *
+     * Non è una scadenza del documento: la carta può essere valida ancora per
+     * anni. È una data oltre la quale quel **formato** non vale verso la
+     * pubblica amministrazione — 31/01/2027, DL 108/2026 art. 11 — e nessun
+     * controllo di scadenza la vedeva, perché il documento alla verifica
+     * risulta in regola.
+     *
+     * Una domanda presentata dopo quella data con quel documento è una domanda
+     * da rifare, e il tempo per ottenere una CIE in Comune non è immediato:
+     * per questo l'avviso parte 90 giorni prima.
+     *
+     * @return array<int, string>
+     */
+    private function paperIdentityCardAlerts(Client $client): array
+    {
+        $scadenza = (string) config('finanza.documents.paper_identity_card_deadline', '');
+
+        /*
+         * Vuoto = nessun avviso.
+         *
+         * Se la finestra viene prorogata o abolita si cambia la
+         * configurazione: un avviso che continua a comparire dopo una proroga
+         * insegna a ignorare gli avvisi.
+         */
+        if ($scadenza === '') {
+            return [];
+        }
+
+        $limite = Carbon::parse($scadenza)->startOfDay();
+        $preavviso = (int) config('finanza.documents.paper_identity_card_lead_days', 90);
+        $giorni = (int) Carbon::today()->diffInDays($limite, false);
+
+        if ($giorni > $preavviso) {
+            return [];
+        }
+
+        $keys = [];
+
+        $persone = ClientPerson::query()
+            ->where('client_id', $client->id)
+            ->where('identity_document_type', ClientPerson::DOCUMENT_TYPE_PAPER_ID)
+            ->get();
+
+        foreach ($persone as $persona) {
+            $key = sprintf('paper_id_card:%d', $persona->id);
+
+            $this->raise(
+                AlertType::PaperIdentityCardDeadline,
+                $key,
+                (int) $client->id,
+                $giorni < 0
+                    ? sprintf(
+                        'La carta d\'identità cartacea di %s non è più utilizzabile verso '
+                        .'la pubblica amministrazione dal %s: serve una CIE o un '
+                        .'passaporto prima di presentare altre domande.',
+                        $persona->full_name,
+                        $limite->format('d/m/Y')
+                    )
+                    : sprintf(
+                        'La carta d\'identità cartacea di %s resta utilizzabile verso la '
+                        .'pubblica amministrazione solo fino al %s (fra %d giorni): '
+                        .'conviene richiedere la CIE adesso.',
+                        $persona->full_name,
+                        $limite->format('d/m/Y'),
+                        $giorni
+                    ),
+                [
+                    'tenant_id' => $client->tenant_id ?? 'default',
+                    'due_date' => $limite,
+
+                    // Al cliente si scrive: la CIE la richiede lui in Comune,
+                    // e nessuno può farlo al suo posto.
+                    'client_message' => sprintf(
+                        'La carta d\'identità cartacea di %s non sarà più utilizzabile '
+                        .'per le domande pubbliche dopo il %s: conviene richiedere la '
+                        .'carta d\'identità elettronica in Comune.',
+                        $persona->full_name,
+                        $limite->format('d/m/Y')
+                    ),
+                    'context' => [
+                        'client_person_id' => $persona->id,
+                        'deadline' => $limite->toDateString(),
+                    ],
+                ]
+            );
+
+            $keys[] = $key;
+        }
+
+        return $keys;
+    }
+
+    /**
+     * Il titolo sulla sede copre il vincolo del bando?
+     *
+     * Il controllo che nessuna verifica di scadenza poteva fare: il titolo di
+     * disponibilità è valido **alla data della domanda** e insufficiente per
+     * la misura, perché il contratto scade prima della fine del vincolo. Il
+     * documento è in regola, il requisito risulta soddisfatto, e il buco salta
+     * fuori al controllo dopo l'erogazione — su un'azienda che non ha più
+     * titolo sulla sede finanziata, quando cambiare contratto non serve più a
+     * sanare il passato.
+     *
+     * Tre dati e tutti e tre necessari: la **scadenza del titolo**, la **fine
+     * dell'investimento** e la **durata del vincolo** del bando. Se ne manca
+     * uno il confronto non si fa, e non si fa in silenzio: un avviso calcolato
+     * su una durata inventata sarebbe peggio del controllo che non c'era.
+     *
+     * @return array<int, string>
+     */
+    private function retentionCoverageAlerts(GrantApplication $application): array
+    {
+        $mesi = $application->program?->retention_months;
+        $fineInvestimento = $application->investment_end_date;
+
+        if ($mesi === null || $mesi <= 0 || $fineInvestimento === null) {
+            return [];
+        }
+
+        $titolo = ClientDocument::query()
+            ->where('client_id', $application->client_id)
+            ->whereHas('documentType', fn (Builder $query): Builder => $query
+                ->where('code', 'titolo_disponibilita_sede'))
+            ->whereNotNull('expires_at')
+            ->orderByDesc('expires_at')
+            ->first();
+
+        /*
+         * Nessun titolo con scadenza: non è questo l'avviso giusto.
+         *
+         * Un titolo mancante lo segnala già l'avviso sui documenti
+         * obbligatori; uno senza scadenza è stato dichiarato senza termine
+         * (proprietà, durata indeterminata) e copre qualunque vincolo.
+         */
+        if ($titolo === null) {
+            return [];
+        }
+
+        $fineVincolo = $fineInvestimento->copy()->addMonths((int) $mesi);
+
+        if ($titolo->expires_at->greaterThanOrEqualTo($fineVincolo)) {
+            return [];
+        }
+
+        $key = "site_title_retention:{$application->id}";
+
+        $this->raise(
+            AlertType::SiteTitleShorterThanRetention,
+            $key,
+            (int) $application->client_id,
+            sprintf(
+                'Il titolo di disponibilità della sede scade il %s, ma il vincolo della '
+                .'pratica %s dura fino al %s (%d mesi dalla fine dell\'investimento): '
+                .'mancano %d giorni di copertura. Serve una proroga o un contratto nuovo.',
+                $titolo->expires_at->format('d/m/Y'),
+                $application->code ?? ('#'.$application->id),
+                $fineVincolo->format('d/m/Y'),
+                (int) $mesi,
+                (int) $titolo->expires_at->diffInDays($fineVincolo)
+            ),
+            [
+                'tenant_id' => $application->tenant_id ?? 'default',
+                'grant_application_id' => $application->id,
+                'due_date' => $titolo->expires_at,
+                'assigned_to' => $application->owner_user_id,
+                'context' => [
+                    'client_document_id' => $titolo->id,
+                    'retention_months' => (int) $mesi,
+                    'retention_ends_at' => $fineVincolo->toDateString(),
+                ],
+            ]
+        );
+
+        return [$key];
+    }
+
+    /**
      * Plafond de minimis.
      *
      * @return array<int, string>
@@ -590,6 +773,9 @@ class AlertEngine
 
             $keys[] = $key;
         }
+
+        // --- La sede copre il vincolo? ---
+        $keys = array_merge($keys, $this->retentionCoverageAlerts($application));
 
         // --- Pratica ferma ---
         $staleDays = (int) config('finanza.alerts.stale_application_days', 45);

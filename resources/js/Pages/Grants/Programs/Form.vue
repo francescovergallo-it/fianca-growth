@@ -28,6 +28,7 @@ const form = useForm({
     aid_scheme: props.program?.aid_scheme ?? 'not_applicable',
     aid_forms: props.program?.aid_forms ?? [],
     cumulation_notes: props.program?.cumulation_notes ?? '',
+    retention_months: props.program?.retention_months ?? '',
     window_opens_at: props.program?.window_opens_at ?? '',
     window_closes_at: props.program?.window_closes_at ?? '',
     status: props.program?.status ?? 'open',
@@ -506,6 +507,31 @@ const submit = () => {
                             Testo libero: la cumulabilità è materia da leggere,
                             non da calcolare.
                         </p>
+                    </div>
+
+                    <div>
+                        <InputLabel
+                            for="retention_months"
+                            value="Durata del vincolo (mesi dalla fine dell'investimento)"
+                        />
+                        <TextInput
+                            id="retention_months"
+                            v-model="form.retention_months"
+                            type="number"
+                            min="0"
+                            class="mt-1 block w-40"
+                            placeholder="36"
+                        />
+                        <p class="mt-1 text-xs text-gray-500">
+                            Si confronta con la scadenza del titolo di
+                            disponibilità della sede: un contratto che finisce
+                            prima è valido alla domanda e insufficiente per la
+                            misura. Lasciandolo vuoto il confronto non si fa.
+                        </p>
+                        <InputError
+                            class="mt-1"
+                            :message="form.errors.retention_months"
+                        />
                     </div>
 
                     <label class="flex items-center gap-2 text-sm">

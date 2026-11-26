@@ -51,6 +51,17 @@ class StoreGrantProgramRequest extends FormRequest
             'aid_forms.*' => [Rule::enum(AidForm::class)],
             'cumulation_notes' => ['nullable', 'string', 'max:5000'],
 
+            /*
+             * Durata del vincolo dopo la fine dell'investimento.
+             *
+             * Serve a confrontarla con la scadenza del titolo di
+             * disponibilita' della sede: un contratto che finisce prima e'
+             * valido alla domanda e insufficiente per la misura. Nullable,
+             * perche' un avviso calcolato su una durata inventata e' peggio
+             * del controllo che non c'era.
+             */
+            'retention_months' => ['nullable', 'integer', 'min:0', 'max:360'],
+
             'window_opens_at' => ['nullable', 'date'],
             'window_closes_at' => ['nullable', 'date'],
             'status' => ['required', Rule::enum(GrantProgramStatus::class)],

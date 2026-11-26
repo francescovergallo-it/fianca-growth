@@ -447,9 +447,9 @@ calcolo**. Il listino resta su `on_total`, che è il valore con cui il sistema
 | Correzione del bando di esempio MiniPIA | dipende dalle decisioni 3 e 4 |
 | DSCR | dipende dalla decisione 1 |
 | Modalità scaglioni (`on_total` o `marginal`) | dipende dalla decisione 5 |
-| Confronto fra scadenza del titolo di sede e vincolo del bando | serve la durata del vincolo sul bando, che non è un dato che abbiamo |
-| Visura de minimis RNA e gli altri tipi di documento mancanti (§ 5) | ognuno ha una validità da stabilire: inventarla sarebbe peggio che non averlo |
-| Avviso sulla finestra delle carte d'identità cartacee (31/01/2027) | non è una scadenza del tipo: è una data limite su un formato |
+| Soglia DNSH (250.000 €) applicata e non solo descritta | è una regola dell'Avviso, cioè un dato da bando, e non c'è un campo dove metterla |
+| Perizia giurata pretesa da sola quando il fornitore è una collegata | le collegate ora si riconoscono, l'obbligo automatico no |
+| Freschezza della Visura de minimis RNA e della Centrale dei Rischi | è una scelta dello studio, ancora da fare |
 
 ### Fatto il 26/11/2026
 
@@ -462,3 +462,6 @@ calcolo**. Il listino resta su `on_total`, che è il valore con cui il sistema
 | **Impresa unica** nel conteggio del plafond | `CompanyAggregationService::singleUndertaking()` |
 | **Periodo a esercizi finanziari** per la pesca | `CompanyProfileService::periodFor()`, `clients.fiscal_year_end_*` |
 | **Validità dei quattro documenti** | `document_types.expiry_source`; [SCADENZE_DOCUMENTI.md](SCADENZE_DOCUMENTI.md) |
+| **I quindici tipi di documento mancanti** (§ 5), Visura de minimis RNA compresa | `DocumentTypeSeeder` |
+| **Confronto fra scadenza del titolo di sede e vincolo del bando** | `grant_programs.retention_months`, `AlertEngine::retentionCoverageAlerts()` |
+| **Avviso sulle carte d'identità cartacee** (31/01/2027) | `AlertEngine::paperIdentityCardAlerts()`, data in `config/finanza.php` |

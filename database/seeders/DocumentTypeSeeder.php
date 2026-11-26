@@ -248,6 +248,227 @@ class DocumentTypeSeeder extends Seeder
                 'is_base_document' => false,
                 'requires_year' => false,
             ],
+            /*
+             * I documenti che mancavano all'elenco.
+             *
+             * Dal registro di validazione del 26/11/2026, sezione 5.
+             * L'elenco è dichiarato NON esaustivo — la modulistica completa
+             * non è stata letta — quindi aggiungerne altri è normale e non
+             * significa che questi siano sbagliati.
+             *
+             * Dove la validità non è nota NON si inventa un numero di giorni:
+             * resta `none`, con il motivo nella descrizione. Un «180 giorni»
+             * messo a caso diventa un avviso di scadenza che non esiste, e
+             * dopo il terzo avviso falso nessuno guarda più gli avvisi.
+             */
+            [
+                /*
+                 * La Visura de minimis del RNA.
+                 *
+                 * Serena la indica come PIÙ AFFIDABILE
+                 * dell'autocertificazione: dal 01/07/2020 la verifica degli
+                 * importi si fa sul Registro Nazionale Aiuti.
+                 *
+                 * Quanto debba essere recente è una NOSTRA regola operativa,
+                 * come per la Centrale dei Rischi, e non è ancora decisa.
+                 */
+                'code' => 'visura_de_minimis_rna',
+                'name' => 'Visura de minimis (RNA)',
+                'description' => 'Estratto del Registro Nazionale Aiuti con gli aiuti in '
+                    .'de minimis dell\'impresa unica. Più affidabile '
+                    .'dell\'autocertificazione. Quanto debba essere recente è una scelta '
+                    .'dello studio, ancora da stabilire.',
+                'default_validity_days' => null,
+                'expiry_source' => DocumentType::EXPIRY_NONE,
+                'is_base_document' => true,
+                'requires_year' => false,
+            ],
+            [
+                'code' => 'dichiarazione_requisiti',
+                'name' => 'Dichiarazione sostitutiva sui requisiti',
+                'description' => 'Autocertificazione del possesso dei requisiti di accesso '
+                    .'richiesti dall\'Avviso. Vale per la singola domanda.',
+                'default_validity_days' => null,
+                'expiry_source' => DocumentType::EXPIRY_PER_APPLICATION,
+                'is_base_document' => false,
+                'requires_year' => false,
+            ],
+            [
+                /*
+                 * DNSH: la soglia sta nella descrizione, non nel codice.
+                 *
+                 * Fino a 250.000 euro di investimenti produttivi basta la
+                 * dichiarazione; oltre servono matrice ambientale, check list
+                 * e relazione sulla verifica climatica. È una regola
+                 * dell'Avviso, quindi un dato da bando e non una costante:
+                 * scritta qui aiuta chi carica senza decidere al posto suo.
+                 */
+                'code' => 'dichiarazione_dnsh',
+                'name' => 'Dichiarazione DNSH',
+                'description' => 'Dichiarazione «Do No Significant Harm». Per MiniPIA basta '
+                    .'fino a 250.000 euro di investimenti produttivi: oltre servono matrice '
+                    .'ambientale, check list e relazione sulla verifica climatica. Vale per '
+                    .'la singola domanda.',
+                'default_validity_days' => null,
+                'expiry_source' => DocumentType::EXPIRY_PER_APPLICATION,
+                'is_base_document' => false,
+                'requires_year' => false,
+            ],
+            [
+                'code' => 'matrice_ambientale',
+                'name' => 'Matrice ambientale DNSH',
+                'description' => 'Richiesta sopra i 250.000 euro di investimenti produttivi, '
+                    .'in alternativa alla sola dichiarazione DNSH.',
+                'default_validity_days' => null,
+                'expiry_source' => DocumentType::EXPIRY_PER_APPLICATION,
+                'is_base_document' => false,
+                'requires_year' => false,
+            ],
+            [
+                'code' => 'verifica_climatica',
+                'name' => 'Check list e relazione sulla verifica climatica',
+                'description' => 'Accompagna la matrice ambientale sopra i 250.000 euro di '
+                    .'investimenti produttivi.',
+                'default_validity_days' => null,
+                'expiry_source' => DocumentType::EXPIRY_PER_APPLICATION,
+                'is_base_document' => false,
+                'requires_year' => false,
+            ],
+            [
+                'code' => 'relazione_tecnico_estimativa',
+                'name' => 'Relazione tecnico-estimativa asseverata',
+                'description' => 'Asseverata da un tecnico abilitato. Riferita al singolo '
+                    .'intervento.',
+                'default_validity_days' => null,
+                'expiry_source' => DocumentType::EXPIRY_NONE,
+                'is_base_document' => false,
+                'requires_year' => false,
+            ],
+            [
+                'code' => 'computo_metrico',
+                'name' => 'Computo metrico',
+                'description' => 'Redatto sul Prezziario della Regione Puglia. Riferito al '
+                    .'singolo intervento.',
+                'default_validity_days' => null,
+                'expiry_source' => DocumentType::EXPIRY_NONE,
+                'is_base_document' => false,
+                'requires_year' => false,
+            ],
+            [
+                /*
+                 * Perizia giurata per forniture da collegate.
+                 *
+                 * Serve quando il fornitore è una società collegata: senza, la
+                 * spesa non è ammissibile. Ora che le collegate sono
+                 * classificate (CompanyAggregationService) il caso si
+                 * riconosce, ma l'automatismo non c'è ancora: per adesso lo
+                 * dice la descrizione a chi carica.
+                 */
+                'code' => 'perizia_giurata_collegate',
+                'name' => 'Perizia giurata (forniture da collegate)',
+                'description' => 'Obbligatoria quando il fornitore è una società collegata: '
+                    .'senza, la spesa non è ammissibile.',
+                'default_validity_days' => null,
+                'expiry_source' => DocumentType::EXPIRY_NONE,
+                'is_base_document' => false,
+                'requires_year' => false,
+            ],
+            [
+                'code' => 'cv_consulente',
+                'name' => 'CV del consulente',
+                'description' => 'Curriculum del consulente le cui prestazioni entrano nel '
+                    .'piano delle spese.',
+                'default_validity_days' => null,
+                'expiry_source' => DocumentType::EXPIRY_NONE,
+                'is_base_document' => false,
+                'requires_year' => false,
+            ],
+            [
+                /*
+                 * Delibera del finanziamento bancario.
+                 *
+                 * Ha una validità scritta sopra, e spesso breve: una delibera
+                 * scaduta non dimostra la copertura finanziaria, che è uno dei
+                 * requisiti su cui le domande cadono. Per i casi senza termine
+                 * c'è la dichiarazione esplicita «non ha scadenza» nel modulo
+                 * di caricamento.
+                 */
+                'code' => 'delibera_finanziamento',
+                'name' => 'Delibera del finanziamento bancario',
+                'description' => 'Delibera della banca sul finanziamento a copertura '
+                    .'dell\'investimento. La validità è quella scritta sulla delibera: '
+                    .'scaduta, non dimostra più la copertura finanziaria.',
+                'default_validity_days' => null,
+                'expiry_source' => DocumentType::EXPIRY_ON_DOCUMENT,
+                'is_base_document' => false,
+                'requires_year' => false,
+            ],
+            [
+                'code' => 'libro_soci',
+                'name' => 'Libro soci',
+                'description' => 'Serve a ricostruire la compagine e i rapporti con associate '
+                    .'e collegate, da cui dipende la dimensione d\'impresa.',
+                'default_validity_days' => null,
+                'expiry_source' => DocumentType::EXPIRY_NONE,
+                'is_base_document' => true,
+                'requires_year' => false,
+            ],
+            [
+                /*
+                 * Bilancio di un'associata o collegata.
+                 *
+                 * Tipo a sé stante e non «bilancio»: i dati di gruppo si
+                 * aggregano per esercizio, e il bilancio di un'altra società
+                 * archiviato come bilancio del cliente falserebbe il calcolo
+                 * dimensionale invece di alimentarlo.
+                 */
+                'code' => 'bilancio_collegata',
+                'name' => 'Bilancio di associata o collegata',
+                'description' => 'Bilancio di una società associata o collegata, per '
+                    .'esercizio. Serve all\'aggregazione dei dati di gruppo: senza, la '
+                    .'dimensione d\'impresa resta quella della singola azienda.',
+                'default_validity_days' => null,
+                'expiry_source' => DocumentType::EXPIRY_NONE,
+                'is_base_document' => true,
+                'requires_year' => true,
+            ],
+            [
+                /*
+                 * Le attestazioni per le premialità.
+                 *
+                 * Non sono requisiti di accesso: aggiungono punteggio. Ma una
+                 * attestazione scaduta il punteggio non lo dà, e scade a una
+                 * data scritta sopra.
+                 */
+                'code' => 'rating_legalita',
+                'name' => 'Rating di legalità',
+                'description' => 'Attestazione AGCM, con la scadenza scritta sopra. Vale per '
+                    .'le premialità di punteggio, non come requisito di accesso.',
+                'default_validity_days' => null,
+                'expiry_source' => DocumentType::EXPIRY_ON_DOCUMENT,
+                'is_base_document' => true,
+                'requires_year' => false,
+            ],
+            [
+                'code' => 'certificazione_parita_genere',
+                'name' => 'Certificazione per la parità di genere',
+                'description' => 'UNI/PdR 125:2022. La scadenza è quella scritta sul '
+                    .'certificato. Vale per le premialità di punteggio.',
+                'default_validity_days' => null,
+                'expiry_source' => DocumentType::EXPIRY_ON_DOCUMENT,
+                'is_base_document' => true,
+                'requires_year' => false,
+            ],
+            [
+                'code' => 'societa_benefit',
+                'name' => 'Qualifica di società benefit',
+                'description' => 'Risulta dallo statuto e dalla relazione annuale di impatto: '
+                    .'non ha una scadenza propria. Vale per le premialità di punteggio.',
+                'default_validity_days' => null,
+                'expiry_source' => DocumentType::EXPIRY_NONE,
+                'is_base_document' => true,
+                'requires_year' => false,
+            ],
             [
                 'code' => 'altro',
                 'name' => 'Altro documento',

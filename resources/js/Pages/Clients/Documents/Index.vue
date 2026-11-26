@@ -28,6 +28,7 @@ const form = useForm({
     reference_year: '',
     document_date: '',
     expires_at: '',
+    has_no_expiry: false,
     notes: '',
 });
 
@@ -295,12 +296,32 @@ const previousVersions = computed(() =>
                                     v-model="form.expires_at"
                                     type="date"
                                     class="mt-1 block w-full"
+                                    :disabled="form.has_no_expiry"
                                 />
                                 <p class="mt-1 text-xs text-gray-500">
                                     Per il titolo di disponibilità della sede è
                                     la fine del contratto; per il documento
                                     d'identità la data stampata sopra.
                                 </p>
+                                <!--
+                                    La via d'uscita per i casi veri: la sede in
+                                    proprieta' non ha una fine del contratto.
+                                    Dichiarata e non predefinita, perche' la
+                                    svista deve fermarsi al campo vuoto.
+                                -->
+                                <label
+                                    class="mt-2 flex items-start gap-2 text-xs text-gray-700"
+                                >
+                                    <input
+                                        v-model="form.has_no_expiry"
+                                        type="checkbox"
+                                        class="mt-0.5 rounded border-gray-300 text-indigo-600 focus:ring-indigo-500"
+                                    />
+                                    <span>
+                                        Questo documento non ha scadenza
+                                        (proprietà, durata indeterminata)
+                                    </span>
+                                </label>
                                 <InputError
                                     class="mt-2"
                                     :message="form.errors.expires_at"

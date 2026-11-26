@@ -52,8 +52,23 @@ class ClientPerson extends Model
      *
      * @var array<string, string>
      */
+    /**
+     * La carta d'identità CARTACEA è una voce a sé.
+     *
+     * Non è pignoleria: dal 03/08/2026 le cartacee hanno perso validità (Reg.
+     * UE 2025/1208) e il DL 108/2026 art. 11 le lascia utilizzabili, se non
+     * scadute, solo fino al 31/01/2027 per i rapporti con la PA. Una domanda
+     * presentata dopo quella data con quel documento è una domanda da rifare.
+     *
+     * Il formato non si deduce dal numero né dalla scadenza: lo dichiara chi
+     * registra la persona. Senza questa voce l'avviso non si potrebbe dare, e
+     * la data passerebbe in silenzio.
+     */
+    public const DOCUMENT_TYPE_PAPER_ID = 'carta_identita_cartacea';
+
     public const DOCUMENT_TYPES = [
-        'carta_identita' => 'Carta d\'identità',
+        'carta_identita' => 'Carta d\'identità elettronica (CIE)',
+        self::DOCUMENT_TYPE_PAPER_ID => 'Carta d\'identità cartacea',
         'passaporto' => 'Passaporto',
         'patente' => 'Patente di guida',
     ];
@@ -121,6 +136,14 @@ class ClientPerson extends Model
      * Senza scadenza registrata risponde `false`: «non lo so» non è «scaduto».
      * Il fatto che manchi è un'altra segnalazione, non questa.
      */
+    /**
+     * La persona è registrata con una carta d'identità cartacea.
+     */
+    public function usesPaperIdentityCard(): bool
+    {
+        return $this->identity_document_type === self::DOCUMENT_TYPE_PAPER_ID;
+    }
+
     public function identityDocumentExpired(?Carbon $reference = null): bool
     {
         if ($this->identity_document_expires_at === null) {
