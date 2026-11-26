@@ -17,6 +17,7 @@ use App\Models\GrantApplication;
 use App\Models\GrantApplicationDocument;
 use App\Models\GrantProgram;
 use App\Models\NotionSyncLink;
+use App\Models\Procurement;
 use App\Models\User;
 use App\Services\Grants\CompanyProfileService;
 use App\Services\Grants\CompanyStructureService;
@@ -585,6 +586,140 @@ class AlertEngine
      *
      * @return array<int, string>
      */
+    /**
+     * Pagamenti sospesi su un acquisto, e il termine entro cui pagarli.
+     *
+     * Non è «la fattura non è pagata»: è «questo acquisto ha un residuo e il
+     * termine si avvicina». La differenza conta perché il termine ultimo è la
+     * **fine del periodo di realizzazione** — dopo, il bonifico non si può più
+     * fare e la spesa non si rendiconta. È un avviso che serve *prima*, non
+     * una constatazione dopo.
+     *
+     * Per questo l'avviso parte 90 giorni prima e non a scadenza: l'impresa
+     * deve avere il tempo di liberare la liquidità.
+     *
+     * @return array<int, string>
+     */
+    private function suspendedPaymentAlerts(GrantApplication $application): array
+    {
+        $termine = $application->investment_end_date;
+
+        /*
+         * Senza il termine l'avviso non si dà.
+         *
+         * Un promemoria «entro il —» non dice niente, e un termine inventato
+         * farebbe correre l'impresa su una data che non esiste.
+         */
+        if ($termine === null) {
+            return [];
+        }
+
+        $giorni = (int) Carbon::today()->diffInDays($termine, false);
+        $preavviso = (int) config('finanza.alerts.lead_days.suspended_payments', 90);
+
+        if ($giorni > $preavviso) {
+            return [];
+        }
+
+        $keys = [];
+
+        $acquisti = Procurement::query()
+            ->where('grant_application_id', $application->id)
+            ->get();
+
+        foreach ($acquisti as $acquisto) {
+            $daPagare = $acquisto->remainingToPay();
+            $daFatturare = $acquisto->remainingToInvoice();
+
+            $residuo = $daPagare + max(0.0, (float) ($daFatturare ?? 0));
+
+            if ($residuo <= 0.009) {
+                continue;
+            }
+
+            $key = "suspended_payments:{$acquisto->id}";
+
+            $this->raise(
+                AlertType::SuspendedPayments,
+                $key,
+                (int) $application->client_id,
+                sprintf(
+                    'Acquisto «%s»: pagati %s €, restano %s € da pagare%s. Il termine per i '
+                    .'pagamenti è il %s%s.',
+                    $acquisto->description,
+                    number_format($acquisto->paidAmount(), 0, ',', '.'),
+                    number_format($daPagare, 0, ',', '.'),
+                    $daFatturare !== null && $daFatturare > 0.009
+                        ? sprintf(' e %s € ancora da fatturare', number_format($daFatturare, 0, ',', '.'))
+                        : '',
+                    $termine->format('d/m/Y'),
+                    $giorni < 0 ? ' — È GIÀ PASSATO' : sprintf(' (fra %d giorni)', $giorni)
+                ),
+                [
+                    'tenant_id' => $application->tenant_id ?? 'default',
+                    'grant_application_id' => $application->id,
+                    'due_date' => $termine,
+                    'assigned_to' => $application->owner_user_id,
+                    'severity' => $giorni < 0 ? RuleSeverity::Blocking : RuleSeverity::Warning,
+
+                    /*
+                     * Al cliente si scrive, perché il bonifico lo fa lui.
+                     *
+                     * Un promemoria solo interno non muove il pagamento: è
+                     * l'impresa che deve disporre il bonifico, e il tempo che
+                     * le serve è suo.
+                     */
+                    'client_message' => sprintf(
+                        'Sull\'acquisto «%s» restano %s € da pagare entro il %s.',
+                        $acquisto->description,
+                        number_format($daPagare, 0, ',', '.'),
+                        $termine->format('d/m/Y')
+                    ),
+                    'context' => [
+                        'procurement_id' => $acquisto->id,
+                        'remaining_to_pay' => $daPagare,
+                        'remaining_to_invoice' => $daFatturare,
+                    ],
+                ]
+            );
+
+            $keys[] = $key;
+
+            // --- I canoni di leasing scaduti ---
+            foreach ($acquisto->leaseInstalments as $rata) {
+                if (! $rata->isOverdue()) {
+                    continue;
+                }
+
+                $chiaveRata = "lease_overdue:{$rata->id}";
+
+                $this->raise(
+                    AlertType::LeaseInstalmentOverdue,
+                    $chiaveRata,
+                    (int) $application->client_id,
+                    sprintf(
+                        'Canone %d del leasing «%s»: %s € scaduti il %s e non pagati.',
+                        $rata->number,
+                        $acquisto->description,
+                        number_format((float) $rata->amount, 2, ',', '.'),
+                        $rata->due_date?->format('d/m/Y') ?? '—'
+                    ),
+                    [
+                        'tenant_id' => $application->tenant_id ?? 'default',
+                        'grant_application_id' => $application->id,
+                        'due_date' => $rata->due_date,
+                        'assigned_to' => $application->owner_user_id,
+                        'context' => ['lease_instalment_id' => $rata->id],
+                    ]
+                );
+
+                $keys[] = $chiaveRata;
+            }
+        }
+
+        return $keys;
+    }
+
     private function retentionCoverageAlerts(GrantApplication $application): array
     {
         $mesi = $application->program?->retention_months;
@@ -776,6 +911,9 @@ class AlertEngine
 
         // --- La sede copre il vincolo? ---
         $keys = array_merge($keys, $this->retentionCoverageAlerts($application));
+
+        // --- Pagamenti sospesi e canoni scaduti ---
+        $keys = array_merge($keys, $this->suspendedPaymentAlerts($application));
 
         // --- Pratica ferma ---
         $staleDays = (int) config('finanza.alerts.stale_application_days', 45);

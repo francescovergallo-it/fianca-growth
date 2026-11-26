@@ -96,6 +96,12 @@ class Procurement extends Model
         return $this->hasMany(ProcurementDocument::class);
     }
 
+    /** @return HasMany<LeaseInstalment, $this> */
+    public function leaseInstalments(): HasMany
+    {
+        return $this->hasMany(LeaseInstalment::class)->orderBy('number');
+    }
+
     /** @return HasMany<Expense, $this> */
     public function expenses(): HasMany
     {

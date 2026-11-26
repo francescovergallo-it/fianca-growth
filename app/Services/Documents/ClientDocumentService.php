@@ -59,6 +59,20 @@ class ClientDocumentService
     ): ClientDocument {
         $this->assertAcceptable($file);
 
+        /*
+         * L'estratto conto si rifiuta se non e' davvero oscurato.
+         *
+         * Coprire i movimenti con rettangoli neri non nasconde niente: il
+         * testo resta sotto e si copia. Chi lo ha preparato e' convinto del
+         * contrario, perche' a schermo i rettangoli si vedono - e il documento
+         * finisce in una pratica con i movimenti di un conto in chiaro.
+         *
+         * Il controllo sta QUI e non nella validazione del modulo perche'
+         * questa e' la porta unica: un estratto conto importato da una
+         * cartella, o allegato da un job, deve passare dallo stesso filtro.
+         */
+        $this->assertRedactedIfBankStatement($type, $file);
+
         $disk = (string) config('finanza.documents.disk', 'local');
         $directory = $this->directoryFor($client);
         $filename = $this->safeFilename($file);
@@ -338,6 +352,38 @@ class ClientDocumentService
      * L'estensione dichiarata non conta: un eseguibile rinominato `.pdf`
      * resta un eseguibile, e qui dentro i file li carica il cliente.
      */
+    /**
+     * Un estratto conto deve essere rasterizzato.
+     *
+     * Si riconosce dal tipo di documento (`estratto_conto`), e il controllo e'
+     * strutturale: un PDF di sole immagini non dichiara font. La presenza di
+     * una risorsa font significa che il testo c'e' ancora.
+     *
+     * In dubbio si rifiuta: un falso allarme costa un caricamento rifatto, un
+     * silenzio costa i movimenti bancari di un cliente in mano a chi legge la
+     * pratica.
+     */
+    private function assertRedactedIfBankStatement(DocumentType $type, UploadedFile $file): void
+    {
+        if ($type->code !== 'estratto_conto') {
+            return;
+        }
+
+        if (! (bool) config('finanza.documents.enforce_bank_statement_redaction', true)) {
+            return;
+        }
+
+        $esito = app(RedactionGuard::class)->inspect(
+            $file->getRealPath() ?: $file->getPathname()
+        );
+
+        if ($esito['rasterised'] === true) {
+            return;
+        }
+
+        throw new RuntimeException((string) $esito['message']);
+    }
+
     private function assertAcceptable(UploadedFile $file): void
     {
         if (! $file->isValid()) {

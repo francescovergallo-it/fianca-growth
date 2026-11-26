@@ -201,6 +201,25 @@ return [
          * Vuoto = nessun avviso: se la finestra viene abolita si svuota il
          * valore, invece di aspettare un rilascio.
          */
+        /*
+         * L'estratto conto deve arrivare rasterizzato.
+         *
+         * Il controllo e' strutturale: un PDF di sole immagini non dichiara
+         * font, quindi la presenza di una risorsa font significa che il testo
+         * c'e' ancora - e i movimenti coperti con rettangoli neri si possono
+         * selezionare e copiare.
+         *
+         * L'interruttore esiste perche' un controllo che rifiuta un documento
+         * va potuto spegnere se si rivela troppo severo su qualche PDF: ma il
+         * default e' ACCESO, perche' il verso dell'errore non e' simmetrico -
+         * un falso allarme costa un caricamento rifatto, un silenzio costa i
+         * movimenti bancari di un cliente in mano a chi legge la pratica.
+         */
+        'enforce_bank_statement_redaction' => (bool) env(
+            'FINANZA_ENFORCE_BANK_STATEMENT_REDACTION',
+            true
+        ),
+
         'paper_identity_card_deadline' => (string) env(
             'FINANZA_PAPER_ID_CARD_DEADLINE',
             '2027-01-31'
@@ -394,7 +413,25 @@ return [
             'document_expiry' => (int) env('FINANZA_ALERT_DOCUMENT_EXPIRY_DAYS', 30),
             'application_deadline' => (int) env('FINANZA_ALERT_APPLICATION_DEADLINE_DAYS', 30),
             'program_window_closing' => (int) env('FINANZA_ALERT_PROGRAM_WINDOW_DAYS', 15),
+
+            /*
+             * Pagamenti sospesi: quanto prima del termine ultimo avvisare.
+             *
+             * Il termine ultimo e' la fine del periodo di realizzazione:
+             * dopo, il bonifico non si puo' piu' fare e la spesa non si
+             * rendiconta. Tre soglie perche' un avviso solo a 30 giorni
+             * arriva quando l'impresa non ha piu' tempo di liberare la
+             * liquidita'.
+             */
+            'suspended_payments' => (int) env('FINANZA_ALERT_SUSPENDED_PAYMENTS_DAYS', 90),
         ],
+
+        /*
+         * Le soglie successive del promemoria pagamenti.
+         *
+         * Il promemoria mensile va comunque; questi sono i richiami finali.
+         */
+        'suspended_payments_steps' => [90, 60, 30],
 
         // Giorni di permanenza nello stesso stato oltre i quali la pratica
         // viene segnalata come ferma.

@@ -76,6 +76,19 @@ enum AlertType: string
      */
     case PaperIdentityCardDeadline = 'paper_identity_card_deadline';
 
+    /*
+     * Pagamenti sospesi su un acquisto.
+     *
+     * Non e' «la fattura non e' pagata»: e' «questo acquisto ha un residuo da
+     * pagare e il termine si avvicina». La differenza conta perche' il termine
+     * ultimo e' la fine del periodo di realizzazione: dopo, il bonifico non si
+     * puo' piu' fare e la spesa non si rendiconta.
+     */
+    case SuspendedPayments = 'suspended_payments';
+
+    /* Un canone di leasing scaduto e non pagato. */
+    case LeaseInstalmentOverdue = 'lease_instalment_overdue';
+
     case DocumentRejected = 'document_rejected';
     case PlanVariantCreated = 'plan_variant_created';
 
@@ -109,6 +122,8 @@ enum AlertType: string
             self::ExpenseWithoutCategory => 'Spesa senza capitolo',
             self::SiteTitleShorterThanRetention => 'Sede non coperta per il vincolo',
             self::PaperIdentityCardDeadline => "Carta d'identita' cartacea da sostituire",
+            self::SuspendedPayments => 'Pagamenti sospesi',
+            self::LeaseInstalmentOverdue => 'Canone di leasing scaduto',
             self::DocumentRejected => 'Documento rifiutato',
             self::PlanVariantCreated => 'Variante al piano',
             self::ClientRequest => 'Richiesta del cliente',
@@ -143,6 +158,8 @@ enum AlertType: string
             self::ExpenseWithoutCategory,
             self::SiteTitleShorterThanRetention,
             self::PaperIdentityCardDeadline,
+            self::SuspendedPayments,
+            self::LeaseInstalmentOverdue,
         ];
     }
 
@@ -184,6 +201,8 @@ enum AlertType: string
              */
             self::SiteTitleShorterThanRetention,
             self::PaperIdentityCardDeadline,
+            self::SuspendedPayments,
+            self::LeaseInstalmentOverdue,
 
             self::DocumentRequestOverdue,
             self::DocumentExpiring,

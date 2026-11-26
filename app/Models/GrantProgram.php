@@ -41,6 +41,8 @@ use Illuminate\Support\Collection;
  * @property string $partial_payment_reporting
  * @property SpendingConstraint $spending_constraint
  * @property string|null $spending_constraint_note
+ * @property bool|null $requires_cup_in_payment_reason
+ * @property bool|null $requires_invoice_in_payment_reason
  * @property Carbon|null $window_opens_at
  * @property Carbon|null $window_closes_at
  * @property GrantProgramStatus $status
@@ -102,6 +104,17 @@ class GrantProgram extends Model
          */
         'spending_constraint',
         'spending_constraint_note',
+
+        /*
+         * Che cosa il bando pretende nella causale del bonifico.
+         *
+         * NULLABLE e non `false`: nullo significa «nessuno l'ha letto», e il
+         * controllo lo dichiara non fatto. Un `false` predefinito direbbe «non
+         * serve», che e' un'affermazione su una regola che non e' stata
+         * verificata.
+         */
+        'requires_cup_in_payment_reason',
+        'requires_invoice_in_payment_reason',
         'window_opens_at',
         'window_closes_at',
         'status',
@@ -128,6 +141,8 @@ class GrantProgram extends Model
             'aid_scheme' => AidScheme::class,
             'retention_months' => 'integer',
             'spending_constraint' => SpendingConstraint::class,
+            'requires_cup_in_payment_reason' => 'boolean',
+            'requires_invoice_in_payment_reason' => 'boolean',
             'aid_forms' => 'array',
             'status' => GrantProgramStatus::class,
             'eligible_company_sizes' => 'array',
