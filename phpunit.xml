@@ -44,5 +44,37 @@
         <env name="PULSE_ENABLED" value="false"/>
         <env name="TELESCOPE_ENABLED" value="false"/>
         <env name="NIGHTWATCH_ENABLED" value="false"/>
+
+        <!--
+            Le integrazioni esterne SPENTE nei test, sempre.
+
+            Senza queste righe i test ereditano la configurazione del .env
+            locale: con credenziali vere, ogni test che fa avanzare una
+            pratica (coda sincrona) chiamava davvero Google Drive per creare
+            le cartelle - nel Drive condiviso dello studio, con i nomi delle
+            aziende finte dei test. Si e' visto dai tempi: ~12 secondi a test.
+
+            `force` perche' una variabile gia' presente nell'ambiente
+            vincerebbe su phpunit.xml. Un test che ha bisogno di una
+            integrazione la finge con config() e un mock, mai con la rete.
+            Tests\Feature\Security\ExternalIntegrationsOffTest fallisce se
+            una di queste torna attiva.
+        -->
+        <env name="GOOGLE_DRIVE_SHARED_DRIVE_ID" value="" force="true"/>
+        <env name="GOOGLE_DRIVE_SERVICE_ACCOUNT_CREDENTIALS" value="" force="true"/>
+        <env name="GOOGLE_DRIVE_IMPERSONATED_USER" value="" force="true"/>
+        <env name="GOOGLE_DRIVE_BROWSER_ROOT_FOLDER_ID" value="" force="true"/>
+        <env name="GOOGLE_CALENDAR_CREDENTIALS" value="" force="true"/>
+        <env name="GOOGLE_CALENDAR_ID" value="" force="true"/>
+        <env name="GOOGLE_VERTEX_CREDENTIALS" value="" force="true"/>
+        <env name="GOOGLE_VERTEX_PROJECT_ID" value="" force="true"/>
+        <env name="GOOGLE_WORKSPACE_CLIENT_ID" value="" force="true"/>
+        <env name="GOOGLE_WORKSPACE_CLIENT_SECRET" value="" force="true"/>
+        <env name="NOTION_ENABLED" value="false" force="true"/>
+        <env name="NOTION_TOKEN" value="" force="true"/>
+        <env name="ANTHROPIC_API_KEY" value="" force="true"/>
+        <env name="GEMINI_API_KEY" value="" force="true"/>
+        <env name="TELEGRAM_ENABLED" value="false" force="true"/>
+        <env name="TELEGRAM_BOT_TOKEN" value="" force="true"/>
     </php>
 </phpunit>

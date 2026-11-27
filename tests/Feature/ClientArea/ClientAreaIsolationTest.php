@@ -497,6 +497,16 @@ class ClientAreaIsolationTest extends TestCase
             'Messaggio dell\'altra azienda.'
         );
 
+        /*
+         * Un acquisto della pratica dell'altra azienda.
+         *
+         * Arrivato con «Posso cambiare questo acquisto?» (27/11/2026): il test
+         * è fallito chiedendo il parametro, come deve.
+         */
+        $otherProcurement = app(\App\Services\Grants\ProcurementService::class)->create($otherGranted, [
+            'description' => 'SENTINELLA-ACQUISTO-ALTRUI',
+        ], $this->admin);
+
         // Parametro della rotta => id di una risorsa dell'ALTRA azienda.
         $altrui = [
             'application' => $otherGranted->id,
@@ -504,6 +514,7 @@ class ClientAreaIsolationTest extends TestCase
             'opportunity' => $otherOpportunity->id,
             'notification' => $otherNotification->id,
             'thread' => $otherThread->id,
+            'procurement' => $otherProcurement->id,
         ];
 
         $verificate = 0;
