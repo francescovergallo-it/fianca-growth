@@ -1,6 +1,6 @@
 <script setup>
 import { usePage } from '@inertiajs/vue3';
-import { computed } from 'vue';
+import { computed, ref } from 'vue';
 
 const props = defineProps({
     variant: {
@@ -9,21 +9,31 @@ const props = defineProps({
     },
 });
 
-// I percorsi dei file restano quelli attuali: il brand kit FIANCA non è
-// ancora disponibile, quindi si continua a usare il logo dello studio.
-// Quando arriverà basterà sostituire i due file, senza toccare il codice.
+/*
+ * Il logo dello studio, da `public/assets/branding/`.
+ *
+ * Fino al 27/11/2026 il componente puntava a due PNG in `storage/…` che in
+ * questa installazione non esistono: la pagina di accesso mostrava l'icona
+ * dell'immagine rotta. I file in `public/assets` sono serviti direttamente,
+ * senza dipendere dal collegamento `storage:link`. Quando arriverà il brand
+ * kit FIANCA basterà sostituire questi due file.
+ */
 const source = computed(() =>
     props.variant === 'horizontal'
-        ? '/storage/pan4a/branding/logos/logo_pan_small.png'
-        : '/storage/pan4a/branding/logos/logo_pan.png',
+        ? '/assets/branding/logo-pan4a-horizontal.svg'
+        : '/assets/branding/logo-pan4a-icon.svg',
 );
 
 const page = usePage();
 const label = computed(
     () => page.props.ownerCompany?.display_name || page.props.product?.name || '',
 );
+
+// Se l'immagine non si carica, il nome dello studio al posto dell'icona rotta.
+const broken = ref(false);
 </script>
 
 <template>
-    <img :src="source" :alt="label" v-bind="$attrs" >
+    <img v-if="!broken" :src="source" :alt="label" v-bind="$attrs" @error="broken = true" >
+    <span v-else class="text-lg font-semibold text-gray-800">{{ label }}</span>
 </template>
