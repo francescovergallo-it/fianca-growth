@@ -10,7 +10,8 @@ const props = defineProps({
 });
 
 /*
- * Il logo dello studio, da `public/assets/branding/`.
+ * Il logo dello studio P.A.N. (People AI Needs), da `public/assets/branding/`:
+ * completo per la pagina di accesso, il solo simbolo per le intestazioni.
  *
  * Fino al 27/11/2026 il componente puntava a due PNG in `storage/…` che in
  * questa installazione non esistono: la pagina di accesso mostrava l'icona
@@ -20,8 +21,8 @@ const props = defineProps({
  */
 const source = computed(() =>
     props.variant === 'horizontal'
-        ? '/assets/branding/logo-pan4a-horizontal.svg'
-        : '/assets/branding/logo-pan4a-icon.svg',
+        ? '/assets/branding/logo-pan.png'
+        : '/assets/branding/logo-pan-icon.png',
 );
 
 const page = usePage();

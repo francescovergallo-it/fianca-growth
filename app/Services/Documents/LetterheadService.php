@@ -186,6 +186,7 @@ class LetterheadService
 
         // Il logo storico della piattaforma: resta come riserva finché uno
         // studio non carica il proprio.
+        $percorsi[] = public_path('assets/branding/logo-pan.png');
         $percorsi[] = public_path('storage/pan4a/branding/logos/logo_pan_small.png');
         $percorsi[] = public_path('assets/branding/logo-pan4a-horizontal.svg');
 
