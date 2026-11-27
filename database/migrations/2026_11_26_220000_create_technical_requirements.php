@@ -78,11 +78,11 @@ return new class extends Migration
             $table->string('tenant_id')->default('default');
 
             $table->foreignId('grant_application_id')
-                ->constrained('grant_applications')
+                ->constrained('grant_applications', 'id', 'app_tech_req_app_fk')
                 ->cascadeOnDelete();
 
             $table->foreignId('technical_requirement_type_id')
-                ->constrained('technical_requirement_types')
+                ->constrained('technical_requirement_types', 'id', 'app_tech_req_type_fk')
                 ->cascadeOnDelete();
 
             /*
@@ -115,10 +115,10 @@ return new class extends Migration
              */
             $table->string('protocol_reference')->nullable();
             $table->foreignId('protocol_document_id')->nullable()
-                ->constrained('client_documents')->nullOnDelete();
+                ->constrained('client_documents', 'id', 'app_tech_req_protocol_fk')->nullOnDelete();
 
             $table->foreignId('obtained_document_id')->nullable()
-                ->constrained('client_documents')->nullOnDelete();
+                ->constrained('client_documents', 'id', 'app_tech_req_obtained_fk')->nullOnDelete();
 
             // Obbligatoria quando lo stato e' `non_necessario`: «non serve»
             // senza motivo, fra un anno, non si distingue da una
@@ -137,7 +137,7 @@ return new class extends Migration
             $table->string('start_decision', 24)->default('da_decidere');
             $table->text('start_decision_note')->nullable();
             $table->foreignId('start_decided_by')->nullable()
-                ->constrained('users')->nullOnDelete();
+                ->constrained('users', 'id', 'app_tech_req_decided_by_fk')->nullOnDelete();
             $table->timestamp('start_decided_at')->nullable();
 
             $table->text('notes')->nullable();

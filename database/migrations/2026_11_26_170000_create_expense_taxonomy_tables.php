@@ -73,7 +73,7 @@ return new class extends Migration
         Schema::create('expense_taxonomy_subcategories', function (Blueprint $table): void {
             $table->id();
             $table->foreignId('expense_taxonomy_category_id')
-                ->constrained('expense_taxonomy_categories')
+                ->constrained('expense_taxonomy_categories', 'id', 'tax_sub_category_fk')
                 ->cascadeOnDelete();
 
             $table->string('code', 60)->unique();
@@ -120,7 +120,7 @@ return new class extends Migration
             $table->text('notes')->nullable();
             $table->timestamps();
 
-            $table->index(['expense_taxonomy_category_id', 'is_active']);
+            $table->index(['expense_taxonomy_category_id', 'is_active'], 'tax_sub_category_active_idx');
             $table->index('nature');
         });
 
@@ -136,7 +136,7 @@ return new class extends Migration
         Schema::create('expense_taxonomy_items', function (Blueprint $table): void {
             $table->id();
             $table->foreignId('expense_taxonomy_subcategory_id')
-                ->constrained('expense_taxonomy_subcategories')
+                ->constrained('expense_taxonomy_subcategories', 'id', 'tax_item_sub_fk')
                 ->cascadeOnDelete();
 
             $table->string('name');
@@ -148,7 +148,7 @@ return new class extends Migration
             $table->boolean('is_active')->default(true);
             $table->timestamps();
 
-            $table->index(['expense_taxonomy_subcategory_id', 'is_active']);
+            $table->index(['expense_taxonomy_subcategory_id', 'is_active'], 'tax_item_sub_active_idx');
         });
 
         /*
@@ -164,11 +164,11 @@ return new class extends Migration
             $table->id();
 
             $table->foreignId('grant_expense_category_id')
-                ->constrained('grant_expense_categories')
+                ->constrained('grant_expense_categories', 'id', 'gec_map_category_fk')
                 ->cascadeOnDelete();
 
             $table->foreignId('expense_taxonomy_category_id')
-                ->constrained('expense_taxonomy_categories')
+                ->constrained('expense_taxonomy_categories', 'id', 'gec_map_tax_category_fk')
                 ->cascadeOnDelete();
 
             /*
@@ -181,7 +181,7 @@ return new class extends Migration
              */
             $table->foreignId('expense_taxonomy_subcategory_id')
                 ->nullable()
-                ->constrained('expense_taxonomy_subcategories')
+                ->constrained('expense_taxonomy_subcategories', 'id', 'gec_map_tax_sub_fk')
                 ->cascadeOnDelete();
 
             $table->boolean('is_eligible')->default(true);
