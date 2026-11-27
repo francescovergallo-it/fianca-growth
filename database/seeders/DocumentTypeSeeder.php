@@ -50,7 +50,14 @@ class DocumentTypeSeeder extends Seeder
                 continue;
             }
 
-            DocumentType::query()->create($type + ['sort_order' => $sortOrder]);
+            /*
+             * `is_versioned` solo alla creazione: dopo, il dato è del catalogo,
+             * e il seeder non deve riportarlo al valore di partenza.
+             */
+            DocumentType::query()->create($type + [
+                'sort_order' => $sortOrder,
+                'is_versioned' => ! in_array($type['code'], DocumentType::ACCUMULATING_CODES, true),
+            ]);
         }
     }
 

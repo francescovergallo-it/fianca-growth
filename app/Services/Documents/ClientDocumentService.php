@@ -331,6 +331,17 @@ class ClientDocumentService
      */
     private function currentFor(Client $client, DocumentType $type, mixed $referenceYear): ?ClientDocument
     {
+        /*
+         * Un tipo che si accumula non ha un «precedente» da sostituire.
+         *
+         * Dieci fatture sono dieci fatture: trattarle come dieci versioni
+         * della stessa lasciava corrente solo l'ultima, e l'archivio
+         * dell'Area Cliente ne mostrava una.
+         */
+        if (! $type->is_versioned) {
+            return null;
+        }
+
         $year = $this->toYear($referenceYear);
 
         return ClientDocument::query()

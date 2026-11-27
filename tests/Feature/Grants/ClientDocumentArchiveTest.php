@@ -10,6 +10,7 @@ use App\Models\User;
 use App\Services\Documents\ClientDocumentService;
 use App\Services\Documents\Contracts\FileScanner;
 use App\Services\Documents\Contracts\ScanVerdict;
+use Database\Seeders\DocumentTypeSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
@@ -177,6 +178,80 @@ class ClientDocumentArchiveTest extends TestCase
 
         // Il file della versione precedente resta sul disco.
         Storage::disk('local')->assertExists($prima->path);
+    }
+
+    /**
+     * Dieci fatture sono dieci fatture, non dieci versioni della stessa.
+     *
+     * Fino al 27/11/2026 ogni documento nuovo rendeva «non corrente» il
+     * precedente dello stesso tipo: l'archivio dell'Area Cliente, che mostra
+     * solo i correnti, faceva vedere UNA fattura su dieci.
+     */
+    public function test_i_documenti_che_si_accumulano_restano_tutti_correnti(): void
+    {
+        $fattura = DocumentType::query()->create([
+            'code' => 'fattura',
+            'name' => 'Fattura',
+            'expiry_source' => DocumentType::EXPIRY_NONE,
+            'is_versioned' => false,
+        ]);
+
+        $this->upload(['document_type_id' => $fattura->id, 'file' => $this->pdf('fattura-1.pdf')]);
+        $this->upload(['document_type_id' => $fattura->id, 'file' => $this->pdf('fattura-2.pdf')]);
+
+        $this->assertSame(2, ClientDocument::query()->where('is_current', true)->count());
+        $this->assertSame(0, ClientDocument::query()->whereNotNull('supersedes_id')->count());
+    }
+
+    public function test_il_cliente_vede_tutte_le_sue_fatture(): void
+    {
+        $fattura = DocumentType::query()->create([
+            'code' => 'fattura',
+            'name' => 'Fattura',
+            'expiry_source' => DocumentType::EXPIRY_NONE,
+            'is_versioned' => false,
+        ]);
+
+        $this->upload(['document_type_id' => $fattura->id, 'file' => $this->pdf('fattura-1.pdf')]);
+        $this->upload(['document_type_id' => $fattura->id, 'file' => $this->pdf('fattura-2.pdf')]);
+
+        $cliente = User::factory()->clientUser($this->client->id)->create(['must_change_password' => false]);
+
+        $this->actingAs($cliente)
+            ->get(route('client-area.documents.index'))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page->has('documents', 2));
+    }
+
+    public function test_un_tipo_nuovo_si_sostituisce_come_prima(): void
+    {
+        /*
+         * Il default è il comportamento di sempre: un tipo creato domani non
+         * cambia comportamento finché qualcuno non lo decide.
+         */
+        $nuovo = DocumentType::query()->create(['code' => 'certificato_prova', 'name' => 'Certificato']);
+
+        $this->assertTrue($nuovo->is_versioned);
+    }
+
+    public function test_il_catalogo_di_partenza_accumula_fatture_e_sostituisce_visure(): void
+    {
+        DocumentType::query()->delete();
+        $this->seed(DocumentTypeSeeder::class);
+
+        foreach (['fattura', 'ddt', 'contabile_bonifico', 'domanda_presentata', 'altro'] as $codice) {
+            $this->assertFalse(
+                DocumentType::query()->where('code', $codice)->value('is_versioned'),
+                "«{$codice}» dovrebbe accumularsi"
+            );
+        }
+
+        foreach (['visura_camerale', 'durc', 'statuto', 'bilancio'] as $codice) {
+            $this->assertTrue(
+                (bool) DocumentType::query()->where('code', $codice)->value('is_versioned'),
+                "«{$codice}» dovrebbe sostituirsi"
+            );
+        }
     }
 
     /**

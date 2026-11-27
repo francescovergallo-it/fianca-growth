@@ -74,8 +74,40 @@ class DocumentType extends Model
         'expiry_source',
         'is_base_document',
         'requires_year',
+        'is_versioned',
         'sort_order',
         'is_active',
+    ];
+
+    /**
+     * Il default della colonna, visibile anche subito dopo `create()`.
+     *
+     * @var array<string, mixed>
+     */
+    protected $attributes = [
+        'is_versioned' => true,
+    ];
+
+    /**
+     * I tipi che, alla creazione, si ACCUMULANO invece di sostituirsi.
+     *
+     * Valore di partenza per il seeder, non una regola: dopo la creazione il
+     * dato sta sul tipo e si cambia lì. Un documento che si accumula è uno per
+     * acquisto, per pratica o per soggetto — dieci fatture sono dieci fatture,
+     * non dieci versioni della stessa.
+     *
+     * @var array<int, string>
+     */
+    public const ACCUMULATING_CODES = [
+        'preventivo', 'accettazione_preventivo', 'conferma_ordine', 'fattura',
+        'fattura_accompagnatoria', 'quietanza', 'ddt', 'contabile_bonifico',
+        'estratto_conto', 'liberatoria_fornitore', 'contratto_leasing', 'piano_rate',
+        'domanda_presentata', 'provvedimento_concessione', 'relazione_tecnico_estimativa',
+        'computo_metrico', 'delibera_finanziamento', 'dichiarazione_dimensione_impresa',
+        'dichiarazione_de_minimis', 'dichiarazione_requisiti', 'dichiarazione_dnsh',
+        'matrice_ambientale', 'verifica_climatica',
+        'perizia_giurata_collegate', 'bilancio_collegata', 'cv_consulente',
+        'altro',
     ];
 
     protected function casts(): array
@@ -84,6 +116,7 @@ class DocumentType extends Model
             'default_validity_days' => 'integer',
             'is_base_document' => 'boolean',
             'requires_year' => 'boolean',
+            'is_versioned' => 'boolean',
             'is_active' => 'boolean',
         ];
     }
