@@ -7,6 +7,7 @@ use App\Enums\ExpenseStatus;
 use App\Enums\InvoicingMode;
 use App\Enums\ProcurementDocumentRole;
 use App\Enums\ProcurementStatus;
+use App\Models\Client;
 use App\Models\ClientDocument;
 use App\Models\ExpenseTaxonomySubcategory;
 use App\Models\GrantApplication;
@@ -43,7 +44,10 @@ use RuntimeException;
  */
 class ProcurementService
 {
-    public function __construct(private readonly IncentiveEffectChecker $incentive) {}
+    public function __construct(
+        private readonly IncentiveEffectChecker $incentive,
+        private readonly CompanyAggregationService $groups,
+    ) {}
 
     /**
      * Registra un acquisto.
@@ -285,7 +289,99 @@ class ProcurementService
             ];
         }
 
+        // --- 8. Perizia giurata, solo se il fornitore è collegato ---
+        $perizia = $this->passoPerizia($acquisto);
+
+        if ($perizia !== null) {
+            $passi[] = $perizia;
+        }
+
         return $passi;
+    }
+
+    /**
+     * La perizia giurata, quando il fornitore è un'impresa collegata.
+     *
+     * Il passo compare solo quando serve guardarci, in due casi:
+     *
+     * - **il fornitore è collegato**: la sua partita IVA è quella di
+     *   un'impresa dell'impresa unica del cliente. Il passo è obbligatorio,
+     *   salvo che il bando dica di no (`requires_sworn_appraisal_related`
+     *   false). Nullo = si pretende: il verso prudente è chiedere un documento
+     *   che forse non serve, non mandare all'ente una spesa inammissibile;
+     * - **il gruppo non è ricostruito per intero**: non si può escludere che
+     *   il fornitore sia collegato. Il passo è facoltativo e lo dice — tacere
+     *   sarebbe dichiarare «non collegato» su un gruppo di cui manca un pezzo.
+     *
+     * In tutti gli altri casi non compare: un passo «non applicabile» su ogni
+     * acquisto da fornitore terzo riempirebbe la checklist di righe inutili.
+     *
+     * @return array<string, mixed>|null
+     */
+    private function passoPerizia(Procurement $acquisto): ?array
+    {
+        $cliente = $acquisto->application?->client;
+        $fornitore = $acquisto->supplier;
+
+        if ($cliente === null || $fornitore === null) {
+            return null;
+        }
+
+        $gruppo = $this->groups->singleUndertaking($cliente);
+
+        $partitaIva = $this->normalizzaPartitaIva($fornitore->vat_number);
+
+        $collegato = $partitaIva !== null && Client::query()
+            ->whereIn('id', array_diff($gruppo['client_ids'], [$cliente->id]))
+            ->get(['id', 'vat_number'])
+            ->contains(fn (Client $c): bool => $this->normalizzaPartitaIva($c->vat_number) === $partitaIva);
+
+        $base = [
+            'key' => 'perizia_giurata',
+            'label' => 'Perizia giurata sul valore della fornitura',
+            'roles' => [ProcurementDocumentRole::PeriziaGiurata->value],
+        ];
+
+        $presente = $acquisto->hasRole(ProcurementDocumentRole::PeriziaGiurata);
+
+        if ($collegato) {
+            $richiesta = $acquisto->application->program?->requires_sworn_appraisal_related;
+
+            return $base + [
+                'detail' => 'Il fornitore risulta un\'impresa collegata al beneficiario.',
+                'status' => $presente ? 'caricato' : 'mancante',
+                'optional' => $richiesta === false,
+                'note' => match ($richiesta) {
+                    false => 'Il bando dichiara che la perizia non serve per le forniture da collegate.',
+                    true => 'Il bando la pretende: senza, la spesa da una collegata non è ammissibile.',
+                    default => 'Il bando non dichiara se la pretende: si chiede, perché senza la spesa '
+                        .'da una collegata rischia di non essere ammissibile. Va verificato sull\'Avviso.',
+                },
+            ];
+        }
+
+        if (! $gruppo['complete']) {
+            return $base + [
+                'detail' => 'Non si può escludere che il fornitore sia collegato.',
+                'status' => $presente ? 'caricato' : 'da_verificare',
+                'optional' => true,
+                'note' => sprintf(
+                    'La struttura del gruppo non è completa (mancano: %s): finché non lo è, non si '
+                    .'sa se il fornitore è un\'impresa collegata.',
+                    implode(', ', array_slice($gruppo['unresolved'], 0, 3))
+                ),
+            ];
+        }
+
+        return null;
+    }
+
+    private function normalizzaPartitaIva(?string $valore): ?string
+    {
+        $pulita = strtoupper((string) preg_replace('/[^0-9A-Za-z]/', '', (string) $valore));
+        $pulita = (string) preg_replace('/^IT/', '', $pulita);
+
+        return $pulita === '' ? null : $pulita;
     }
 
     /**

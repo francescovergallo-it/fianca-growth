@@ -53,6 +53,7 @@ class ClientReportingView
      */
     private const PASSI_DEL_CLIENTE = [
         'avvio', 'fatture', 'consegna', 'pagamento', 'estratto_conto', 'liberatoria', 'piano_rate',
+        'perizia_giurata',
     ];
 
     public function __construct(
@@ -129,6 +130,17 @@ class ClientReportingView
              * «manca la contabile della fattura n. 12» le dice quale foglio
              * cercare.
              */
+            /*
+             * La perizia «da verificare» è lavoro dello studio.
+             *
+             * Vuol dire che il gruppo non è ricostruito e non si sa se il
+             * fornitore è collegato: chiedere all'impresa una perizia per un
+             * dubbio dello studio le farebbe pagare un perito forse per niente.
+             */
+            if ($passo['key'] === 'perizia_giurata' && $passo['status'] === 'da_verificare') {
+                continue;
+            }
+
             if ($passo['key'] === 'pagamento') {
                 array_push($frasi, ...$this->pagamentiMancanti($acquisto));
 
@@ -159,6 +171,8 @@ class ClientReportingView
                         .'essere stato pagato.'
                     : 'Manca la dichiarazione liberatoria del fornitore.',
                 'piano_rate' => 'Manca il piano dei canoni del contratto di leasing.',
+                'perizia_giurata' => 'Serve una perizia giurata sul valore della fornitura: il '
+                    .'fornitore risulta un\'impresa del vostro gruppo.',
             };
 
             $frasi[] = $frase;

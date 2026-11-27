@@ -840,10 +840,57 @@ essere firmata, e dirlo come un problema produrrebbe un avviso su ogni fattura.
 
 ---
 
-## Cosa resta
+# Aggiunte del 27/11/2026
 
-**L'interfaccia del dossier** (vista affiancata progetto ↔ contratto ↔ fatture
-↔ pagamenti, §5.2) arriva con la fase 4, dove c'è l'abbinamento.
+## Le pagine del dossier
+
+«Dossier di spesa», dalla scheda della pratica, con cinque schede: acquisti,
+da abbinare, titoli tecnici, integrazioni, riepilogo per l'ente. La scheda di
+un acquisto ha la vista affiancata progetto ↔ contratto ↔ fatture ↔ pagamenti,
+la checklist, i documenti con il loro ruolo, i pagamenti con verifica e
+rifiuto, il piano canoni. Le pagine **non calcolano niente**: stati, motivi e
+importi arrivano dai servizi, e il messaggio d'errore del servizio arriva
+intero. Imputazioni, pagamenti ed elementi d'integrazione non hanno la pratica
+nell'URL: l'appartenenza si controlla oggetto per oggetto, con un 404.
+
+## L'Area Cliente
+
+Per ogni acquisto, che cosa manca in linguaggio semplice («Manca la contabile
+del bonifico eseguito per la fattura n. 12»); i pagamenti da fare con importo e
+termine; le richieste dell'ente con i soli elementi dell'impresa; i titoli
+tecnici confermati. E due segnalazioni: **«Ho ricevuto una PEC»** (apre la
+richiesta con la data di arrivo, avvisa lo studio) e **«Posso cambiare questo
+acquisto?»** (il simulatore gira, ma il suo esito va allo studio: al cliente
+arriva «vi rispondiamo noi»).
+
+## Conta come pagato solo il verificato
+
+`Procurement::paidAmount()` sommava ogni pagamento registrato, anche senza CRO
+e anche respinto: un acquisto risultava completo, ed entrava nel riepilogo,
+su un bonifico che nessuno aveva visto. Ora conta solo il verificato.
+**[CHIEDERE]** se il confronto vada fatto con l'imponibile o con il totale
+(vedi le domande aperte, A5-bis).
+
+## La perizia giurata da collegate
+
+Un passo della checklist che compare **solo quando serve**: se la partita IVA
+del fornitore è quella di un'impresa dell'impresa unica del cliente, il passo
+è obbligatorio (salvo che il bando dica di no). Se il gruppo non è ricostruito
+per intero, il passo è facoltativo e lo dice: tacere sarebbe dichiarare «non
+collegato» su un gruppo di cui manca un pezzo. Su un acquisto da terzi non
+compare affatto. La perizia non conta per l'effetto incentivazione: è una stima
+del valore, non un impegno di spesa.
+
+## La soglia d'investimento sui requisiti
+
+Un requisito documentale del bando può avere una soglia
+(`min_investment_amount`), come la dichiarazione DNSH: sotto non si chiede,
+sopra si chiede con il motivo, e **senza investimento noto si chiede in via
+prudenziale**. Nessun valore di partenza: la soglia è un dato dell'Avviso.
+
+---
+
+## Cosa resta
 
 **La verifica dei documenti** (`da_verificare` → `verificato`) usa oggi lo stato
 di verifica del documento in archivio. Una verifica per *ruolo* — lo stesso file

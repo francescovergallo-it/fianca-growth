@@ -93,6 +93,8 @@ risposta.
 | **quali canoni di leasing sono ammissibili** | `is_eligible` sulla rata | nullo = da decidere, e si contano. Interessi, maxicanone e riscatto spesso non lo sono |
 | **evento di riferimento per l'effetto incentivazione** | — | oggi è la presentazione della domanda, che è il caso di tutti i bandi citati. Il brief lo vuole configurabile |
 | **facsimile della liberatoria** | `supplier_release_template` | se un Avviso impone un modello suo, quello vince |
+| **soglia della dichiarazione DNSH** | `min_investment_amount` sul requisito | sotto non si chiede, sopra sì, senza investimento noto si chiede in via prudenziale. **Nessun valore di partenza**: la soglia la scrive chi ha letto l'Avviso. **[CHIEDERE]** la soglia vale sul totale del piano o solo sugli «investimenti produttivi»? Oggi si confronta con il totale del piano confermato |
+| **perizia giurata per forniture da collegate** | `requires_sworn_appraisal_related` | nullo = si pretende (il catalogo dice che senza la spesa non è ammissibile); `false` = per questo bando no |
 | **colonne del riepilogo regionale** | — | finché non c'è un modello regionale vero, un sistema di colonne configurabili sarebbe una configurazione vuota |
 
 ## C. Dipendenze da autorizzare
@@ -107,11 +109,6 @@ non si è potuta installare:
 
 ## D. Cose che restano da scrivere, senza decisioni da prendere
 
-- **la soglia DNSH applicata** (250.000 € di investimenti produttivi): oggi è
-  nella *descrizione* del tipo di documento, non applicata — è una regola
-  dell'Avviso, e non c'è un campo sul bando dove metterla;
-- **la perizia giurata pretesa da sola** quando il fornitore è una collegata:
-  ora le collegate si riconoscono, l'obbligo automatico no;
 - **l'invio email della liberatoria**: il servizio registra destinatario e data,
   la pagina e il mittente restano da cucire (vedi A3);
 - **la vista affiancata in interfaccia**: il servizio `MatchingService` produce

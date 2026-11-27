@@ -43,6 +43,12 @@ enum ProcurementDocumentRole: string
     case ContrattoLeasing = 'contratto_leasing';
     case PianoRate = 'piano_rate';
 
+    /*
+     * La perizia giurata sul valore della fornitura, quando il fornitore è
+     * un'impresa collegata: senza, la spesa da una collegata non è ammissibile.
+     */
+    case PeriziaGiurata = 'perizia_giurata';
+
     case Altro = 'altro';
 
     public function label(): string
@@ -63,6 +69,7 @@ enum ProcurementDocumentRole: string
             self::DocumentoFornitore => 'Documento del fornitore',
             self::ContrattoLeasing => 'Contratto di leasing',
             self::PianoRate => 'Piano rate',
+            self::PeriziaGiurata => 'Perizia giurata (fornitore collegato)',
             self::Altro => 'Altro',
         };
     }
@@ -123,7 +130,12 @@ enum ProcurementDocumentRole: string
      */
     public function mustFollowApplication(): bool
     {
-        return $this !== self::Preventivo && $this !== self::Altro;
+        /*
+         * La perizia giurata resta fuori come il preventivo: è una stima del
+         * valore, non un impegno di spesa, e può essere fatta prima della
+         * domanda senza toccare l'effetto incentivazione.
+         */
+        return ! in_array($this, [self::Preventivo, self::Altro, self::PeriziaGiurata], true);
     }
 
     /**

@@ -46,6 +46,10 @@ class GrantDocumentRequirement extends Model
         'document_type_id',
         'phase',
         'is_mandatory',
+
+        // Richiesto solo sopra questa soglia d'investimento (DA VALIDARE
+        // sull'Avviso). Nullo = sempre richiesto.
+        'min_investment_amount',
         'scope',
         'client_instructions',
         'template_path',
@@ -59,6 +63,7 @@ class GrantDocumentRequirement extends Model
         return [
             'phase' => GrantPhase::class,
             'is_mandatory' => 'boolean',
+            'min_investment_amount' => 'decimal:2',
             'is_active' => 'boolean',
         ];
     }

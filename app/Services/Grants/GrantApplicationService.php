@@ -275,9 +275,44 @@ class GrantApplicationService
 
         $created = 0;
 
+        $investimento = $this->plannedInvestment($application);
+
         foreach ($requirements as $requirement) {
             if (in_array((int) $requirement->id, $existingRequirementIds, true)) {
                 continue;
+            }
+
+            $nota = null;
+
+            /*
+             * Il requisito con una soglia d'investimento.
+             *
+             * Sotto la soglia non si chiede. Sopra, si chiede e si dice
+             * perché. E se l'investimento NON È NOTO si chiede lo stesso, con
+             * la nota: il verso prudente è chiedere un documento che forse non
+             * serve, non presentare una domanda senza un documento che serviva.
+             * Se domani il piano scende sotto la soglia, la riga resta: si
+             * toglie a mano, guardandola, non sparisce da sola.
+             */
+            if ($requirement->min_investment_amount !== null) {
+                $soglia = (float) $requirement->min_investment_amount;
+
+                if ($investimento !== null && $investimento < $soglia) {
+                    continue;
+                }
+
+                $nota = $investimento === null
+                    ? sprintf(
+                        'Richiesto in via prudenziale: l\'investimento previsto non è ancora noto, e '
+                        .'il bando lo chiede sopra i %s €.',
+                        number_format($soglia, 0, ',', '.')
+                    )
+                    : sprintf(
+                        'Richiesto perché l\'investimento previsto (%s €) raggiunge la soglia di %s € '
+                        .'indicata per questo bando.',
+                        number_format($investimento, 0, ',', '.'),
+                        number_format($soglia, 0, ',', '.')
+                    );
             }
 
             $document = $application->documents()->create([
@@ -287,7 +322,7 @@ class GrantApplicationService
                 'is_mandatory' => $requirement->is_mandatory,
                 'status' => GrantApplicationDocument::STATUS_MISSING,
                 'title' => $requirement->documentType?->name,
-                'note' => null,
+                'note' => $nota,
                 'sort_order' => $requirement->sort_order,
             ]);
 
@@ -301,6 +336,31 @@ class GrantApplicationService
         }
 
         return $created;
+    }
+
+    /**
+     * L'investimento previsto, per le soglie dei requisiti.
+     *
+     * Il piano confermato vince sull'importo indicato all'apertura: è il dato
+     * più recente e quello che va all'ente. Senza nessuno dei due, `null` —
+     * non zero: zero farebbe risultare «sotto soglia» una pratica di cui non
+     * si sa ancora niente.
+     */
+    public function plannedInvestment(GrantApplication $application): ?float
+    {
+        $versione = $application->planVersions()
+            ->where('is_current', true)
+            ->where('is_draft', false)
+            ->with('items')
+            ->first();
+
+        if ($versione !== null && $versione->items->isNotEmpty()) {
+            return round((float) $versione->items->sum('planned_amount'), 2);
+        }
+
+        return $application->planned_investment_amount === null
+            ? null
+            : (float) $application->planned_investment_amount;
     }
 
     /**

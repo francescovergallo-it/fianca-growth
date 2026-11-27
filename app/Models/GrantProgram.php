@@ -45,6 +45,7 @@ use Illuminate\Support\Collection;
  * @property bool|null $requires_invoice_in_payment_reason
  * @property int|null $integration_response_days
  * @property bool|null $requires_supplier_release
+ * @property bool|null $requires_sworn_appraisal_related
  * @property string|null $supplier_release_template
  * @property Carbon|null $window_opens_at
  * @property Carbon|null $window_closes_at
@@ -137,6 +138,9 @@ class GrantProgram extends Model
          * affermerebbe che non serve, su una regola non verificata.
          */
         'requires_supplier_release',
+
+        // Perizia giurata per le forniture da collegate: nullo = si pretende.
+        'requires_sworn_appraisal_related',
         'supplier_release_template',
         'window_opens_at',
         'window_closes_at',
@@ -168,6 +172,7 @@ class GrantProgram extends Model
             'requires_invoice_in_payment_reason' => 'boolean',
             'integration_response_days' => 'integer',
             'requires_supplier_release' => 'boolean',
+            'requires_sworn_appraisal_related' => 'boolean',
             'aid_forms' => 'array',
             'status' => GrantProgramStatus::class,
             'eligible_company_sizes' => 'array',
