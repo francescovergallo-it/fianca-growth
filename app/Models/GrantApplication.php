@@ -37,6 +37,8 @@ use Illuminate\Support\Collection;
  * @property Carbon|null $requested_at
  * @property Carbon|null $submitted_at
  * @property Carbon|null $granted_at
+ * @property Carbon|null $import_completed_at
+ * @property int|null $import_completed_by
  * @property Carbon|null $investment_start_date
  * @property Carbon|null $investment_end_date
  * @property Carbon|null $interim_report_due_date
@@ -84,6 +86,10 @@ class GrantApplication extends Model
         'investment_end_date',
         'interim_report_due_date',
         'final_reporting_due_date',
+
+        // La chiusura dell'import di una pratica già gestita.
+        'import_completed_at',
+        'import_completed_by',
         'planned_investment_amount',
         'admitted_investment_amount',
         'requested_aid_amount',
@@ -106,6 +112,7 @@ class GrantApplication extends Model
             'investment_end_date' => 'date',
             'interim_report_due_date' => 'date',
             'final_reporting_due_date' => 'date',
+            'import_completed_at' => 'datetime',
             'planned_investment_amount' => 'float',
             'admitted_investment_amount' => 'float',
             'requested_aid_amount' => 'float',

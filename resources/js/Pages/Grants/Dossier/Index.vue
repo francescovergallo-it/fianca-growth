@@ -30,6 +30,7 @@ const props = defineProps({
     planItems: { type: Array, required: true },
     variations: { type: Array, default: () => [] },
     imports: { type: Array, default: () => [] },
+    importProgress: { type: Object, default: null },
     chapters: { type: Array, default: () => [] },
     subcategories: { type: Array, default: () => [] },
     integrationResponseDays: { type: Number, default: null },
@@ -353,6 +354,12 @@ const submitDrive = () =>
 const confirmImport = (id) =>
     router.post(
         route('grant-applications.dossier.import.confirm', [props.application.id, id]),
+        {},
+        { preserveScroll: true },
+    );
+const completeImport = () =>
+    router.post(
+        route('grant-applications.dossier.import.complete', props.application.id),
         {},
         { preserveScroll: true },
     );
@@ -1374,6 +1381,50 @@ const cancelImport = (id) =>
 
                 <!-- ============ IMPORT ============ -->
                 <section v-if="tab === 'import'" class="space-y-4">
+                    <div v-if="importProgress" class="rounded-lg bg-white p-4 shadow-sm">
+                        <div class="flex flex-wrap items-start justify-between gap-2">
+                            <div>
+                                <h3 class="text-sm font-semibold text-gray-800">Percorso di import</h3>
+                                <p class="text-xs text-gray-500">
+                                    Domanda → piano → documenti → verifica. I passi si calcolano dai
+                                    dati: non si spuntano.
+                                </p>
+                            </div>
+                            <Link :href="route('grant-applications.imports.overview')" class="text-xs text-indigo-700 hover:underline">
+                                Tutte le pratiche
+                            </Link>
+                        </div>
+                        <ol class="mt-3 space-y-2 text-sm">
+                            <li v-for="(s, i) in importProgress.steps" :key="s.key" class="flex gap-2">
+                                <span
+                                    class="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-xs"
+                                    :class="s.done ? 'bg-emerald-100 text-emerald-800' : 'bg-gray-100 text-gray-500'"
+                                >{{ s.done ? '✓' : i + 1 }}</span>
+                                <div>
+                                    <p class="font-medium text-gray-800">{{ s.label }}</p>
+                                    <p class="text-xs text-gray-500">{{ s.detail }}</p>
+                                </div>
+                            </li>
+                        </ol>
+                        <p v-if="importProgress.completed_at" class="mt-3 text-sm text-emerald-700">
+                            Import chiuso il {{ formatDate(importProgress.completed_at) }}
+                            <span v-if="importProgress.completed_by">da {{ importProgress.completed_by }}</span>.
+                        </p>
+                        <div v-else-if="can.update" class="mt-3">
+                            <PrimaryButton
+                                type="button"
+                                :disabled="!importProgress.can_complete"
+                                @click="completeImport"
+                            >
+                                Chiudi l'import della pratica
+                            </PrimaryButton>
+                            <p class="mt-1 text-xs text-gray-500">
+                                Si chiude quando tutti i passi sono fatti, e conferma insieme gli
+                                import ancora da confermare: da lì non si annullano più.
+                            </p>
+                        </div>
+                    </div>
+
                     <form
                         v-if="can.update"
                         class="rounded-lg bg-white p-4 shadow-sm"

@@ -5,10 +5,13 @@ namespace App\Http\Controllers;
 use App\Jobs\ImportDriveFolder;
 use App\Models\GrantApplication;
 use App\Models\ImportBatch;
+use App\Services\Documents\Import\PracticeImportProgress;
 use App\Services\Documents\ImportBatchService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
+use Inertia\Inertia;
+use Inertia\Response;
 use RuntimeException;
 
 /**
@@ -20,7 +23,62 @@ use RuntimeException;
  */
 class DossierImportController extends Controller
 {
-    public function __construct(private readonly ImportBatchService $imports) {}
+    public function __construct(
+        private readonly ImportBatchService $imports,
+        private readonly PracticeImportProgress $progress,
+    ) {}
+
+    /**
+     * L'avanzamento dell'import, pratica per pratica (§11.4).
+     *
+     * Solo le pratiche che l'utente vede. I passi si calcolano dai dati: la
+     * pagina non ha caselle da spuntare.
+     */
+    public function overview(Request $request): Response
+    {
+        Gate::authorize('viewAny', GrantApplication::class);
+
+        $pratiche = GrantApplication::query()
+            ->visibleTo($request->user())
+            ->with(['client:id,company_name', 'program:id,name'])
+            ->orderByRaw('import_completed_at is not null')
+            ->orderByDesc('id')
+            ->limit(200)
+            ->get()
+            ->map(function (GrantApplication $p): array {
+                $stato = $this->progress->for($p);
+
+                return [
+                    'id' => $p->id,
+                    'code' => $p->code,
+                    'client_name' => $p->client?->company_name,
+                    'program_name' => $p->program?->name,
+                    'completed_steps' => $stato['completed_steps'],
+                    'steps' => array_map(fn (array $s): array => ['label' => $s['label'], 'done' => $s['done']], $stato['steps']),
+                    'pending_batches' => $stato['pending_batches'],
+                    'completed_at' => $stato['completed_at'],
+                ];
+            })
+            ->values()
+            ->all();
+
+        return Inertia::render('Grants/Imports/Index', ['applications' => $pratiche]);
+    }
+
+    public function complete(Request $request, GrantApplication $grantApplication): RedirectResponse
+    {
+        Gate::authorize('update', $grantApplication);
+
+        try {
+            $confermati = $this->progress->complete($grantApplication, $request->user());
+        } catch (RuntimeException $e) {
+            return back()->with('error', $e->getMessage());
+        }
+
+        return back()->with('success', $confermati > 0
+            ? sprintf('Import della pratica chiuso, e %d import confermati insieme: da qui non si annullano più.', $confermati)
+            : 'Import della pratica chiuso.');
+    }
 
     public function fromDrive(Request $request, GrantApplication $grantApplication): RedirectResponse
     {

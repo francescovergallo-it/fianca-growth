@@ -1046,6 +1046,9 @@ Route::middleware('auth')->group(function () {
         Route::delete('/pratiche/filtri', [GrantApplicationController::class, 'forgetPreset'])
             ->name('grant-applications.preset.forget');
 
+        // L'avanzamento dell'import delle pratiche gia' gestite (§11.4).
+        Route::get('/import-pratiche', [DossierImportController::class, 'overview'])
+            ->name('grant-applications.imports.overview');
         Route::get('/pratiche', [GrantApplicationController::class, 'index'])
             ->name('grant-applications.index');
     });
@@ -1120,6 +1123,8 @@ Route::middleware('auth')->group(function () {
             // Gli import di documenti: dal Drive si avviano da qui.
             Route::post('/pratiche/{grantApplication}/dossier/import/drive', [DossierImportController::class, 'fromDrive'])
                 ->name('grant-applications.dossier.import.drive');
+            Route::post('/pratiche/{grantApplication}/dossier/import/chiudi', [DossierImportController::class, 'complete'])
+                ->name('grant-applications.dossier.import.complete');
             Route::post('/pratiche/{grantApplication}/dossier/import/{importBatch}/conferma', [DossierImportController::class, 'confirm'])
                 ->name('grant-applications.dossier.import.confirm');
             Route::post('/pratiche/{grantApplication}/dossier/import/{importBatch}/annulla', [DossierImportController::class, 'cancel'])

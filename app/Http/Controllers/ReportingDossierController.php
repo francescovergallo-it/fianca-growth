@@ -20,6 +20,7 @@ use App\Models\Procurement;
 use App\Models\ProcurementDocument;
 use App\Models\SupplierRelease;
 use App\Models\VariationRequest;
+use App\Services\Documents\Import\PracticeImportProgress;
 use App\Services\Documents\ImportBatchService;
 use App\Services\Grants\IntegrationRequestService;
 use App\Services\Grants\MatchingService;
@@ -100,6 +101,7 @@ class ReportingDossierController extends Controller
              * possibile: dirlo prima evita di premere «annulla» e scoprirlo
              * dal rifiuto.
              */
+            'importProgress' => app(PracticeImportProgress::class)->for($grantApplication),
             'imports' => ImportBatch::query()
                 ->where('grant_application_id', $grantApplication->id)
                 ->with('creator:id,name')

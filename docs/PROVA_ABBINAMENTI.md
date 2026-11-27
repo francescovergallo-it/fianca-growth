@@ -135,6 +135,15 @@ casi veri, invece di inventarle prima.
 
 ## L'import massivo, dopo
 
+**Il percorso guidato.** Ogni pratica ha, nella scheda Import del dossier, il
+percorso domanda → piano → documenti → verifica; la pagina **Import delle
+pratiche** (`/import-pratiche`) mostra l'avanzamento di tutte. I passi si
+calcolano dai dati — «piano» è fatto quando c'è un piano confermato, «verifica»
+quando ci sono acquisti e nessuna riga da abbinare — e non si spuntano: una
+spunta potrebbe dire «fatto» su un passo che non lo è. Si salva solo la
+**chiusura**, con nome e data; si chiude solo a passi tutti fatti, e la
+chiusura conferma insieme gli import ancora da confermare.
+
 Quando il censimento è compilato e la prova è validata:
 
 1. una pratica alla volta — domanda, piano, documenti, verifica;
