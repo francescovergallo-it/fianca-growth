@@ -10,6 +10,7 @@ import { computed, ref } from 'vue';
 import { Head, Link, useForm } from '@inertiajs/vue3';
 import ClientLayout from '@/Layouts/ClientLayout.vue';
 import RequestForm from '@/Components/ClientArea/RequestForm.vue';
+import ReportingPanel from '@/Components/ClientArea/ReportingPanel.vue';
 
 const props = defineProps({
     application: { type: Object, required: true },
@@ -19,6 +20,8 @@ const props = defineProps({
     expenses: { type: Array, default: () => [] },
     canUploadInvoices: { type: Boolean, default: false },
     nextStep: { type: String, default: null },
+    // La rendicontazione, solo da pratica ammessa.
+    reporting: { type: Object, default: null },
 });
 
 const formatMoney = (value) =>
@@ -378,6 +381,13 @@ const submitInvoices = () => {
                     </li>
                 </ul>
             </section>
+
+            <!-- La rendicontazione: acquisti, pagamenti, richieste dell'ente -->
+            <ReportingPanel
+                v-if="reporting"
+                :application-id="application.id"
+                :reporting="reporting"
+            />
 
             <!-- I documenti già a posto -->
             <details

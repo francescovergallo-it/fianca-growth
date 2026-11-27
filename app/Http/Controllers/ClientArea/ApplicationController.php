@@ -7,6 +7,7 @@ use App\Http\Resources\ClientArea\ApplicationSummaryResource;
 use App\Http\Resources\ClientArea\CompassResource;
 use App\Http\Resources\ClientArea\RequiredDocumentResource;
 use App\Models\GrantApplication;
+use App\Services\ClientArea\ClientReportingView;
 use App\Services\Grants\CompassService;
 use App\Services\Grants\GrantApplicationService;
 use Illuminate\Http\Request;
@@ -26,6 +27,7 @@ class ApplicationController extends Controller
     public function __construct(
         private readonly CompassService $compass,
         private readonly GrantApplicationService $applications,
+        private readonly ClientReportingView $reporting,
     ) {}
 
     public function show(Request $request, int $application): Response
@@ -86,6 +88,18 @@ class ApplicationController extends Controller
             'expenses' => $model->status->isGranted()
                 ? ExpenseController::payloadFor($model)
                 : [],
+
+            /*
+             * La rendicontazione, tradotta per l'impresa.
+             *
+             * Solo da pratica ammessa, come le fatture: prima non ci sono
+             * acquisti da documentare. Il payload è scritto campo per campo in
+             * ClientReportingView: note interne, confidenze e dati di firma non
+             * hanno una chiave, quindi non escono.
+             */
+            'reporting' => $model->status->isGranted()
+                ? $this->reporting->forApplication($model)
+                : null,
 
             'nextStep' => $this->nextStep($model),
         ]);

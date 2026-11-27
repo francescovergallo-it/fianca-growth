@@ -112,6 +112,24 @@ enum AlertType: string
      */
     case ClientRequest = 'client_request';
 
+    /*
+     * «Posso cambiare questo acquisto?», chiesto dal cliente.
+     *
+     * A evento come la richiesta: porta con sé l'esito del simulatore, ma la
+     * risposta al cliente la dà lo studio. Il simulatore non decide, e
+     * mostrargli «si può fare» direttamente sarebbe una decisione presa da una
+     * funzione.
+     */
+    case VariationQuestion = 'variation_question';
+
+    /*
+     * Il cliente dice di aver ricevuto una PEC dall'ente.
+     *
+     * A evento: il termine per rispondere decorre dalla ricezione, e se la PEC
+     * è arrivata al cliente lo studio lo sa solo da qui.
+     */
+    case ClientReportedPec = 'client_reported_pec';
+
     public function label(): string
     {
         return match ($this) {
@@ -138,6 +156,8 @@ enum AlertType: string
             self::DocumentRejected => 'Documento rifiutato',
             self::PlanVariantCreated => 'Variante al piano',
             self::ClientRequest => 'Richiesta del cliente',
+            self::VariationQuestion => 'Domanda su una variazione',
+            self::ClientReportedPec => 'PEC ricevuta dal cliente',
         };
     }
 
@@ -228,7 +248,11 @@ enum AlertType: string
             self::DocumentRejected,
             // Una richiesta del cliente non e' informativa: qualcuno deve
             // risponderle, e un avviso informativo si scorre senza leggerlo.
-            self::ClientRequest => RuleSeverity::Warning,
+            self::ClientRequest,
+            self::VariationQuestion => RuleSeverity::Warning,
+
+            // Una PEC con un termine che decorre già: non si scorre.
+            self::ClientReportedPec => RuleSeverity::Blocking,
 
             self::PaymentWithoutGrantReference,
             self::ExpenseWithoutCategory,

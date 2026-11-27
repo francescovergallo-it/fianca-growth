@@ -13,6 +13,7 @@ use App\Http\Controllers\ClientArea\GuideController as ClientAreaGuideController
 use App\Http\Controllers\ClientArea\NotificationController as ClientAreaNotificationController;
 use App\Http\Controllers\ClientArea\OpportunityController as ClientAreaOpportunityController;
 use App\Http\Controllers\ClientArea\PrivacyController as ClientAreaPrivacyController;
+use App\Http\Controllers\ClientArea\ReportingController as ClientAreaReportingController;
 use App\Http\Controllers\ClientArea\RequestController as ClientAreaRequestController;
 use App\Http\Controllers\ClientArea\ThreadController as ClientAreaThreadController;
 use App\Http\Controllers\ClientAreaTextController;
@@ -175,6 +176,20 @@ Route::middleware('auth')->group(function () {
             Route::post('/pratiche/{application}/fatture', [ClientAreaExpenseController::class, 'store'])
                 ->whereNumber('application')
                 ->name('applications.expenses.store');
+
+            /*
+            | Rendicontazione: le due segnalazioni dell'impresa.
+            |
+            | «Ho ricevuto una PEC» e «Posso cambiare questo acquisto?»
+            | diventano avvisi per lo studio. La risposta la dà lo studio: il
+            | simulatore gira, ma il suo esito va nell'avviso, non al cliente.
+            */
+            Route::post('/pratiche/{application}/pec', [ClientAreaReportingController::class, 'reportPec'])
+                ->whereNumber('application')
+                ->name('applications.pec.store');
+            Route::post('/pratiche/{application}/acquisti/{procurement}/variazione', [ClientAreaReportingController::class, 'askVariation'])
+                ->whereNumber(['application', 'procurement'])
+                ->name('applications.variation.ask');
 
             Route::get('/documenti', [ClientAreaDocumentController::class, 'index'])->name('documents.index');
             Route::post('/documenti', [ClientAreaDocumentController::class, 'store'])->name('documents.store');
