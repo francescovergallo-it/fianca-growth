@@ -110,7 +110,7 @@ non si è potuta installare:
 
 | Funzione | Dipendenza | Che cosa c'è intanto |
 |---|---|---|
-| **oscuramento dell'estratto conto nel browser** (§6.4) | `pdfjs-dist` | il controllo lato server c'è e **rifiuta** i PDF non rasterizzati: la proprietà di sicurezza è difesa, manca l'interfaccia che li produce |
+| ~~oscuramento dell'estratto conto nel browser~~ (§6.4) | `pdfjs-dist` 4.10.38 | **fatto il 27/11/2026**: autorizzata e installata, lo strumento è nell'Area Cliente |
 | **facsimile della liberatoria in DOCX** (§9.2) | `phpoffice/phpword` | il facsimile esiste **in PDF** con la carta intestata: il DOCX servirebbe solo se il fornitore deve modificarlo |
 
 ## D. Cose che restano da scrivere, senza decisioni da prendere
@@ -127,8 +127,6 @@ la perizia giurata e le tolleranze. Resta:
   «presentato». Oggi il piano si importa dal foglio (`InvestmentPlanImporter`)
   e i titoli si suggeriscono dal piano. Va deciso **quale modello** e con
   **quale consenso** sui documenti del cliente prima di scriverlo;
-- **l'oscuramento dell'estratto conto nel browser**: fermo sulla dipendenza
-  `pdfjs-dist` (sezione C).
 
 ## E. Quello che la prova sul campo dirà, e nessun altro
 

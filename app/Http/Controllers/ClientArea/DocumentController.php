@@ -29,6 +29,17 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
  */
 class DocumentController extends Controller
 {
+    /**
+     * I documenti della rendicontazione che l'impresa carica da sé.
+     *
+     * @var array<int, string>
+     */
+    private const TIPI_RENDICONTAZIONE = [
+        'preventivo', 'accettazione_preventivo', 'conferma_ordine', 'fattura', 'ddt',
+        'contabile_bonifico', 'estratto_conto', 'liberatoria_fornitore', 'contratto_leasing',
+        'piano_rate', 'perizia_giurata_collegate',
+    ];
+
     public function __construct(private readonly ClientDocumentService $documents) {}
 
     /**
@@ -68,13 +79,21 @@ class DocumentController extends Controller
         return Inertia::render('ClientArea/Documents', [
             'companyName' => $user->client->company_name ?? null,
             'documents' => $documents,
+            /*
+             * I documenti di base, più quelli della rendicontazione.
+             *
+             * Fino al 27/11/2026 l'elenco aveva solo i documenti di base:
+             * l'Area Cliente chiedeva all'impresa la contabile o l'estratto
+             * conto di un acquisto, e l'archivio non le lasciava caricarli.
+             */
             'documentTypes' => DocumentType::query()
                 ->active()
-                ->base()
+                ->where(fn ($q) => $q->where('is_base_document', true)->orWhereIn('code', self::TIPI_RENDICONTAZIONE))
                 ->orderBy('sort_order')
-                ->get(['id', 'name', 'requires_year', 'default_validity_days', 'description'])
+                ->get(['id', 'code', 'name', 'requires_year', 'default_validity_days', 'description'])
                 ->map(fn (DocumentType $type): array => [
                     'id' => $type->id,
+                    'code' => $type->code,
                     'name' => $type->name,
                     'requires_year' => $type->requires_year,
                     'validity_days' => $type->default_validity_days,

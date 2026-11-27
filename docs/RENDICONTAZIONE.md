@@ -904,6 +904,20 @@ Un requisito documentale del bando può avere una soglia
 sopra si chiede con il motivo, e **senza investimento noto si chiede in via
 prudenziale**. Nessun valore di partenza: la soglia è un dato dell'Avviso.
 
+## L'oscuramento dell'estratto conto, nel browser (§6.4)
+
+Nell'Area Cliente, scegliendo «Estratto conto», al posto del campo file compare
+lo strumento: l'impresa apre il PDF della banca, copre in nero i movimenti che
+non c'entrano ed evidenzia quello del pagamento. Il PDF che si carica è
+**nuovo, fatto solo delle immagini delle pagine** con i rettangoli già sopra:
+nessun font, nessun testo, niente da selezionare sotto il nero. L'originale
+non lascia il browser. Il server ricontrolla comunque (RedactionGuard).
+
+Il generatore del PDF è `resources/js/lib/rasterPdf.js`, senza dipendenze dal
+browser: i test lo eseguono con Node (`npm run test:js`) e un test PHP passa il
+suo PDF al servizio documenti come estratto conto. Le pagine si disegnano con
+`pdfjs-dist` (versione fissata 4.10.38), caricato solo quando serve.
+
 ## Variazioni, PEC, titoli, piano canoni, tolleranze
 
 - **Variazioni**: scheda del dossier con il simulatore (non salva niente, si

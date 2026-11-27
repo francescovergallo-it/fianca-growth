@@ -277,4 +277,91 @@ class RedactionGuardTest extends TestCase
             (bool) config('finanza.documents.enforce_bank_statement_redaction')
         );
     }
+
+    // ------------------------------------------------------------------
+    // Lo strumento del browser: il suo PDF entra, il testo no
+    // ------------------------------------------------------------------
+
+    /**
+     * Il PDF prodotto dal generatore VERO dello strumento di oscuramento.
+     *
+     * L'immagine è sintetica (GD): una pagina con un rettangolo nero, come
+     * quella che lo strumento ricava dall'estratto conto. Il generatore è lo
+     * stesso file che gira nel browser, eseguito con Node.
+     */
+    private function pdfDalloStrumento(): string
+    {
+        $node = trim((string) shell_exec(PHP_OS_FAMILY === 'Windows' ? 'where node 2>NUL' : 'command -v node 2>/dev/null'));
+
+        if ($node === '' || ! function_exists('imagejpeg')) {
+            $this->markTestSkipped('Servono Node e GD per eseguire il generatore dello strumento.');
+        }
+
+        $immagine = imagecreatetruecolor(200, 280);
+        imagefill($immagine, 0, 0, imagecolorallocate($immagine, 255, 255, 255));
+        imagefilledrectangle($immagine, 20, 40, 180, 60, imagecolorallocate($immagine, 0, 0, 0));
+        imagestring($immagine, 3, 20, 100, 'MOVIMENTO EVIDENZIATO', imagecolorallocate($immagine, 0, 0, 0));
+
+        $jpeg = $this->cartella.'/pagina.jpg';
+        imagejpeg($immagine, $jpeg, 85);
+        imagedestroy($immagine);
+
+        $pdf = $this->cartella.'/oscurato.pdf';
+        $comando = sprintf(
+            'node %s %s %s 200 280',
+            escapeshellarg(base_path('tests/js/make-raster-pdf.mjs')),
+            escapeshellarg($jpeg),
+            escapeshellarg($pdf)
+        );
+        exec($comando, $uscita, $codice);
+
+        $this->assertSame(0, $codice, 'Il generatore non è partito: '.implode("\n", $uscita));
+
+        return $pdf;
+    }
+
+    public function test_il_pdf_dello_strumento_di_oscuramento_entra_come_estratto_conto(): void
+    {
+        $percorso = $this->pdfDalloStrumento();
+
+        /*
+         * È il test del §13: «il testo oscurato non è presente nel PDF
+         * risultante». Il PDF dello strumento non ha nessun font e nessun
+         * operatore di testo: il contenuto delle pagine è solo un'immagine,
+         * e quello che il rettangolo copriva non esiste più come testo.
+         */
+        $contenuto = (string) file_get_contents($percorso);
+        $this->assertStringNotContainsString('/Font', $contenuto);
+        $this->assertDoesNotMatchRegularExpression('/\bBT\b|\bTj\b|\bTJ\b/', $contenuto);
+        $this->assertStringNotContainsString('MOVIMENTO EVIDENZIATO', $contenuto);
+
+        $documento = app(ClientDocumentService::class)->store(
+            client: $this->client,
+            type: $this->tipoEstrattoConto(),
+            file: new UploadedFile($percorso, 'estratto-conto-oscurato.pdf', 'application/pdf', null, true),
+            data: ['title' => 'Estratto conto oscurato'],
+            actor: $this->admin,
+        );
+
+        $this->assertNotNull($documento->id);
+        $this->assertSame('application/pdf', $documento->mime_type);
+    }
+
+    public function test_il_cliente_trova_l_estratto_conto_fra_i_tipi_da_caricare(): void
+    {
+        $this->tipoEstrattoConto();
+        $cliente = User::factory()->clientUser($this->client->id)->create(['must_change_password' => false]);
+
+        /*
+         * Prima l'archivio proponeva solo i documenti di base: l'Area Cliente
+         * chiedeva l'estratto conto e l'impresa non poteva caricarlo.
+         */
+        $this->actingAs($cliente)
+            ->get(route('client-area.documents.index'))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page->where(
+                'documentTypes',
+                fn ($tipi) => collect($tipi)->contains(fn ($t) => $t['code'] === 'estratto_conto')
+            ));
+    }
 }

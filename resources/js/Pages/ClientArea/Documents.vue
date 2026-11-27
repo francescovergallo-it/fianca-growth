@@ -9,6 +9,7 @@
 import { computed, ref } from 'vue';
 import { Head, useForm } from '@inertiajs/vue3';
 import ClientLayout from '@/Layouts/ClientLayout.vue';
+import StatementRedactor from '@/Components/ClientArea/StatementRedactor.vue';
 
 const props = defineProps({
     companyName: { type: String, default: null },
@@ -44,6 +45,20 @@ const form = useForm({
 const selectedType = computed(() =>
     props.documentTypes.find((type) => type.id === Number(form.document_type_id))
 );
+
+/*
+ * L'estratto conto passa SEMPRE dallo strumento di oscuramento.
+ *
+ * Il server rifiuterebbe comunque un estratto conto con il testo dentro: farlo
+ * passare dallo strumento evita il rifiuto, e soprattutto evita che i
+ * movimenti di un conto aziendale viaggino in chiaro fino al server.
+ */
+const isStatement = computed(() => selectedType.value?.code === 'estratto_conto');
+const redactedReady = ref(false);
+const onRedacted = (file) => {
+    form.file = file;
+    redactedReady.value = true;
+};
 
 const submit = () => {
     form.post(route('client-area.documents.store'), {
@@ -119,7 +134,22 @@ const submit = () => {
                         </p>
                     </div>
 
-                    <div>
+                    <div v-if="isStatement">
+                        <p v-if="redactedReady" class="rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-800">
+                            Versione oscurata pronta ({{ Math.round((form.file?.size || 0) / 1024) }} KB). Potete inviarla.
+                            <button type="button" class="ml-2 underline" @click="redactedReady = false; form.file = null">Rifai</button>
+                        </p>
+                        <StatementRedactor
+                            v-else
+                            @ready="onRedacted"
+                            @cancel="showForm = false"
+                        />
+                        <p v-if="form.errors.file" class="mt-1 text-sm text-red-600">
+                            {{ form.errors.file }}
+                        </p>
+                    </div>
+
+                    <div v-else>
                         <label for="file" class="block text-sm font-medium text-gray-700">
                             Il file
                         </label>
