@@ -11,6 +11,8 @@ use App\Models\GrantProgram;
 use App\Models\ImportBatch;
 use App\Models\ProcurementDocument;
 use App\Models\User;
+use App\Services\Drive\GoogleDriveBrowser;
+use App\Services\Drive\GoogleDriveVisuraFetcher;
 use App\Services\Grants\ProcurementService;
 use Database\Seeders\DocumentTypeSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -553,5 +555,107 @@ class ImportFolderTest extends TestCase
         $this->artisan('fianca:import-batch', ['batch' => $import->id])
             ->expectsOutputToContain('1 documenti sono già usati')
             ->assertSuccessful();
+    }
+
+    // ------------------------------------------------------------------
+    // Dal Drive condiviso
+    // ------------------------------------------------------------------
+
+    /**
+     * Un Drive finto: due cartelle, tre file e uno che non si scarica.
+     *
+     * Nessuna chiamata vera a Google: si sostituiscono i due servizi che la
+     * sorgente usa, navigazione e scaricamento.
+     */
+    private function driveFinto(): void
+    {
+        $browser = \Mockery::mock(GoogleDriveBrowser::class);
+        $browser->shouldReceive('browse')->with('file', 'RADICE', \Mockery::any(), 'shared_drives')->andReturn([
+            ['id' => 'f-visura', 'name' => 'Visura camerale.pdf', 'is_folder' => false],
+            ['id' => 'f-note', 'name' => 'appunti.txt', 'is_folder' => false],
+            ['id' => 'SOTTO', 'name' => 'Fatture', 'is_folder' => true, 'target_id' => null],
+        ]);
+        $browser->shouldReceive('browse')->with('file', 'SOTTO', \Mockery::any(), 'shared_drives')->andReturn([
+            ['id' => 'f-ddt', 'name' => 'DDT 7.pdf', 'is_folder' => false],
+            ['id' => 'f-rotto', 'name' => 'Fattura 9.pdf', 'is_folder' => false],
+            // Una scorciatoia che torna alla radice: non deve girare in tondo.
+            ['id' => 'scorciatoia', 'name' => 'Torna su', 'is_folder' => true, 'target_id' => 'RADICE'],
+        ]);
+
+        $pdf = "%PDF-1.4\ncontenuto di prova\n%%EOF\n";
+
+        $fetcher = \Mockery::mock(GoogleDriveVisuraFetcher::class);
+        $fetcher->shouldReceive('fetchDocumentByFileId')->with('f-visura')->andReturn(['content' => $pdf]);
+        $fetcher->shouldReceive('fetchDocumentByFileId')->with('f-ddt')->andReturn(['content' => $pdf]);
+        $fetcher->shouldReceive('fetchDocumentByFileId')->with('f-rotto')->andReturn(null);
+        $fetcher->shouldReceive('getLastFailureReason')->andReturn('Errore Google Drive: permesso negato');
+
+        // Il file .txt non si scarica nemmeno: si scarterebbe comunque.
+        $fetcher->shouldNotReceive('fetchDocumentByFileId')->with('f-note');
+
+        $this->instance(GoogleDriveBrowser::class, $browser);
+        $this->instance(GoogleDriveVisuraFetcher::class, $fetcher);
+    }
+
+    public function test_dal_drive_si_importa_ricorsivamente(): void
+    {
+        $this->driveFinto();
+
+        $this->artisan('fianca:import-folder', [
+            'application' => $this->pratica->id,
+            '--drive' => 'RADICE',
+            '--actor' => $this->admin->id,
+        ])
+            ->expectsOutputToContain('Importati: 2 file, 1 saltati')
+            ->assertSuccessful();
+
+        $import = ImportBatch::query()->firstOrFail();
+
+        $this->assertSame(ImportBatch::SOURCE_DRIVE, $import->source);
+        $this->assertSame('RADICE', $import->source_label);
+        $this->assertSame(2, ClientDocument::query()->where('import_batch_id', $import->id)->count());
+        $this->assertStringContainsString(
+            'Drive condiviso',
+            (string) ClientDocument::query()->first()->notes
+        );
+    }
+
+    public function test_un_file_del_drive_che_non_si_scarica_si_dichiara(): void
+    {
+        $this->driveFinto();
+
+        /*
+         * «Importati 2» su una cartella di 3 senza dire del terzo sarebbe un
+         * archivio incompleto con l'aria di uno completo.
+         */
+        $this->artisan('fianca:import-folder', [
+            'application' => $this->pratica->id,
+            '--drive' => 'RADICE',
+            '--actor' => $this->admin->id,
+        ])
+            ->expectsOutputToContain('Fattura 9.pdf: non scaricato')
+            ->assertSuccessful();
+    }
+
+    public function test_cartella_locale_e_drive_insieme_non_si_accettano(): void
+    {
+        $this->artisan('fianca:import-folder', [
+            'application' => $this->pratica->id,
+            'path' => $this->cartella,
+            '--drive' => 'RADICE',
+            '--actor' => $this->admin->id,
+        ])
+            ->expectsOutputToContain('non entrambe')
+            ->assertFailed();
+    }
+
+    public function test_senza_cartella_ne_drive_lo_dice(): void
+    {
+        $this->artisan('fianca:import-folder', [
+            'application' => $this->pratica->id,
+            '--actor' => $this->admin->id,
+        ])
+            ->expectsOutputToContain('Indica la cartella locale')
+            ->assertFailed();
     }
 }

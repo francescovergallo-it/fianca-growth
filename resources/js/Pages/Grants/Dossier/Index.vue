@@ -29,6 +29,7 @@ const props = defineProps({
     regional: { type: Object, required: true },
     planItems: { type: Array, required: true },
     variations: { type: Array, default: () => [] },
+    imports: { type: Array, default: () => [] },
     chapters: { type: Array, default: () => [] },
     subcategories: { type: Array, default: () => [] },
     integrationResponseDays: { type: Number, default: null },
@@ -47,6 +48,7 @@ const tabs = [
     { key: 'titoli', label: 'Titoli tecnici' },
     { key: 'integrazioni', label: 'Integrazioni' },
     { key: 'ente', label: "Riepilogo per l'ente" },
+    { key: 'import', label: 'Import' },
 ];
 const tab = ref('acquisti');
 
@@ -338,6 +340,27 @@ const moveVariation = (v, status) =>
             v.id,
         ]),
         { status, note: variationNote.value[v.id] || '' },
+        { preserveScroll: true },
+    );
+
+// --- Import di documenti ---
+const driveForm = useForm({ folder: '' });
+const submitDrive = () =>
+    driveForm.post(
+        route('grant-applications.dossier.import.drive', props.application.id),
+        { preserveScroll: true, onSuccess: () => driveForm.reset() },
+    );
+const confirmImport = (id) =>
+    router.post(
+        route('grant-applications.dossier.import.confirm', [props.application.id, id]),
+        {},
+        { preserveScroll: true },
+    );
+const cancelNote = ref({});
+const cancelImport = (id) =>
+    router.post(
+        route('grant-applications.dossier.import.cancel', [props.application.id, id]),
+        { note: cancelNote.value[id] || '' },
         { preserveScroll: true },
     );
 </script>
@@ -1345,6 +1368,90 @@ const moveVariation = (v, status) =>
                                 </SecondaryButton>
                             </form>
                             <InputError :message="itemForm.errors.description" />
+                        </div>
+                    </div>
+                </section>
+
+                <!-- ============ IMPORT ============ -->
+                <section v-if="tab === 'import'" class="space-y-4">
+                    <form
+                        v-if="can.update"
+                        class="rounded-lg bg-white p-4 shadow-sm"
+                        @submit.prevent="submitDrive"
+                    >
+                        <h3 class="text-sm font-semibold text-gray-800">
+                            Importa da una cartella del Drive condiviso
+                        </h3>
+                        <p class="mt-1 text-xs text-gray-500">
+                            Il tipo si riconosce dal nome del file; quello che
+                            non si riconosce entra come «Altro documento». Nessun
+                            documento viene abbinato a un acquisto. Per una
+                            cartella copiata dal NAS si usa il comando
+                            <code>fianca:import-folder</code>.
+                        </p>
+                        <div class="mt-3 flex flex-wrap items-end gap-2">
+                            <div class="min-w-[18rem] flex-1">
+                                <InputLabel value="Link o id della cartella" />
+                                <TextInput v-model="driveForm.folder" class="mt-1 block w-full" />
+                                <InputError :message="driveForm.errors.folder" />
+                            </div>
+                            <PrimaryButton :disabled="driveForm.processing">
+                                Avvia l'import
+                            </PrimaryButton>
+                        </div>
+                    </form>
+
+                    <p
+                        v-if="!imports.length"
+                        class="rounded-lg bg-white p-6 text-sm text-gray-500 shadow-sm"
+                    >
+                        Nessun import per questa pratica.
+                    </p>
+                    <div
+                        v-for="i in imports"
+                        :key="i.id"
+                        class="rounded-lg bg-white p-4 shadow-sm"
+                    >
+                        <div class="flex flex-wrap items-start justify-between gap-2">
+                            <div>
+                                <p class="font-medium text-gray-800">
+                                    Import n. {{ i.id }} ·
+                                    {{ i.source === 'drive' ? 'Drive' : 'cartella' }}
+                                    <span class="text-xs font-normal text-gray-500">{{ i.source_label }}</span>
+                                </p>
+                                <p class="text-xs text-gray-500">
+                                    {{ i.files_imported }} importati,
+                                    {{ i.files_skipped }} saltati ·
+                                    {{ i.created_by || '—' }} · {{ formatDate(i.created_at) }}
+                                </p>
+                                <p v-if="i.in_use" class="text-xs text-amber-700">
+                                    {{ i.in_use }} documenti già usati: l'annullamento non è
+                                    possibile finché non li stacchi.
+                                </p>
+                            </div>
+                            <span class="rounded-full bg-gray-100 px-2 py-0.5 text-xs text-gray-700">
+                                {{ i.status_label }}
+                            </span>
+                        </div>
+                        <div
+                            v-if="can.update && i.status === 'da_confermare'"
+                            class="mt-3 flex flex-wrap items-center gap-2"
+                        >
+                            <PrimaryButton type="button" @click="confirmImport(i.id)">
+                                Conferma
+                            </PrimaryButton>
+                            <TextInput
+                                v-model="cancelNote[i.id]"
+                                placeholder="Motivo dell'annullamento"
+                                class="w-64"
+                            />
+                            <DangerButton
+                                type="button"
+                                :disabled="i.in_use > 0"
+                                @click="cancelImport(i.id)"
+                            >
+                                Annulla l'import
+                            </DangerButton>
                         </div>
                     </div>
                 </section>

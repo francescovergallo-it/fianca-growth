@@ -58,9 +58,27 @@ la conferma di una persona.
 ### 3. Import dei documenti
 
 ```bash
+# dalla cartella locale in cui il personale ha copiato i file del NAS
 php artisan fianca:import-folder <id-pratica> "C:/prova/pratica-X" --dry-run
 php artisan fianca:import-folder <id-pratica> "C:/prova/pratica-X" --actor=<id>
+
+# dal Drive condiviso, con l'id della cartella
+php artisan fianca:import-folder <id-pratica> --drive=<id-cartella> --dry-run
+php artisan fianca:import-folder <id-pratica> --drive=<id-cartella> --actor=<id>
 ```
+
+Dal Drive l'import si avvia anche dalla pagina: **Dossier di spesa → Import**,
+incollando il link della cartella. Gira in coda, perché una cartella con decine
+di file scadrebbe a metà in una richiesta web; l'import si registra all'inizio,
+quindi anche un job interrotto lascia una riga da confermare o annullare. Dalla
+stessa scheda si conferma o si annulla qualunque import, anche quelli lanciati
+dal comando.
+
+Due limiti del Drive, dichiarati nel resoconto quando si incontrano: al massimo
+**100 elementi per cartella** (il limite della navigazione esistente: una
+cartella più grande va divisa) e **6 livelli** di sottocartelle. Un file che non
+si scarica conta come saltato, con il motivo: «importati 40» su 45 senza dire
+degli altri 5 sarebbe un archivio incompleto con l'aria di uno completo.
 
 **Sempre `--dry-run` prima.** Stampa che tipo riconoscerebbe per ogni file: su
 una cartella di centinaia di file, scoprire che il riconoscimento sbaglia
@@ -155,7 +173,7 @@ qualcuno, e si tolgono dall'archivio uno per uno.
 
 ## Come si verifica
 
-`tests/Feature/Grants/ImportFolderTest.php` (22 test, verificati anche su MariaDB).
+`tests/Feature/Grants/ImportFolderTest.php` (26 test) e `DossierImportPageTest.php` (7 test).
 
 | Proprietà | Perché è lei a essere difesa |
 |---|---|

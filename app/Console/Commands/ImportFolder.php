@@ -2,100 +2,44 @@
 
 namespace App\Console\Commands;
 
-use App\Models\DocumentType;
 use App\Models\GrantApplication;
-use App\Models\ImportBatch;
 use App\Models\User;
-use App\Services\Documents\ClientDocumentService;
-use App\Services\Documents\ImportBatchService;
+use App\Services\Documents\Import\DocumentFolderImporter;
+use App\Services\Documents\Import\DriveFolderSource;
+use App\Services\Documents\Import\ImportSource;
+use App\Services\Documents\Import\LocalFolderSource;
+use App\Services\Drive\GoogleDriveBrowser;
+use App\Services\Drive\GoogleDriveVisuraFetcher;
 use Illuminate\Console\Command;
-use Illuminate\Http\UploadedFile;
 use RuntimeException;
 
 /**
- * Importa i documenti di una pratica da una cartella locale.
+ * Importa i documenti di una pratica da una cartella locale o del Drive.
  *
- * A che serve
- * -----------
- * Le pratiche MiniPIA già gestite hanno i loro documenti su un NAS o su un
- * Drive condiviso, in cartelle organizzate a mano. Caricarli uno per uno
- * dall'interfaccia, per decine di pratiche, significherebbe non caricarli.
+ * Le pratiche MiniPIA già gestite hanno i documenti su un NAS o su un Drive
+ * condiviso: caricarli uno per uno dall'interfaccia, per decine di pratiche,
+ * significherebbe non caricarli.
  *
- * Perché una cartella LOCALE e non il NAS
- * ---------------------------------------
- * Il NAS **non si collega** alla piattaforma in questa fase: è una scelta del
- * brief, e una buona. Collegarlo vorrebbe dire credenziali di rete dentro
- * l'applicazione, un percorso che cambia, e un import che legge una cartella
- * che qualcuno sta riorganizzando. Il personale copia i file in una cartella,
- * e da lì si importa.
+ * Il NAS **non si collega** alla piattaforma: il personale copia i file in una
+ * cartella locale, e da lì si importa. Il Drive condiviso invece si legge
+ * direttamente, con i servizi Drive che la piattaforma già usa.
  *
- * Quello che l'import NON fa
- * --------------------------
- * **Non classifica.** Ogni file entra in archivio con il tipo che si riesce a
- * riconoscere dal nome, e se non si riconosce entra come «Altro documento» —
- * visibile, da classificare. Indovinare il tipo dal contenuto, su un import
- * massivo, produrrebbe centinaia di documenti classificati male e nessuno che
- * se ne accorge: un documento con il tipo sbagliato è peggio di uno senza
- * tipo, perché il secondo si vede.
- *
- * **Non abbina a un acquisto.** L'abbinamento passa dalla coda «da abbinare»
- * (fase 4), dove una persona conferma. Un import che abbina da sé riempirebbe
- * i dossier di documenti plausibili e sbagliati.
+ * Le regole (riconoscimento dal nome, nessun abbinamento, registro,
+ * annullamento) stanno in DocumentFolderImporter, uguali per le due sorgenti.
  */
 class ImportFolder extends Command
 {
     protected $signature = 'fianca:import-folder
         {application : id della pratica}
-        {path : cartella locale da cui importare}
+        {path? : cartella locale da cui importare}
+        {--drive= : id di una cartella del Drive condiviso, al posto del percorso}
         {--dry-run : elenca che cosa farebbe, senza importare}
         {--actor= : id dell utente da registrare come autore}';
 
-    protected $description = 'Importa i documenti di una pratica da una cartella locale.';
+    protected $description = 'Importa i documenti di una pratica da una cartella locale o del Drive condiviso.';
 
-    /**
-     * Le estensioni che si importano.
-     *
-     * Un elenco chiuso e non «tutto tranne»: una cartella copiata da un NAS
-     * contiene file di sistema, miniature, lock di Office, e importarli
-     * riempirebbe l'archivio di spazzatura con l'aria di documenti.
-     *
-     * @var array<int, string>
-     */
-    private const ESTENSIONI = ['pdf', 'xml', 'p7m', 'jpg', 'jpeg', 'png', 'docx', 'xlsx', 'doc', 'xls'];
-
-    /**
-     * Il tipo di documento riconosciuto dal nome del file.
-     *
-     * Parole chiave e non intelligenza: è ripetibile, si spiega («conteneva la
-     * parola DDT») e si corregge aggiungendo una parola. Dove non riconosce
-     * niente usa «Altro documento», che è visibile e si classifica a mano.
-     *
-     * @var array<string, array<int, string>>
-     */
-    private const INDIZI = [
-        'visura_camerale' => ['visura'],
-        'durc' => ['durc'],
-        'bilancio' => ['bilancio'],
-        'contratto' => ['contratto'],
-        'preventivo' => ['preventivo', 'offerta'],
-        'accettazione_preventivo' => ['accettazione', 'preventivo firmato'],
-        'conferma_ordine' => ['conferma ordine', 'conferma d ordine', 'ordine'],
-        'ddt' => ['ddt', 'bolla', 'documento di trasporto'],
-        'fattura' => ['fattura', 'ft '],
-        'contabile_bonifico' => ['contabile', 'bonifico', 'cro'],
-        'estratto_conto' => ['estratto conto', 'estrattoconto'],
-        'liberatoria_fornitore' => ['liberatoria'],
-        'contratto_leasing' => ['leasing'],
-        'domanda_presentata' => ['domanda'],
-        'provvedimento_concessione' => ['concessione', 'determina', 'provvedimento'],
-    ];
-
-    public function handle(ClientDocumentService $documenti, ImportBatchService $imports): int
+    public function handle(DocumentFolderImporter $importer): int
     {
-        /*
-         * `withoutTenancy()` restituisce un Builder generico: senza l'ipotesi
-         * di tipo, PHPStan non sa che riga torna - e nemmeno chi legge.
-         */
         /** @var GrantApplication|null $pratica */
         $pratica = GrantApplication::withoutTenancy()
             ->with('client')
@@ -107,34 +51,16 @@ class ImportFolder extends Command
             return self::FAILURE;
         }
 
-        $cliente = $pratica->client;
-
-        if ($cliente === null) {
+        if ($pratica->client === null) {
             $this->error('La pratica non è collegata a nessuna azienda.');
 
             return self::FAILURE;
         }
 
-        $cartella = (string) $this->argument('path');
-
-        if (! is_dir($cartella)) {
-            $this->error("La cartella «{$cartella}» non esiste.");
-
-            return self::FAILURE;
-        }
-
         $prova = (bool) $this->option('dry-run');
-
-        $attore = $this->risolviAttore();
+        $attore = $this->option('actor') === null ? null : User::query()->find((int) $this->option('actor'));
 
         if ($attore === null && ! $prova) {
-            /*
-             * Un import senza autore non si registra.
-             *
-             * Fra sei mesi, su un documento importato, la prima domanda è
-             * «chi l'ha messo qui»: una traccia senza nome non risponde, e
-             * un nome inventato risponde male.
-             */
             $this->error(
                 'Serve un utente da registrare come autore: --actor=<id>. '
                 .'Un documento importato senza autore non si può ricondurre a nessuno.'
@@ -143,95 +69,39 @@ class ImportFolder extends Command
             return self::FAILURE;
         }
 
+        $sorgente = $this->sorgente($attore);
+
+        if ($sorgente === null) {
+            return self::FAILURE;
+        }
+
         $this->line(sprintf(
             '%sImport nella pratica %s (%s) da %s',
             $prova ? 'PROVA A VUOTO — ' : '',
             $pratica->code ?? ('#'.$pratica->id),
-            $cliente->company_name,
-            $cartella
+            $pratica->client->company_name,
+            $sorgente->label()
         ));
         $this->newLine();
 
-        $file = $this->fileDaImportare($cartella);
+        try {
+            $esito = $importer->run($pratica, $sorgente, $attore, $prova);
+        } catch (RuntimeException $e) {
+            $this->error($e->getMessage());
 
-        if ($file === []) {
+            return self::FAILURE;
+        }
+
+        if ($esito['rows'] === [] && $esito['problems'] === []) {
             $this->warn('Nessun file importabile nella cartella.');
-            $this->line('Estensioni accettate: '.implode(', ', self::ESTENSIONI));
+            $this->line('Estensioni accettate: '.implode(', ', DocumentFolderImporter::ESTENSIONI));
 
             return self::SUCCESS;
         }
 
-        /*
-         * L'import si registra prima di importare.
-         *
-         * Ogni documento porta l'id del suo import: è quello che permette di
-         * annullarlo per intero, invece di cercare le note per testo.
-         */
-        $import = $prova
-            ? null
-            : $imports->open($pratica, ImportBatch::SOURCE_FOLDER, $cartella, $attore);
-
-        $importati = 0;
-        $saltati = 0;
-        $problemi = [];
-        $perTipo = [];
-
-        foreach ($file as $percorso) {
-            $nome = basename($percorso);
-            $codice = $this->tipoRiconosciuto($nome);
-
-            $perTipo[$codice] = ($perTipo[$codice] ?? 0) + 1;
-
-            if ($prova) {
-                $this->line(sprintf('    %s → %s', $nome, $codice));
-                $importati++;
-
-                continue;
-            }
-
-            $tipo = DocumentType::query()->where('code', $codice)->first()
-                ?? DocumentType::query()->where('code', 'altro')->first();
-
-            if ($tipo === null) {
-                $problemi[] = sprintf('%s: nessun tipo di documento disponibile in catalogo.', $nome);
-                $saltati++;
-
-                continue;
-            }
-
-            try {
-                $documenti->store(
-                    client: $cliente,
-                    type: $tipo,
-                    file: new UploadedFile($percorso, $nome, null, null, true),
-                    data: [
-                        'title' => pathinfo($nome, PATHINFO_FILENAME),
-                        'notes' => sprintf('Importato da cartella: %s', $cartella),
-                        'import_batch_id' => $import?->id,
-
-                        /*
-                         * Nessuna data inventata.
-                         *
-                         * La data del documento sta sul documento, non nel
-                         * nome del file: dedurla dalla data di modifica
-                         * produrrebbe scadenze calcolate su quando qualcuno
-                         * ha copiato il file.
-                         */
-                    ],
-                    actor: $attore,
-                );
-
-                $importati++;
-            } catch (RuntimeException $errore) {
-                /*
-                 * Un file rifiutato non ferma l'import.
-                 *
-                 * Su centinaia di file, fermarsi al primo problema
-                 * significherebbe ricominciare ogni volta: si conta, si dice
-                 * quale, e si va avanti.
-                 */
-                $problemi[] = sprintf('%s: %s', $nome, $errore->getMessage());
-                $saltati++;
+        if ($prova) {
+            foreach ($esito['rows'] as $riga) {
+                $this->line(sprintf('    %s → %s', $riga['name'], $riga['type']));
             }
         }
 
@@ -239,52 +109,45 @@ class ImportFolder extends Command
         $this->line(sprintf(
             '%s: %d file, %d saltati.',
             $prova ? 'Sarebbero importati' : 'Importati',
-            $importati,
-            $saltati
+            $esito['imported'],
+            $esito['skipped']
         ));
 
         $this->newLine();
         $this->line('Per tipo riconosciuto dal nome:');
 
-        ksort($perTipo);
-
-        foreach ($perTipo as $codice => $quanti) {
+        foreach ($esito['per_type'] as $codice => $quanti) {
             $this->line(sprintf('    %-32s %d', $codice, $quanti));
         }
 
-        if (($perTipo['altro'] ?? 0) > 0) {
+        if (($esito['per_type']['altro'] ?? 0) > 0) {
             $this->newLine();
             $this->warn(sprintf(
                 '%d file non riconosciuti dal nome: sono entrati come «Altro documento» e '
                 .'vanno classificati a mano. Non si indovina il tipo dal contenuto: un '
                 .'documento con il tipo sbagliato è peggio di uno senza tipo, perché il '
                 .'secondo si vede.',
-                $perTipo['altro']
+                $esito['per_type']['altro']
             ));
         }
 
-        /*
-         * I problemi si stampano tutti.
-         *
-         * Sono i file su cui c'era qualcosa da guardare: troncarli nasconde
-         * esattamente quello che serve per rimediare.
-         */
-        if ($problemi !== []) {
+        // I problemi si stampano tutti: troncarli nasconde quello che serve.
+        if ($esito['problems'] !== []) {
             $this->newLine();
-            $this->warn(sprintf('%d file con problemi:', count($problemi)));
+            $this->warn(sprintf('%d file con problemi:', count($esito['problems'])));
 
-            foreach ($problemi as $problema) {
+            foreach ($esito['problems'] as $problema) {
                 $this->line('    '.$problema);
             }
         }
 
-        if ($import !== null) {
-            $imports->recordCounts($import, $importati, $saltati);
+        if ($esito['batch'] !== null) {
+            $id = $esito['batch']->id;
 
             $this->newLine();
-            $this->line(sprintf('Import n. %d registrato, DA CONFERMARE.', $import->id));
-            $this->line(sprintf('    conferma: php artisan fianca:import-batch %d confirm --actor=<id>', $import->id));
-            $this->line(sprintf('    annulla:  php artisan fianca:import-batch %d cancel --actor=<id>', $import->id));
+            $this->line(sprintf('Import n. %d registrato, DA CONFERMARE.', $id));
+            $this->line(sprintf('    conferma: php artisan fianca:import-batch %d confirm --actor=<id>', $id));
+            $this->line(sprintf('    annulla:  php artisan fianca:import-batch %d cancel --actor=<id>', $id));
         }
 
         $this->newLine();
@@ -294,85 +157,41 @@ class ImportFolder extends Command
         return self::SUCCESS;
     }
 
-    /**
-     * I file importabili, ricorsivamente.
-     *
-     * @return array<int, string>
-     */
-    private function fileDaImportare(string $cartella): array
+    private function sorgente(?User $attore): ?ImportSource
     {
-        $trovati = [];
+        $drive = $this->option('drive');
+        $percorso = $this->argument('path');
 
-        $iteratore = new \RecursiveIteratorIterator(
-            new \RecursiveDirectoryIterator($cartella, \FilesystemIterator::SKIP_DOTS)
-        );
+        if (filled($drive) && filled($percorso)) {
+            $this->error('O una cartella locale o una cartella del Drive, non entrambe.');
 
-        foreach ($iteratore as $voce) {
-            if (! $voce instanceof \SplFileInfo || ! $voce->isFile()) {
-                continue;
-            }
-
-            $estensione = mb_strtolower($voce->getExtension());
-
-            if (! in_array($estensione, self::ESTENSIONI, true)) {
-                continue;
-            }
-
-            /*
-             * I file temporanei di Office si saltano.
-             *
-             * Iniziano per `~$` e sono lock, non documenti: importarli
-             * produrrebbe righe in archivio che nessuno riesce ad aprire.
-             */
-            if (str_starts_with($voce->getFilename(), '~$')) {
-                continue;
-            }
-
-            $trovati[] = $voce->getPathname();
-        }
-
-        sort($trovati);
-
-        return $trovati;
-    }
-
-    /**
-     * Il tipo riconosciuto dal nome del file, o `altro`.
-     */
-    private function tipoRiconosciuto(string $nome): string
-    {
-        $normalizzato = mb_strtolower(
-            (string) preg_replace('/[_\-.]+/', ' ', pathinfo($nome, PATHINFO_FILENAME))
-        );
-
-        foreach (self::INDIZI as $codice => $parole) {
-            foreach ($parole as $parola) {
-                /*
-                 * Confronto su parola intera.
-                 *
-                 * «ordine» dentro «straordinario» non è una conferma
-                 * d'ordine, e un riconoscimento falso in un import massivo
-                 * passa inosservato.
-                 */
-                $pattern = '/(?<![\p{L}\p{N}])'.preg_quote($parola, '/').'(?![\p{L}\p{N}])/u';
-
-                if (preg_match($pattern, $normalizzato) === 1) {
-                    return $codice;
-                }
-            }
-        }
-
-        return 'altro';
-    }
-
-    private function risolviAttore(): ?User
-    {
-        $id = $this->option('actor');
-
-        if ($id === null) {
             return null;
         }
 
-        return User::query()->find((int) $id);
+        if (filled($drive)) {
+            return new DriveFolderSource(
+                (string) $drive,
+                app(GoogleDriveBrowser::class),
+                app(GoogleDriveVisuraFetcher::class),
+                $attore,
+                DocumentFolderImporter::ESTENSIONI,
+            );
+        }
+
+        if (blank($percorso)) {
+            $this->error('Indica la cartella locale, oppure --drive=<id> per una cartella del Drive.');
+
+            return null;
+        }
+
+        $locale = new LocalFolderSource((string) $percorso);
+
+        if (! $locale->exists()) {
+            $this->error("La cartella «{$percorso}» non esiste.");
+
+            return null;
+        }
+
+        return $locale;
     }
 }

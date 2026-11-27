@@ -26,6 +26,7 @@ use App\Http\Controllers\ComplianceController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DigitalChannelController;
 use App\Http\Controllers\DocumentRequestController;
+use App\Http\Controllers\DossierImportController;
 use App\Http\Controllers\DossierVariationController;
 use App\Http\Controllers\ExpenseChapterController;
 use App\Http\Controllers\ExpenseController;
@@ -1103,6 +1104,14 @@ Route::middleware('auth')->group(function () {
                 ->name('grant-applications.dossier.variation.store');
             Route::post('/pratiche/{grantApplication}/dossier/variazioni/{variation}/stato', [DossierVariationController::class, 'transition'])
                 ->name('grant-applications.dossier.variation.transition');
+
+            // Gli import di documenti: dal Drive si avviano da qui.
+            Route::post('/pratiche/{grantApplication}/dossier/import/drive', [DossierImportController::class, 'fromDrive'])
+                ->name('grant-applications.dossier.import.drive');
+            Route::post('/pratiche/{grantApplication}/dossier/import/{importBatch}/conferma', [DossierImportController::class, 'confirm'])
+                ->name('grant-applications.dossier.import.confirm');
+            Route::post('/pratiche/{grantApplication}/dossier/import/{importBatch}/annulla', [DossierImportController::class, 'cancel'])
+                ->name('grant-applications.dossier.import.cancel');
 
             // La liberatoria del fornitore.
             Route::post('/pratiche/{grantApplication}/dossier/acquisti/{procurement}/liberatoria', [SupplierReleaseController::class, 'open'])

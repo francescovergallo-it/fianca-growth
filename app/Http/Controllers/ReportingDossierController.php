@@ -13,12 +13,14 @@ use App\Models\ExpensePayment;
 use App\Models\ExpenseTaxonomySubcategory;
 use App\Models\GrantApplication;
 use App\Models\GrantApplicationTechnicalRequirement;
+use App\Models\ImportBatch;
 use App\Models\IntegrationRequest;
 use App\Models\IntegrationRequestItem;
 use App\Models\Procurement;
 use App\Models\ProcurementDocument;
 use App\Models\SupplierRelease;
 use App\Models\VariationRequest;
+use App\Services\Documents\ImportBatchService;
 use App\Services\Grants\IntegrationRequestService;
 use App\Services\Grants\MatchingService;
 use App\Services\Grants\PaymentProofService;
@@ -65,6 +67,7 @@ class ReportingDossierController extends Controller
         private readonly RegionalSummarySheet $summary,
         private readonly SupplierReleaseService $releases,
         private readonly VariationRequestService $variations,
+        private readonly ImportBatchService $importBatches,
     ) {}
 
     public function index(GrantApplication $grantApplication): Response
@@ -89,6 +92,34 @@ class ReportingDossierController extends Controller
             'regional' => $this->summary->preview($grantApplication),
             'planItems' => $this->vociDiPiano($grantApplication),
             'variations' => $this->variations->openFor($grantApplication),
+
+            /*
+             * Gli import della pratica, con quello che è già usato.
+             *
+             * «Già usato» è il numero che decide se l'annullamento è ancora
+             * possibile: dirlo prima evita di premere «annulla» e scoprirlo
+             * dal rifiuto.
+             */
+            'imports' => ImportBatch::query()
+                ->where('grant_application_id', $grantApplication->id)
+                ->with('creator:id,name')
+                ->latest('id')
+                ->limit(20)
+                ->get()
+                ->map(fn (ImportBatch $i): array => [
+                    'id' => $i->id,
+                    'source' => $i->source,
+                    'source_label' => $i->source_label,
+                    'status' => $i->status,
+                    'status_label' => $i->statusLabel(),
+                    'files_imported' => $i->files_imported,
+                    'files_skipped' => $i->files_skipped,
+                    'created_by' => $i->creator?->name,
+                    'created_at' => $i->created_at?->toDateTimeString(),
+                    'in_use' => $i->isPending() ? count($this->importBatches->documentsInUse($i)) : null,
+                ])
+                ->values()
+                ->all(),
             'chapters' => $grantApplication->program
                 ? $grantApplication->program->expenseCategories()
                     ->where('is_active', true)
