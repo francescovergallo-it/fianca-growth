@@ -10,7 +10,7 @@ use App\Models\User;
 use App\Services\Documents\SignatureInspector;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
-use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Tests\TestCase;
 
 /**
@@ -135,9 +135,16 @@ class DelegationAndSignatureTest extends TestCase
 
     public function test_non_esiste_nessuna_tabella_per_firme_o_timbri(): void
     {
-        $tabelle = collect(DB::select(
-            "SELECT name FROM sqlite_master WHERE type = 'table'"
-        ))->pluck('name')->map(fn ($n): string => (string) $n);
+        /*
+         * L'elenco delle tabelle dallo schema, non da `sqlite_master`.
+         *
+         * Fino al 27/11/2026 questi due test interrogavano `sqlite_master`, che
+         * esiste solo su SQLite: su MariaDB, il database di produzione, non
+         * verificavano niente. Un test che tiene fermo un blocco deve
+         * valere proprio dove il blocco conta.
+         */
+        $tabelle = collect(Schema::getTableListing(schemaQualified: false))
+            ->map(fn ($n): string => (string) $n);
 
         /*
          * È il test che tiene fermo il blocco. Se un giorno qualcuno
@@ -156,9 +163,16 @@ class DelegationAndSignatureTest extends TestCase
 
     public function test_il_registro_non_si_chiama_come_il_mandato_professionale(): void
     {
-        $tabelle = collect(DB::select(
-            "SELECT name FROM sqlite_master WHERE type = 'table'"
-        ))->pluck('name')->map(fn ($n): string => (string) $n);
+        /*
+         * L'elenco delle tabelle dallo schema, non da `sqlite_master`.
+         *
+         * Fino al 27/11/2026 questi due test interrogavano `sqlite_master`, che
+         * esiste solo su SQLite: su MariaDB, il database di produzione, non
+         * verificavano niente. Un test che tiene fermo un blocco deve
+         * valere proprio dove il blocco conta.
+         */
+        $tabelle = collect(Schema::getTableListing(schemaQualified: false))
+            ->map(fn ($n): string => (string) $n);
 
         /*
          * `mandates` esiste già ed è il mandato professionale, cioè l'incarico
