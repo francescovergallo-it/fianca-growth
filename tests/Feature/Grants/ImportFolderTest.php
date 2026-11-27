@@ -2,12 +2,16 @@
 
 namespace Tests\Feature\Grants;
 
+use App\Enums\ExpenseNature;
+use App\Enums\ProcurementDocumentRole;
 use App\Models\Client;
 use App\Models\ClientDocument;
 use App\Models\GrantApplication;
 use App\Models\GrantProgram;
+use App\Models\ImportBatch;
 use App\Models\ProcurementDocument;
 use App\Models\User;
+use App\Services\Grants\ProcurementService;
 use Database\Seeders\DocumentTypeSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Storage;
@@ -390,5 +394,164 @@ class ImportFolderTest extends TestCase
             'Importato da cartella',
             (string) ClientDocument::query()->first()->notes
         );
+    }
+
+    // ------------------------------------------------------------------
+    // Il registro degli import, e l'annullamento
+    // ------------------------------------------------------------------
+
+    private function importa(): ImportBatch
+    {
+        $this->artisan('fianca:import-folder', [
+            'application' => $this->pratica->id,
+            'path' => $this->cartella,
+            '--actor' => $this->admin->id,
+        ])->assertSuccessful();
+
+        return ImportBatch::query()->latest('id')->firstOrFail();
+    }
+
+    private function acquistoConDocumento(ClientDocument $documento): void
+    {
+        $servizio = app(ProcurementService::class);
+
+        $acquisto = $servizio->create($this->pratica, [
+            'description' => 'Tornio',
+            'nature' => ExpenseNature::BeneFisico->value,
+        ], $this->admin);
+
+        $servizio->attach($acquisto, $documento, ProcurementDocumentRole::Ddt, $this->admin);
+    }
+
+    public function test_l_import_si_registra_con_autore_e_conteggi(): void
+    {
+        $this->file('Visura camerale.pdf');
+        $this->file('DDT 1.pdf');
+
+        $import = $this->importa();
+
+        $this->assertSame(ImportBatch::STATUS_PENDING, $import->status);
+        $this->assertSame($this->admin->id, $import->created_by);
+        $this->assertSame(2, $import->files_imported);
+
+        // Ogni documento porta l'id del suo import: è ciò che permette di
+        // annullarlo senza cercare le note per testo.
+        $this->assertSame(2, ClientDocument::query()->where('import_batch_id', $import->id)->count());
+    }
+
+    public function test_la_prova_a_vuoto_non_registra_nessun_import(): void
+    {
+        $this->file('Visura camerale.pdf');
+
+        $this->artisan('fianca:import-folder', [
+            'application' => $this->pratica->id,
+            'path' => $this->cartella,
+            '--dry-run' => true,
+        ])->assertSuccessful();
+
+        $this->assertSame(0, ImportBatch::query()->count());
+    }
+
+    public function test_l_annullamento_toglie_tutti_i_documenti_dell_import(): void
+    {
+        $this->file('Visura camerale.pdf');
+        $this->file('DDT 1.pdf');
+
+        $import = $this->importa();
+
+        $this->artisan('fianca:import-batch', [
+            'batch' => $import->id,
+            'action' => 'cancel',
+            '--actor' => $this->admin->id,
+            '--note' => 'Cartella sbagliata',
+        ])
+            ->expectsOutputToContain('2 documenti eliminati')
+            ->assertSuccessful();
+
+        $this->assertSame(0, ClientDocument::query()->where('import_batch_id', $import->id)->count());
+
+        // Reversibile: restano nel cestino, con l'audit di ognuno.
+        $this->assertSame(2, ClientDocument::withTrashed()->where('import_batch_id', $import->id)->count());
+
+        $import->refresh();
+        $this->assertSame(ImportBatch::STATUS_CANCELLED, $import->status);
+        $this->assertSame('Cartella sbagliata', $import->cancel_note);
+    }
+
+    public function test_un_documento_gia_usato_blocca_tutto_l_annullamento(): void
+    {
+        $this->file('Visura camerale.pdf');
+        $this->file('DDT 1.pdf');
+
+        $import = $this->importa();
+
+        $this->acquistoConDocumento(ClientDocument::query()->where('title', 'DDT 1')->firstOrFail());
+
+        $this->artisan('fianca:import-batch', [
+            'batch' => $import->id,
+            'action' => 'cancel',
+            '--actor' => $this->admin->id,
+        ])
+            ->expectsOutputToContain('allegato a un acquisto')
+            ->assertFailed();
+
+        /*
+         * Niente eliminato, nemmeno la visura che non era usata: un
+         * annullamento parziale lascerebbe un archivio che sembra pulito.
+         */
+        $this->assertSame(2, ClientDocument::query()->where('import_batch_id', $import->id)->count());
+        $this->assertSame(ImportBatch::STATUS_PENDING, $import->refresh()->status);
+    }
+
+    public function test_dopo_la_conferma_non_si_annulla(): void
+    {
+        $this->file('Visura camerale.pdf');
+
+        $import = $this->importa();
+
+        $this->artisan('fianca:import-batch', [
+            'batch' => $import->id,
+            'action' => 'confirm',
+            '--actor' => $this->admin->id,
+        ])->assertSuccessful();
+
+        $this->artisan('fianca:import-batch', [
+            'batch' => $import->id,
+            'action' => 'cancel',
+            '--actor' => $this->admin->id,
+        ])
+            ->expectsOutputToContain('si annulla solo prima della conferma')
+            ->assertFailed();
+
+        $this->assertSame(1, ClientDocument::query()->where('import_batch_id', $import->id)->count());
+    }
+
+    public function test_conferma_e_annullamento_vogliono_un_nome(): void
+    {
+        $this->file('Visura camerale.pdf');
+
+        $import = $this->importa();
+
+        $this->artisan('fianca:import-batch', [
+            'batch' => $import->id,
+            'action' => 'cancel',
+        ])
+            ->expectsOutputToContain('Serve un utente')
+            ->assertFailed();
+
+        $this->assertSame(ImportBatch::STATUS_PENDING, $import->refresh()->status);
+    }
+
+    public function test_la_scheda_dell_import_dice_cosa_e_gia_usato(): void
+    {
+        $this->file('DDT 1.pdf');
+
+        $import = $this->importa();
+
+        $this->acquistoConDocumento(ClientDocument::query()->firstOrFail());
+
+        $this->artisan('fianca:import-batch', ['batch' => $import->id])
+            ->expectsOutputToContain('1 documenti sono già usati')
+            ->assertSuccessful();
     }
 }

@@ -4,8 +4,10 @@ namespace App\Console\Commands;
 
 use App\Models\DocumentType;
 use App\Models\GrantApplication;
+use App\Models\ImportBatch;
 use App\Models\User;
 use App\Services\Documents\ClientDocumentService;
+use App\Services\Documents\ImportBatchService;
 use Illuminate\Console\Command;
 use Illuminate\Http\UploadedFile;
 use RuntimeException;
@@ -88,7 +90,7 @@ class ImportFolder extends Command
         'provvedimento_concessione' => ['concessione', 'determina', 'provvedimento'],
     ];
 
-    public function handle(ClientDocumentService $documenti): int
+    public function handle(ClientDocumentService $documenti, ImportBatchService $imports): int
     {
         /*
          * `withoutTenancy()` restituisce un Builder generico: senza l'ipotesi
@@ -159,6 +161,16 @@ class ImportFolder extends Command
             return self::SUCCESS;
         }
 
+        /*
+         * L'import si registra prima di importare.
+         *
+         * Ogni documento porta l'id del suo import: è quello che permette di
+         * annullarlo per intero, invece di cercare le note per testo.
+         */
+        $import = $prova
+            ? null
+            : $imports->open($pratica, ImportBatch::SOURCE_FOLDER, $cartella, $attore);
+
         $importati = 0;
         $saltati = 0;
         $problemi = [];
@@ -195,6 +207,7 @@ class ImportFolder extends Command
                     data: [
                         'title' => pathinfo($nome, PATHINFO_FILENAME),
                         'notes' => sprintf('Importato da cartella: %s', $cartella),
+                        'import_batch_id' => $import?->id,
 
                         /*
                          * Nessuna data inventata.
@@ -263,6 +276,15 @@ class ImportFolder extends Command
             foreach ($problemi as $problema) {
                 $this->line('    '.$problema);
             }
+        }
+
+        if ($import !== null) {
+            $imports->recordCounts($import, $importati, $saltati);
+
+            $this->newLine();
+            $this->line(sprintf('Import n. %d registrato, DA CONFERMARE.', $import->id));
+            $this->line(sprintf('    conferma: php artisan fianca:import-batch %d confirm --actor=<id>', $import->id));
+            $this->line(sprintf('    annulla:  php artisan fianca:import-batch %d cancel --actor=<id>', $import->id));
         }
 
         $this->newLine();

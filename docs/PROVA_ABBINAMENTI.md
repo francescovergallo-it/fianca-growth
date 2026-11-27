@@ -120,20 +120,42 @@ casi veri, invece di inventarle prima.
 Quando il censimento è compilato e la prova è validata:
 
 1. una pratica alla volta — domanda, piano, documenti, verifica;
-2. **chi ha importato e quando** resta registrato su ogni documento
-   (`Importato da cartella: …` nelle note, più l'autore);
-3. l'import di una pratica si può annullare **prima** della conferma finale.
+2. **chi ha importato e quando** resta registrato: ogni import è una riga di
+   `import_batches` (autore, cartella, file importati e saltati), e ogni
+   documento porta l'id del suo import;
+3. l'import di una pratica si **annulla prima della conferma finale**:
 
-L'ultimo punto è l'unico che richiede codice ancora da scrivere: oggi
-l'annullamento di un import è una cancellazione a mano dei documenti importati.
-Una procedura di annullamento che non fosse affidabile sarebbe peggio di
-nessuna, perché si userebbe credendo che pulisca tutto.
+```bash
+php artisan fianca:import-batch <id>                          # che cosa c'è, e che cosa è già usato
+php artisan fianca:import-batch <id> confirm --actor=<id>     # definitivo
+php artisan fianca:import-batch <id> cancel  --actor=<id> --note="cartella sbagliata"
+```
 
----
+### L'annullamento è tutto o niente
+
+Se anche un solo documento dell'import è già **usato** — allegato a un
+acquisto, collegato a un requisito della pratica, prova di un pagamento, usato
+in un'integrazione o in un titolo tecnico — l'annullamento **non tocca niente**
+e dice quale documento e dove. Si stacca prima, oppure si conferma l'import.
+
+Un annullamento parziale lascerebbe in archivio una parte dei documenti con
+l'aria di un archivio pulito, e chi l'ha lanciato ci crederebbe.
+
+Le tabelle che possono «usare» un documento **non sono scritte a mano**: si
+leggono dallo schema, ogni foreign key verso `client_documents`. Un elenco
+scritto a mano invecchierebbe alla prima tabella nuova, e l'annullamento
+cancellerebbe un documento in uso senza accorgersene.
+
+L'eliminazione è reversibile (i documenti restano nel cestino) e passa dal
+servizio documenti, uno per uno: ognuno ha il suo audit, e se un documento
+importato aveva sostituito una versione precedente, quella torna corrente.
+
+Dopo la conferma non si annulla più: i documenti a quel punto sono lavoro di
+qualcuno, e si tolgono dall'archivio uno per uno.
 
 ## Come si verifica
 
-`tests/Feature/Grants/ImportFolderTest.php` (15 test).
+`tests/Feature/Grants/ImportFolderTest.php` (22 test, verificati anche su MariaDB).
 
 | Proprietà | Perché è lei a essere difesa |
 |---|---|
@@ -146,3 +168,8 @@ nessuna, perché si userebbe credendo che pulisca tutto.
 | non si inventa la data del documento | dedurla dalla data di modifica darebbe scadenze calcolate su quando qualcuno ha copiato il file |
 | un file rifiutato **non ferma** l'import | su centinaia di file, fermarsi al primo significa ricominciare ogni volta |
 | l'origine resta scritta sul documento | fra un anno «da dove viene» ha una risposta |
+| l'import si registra con autore e conteggi, la prova a vuoto no | «chi l'ha messo qui» ha una risposta interrogabile, non una nota |
+| l'annullamento toglie **tutti** i documenti dell'import, in modo reversibile | un annullamento che lascia indietro qualcosa si usa credendo che pulisca |
+| **un documento già usato blocca tutto l'annullamento** | annullarne solo una parte lascerebbe un archivio che sembra pulito |
+| dopo la conferma non si annulla | i documenti sono diventati lavoro di qualcuno |
+| conferma e annullamento vogliono un nome | «chi l'ha annullato» è la prima domanda quando un documento manca |

@@ -112,9 +112,6 @@ non si è potuta installare:
   dell'Avviso, e non c'è un campo sul bando dove metterla;
 - **la perizia giurata pretesa da sola** quando il fornitore è una collegata:
   ora le collegate si riconoscono, l'obbligo automatico no;
-- **l'annullamento di un import** prima della conferma finale: oggi è una
-  cancellazione a mano. Una procedura di annullamento non affidabile sarebbe
-  peggio di nessuna, perché si userebbe credendo che pulisca tutto;
 - **l'invio email della liberatoria**: il servizio registra destinatario e data,
   la pagina e il mittente restano da cucire (vedi A3);
 - **la vista affiancata in interfaccia**: il servizio `MatchingService` produce

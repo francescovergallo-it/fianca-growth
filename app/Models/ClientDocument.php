@@ -99,6 +99,10 @@ class ClientDocument extends Model
         'size_bytes',
         'file_hash',
         'source',
+
+        // L'import da cui viene il documento, se viene da un import: serve ad
+        // annullarlo senza cercare le note per testo.
+        'import_batch_id',
         'uploaded_by',
         'verification_status',
         'verification_note',

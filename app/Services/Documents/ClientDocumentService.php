@@ -128,6 +128,7 @@ class ClientDocumentService
                 'file_hash' => hash_file('sha256', $file->getRealPath() ?: $file->getPathname()),
 
                 'source' => $source,
+                'import_batch_id' => $data['import_batch_id'] ?? null,
                 'uploaded_by' => $actor->id,
 
                 // Nessun documento è verificato all'arrivo, nemmeno se lo
