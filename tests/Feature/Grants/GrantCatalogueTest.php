@@ -412,4 +412,92 @@ class GrantCatalogueTest extends TestCase
             'user_id' => $admin->id,
         ]);
     }
+
+    // ------------------------------------------------------------------
+    // Vincolo e rendicontazione: i campi si SALVANO
+    // ------------------------------------------------------------------
+
+    public function test_la_durata_del_vincolo_si_salva_davvero(): void
+    {
+        $admin = User::factory()->admin()->create();
+
+        /*
+         * Fino al 27/11/2026 il campo era nel modulo e nella validazione ma
+         * non nell'elenco dei campi salvati: si scriveva «36», si salvava, e
+         * il valore si perdeva senza nessun errore.
+         */
+        $this->actingAs($admin)->post(route('grant-programs.store'), $this->validPayload([
+            'retention_months' => 36,
+        ]));
+
+        $program = GrantProgram::query()->where('name', 'Bando di prova')->firstOrFail();
+
+        $this->assertSame(36, (int) $program->retention_months);
+
+        $this->actingAs($admin)
+            ->get(route('grant-programs.edit', $program))
+            ->assertInertia(fn ($page) => $page->where('program.retention_months', 36));
+    }
+
+    public function test_i_dati_della_rendicontazione_si_salvano_e_tornano_alla_pagina(): void
+    {
+        $admin = User::factory()->admin()->create();
+
+        $this->actingAs($admin)->post(route('grant-programs.store'), $this->validPayload([
+            'partial_payment_reporting' => 'pro_quota',
+            'spending_constraint' => 'vincolo_categoria',
+            'requires_cup_in_payment_reason' => '1',
+            'requires_invoice_in_payment_reason' => '0',
+            'integration_response_days' => 15,
+            'requires_supplier_release' => '1',
+            'requires_sworn_appraisal_related' => '0',
+            'supplier_release_template' => 'Testo del modello',
+            'incentive_reference_event' => 'data_fissa',
+            'incentive_reference_date' => '2026-03-01',
+        ]))->assertSessionHasNoErrors();
+
+        $program = GrantProgram::query()->where('name', 'Bando di prova')->firstOrFail();
+
+        $this->assertSame('pro_quota', $program->partial_payment_reporting);
+        $this->assertSame('vincolo_categoria', $program->spending_constraint->value);
+        $this->assertTrue($program->requires_cup_in_payment_reason);
+        $this->assertFalse($program->requires_invoice_in_payment_reason);
+        $this->assertSame(15, $program->integration_response_days);
+        $this->assertTrue($program->requires_supplier_release);
+        $this->assertFalse($program->requires_sworn_appraisal_related);
+        $this->assertSame('data_fissa', $program->incentive_reference_event);
+        $this->assertSame('2026-03-01', $program->incentive_reference_date->toDateString());
+
+        $this->actingAs($admin)
+            ->get(route('grant-programs.edit', $program))
+            ->assertInertia(fn ($page) => $page
+                ->where('program.integration_response_days', 15)
+                ->where('program.requires_invoice_in_payment_reason', false)
+                ->where('program.incentive_reference_date', '2026-03-01'));
+    }
+
+    public function test_non_letto_resta_diverso_da_no(): void
+    {
+        $admin = User::factory()->admin()->create();
+
+        // Il modulo manda '' per «non letto»: deve arrivare null, non false.
+        $this->actingAs($admin)->post(route('grant-programs.store'), $this->validPayload([
+            'requires_supplier_release' => '',
+            'requires_cup_in_payment_reason' => '',
+        ]))->assertSessionHasNoErrors();
+
+        $program = GrantProgram::query()->where('name', 'Bando di prova')->firstOrFail();
+
+        $this->assertNull($program->requires_supplier_release);
+        $this->assertNull($program->requires_cup_in_payment_reason);
+    }
+
+    public function test_la_data_fissa_vuole_la_data(): void
+    {
+        $admin = User::factory()->admin()->create();
+
+        $this->actingAs($admin)->post(route('grant-programs.store'), $this->validPayload([
+            'incentive_reference_event' => 'data_fissa',
+        ]))->assertSessionHasErrors('incentive_reference_date');
+    }
 }

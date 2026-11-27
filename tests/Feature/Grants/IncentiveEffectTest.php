@@ -430,4 +430,81 @@ class IncentiveEffectTest extends TestCase
         $this->assertSame('da_verificare', $passo['status']);
         $this->assertFalse($passo['blocks']);
     }
+
+    // ------------------------------------------------------------------
+    // L'evento di riferimento, per bando
+    // ------------------------------------------------------------------
+
+    private function conAccettazione(string $data): Procurement
+    {
+        $acquisto = $this->acquisto();
+
+        $this->service->attach(
+            $acquisto,
+            $this->documento('accettazione_preventivo', $data),
+            ProcurementDocumentRole::AccettazionePreventivo,
+            $this->admin
+        );
+
+        return $acquisto;
+    }
+
+    public function test_senza_evento_sul_bando_vale_la_domanda_come_prima(): void
+    {
+        $esito = $this->controlla($this->conAccettazione('2026-05-20'));
+
+        $this->assertSame('2026-06-01', $esito['reference_date']);
+        $this->assertSame('domanda', $esito['reference_event']);
+        $this->assertCount(1, $esito['problems']);
+    }
+
+    public function test_con_la_concessione_conta_la_data_di_concessione(): void
+    {
+        $this->pratica->program->update(['incentive_reference_event' => GrantProgram::INCENTIVE_FROM_GRANT]);
+        $this->pratica->update(['granted_at' => '2026-09-01']);
+
+        // Accettazione dopo la domanda ma prima della concessione: con questo
+        // bando è un problema, e il messaggio dice da quale evento.
+        $esito = $this->controlla($this->conAccettazione('2026-07-10'));
+
+        $this->assertSame('2026-09-01', $esito['reference_date']);
+        $this->assertCount(1, $esito['problems']);
+        $this->assertStringContainsString('prima della concessione', $esito['problems'][0]['message']);
+    }
+
+    public function test_con_la_concessione_non_ancora_arrivata_il_controllo_non_si_fa(): void
+    {
+        $this->pratica->program->update(['incentive_reference_event' => GrantProgram::INCENTIVE_FROM_GRANT]);
+
+        $esito = $this->controlla($this->conAccettazione('2026-07-10'));
+
+        /*
+         * Ripiegare sulla domanda darebbe un esito su una data che il bando
+         * dice di non usare: il controllo si dichiara non fatto.
+         */
+        $this->assertFalse($esito['checked']);
+        $this->assertStringContainsString('(concessione)', $esito['message']);
+    }
+
+    public function test_con_la_data_fissa_conta_quella_del_bando(): void
+    {
+        $this->pratica->program->update([
+            'incentive_reference_event' => GrantProgram::INCENTIVE_FROM_FIXED_DATE,
+            'incentive_reference_date' => '2026-03-01',
+        ]);
+
+        // Accettazione prima della domanda ma dopo la data dell'Avviso: va bene.
+        $esito = $this->controlla($this->conAccettazione('2026-04-10'));
+
+        $this->assertSame('2026-03-01', $esito['reference_date']);
+        $this->assertSame([], $esito['problems']);
+        $this->assertStringContainsString("data indicata dall'Avviso", $esito['message']);
+    }
+
+    public function test_un_evento_sconosciuto_ricade_sulla_domanda(): void
+    {
+        $this->pratica->program->update(['incentive_reference_event' => 'inventato']);
+
+        $this->assertSame('2026-06-01', $this->controlla($this->conAccettazione('2026-07-10'))['reference_date']);
+    }
 }

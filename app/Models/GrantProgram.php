@@ -46,6 +46,8 @@ use Illuminate\Support\Collection;
  * @property int|null $integration_response_days
  * @property bool|null $requires_supplier_release
  * @property bool|null $requires_sworn_appraisal_related
+ * @property string|null $incentive_reference_event
+ * @property Carbon|null $incentive_reference_date
  * @property string|null $supplier_release_template
  * @property Carbon|null $window_opens_at
  * @property Carbon|null $window_closes_at
@@ -73,6 +75,20 @@ use Illuminate\Support\Collection;
  */
 class GrantProgram extends Model
 {
+    /** Gli eventi da cui può decorrere l'effetto incentivazione. */
+    public const INCENTIVE_FROM_SUBMISSION = 'presentazione_domanda';
+
+    public const INCENTIVE_FROM_GRANT = 'concessione';
+
+    public const INCENTIVE_FROM_FIXED_DATE = 'data_fissa';
+
+    /** @var array<string, string> */
+    public const INCENTIVE_EVENTS = [
+        self::INCENTIVE_FROM_SUBMISSION => 'Presentazione della domanda',
+        self::INCENTIVE_FROM_GRANT => "Concessione dell'agevolazione",
+        self::INCENTIVE_FROM_FIXED_DATE => "Una data fissa indicata dall'Avviso",
+    ];
+
     use HasFactory;
 
     protected $fillable = [
@@ -141,6 +157,10 @@ class GrantProgram extends Model
 
         // Perizia giurata per le forniture da collegate: nullo = si pretende.
         'requires_sworn_appraisal_related',
+
+        // L'evento da cui decorre l'effetto incentivazione: nullo = presentazione.
+        'incentive_reference_event',
+        'incentive_reference_date',
         'supplier_release_template',
         'window_opens_at',
         'window_closes_at',
@@ -173,6 +193,7 @@ class GrantProgram extends Model
             'integration_response_days' => 'integer',
             'requires_supplier_release' => 'boolean',
             'requires_sworn_appraisal_related' => 'boolean',
+            'incentive_reference_date' => 'date',
             'aid_forms' => 'array',
             'status' => GrantProgramStatus::class,
             'eligible_company_sizes' => 'array',

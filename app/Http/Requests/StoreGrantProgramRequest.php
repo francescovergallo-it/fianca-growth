@@ -9,7 +9,9 @@ use App\Enums\GrantPhase;
 use App\Enums\GrantProgramStatus;
 use App\Enums\GrantRuleType;
 use App\Enums\RuleSeverity;
+use App\Enums\SpendingConstraint;
 use App\Models\GrantDocumentRequirement;
+use App\Models\GrantProgram;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
@@ -61,6 +63,28 @@ class StoreGrantProgramRequest extends FormRequest
              * del controllo che non c'era.
              */
             'retention_months' => ['nullable', 'integer', 'min:0', 'max:360'],
+
+            /*
+             * I dati della rendicontazione, letti sull'Avviso.
+             *
+             * I sì/no sono TRE stati: vuoto = «nessuno l'ha letto», ed è
+             * diverso da «no». Ogni controllo che li usa dichiara «non
+             * verificato» quando sono vuoti, invece di assumere una risposta.
+             */
+            'partial_payment_reporting' => ['sometimes', 'required', Rule::in(['none', 'pro_quota'])],
+            'spending_constraint' => ['sometimes', 'required', Rule::enum(SpendingConstraint::class)],
+            'spending_constraint_note' => ['nullable', 'string', 'max:5000'],
+            'requires_cup_in_payment_reason' => ['nullable', 'boolean'],
+            'requires_invoice_in_payment_reason' => ['nullable', 'boolean'],
+            'integration_response_days' => ['nullable', 'integer', 'min:1', 'max:365'],
+            'requires_supplier_release' => ['nullable', 'boolean'],
+            'supplier_release_template' => ['nullable', 'string', 'max:10000'],
+            'requires_sworn_appraisal_related' => ['nullable', 'boolean'],
+            'incentive_reference_event' => ['nullable', Rule::in(array_keys(GrantProgram::INCENTIVE_EVENTS))],
+            'incentive_reference_date' => [
+                'nullable', 'date',
+                'required_if:incentive_reference_event,'.GrantProgram::INCENTIVE_FROM_FIXED_DATE,
+            ],
 
             'window_opens_at' => ['nullable', 'date'],
             'window_closes_at' => ['nullable', 'date'],

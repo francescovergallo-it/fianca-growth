@@ -17,6 +17,10 @@ const props = defineProps({
 
 const isEdit = computed(() => props.program !== null);
 
+// null → '' (non letto), true → '1', false → '0': il valore vuoto torna null
+// sul server, e «non letto» resta diverso da «no».
+const triState = (v) => (v === null || v === undefined ? '' : v ? '1' : '0');
+
 const form = useForm({
     name: props.program?.name ?? '',
     slug: props.program?.slug ?? '',
@@ -29,6 +33,19 @@ const form = useForm({
     aid_forms: props.program?.aid_forms ?? [],
     cumulation_notes: props.program?.cumulation_notes ?? '',
     retention_months: props.program?.retention_months ?? '',
+
+    // Rendicontazione. I sì/no sono tre stati: '' = «nessuno l'ha letto».
+    partial_payment_reporting: props.program?.partial_payment_reporting ?? 'none',
+    spending_constraint: props.program?.spending_constraint ?? 'vincolo_dettaglio_preventivo',
+    spending_constraint_note: props.program?.spending_constraint_note ?? '',
+    requires_cup_in_payment_reason: triState(props.program?.requires_cup_in_payment_reason),
+    requires_invoice_in_payment_reason: triState(props.program?.requires_invoice_in_payment_reason),
+    integration_response_days: props.program?.integration_response_days ?? '',
+    requires_supplier_release: triState(props.program?.requires_supplier_release),
+    supplier_release_template: props.program?.supplier_release_template ?? '',
+    requires_sworn_appraisal_related: triState(props.program?.requires_sworn_appraisal_related),
+    incentive_reference_event: props.program?.incentive_reference_event ?? '',
+    incentive_reference_date: props.program?.incentive_reference_date ?? '',
     window_opens_at: props.program?.window_opens_at ?? '',
     window_closes_at: props.program?.window_closes_at ?? '',
     status: props.program?.status ?? 'open',
@@ -538,6 +555,93 @@ const submit = () => {
                         <Checkbox v-model:checked="form.is_active" />
                         Bando attivo
                     </label>
+                </div>
+
+                <!-- Rendicontazione: i dati che si leggono sull'Avviso -->
+                <div class="space-y-4 rounded-lg bg-white p-6 shadow-sm">
+                    <div>
+                        <h3 class="text-base font-semibold text-gray-800">Rendicontazione</h3>
+                        <p class="text-sm text-gray-500">
+                            Dati da leggere sull'Avviso. «Non letto» non è «no»: finché un
+                            campo resta su «non letto», il controllo che lo usa si dichiara
+                            non verificato invece di assumere una risposta.
+                        </p>
+                    </div>
+
+                    <div class="grid gap-4 sm:grid-cols-2">
+                        <div>
+                            <InputLabel value="Spese pagate in parte" />
+                            <select v-model="form.partial_payment_reporting" class="mt-1 block w-full rounded-md border-gray-300 text-sm">
+                                <option value="none">Non si rendicontano finché non sono pagate per intero</option>
+                                <option value="pro_quota">Si rendiconta la quota pagata</option>
+                            </select>
+                            <InputError class="mt-1" :message="form.errors.partial_payment_reporting" />
+                        </div>
+
+                        <div>
+                            <InputLabel value="Vincolo di spesa" />
+                            <select v-model="form.spending_constraint" class="mt-1 block w-full rounded-md border-gray-300 text-sm">
+                                <option v-for="(label, value) in options.spending_constraints" :key="value" :value="value">
+                                    {{ label }}
+                                </option>
+                            </select>
+                            <InputError class="mt-1" :message="form.errors.spending_constraint" />
+                        </div>
+
+                        <div class="sm:col-span-2">
+                            <InputLabel value="Il vincolo, a parole (se serve)" />
+                            <textarea v-model="form.spending_constraint_note" rows="2" class="mt-1 block w-full rounded-md border-gray-300 text-sm"></textarea>
+                        </div>
+
+                        <div v-for="campo in [
+                            ['requires_cup_in_payment_reason', 'CUP nella causale del bonifico'],
+                            ['requires_invoice_in_payment_reason', 'Riferimento alla fattura nella causale'],
+                            ['requires_supplier_release', 'Liberatoria del fornitore obbligatoria'],
+                            ['requires_sworn_appraisal_related', 'Perizia giurata per forniture da collegate'],
+                        ]" :key="campo[0]">
+                            <InputLabel :value="campo[1]" />
+                            <select v-model="form[campo[0]]" class="mt-1 block w-full rounded-md border-gray-300 text-sm">
+                                <option value="">Non letto</option>
+                                <option value="1">Sì, la pretende</option>
+                                <option value="0">No</option>
+                            </select>
+                            <InputError class="mt-1" :message="form.errors[campo[0]]" />
+                        </div>
+
+                        <div>
+                            <InputLabel value="Giorni per rispondere a un'integrazione" />
+                            <TextInput v-model="form.integration_response_days" type="number" min="1" class="mt-1 block w-40" />
+                            <p class="mt-1 text-xs text-gray-500">
+                                Si propone il termine dalla data di ricezione della PEC; vuoto, non si propone niente.
+                            </p>
+                            <InputError class="mt-1" :message="form.errors.integration_response_days" />
+                        </div>
+
+                        <div>
+                            <InputLabel value="Effetto incentivazione: impegni non prima di" />
+                            <select v-model="form.incentive_reference_event" class="mt-1 block w-full rounded-md border-gray-300 text-sm">
+                                <option value="">Presentazione della domanda (predefinito)</option>
+                                <option v-for="(label, value) in options.incentive_events" :key="value" :value="value">
+                                    {{ label }}
+                                </option>
+                            </select>
+                            <TextInput
+                                v-if="form.incentive_reference_event === 'data_fissa'"
+                                v-model="form.incentive_reference_date"
+                                type="date"
+                                class="mt-2 block"
+                            />
+                            <InputError class="mt-1" :message="form.errors.incentive_reference_date" />
+                        </div>
+
+                        <div class="sm:col-span-2">
+                            <InputLabel value="Modello di liberatoria dell'Avviso (se ne ha uno)" />
+                            <textarea v-model="form.supplier_release_template" rows="4" class="mt-1 block w-full rounded-md border-gray-300 text-sm"></textarea>
+                            <p class="mt-1 text-xs text-gray-500">
+                                Se c'è, vince sul testo di cortesia del facsimile.
+                            </p>
+                        </div>
+                    </div>
                 </div>
 
                 <!-- Capitoli di spesa -->

@@ -200,6 +200,28 @@ class GrantCatalogueService
             'awarded_practice_drive_file_id',
             'closed_practice_drive_file_id',
             'is_active',
+
+            /*
+             * La durata del vincolo e i dati della rendicontazione.
+             *
+             * Fino al 27/11/2026 mancavano da questo elenco: `retention_months`
+             * era nel modulo e nella validazione, ma il valore non si salvava
+             * — si scriveva «36», si premeva salva, e il confronto con la
+             * scadenza del titolo della sede non partiva mai. I dati della
+             * rendicontazione non avevano nemmeno un campo nel modulo.
+             */
+            'retention_months',
+            'partial_payment_reporting',
+            'spending_constraint',
+            'spending_constraint_note',
+            'requires_cup_in_payment_reason',
+            'requires_invoice_in_payment_reason',
+            'integration_response_days',
+            'requires_supplier_release',
+            'supplier_release_template',
+            'requires_sworn_appraisal_related',
+            'incentive_reference_event',
+            'incentive_reference_date',
         ];
 
         $attributes = [];

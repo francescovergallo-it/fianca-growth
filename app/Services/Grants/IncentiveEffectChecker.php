@@ -3,6 +3,7 @@
 namespace App\Services\Grants;
 
 use App\Models\GrantApplication;
+use App\Models\GrantProgram;
 use App\Models\Procurement;
 use App\Models\ProcurementDocument;
 use Illuminate\Support\Carbon;
@@ -49,6 +50,7 @@ class IncentiveEffectChecker
         $pratica = $acquisto->application;
 
         $riferimento = $this->referenceDate($pratica);
+        $evento = $this->referenceLabel($pratica);
 
         if ($riferimento === null) {
             /*
@@ -63,9 +65,12 @@ class IncentiveEffectChecker
                 'checked' => false,
                 'reference_date' => null,
                 'problems' => [],
-                'message' => 'La data di presentazione della domanda non è registrata: '
-                    .'il controllo dell\'effetto incentivazione non è stato fatto. '
-                    .'Non vuol dire che sia a posto.',
+                'message' => sprintf(
+                    'La data di riferimento (%s) non è registrata: il controllo '
+                    .'dell\'effetto incentivazione non è stato fatto. Non vuol dire che sia a posto.',
+                    $evento
+                ),
+                'reference_event' => $evento,
                 'blocks_completion' => false,
             ];
         }
@@ -74,7 +79,7 @@ class IncentiveEffectChecker
 
         /** @var ProcurementDocument $riga */
         foreach ($acquisto->documents()->with('document')->get() as $riga) {
-            $esito = $this->checkDocument($riga, $riferimento);
+            $esito = $this->checkDocument($riga, $riferimento, $evento);
 
             if ($esito !== null) {
                 $problemi[] = $esito;
@@ -84,17 +89,20 @@ class IncentiveEffectChecker
         return [
             'checked' => true,
             'reference_date' => $riferimento->toDateString(),
+            'reference_event' => $evento,
             'problems' => $problemi,
             'message' => $problemi === []
                 ? sprintf(
-                    'Tutte le date dei documenti sono successive alla domanda del %s.',
+                    'Tutte le date dei documenti sono successive alla %s del %s.',
+                    $evento,
                     $riferimento->format('d/m/Y')
                 )
                 : sprintf(
                     'Possibile perdita dell\'effetto incentivazione: %d document%s con data '
-                    .'anteriore alla domanda del %s, o senza data. Va verificato.',
+                    .'anteriore alla %s del %s, o senza data. Va verificato.',
                     count($problemi),
                     count($problemi) === 1 ? 'o' : 'i',
+                    $evento,
                     $riferimento->format('d/m/Y')
                 ),
 
@@ -110,13 +118,17 @@ class IncentiveEffectChecker
     }
 
     /**
-     * La data di riferimento: la presentazione della domanda.
+     * La data di riferimento, secondo l'evento che il bando dichiara.
      *
-     * [CHIEDERE] Il brief prevede che l'evento di riferimento sia
-     * configurabile per bando (presentazione della domanda, o altro). Finché
-     * la decisione non c'è, si usa la presentazione — che è il caso di tutti i
-     * bandi citati nella riunione — e non si inventa una configurazione vuota
-     * con l'aria di una funzione.
+     * Nullo sul bando = presentazione della domanda, che è il caso di tutti i
+     * bandi citati nella riunione: senza un dato letto sull'Avviso il
+     * controllo si comporta come sempre. Con «concessione» si usa la data di
+     * concessione della pratica; con «data fissa» la data scritta sul bando.
+     *
+     * Se l'evento c'è ma la sua data no (la pratica non è ancora concessa, il
+     * bando non ha la data fissa), il riferimento è `null` e il controllo si
+     * dichiara non fatto: ripiegare sulla presentazione darebbe un esito su
+     * una data che il bando dice di non usare.
      */
     public function referenceDate(?GrantApplication $pratica): ?Carbon
     {
@@ -124,7 +136,35 @@ class IncentiveEffectChecker
             return null;
         }
 
-        return $pratica->submitted_at;
+        $bando = $pratica->program;
+
+        return match ($this->eventoDi($pratica)) {
+            GrantProgram::INCENTIVE_FROM_GRANT => $pratica->granted_at,
+            GrantProgram::INCENTIVE_FROM_FIXED_DATE => $bando?->incentive_reference_date,
+            default => $pratica->submitted_at,
+        };
+    }
+
+    /**
+     * L'evento di riferimento detto a parole, per i messaggi.
+     */
+    public function referenceLabel(?GrantApplication $pratica): string
+    {
+        return match ($this->eventoDi($pratica)) {
+            // Senza articolo: i messaggi dicono «alla %s», e le tre sono femminili.
+            GrantProgram::INCENTIVE_FROM_GRANT => 'concessione',
+            GrantProgram::INCENTIVE_FROM_FIXED_DATE => 'data indicata dall\'Avviso',
+            default => 'domanda',
+        };
+    }
+
+    private function eventoDi(?GrantApplication $pratica): string
+    {
+        $evento = $pratica?->program?->incentive_reference_event;
+
+        return is_string($evento) && array_key_exists($evento, GrantProgram::INCENTIVE_EVENTS)
+            ? $evento
+            : GrantProgram::INCENTIVE_FROM_SUBMISSION;
     }
 
     /**
@@ -132,7 +172,7 @@ class IncentiveEffectChecker
      *
      * @return array<string, mixed>|null
      */
-    private function checkDocument(ProcurementDocument $riga, Carbon $riferimento): ?array
+    private function checkDocument(ProcurementDocument $riga, Carbon $riferimento, string $evento): ?array
     {
         $ruolo = $riga->role;
 
@@ -166,9 +206,10 @@ class IncentiveEffectChecker
                 'issue' => 'data_mancante',
                 'message' => sprintf(
                     '«%s» (%s) non ha una data: non si può verificare che sia successivo '
-                    .'alla domanda.',
+                    .'alla %s.',
                     $documento->title,
-                    $ruolo->label()
+                    $ruolo->label(),
+                    $evento
                 ),
             ];
         }
@@ -186,12 +227,14 @@ class IncentiveEffectChecker
             'document_date' => $data->toDateString(),
             'issue' => 'data_anteriore',
             'message' => sprintf(
-                '«%s» (%s) è datato %s, prima della domanda del %s: l\'impegno di spesa '
-                .'risulterebbe assunto prima della domanda.',
+                '«%s» (%s) è datato %s, prima della %s del %s: l\'impegno di spesa '
+                .'risulterebbe assunto prima della %s.',
                 $documento->title,
                 $ruolo->label(),
                 $data->format('d/m/Y'),
-                $riferimento->format('d/m/Y')
+                $evento,
+                $riferimento->format('d/m/Y'),
+                $evento
             ),
         ];
     }

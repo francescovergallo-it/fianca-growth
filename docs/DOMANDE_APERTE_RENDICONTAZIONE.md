@@ -79,6 +79,10 @@ degli utilizzi, anche se non vede più l'immagine?*
 
 ## B. Da leggere negli Avvisi — dato per bando
 
+Dal 27/11/2026 **tutti questi dati si scrivono dalla scheda del bando**, sezione
+«Rendicontazione». Prima non avevano un campo nel modulo, e la durata del
+vincolo — che il campo lo aveva — non veniva salvata.
+
 Ognuno di questi è un campo che esiste, è **nullo**, e finché è nullo il
 controllo corrispondente **si dichiara non fatto** invece di assumere una
 risposta.
@@ -93,7 +97,7 @@ risposta.
 | **termine per le integrazioni** | `integration_response_days` | si **propone**, non si calcola |
 | **liberatoria obbligatoria** | `requires_supplier_release` | nullo = consigliata, non blocca |
 | **quali canoni di leasing sono ammissibili** | `is_eligible` sulla rata | nullo = da decidere, e si contano. Interessi, maxicanone e riscatto spesso non lo sono |
-| **evento di riferimento per l'effetto incentivazione** | — | oggi è la presentazione della domanda, che è il caso di tutti i bandi citati. Il brief lo vuole configurabile |
+| **evento di riferimento per l'effetto incentivazione** | `incentive_reference_event` (+ `incentive_reference_date`) | vuoto = presentazione della domanda, come prima; oppure concessione, oppure una data fissa dell'Avviso. Se l'evento c'è ma la sua data no, il controllo si dichiara non fatto invece di ripiegare sulla domanda |
 | **facsimile della liberatoria** | `supplier_release_template` | se un Avviso impone un modello suo, quello vince |
 | **soglia della dichiarazione DNSH** | `min_investment_amount` sul requisito | sotto non si chiede, sopra sì, senza investimento noto si chiede in via prudenziale. **Nessun valore di partenza**: la soglia la scrive chi ha letto l'Avviso. **[CHIEDERE]** la soglia vale sul totale del piano o solo sugli «investimenti produttivi»? Oggi si confronta con il totale del piano confermato |
 | **perizia giurata per forniture da collegate** | `requires_sworn_appraisal_related` | nullo = si pretende (il catalogo dice che senza la spesa non è ammissibile); `false` = per questo bando no |

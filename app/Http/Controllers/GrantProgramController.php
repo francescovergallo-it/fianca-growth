@@ -9,6 +9,7 @@ use App\Enums\GrantPhase;
 use App\Enums\GrantProgramStatus;
 use App\Enums\GrantRuleType;
 use App\Enums\RuleSeverity;
+use App\Enums\SpendingConstraint;
 use App\Http\Requests\StoreGrantProgramRequest;
 use App\Http\Requests\UpdateGrantProgramRequest;
 use App\Models\DocumentType;
@@ -241,6 +242,20 @@ class GrantProgramController extends Controller
             'closed_practice_drive_file_id' => $program->closed_practice_drive_file_id,
             'is_active' => $program->is_active,
 
+            // Vincolo e rendicontazione: i dati che si leggono sull'Avviso.
+            'retention_months' => $program->retention_months,
+            'partial_payment_reporting' => $program->partial_payment_reporting,
+            'spending_constraint' => $program->spending_constraint->value,
+            'spending_constraint_note' => $program->spending_constraint_note,
+            'requires_cup_in_payment_reason' => $program->requires_cup_in_payment_reason,
+            'requires_invoice_in_payment_reason' => $program->requires_invoice_in_payment_reason,
+            'integration_response_days' => $program->integration_response_days,
+            'requires_supplier_release' => $program->requires_supplier_release,
+            'supplier_release_template' => $program->supplier_release_template,
+            'requires_sworn_appraisal_related' => $program->requires_sworn_appraisal_related,
+            'incentive_reference_event' => $program->incentive_reference_event,
+            'incentive_reference_date' => $program->incentive_reference_date?->toDateString(),
+
             'validation_state' => $program->validation_state->value,
             'validation_notice' => $program->validation_state->notice(),
             'validated_by_name' => $program->validatedBy?->name,
@@ -329,6 +344,8 @@ class GrantProgramController extends Controller
                         $type->value => $type->requiredParams(),
                     ])->all(),
                 'severities' => RuleSeverity::options(),
+                'spending_constraints' => SpendingConstraint::options(),
+                'incentive_events' => GrantProgram::INCENTIVE_EVENTS,
                 'phases' => GrantPhase::options(),
                 'requirement_scopes' => GrantDocumentRequirement::scopeOptions(),
                 'document_types' => DocumentType::query()
