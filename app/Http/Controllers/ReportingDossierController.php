@@ -16,6 +16,7 @@ use App\Models\IntegrationRequest;
 use App\Models\IntegrationRequestItem;
 use App\Models\Procurement;
 use App\Models\ProcurementDocument;
+use App\Models\SupplierRelease;
 use App\Services\Grants\IntegrationRequestService;
 use App\Services\Grants\MatchingService;
 use App\Services\Grants\PaymentProofService;
@@ -168,7 +169,9 @@ class ReportingDossierController extends Controller
             'leasePlan' => $procurement->nature === ExpenseNature::Leasing
                 ? $this->payments->leasePlan($procurement)
                 : null,
-            'release' => $this->releases->requirement($procurement),
+            'release' => $this->releases->requirement($procurement) + [
+                'record' => $this->liberatoria($procurement),
+            ],
             'attachable' => $allegabili,
             'roles' => ProcurementDocumentRole::options(),
             'can' => [
@@ -530,6 +533,37 @@ class ReportingDossierController extends Controller
             ])
             ->values()
             ->all();
+    }
+
+    /**
+     * La liberatoria dell'acquisto, se è stata aperta.
+     *
+     * Il token NON si manda alla pagina: chi lo vede potrebbe caricare al
+     * posto del fornitore. La pagina sa solo se un link è attivo e fino a
+     * quando.
+     *
+     * @return array<string, mixed>|null
+     */
+    private function liberatoria(Procurement $acquisto): ?array
+    {
+        $r = SupplierRelease::query()->where('procurement_id', $acquisto->id)->first();
+
+        if ($r === null) {
+            return null;
+        }
+
+        return [
+            'status' => $r->status,
+            'status_label' => $r->statusLabel(),
+            'sent_to_email' => $r->sent_to_email,
+            'sent_at' => $r->sent_at?->toDateString(),
+            'received_at' => $r->received_at?->toDateString(),
+            'has_signed_document' => $r->signed_document_id !== null,
+            'link_active' => $r->tokenIsValid(),
+            'link_expires_at' => $r->upload_token_expires_at?->toDateString(),
+            'notes' => $r->notes,
+            'is_settled' => $r->isSettled(),
+        ];
     }
 
     /**

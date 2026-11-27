@@ -4,6 +4,7 @@ namespace App\Services\Grants;
 
 use App\Models\ClientDocument;
 use App\Models\Expense;
+use App\Models\ExpensePayment;
 use App\Models\Procurement;
 use App\Models\SupplierRelease;
 use App\Models\User;
@@ -81,7 +82,16 @@ class SupplierReleaseService
         $pratica = $acquisto->application;
         $cliente = $pratica?->client;
 
-        $fatture = $acquisto->expenses()->with('payments')->get();
+        /*
+         * I pagamenti respinti non entrano nel facsimile.
+         *
+         * La liberatoria dichiara di aver INCASSATO: elencare un bonifico che
+         * lo studio ha respinto (ordinante sbagliato, importo diverso) farebbe
+         * firmare al fornitore la ricevuta di un pagamento che non vale.
+         */
+        $fatture = $acquisto->expenses()
+            ->with(['payments' => fn ($q) => $q->where('verification_status', '!=', ExpensePayment::VERIFICATION_REJECTED)])
+            ->get();
 
         return [
             'company' => [

@@ -881,6 +881,22 @@ collegato» su un gruppo di cui manca un pezzo. Su un acquisto da terzi non
 compare affatto. La perizia non conta per l'effetto incentivazione: è una stima
 del valore, non un impegno di spesa.
 
+## La liberatoria, dalla pagina dell'acquisto
+
+Si apre, si scarica il **facsimile in PDF** con la carta intestata, oppure si
+manda al fornitore con il **link monouso** per rimandarla firmata. Il facsimile
+dice in testa che è un facsimile (scambiato per la liberatoria vera, farebbe
+sembrare completo il dossier con un documento preparato da noi), e non elenca
+i bonifici respinti: la liberatoria dichiara di aver incassato. Se il bando ha
+un modello proprio vince quello.
+
+La liberatoria risulta «inviata» **solo se l'email è partita**. Il link
+pubblico mostra solo a chi è rivolto (impresa e acquisto, niente importi), si
+usa una volta e quando non va dice perché. Il token non arriva mai alla pagina
+dello studio. Il file caricato dal fornitore ha un'origine sua
+(`supplier_link`): il fornitore non ha un utente, e l'autore registrato è chi
+ha aperto la liberatoria.
+
 ## La soglia d'investimento sui requisiti
 
 Un requisito documentale del bando può avere una soglia

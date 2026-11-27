@@ -30,7 +30,9 @@ conto aziendale.
 ### A3. Chi spedisce la liberatoria al fornitore
 
 Lo studio o l'impresa? Cambia il mittente dell'email e chi il fornitore
-richiama se non capisce.
+richiama se non capisce. *Oggi* l'email parte dal mittente della piattaforma, a nome
+dello studio, con il facsimile in PDF e il link monouso: se deve partire
+dall'impresa, cambia una riga.
 
 ### A4. La soglia di confidenza della classificazione assistita
 
@@ -105,12 +107,10 @@ non si è potuta installare:
 | Funzione | Dipendenza | Che cosa c'è intanto |
 |---|---|---|
 | **oscuramento dell'estratto conto nel browser** (§6.4) | `pdfjs-dist` | il controllo lato server c'è e **rifiuta** i PDF non rasterizzati: la proprietà di sicurezza è difesa, manca l'interfaccia che li produce |
-| **facsimile della liberatoria in DOCX** (§9.2) | `phpoffice/phpword` | il servizio prepara i **dati** e il testo del modello; la generazione passerebbe dal servizio documenti, che produce PDF |
+| **facsimile della liberatoria in DOCX** (§9.2) | `phpoffice/phpword` | il facsimile esiste **in PDF** con la carta intestata: il DOCX servirebbe solo se il fornitore deve modificarlo |
 
 ## D. Cose che restano da scrivere, senza decisioni da prendere
 
-- **l'invio email della liberatoria**: il servizio registra destinatario e data,
-  la pagina e il mittente restano da cucire (vedi A3);
 - **la vista affiancata in interfaccia**: il servizio `MatchingService` produce
   già i confronti, la pagina Vue no;
 - **le pagine Vue** delle fasi 2-10 in generale: i servizi, i modelli e i

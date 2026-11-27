@@ -73,6 +73,14 @@ class ClientDocument extends Model
 
     public const SOURCE_DRIVE = 'drive_import';
 
+    /*
+     * Caricato dal fornitore con il link monouso della liberatoria.
+     *
+     * Il fornitore non ha un utente: `uploaded_by` è chi ha generato il link,
+     * e questa origine dice che il file non l'ha caricato lui.
+     */
+    public const SOURCE_SUPPLIER_LINK = 'supplier_link';
+
     public const SCAN_NOT_RUN = 'non_eseguita';
 
     public const SCAN_CLEAN = 'pulito';

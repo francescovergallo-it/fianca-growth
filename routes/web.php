@@ -47,6 +47,8 @@ use App\Http\Controllers\ProjectController;
 use App\Http\Controllers\ReportingDossierController;
 use App\Http\Controllers\SalesPerformanceController;
 use App\Http\Controllers\SettingsController;
+use App\Http\Controllers\SupplierReleaseController;
+use App\Http\Controllers\SupplierReleaseUploadController;
 use App\Http\Controllers\SurveyController;
 use App\Http\Controllers\TechCensusController;
 use App\Http\Controllers\TelegramChannelController;
@@ -102,6 +104,23 @@ use Inertia\Inertia;
 */
 Route::post('/telegram/webhook', TelegramWebhookController::class)
     ->name('telegram.webhook');
+
+/*
+|--------------------------------------------------------------------------
+| Liberatoria del fornitore: la pagina pubblica
+|--------------------------------------------------------------------------
+|
+| Senza accesso, perche' il fornitore non ha un utente. La protegge il
+| token: 64 caratteri casuali, monouso, con scadenza. La pagina mostra solo
+| a chi e' rivolta (impresa e acquisto), niente importi e niente pratica.
+| Il limite di richieste rende inutile provare token a caso.
+*/
+Route::middleware('throttle:20,1')->group(function () {
+    Route::get('/liberatoria/{token}', [SupplierReleaseUploadController::class, 'show'])
+        ->name('supplier-release.upload');
+    Route::post('/liberatoria/{token}', [SupplierReleaseUploadController::class, 'store'])
+        ->name('supplier-release.upload.store');
+});
 
 Route::get('/', function () {
     if (auth()->check()) {
@@ -1034,6 +1053,8 @@ Route::middleware('auth')->group(function () {
                 ->name('grant-applications.dossier.show');
             Route::get('/pratiche/{grantApplication}/dossier/riepilogo-ente', [ReportingDossierController::class, 'downloadSummary'])
                 ->name('grant-applications.dossier.summary');
+            Route::get('/pratiche/{grantApplication}/dossier/acquisti/{procurement}/liberatoria/facsimile', [SupplierReleaseController::class, 'facsimile'])
+                ->name('grant-applications.dossier.release.facsimile');
         });
 
         Route::middleware('role:write')->group(function () {
@@ -1065,6 +1086,18 @@ Route::middleware('auth')->group(function () {
                 ->name('grant-applications.dossier.integration.dismiss');
             Route::post('/pratiche/{grantApplication}/dossier/integrazioni/{integrationRequest}/inviata', [ReportingDossierController::class, 'markIntegrationSent'])
                 ->name('grant-applications.dossier.integration.sent');
+
+            // La liberatoria del fornitore.
+            Route::post('/pratiche/{grantApplication}/dossier/acquisti/{procurement}/liberatoria', [SupplierReleaseController::class, 'open'])
+                ->name('grant-applications.dossier.release.open');
+            Route::post('/pratiche/{grantApplication}/dossier/acquisti/{procurement}/liberatoria/invia', [SupplierReleaseController::class, 'send'])
+                ->name('grant-applications.dossier.release.send');
+            Route::post('/pratiche/{grantApplication}/dossier/acquisti/{procurement}/liberatoria/ricevuta', [SupplierReleaseController::class, 'receive'])
+                ->name('grant-applications.dossier.release.receive');
+            Route::post('/pratiche/{grantApplication}/dossier/acquisti/{procurement}/liberatoria/verifica', [SupplierReleaseController::class, 'verify'])
+                ->name('grant-applications.dossier.release.verify');
+            Route::post('/pratiche/{grantApplication}/dossier/acquisti/{procurement}/liberatoria/rifiuta', [SupplierReleaseController::class, 'reject'])
+                ->name('grant-applications.dossier.release.reject');
         });
     });
 

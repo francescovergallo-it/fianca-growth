@@ -114,6 +114,44 @@ const submitReject = () =>
             },
         },
     );
+
+// --- Liberatoria del fornitore ---
+const releaseRoute = (name) =>
+    route(`grant-applications.dossier.release.${name}`, [
+        props.application.id,
+        props.procurement.id,
+    ]);
+
+const openRelease = () =>
+    router.post(releaseRoute('open'), {}, { preserveScroll: true });
+
+const sendForm = useForm({ email: '' });
+const submitSend = () =>
+    sendForm.post(releaseRoute('send'), {
+        preserveScroll: true,
+        onSuccess: () => sendForm.reset(),
+    });
+
+const receiveForm = useForm({ client_document_id: '' });
+const submitReceive = () =>
+    receiveForm.post(releaseRoute('receive'), {
+        preserveScroll: true,
+        onSuccess: () => receiveForm.reset(),
+    });
+
+const verifyRelease = () =>
+    router.post(releaseRoute('verify'), {}, { preserveScroll: true });
+
+const rejectingRelease = ref(false);
+const rejectReleaseForm = useForm({ reason: '' });
+const submitRejectRelease = () =>
+    rejectReleaseForm.post(releaseRoute('reject'), {
+        preserveScroll: true,
+        onSuccess: () => {
+            rejectingRelease.value = false;
+            rejectReleaseForm.reset();
+        },
+    });
 </script>
 
 <template>
@@ -443,6 +481,151 @@ const submitReject = () =>
                             v-if="rejecting === p.id"
                             :message="rejectForm.errors.reason"
                         />
+                    </div>
+                </section>
+
+                <!-- Liberatoria del fornitore -->
+                <section class="rounded-lg bg-white p-4 shadow-sm">
+                    <div class="flex flex-wrap items-start justify-between gap-2">
+                        <h3 class="text-sm font-semibold text-gray-800">
+                            Liberatoria del fornitore
+                        </h3>
+                        <span
+                            v-if="release.record"
+                            class="rounded-full px-2 py-0.5 text-xs"
+                            :class="
+                                release.record.is_settled
+                                    ? 'bg-emerald-50 text-emerald-800'
+                                    : 'bg-amber-50 text-amber-800'
+                            "
+                        >
+                            {{ release.record.status_label }}
+                        </span>
+                    </div>
+                    <p class="mt-1 text-xs text-gray-500">{{ release.message }}</p>
+
+                    <div v-if="!release.record" class="mt-3">
+                        <PrimaryButton
+                            v-if="can.update"
+                            type="button"
+                            @click="openRelease"
+                        >
+                            Apri la liberatoria
+                        </PrimaryButton>
+                    </div>
+
+                    <div v-else class="mt-3 space-y-3 text-sm">
+                        <p class="text-xs text-gray-600">
+                            <span v-if="release.record.sent_at">
+                                Mandata a {{ release.record.sent_to_email }} il
+                                {{ formatDate(release.record.sent_at) }}.
+                            </span>
+                            <span v-if="release.record.link_active">
+                                Link di caricamento attivo fino al
+                                {{ formatDate(release.record.link_expires_at) }}.
+                            </span>
+                            <span v-if="release.record.received_at">
+                                Firmata ricevuta il
+                                {{ formatDate(release.record.received_at) }}.
+                            </span>
+                            <span v-if="release.record.notes">
+                                Nota: {{ release.record.notes }}
+                            </span>
+                        </p>
+
+                        <div class="flex flex-wrap items-end gap-2">
+                            <a :href="releaseRoute('facsimile')">
+                                <SecondaryButton type="button">
+                                    Scarica il facsimile (PDF)
+                                </SecondaryButton>
+                            </a>
+                        </div>
+
+                        <form
+                            v-if="can.update && !release.record.is_settled"
+                            class="flex flex-wrap items-end gap-2"
+                            @submit.prevent="submitSend"
+                        >
+                            <div>
+                                <InputLabel value="Email del fornitore" />
+                                <TextInput
+                                    v-model="sendForm.email"
+                                    type="email"
+                                    class="mt-1 block w-64"
+                                />
+                                <InputError :message="sendForm.errors.email" />
+                            </div>
+                            <PrimaryButton :disabled="sendForm.processing">
+                                {{
+                                    release.record.sent_at
+                                        ? 'Manda di nuovo con un link nuovo'
+                                        : 'Manda facsimile e link'
+                                }}
+                            </PrimaryButton>
+                        </form>
+
+                        <form
+                            v-if="can.update && !release.record.has_signed_document"
+                            class="flex flex-wrap items-end gap-2"
+                            @submit.prevent="submitReceive"
+                        >
+                            <div>
+                                <InputLabel value="Firmata arrivata per altra via" />
+                                <select
+                                    v-model="receiveForm.client_document_id"
+                                    class="mt-1 block w-72 rounded-md border-gray-300 text-sm"
+                                >
+                                    <option value="">— documento in archivio —</option>
+                                    <option
+                                        v-for="a in attachable"
+                                        :key="a.id"
+                                        :value="a.id"
+                                    >
+                                        {{ a.label }}
+                                    </option>
+                                </select>
+                            </div>
+                            <SecondaryButton
+                                type="submit"
+                                :disabled="receiveForm.processing"
+                            >
+                                Registra come firmata
+                            </SecondaryButton>
+                        </form>
+
+                        <div
+                            v-if="
+                                can.update &&
+                                release.record.has_signed_document &&
+                                !release.record.is_settled
+                            "
+                            class="flex flex-wrap gap-2"
+                        >
+                            <PrimaryButton type="button" @click="verifyRelease">
+                                Verifica
+                            </PrimaryButton>
+                            <DangerButton
+                                v-if="!rejectingRelease"
+                                type="button"
+                                @click="rejectingRelease = true"
+                            >
+                                Rifiuta
+                            </DangerButton>
+                            <form
+                                v-else
+                                class="flex gap-2"
+                                @submit.prevent="submitRejectRelease"
+                            >
+                                <TextInput
+                                    v-model="rejectReleaseForm.reason"
+                                    placeholder="Che cosa deve correggere il fornitore"
+                                />
+                                <PrimaryButton :disabled="rejectReleaseForm.processing">
+                                    Rifiuta
+                                </PrimaryButton>
+                            </form>
+                        </div>
+                        <InputError :message="rejectReleaseForm.errors.reason" />
                     </div>
                 </section>
 
