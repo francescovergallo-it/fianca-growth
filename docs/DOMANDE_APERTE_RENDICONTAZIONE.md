@@ -46,6 +46,25 @@ non un requisito: la pagina delle statistiche misura la percentuale di proposte
 accettate, e **sotto le 20 proposte non pubblica nessuna percentuale** — «il
 100% accettate» su due casi è vero e non significa niente.
 
+### A5-bis. Il pagamento si confronta con l'imponibile o con il totale? (27/11/2026)
+
+Oggi un acquisto si dice «pagato» confrontando i bonifici **verificati** con
+l'**imponibile** delle fatture. Se il bonifico comprende l'IVA — il caso
+normale — un pagamento parziale di 10.000 € su una fattura da 12.200 €
+(10.000 + IVA) risulta **saldo pieno**: l'acquisto si chiude con 2.200 € ancora
+da pagare.
+
+Non l'ho corretto da solo, perché ci sono casi in cui il bonifico è davvero il
+solo imponibile (inversione contabile) e la regola sbagliata nell'altro verso
+lascerebbe aperti acquisti pagati. **Serve la regola dello studio:** si
+confronta con il totale della fattura, salvo i casi di inversione contabile da
+segnare sulla fattura? E nella rendicontazione pro quota, la quota pagata si
+calcola sull'imponibile in proporzione al bonifico?
+
+*Corretto invece, perché la regola era già decisa:* fino al 27/11 l'acquisto
+contava come pagati **anche i bonifici non verificati e quelli respinti**. Ora
+conta solo il verificato, come il saldo della fattura (fase 5).
+
 ### A6. Il parere legale su firme e timbri
 
 Il modulo è **bloccato**. Non esiste nessuna tabella per immagini di firma o

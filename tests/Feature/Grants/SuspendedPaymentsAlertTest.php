@@ -120,6 +120,8 @@ class SuspendedPaymentsAlertTest extends TestCase
             'amount' => 30000,
             'method' => 'bonifico',
             'bank_reference' => 'TRN-1',
+            // Con il CRO e verificato: solo cosi' un pagamento conta come pagato.
+            'verification_status' => ExpensePayment::VERIFICATION_VERIFIED,
         ]);
 
         return $acquisto->fresh();
@@ -239,6 +241,8 @@ class SuspendedPaymentsAlertTest extends TestCase
             'amount' => 1000,
             'method' => 'bonifico',
             'bank_reference' => 'TRN-1',
+            // Con il CRO e verificato: solo cosi' un pagamento conta come pagato.
+            'verification_status' => ExpensePayment::VERIFICATION_VERIFIED,
         ]);
 
         app(AlertEngine::class)->applicationAlerts($pratica->fresh());

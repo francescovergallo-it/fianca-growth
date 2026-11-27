@@ -411,6 +411,8 @@ class MatchingTest extends TestCase
             'amount' => 10000,
             'method' => 'bonifico',
             'bank_reference' => 'CRO1',
+            // Con il CRO e verificato: solo cosi' un pagamento conta come pagato.
+            'verification_status' => ExpensePayment::VERIFICATION_VERIFIED,
         ]);
 
         $esito = $this->matching->comparison($acquisto->fresh());

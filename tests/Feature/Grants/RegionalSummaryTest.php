@@ -167,6 +167,8 @@ class RegionalSummaryTest extends TestCase
             'amount' => 1000,
             'method' => 'bonifico',
             'bank_reference' => 'TRN-998877',
+            // Con il CRO e verificato: solo cosi' un pagamento conta come pagato.
+            'verification_status' => ExpensePayment::VERIFICATION_VERIFIED,
         ]);
 
         $servizio = app(ProcurementService::class);
@@ -217,6 +219,8 @@ class RegionalSummaryTest extends TestCase
             'amount' => 30000,
             'method' => 'bonifico',
             'bank_reference' => 'TRN-1',
+            // Con il CRO e verificato: solo cosi' un pagamento conta come pagato.
+            'verification_status' => ExpensePayment::VERIFICATION_VERIFIED,
         ]);
 
         app(ProcurementService::class)->refreshStatus($acquisto->fresh());

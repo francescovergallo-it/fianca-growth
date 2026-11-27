@@ -317,6 +317,8 @@ class IncentiveEffectTest extends TestCase
             'amount' => 1000,
             'method' => 'bonifico',
             'bank_reference' => 'CRO1',
+            // Con il CRO e verificato: solo cosi' un pagamento conta come pagato.
+            'verification_status' => ExpensePayment::VERIFICATION_VERIFIED,
         ]);
 
         foreach ([
@@ -361,6 +363,8 @@ class IncentiveEffectTest extends TestCase
             'amount' => 1000,
             'method' => 'bonifico',
             'bank_reference' => 'CRO1',
+            // Con il CRO e verificato: solo cosi' un pagamento conta come pagato.
+            'verification_status' => ExpensePayment::VERIFICATION_VERIFIED,
         ]);
 
         // Tutto a posto, tranne l'accettazione datata prima della domanda.

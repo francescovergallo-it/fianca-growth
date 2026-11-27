@@ -153,12 +153,43 @@ class Procurement extends Model
     }
 
     /**
-     * Il totale pagato, su tutte le fatture dell'acquisto.
+     * Il totale pagato, su tutte le fatture dell'acquisto: SOLO i pagamenti
+     * verificati.
+     *
+     * Fino al 27/11/2026 sommava ogni pagamento registrato, anche senza CRO e
+     * anche respinto: un acquisto risultava «pagato» — e poi «completo», ed
+     * entrava nel riepilogo per l'ente — su un bonifico che nessuno aveva
+     * visto, o che lo studio aveva già rifiutato. Era il contrario della regola
+     * della fase 5 («un pagamento senza CRO è una disposizione, non un
+     * pagamento»), che valeva per il saldo della fattura e non per l'acquisto.
+     *
+     * [CHIEDERE] Il confronto è fra pagamenti e IMPONIBILE. Se il bonifico
+     * comprende l'IVA, un pagamento parziale di 10.000 € su una fattura da
+     * 12.200 € (10.000 + IVA) risulta saldo pieno. Non si corregge da soli:
+     * ci sono casi in cui il bonifico è davvero il solo imponibile (inversione
+     * contabile), e la regola la decide lo studio. Vedi
+     * docs/DOMANDE_APERTE_RENDICONTAZIONE.md.
      */
     public function paidAmount(): float
     {
         return (float) ExpensePayment::query()
             ->whereIn('expense_id', $this->expenses()->select('id'))
+            ->where('verification_status', ExpensePayment::VERIFICATION_VERIFIED)
+            ->sum('amount');
+    }
+
+    /**
+     * I pagamenti registrati ma non ancora verificati.
+     *
+     * Non contano come pagati, ma si dicono: senza questo numero un acquisto
+     * con il bonifico in attesa di verifica sembrerebbe non pagato affatto, e
+     * l'impresa verrebbe sollecitata a pagare una seconda volta.
+     */
+    public function awaitingVerificationAmount(): float
+    {
+        return (float) ExpensePayment::query()
+            ->whereIn('expense_id', $this->expenses()->select('id'))
+            ->where('verification_status', ExpensePayment::VERIFICATION_PENDING)
             ->sum('amount');
     }
 

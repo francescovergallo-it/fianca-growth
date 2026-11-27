@@ -171,6 +171,8 @@ class ProcurementTest extends TestCase
             'amount' => $importo,
             'method' => 'bonifico',
             'bank_reference' => 'CRO123456',
+            // Con il CRO e verificato: solo cosi' un pagamento conta come pagato.
+            'verification_status' => ExpensePayment::VERIFICATION_VERIFIED,
         ]);
     }
 
@@ -675,5 +677,57 @@ class ProcurementTest extends TestCase
         $this->assertSame(470000.0, $riepilogo['amounts']['remaining_to_invoice']);
         $this->assertNotEmpty($riepilogo['missing']);
         $this->assertSame('documentazione_in_corso', $riepilogo['status']);
+    }
+
+    // ------------------------------------------------------------------
+    // Conta come pagato solo il verificato
+    // ------------------------------------------------------------------
+
+    public function test_un_pagamento_non_verificato_non_paga_l_acquisto(): void
+    {
+        $acquisto = $this->acquisto(['contract_amount' => 1000, 'invoicing_mode' => InvoicingMode::Unica->value]);
+        $fattura = $this->fattura($acquisto, 1000);
+
+        /*
+         * Una disposizione registrata e mai controllata.
+         *
+         * Prima del 27/11/2026 bastava questa riga per rendere l'acquisto
+         * «pagato», e con i documenti «completo»: entrava nel riepilogo per
+         * l'ente su un bonifico che nessuno aveva visto.
+         */
+        ExpensePayment::query()->create([
+            'expense_id' => $fattura->id,
+            'paid_at' => '2026-11-15',
+            'amount' => 1000,
+            'method' => 'bonifico',
+        ]);
+
+        $acquisto->refresh();
+
+        $this->assertSame(0.0, $acquisto->paidAmount());
+        $this->assertSame(1000.0, $acquisto->awaitingVerificationAmount());
+        $this->assertFalse($acquisto->isFullyPaid());
+    }
+
+    public function test_un_pagamento_respinto_non_conta(): void
+    {
+        $acquisto = $this->acquisto(['contract_amount' => 1000, 'invoicing_mode' => InvoicingMode::Unica->value]);
+        $fattura = $this->fattura($acquisto, 1000);
+
+        ExpensePayment::query()->create([
+            'expense_id' => $fattura->id,
+            'paid_at' => '2026-11-15',
+            'amount' => 1000,
+            'method' => 'bonifico',
+            'bank_reference' => 'CRO999',
+            'verification_status' => ExpensePayment::VERIFICATION_REJECTED,
+            'verification_note' => "Ordinante diverso dall'impresa.",
+        ]);
+
+        $acquisto->refresh();
+
+        $this->assertSame(0.0, $acquisto->paidAmount());
+        $this->assertSame(0.0, $acquisto->awaitingVerificationAmount());
+        $this->assertNotSame('pagato_integralmente', $this->service->computeStatus($acquisto)->value);
     }
 }
