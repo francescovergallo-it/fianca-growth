@@ -57,6 +57,7 @@ use App\Http\Controllers\TechCensusController;
 use App\Http\Controllers\TelegramChannelController;
 use App\Http\Controllers\TelegramWebhookController;
 use App\Http\Controllers\TimeEntryController;
+use App\Http\Controllers\ToleranceRuleController;
 use App\Http\Controllers\TwoFactorController;
 use App\Http\Controllers\UserController;
 use App\Http\Controllers\UserInvitationController;
@@ -466,6 +467,16 @@ Route::middleware('auth')->group(function () {
             ->name('taxonomy.eligibility.store');
         Route::post('/censimento-spese/valida', [ExpenseTaxonomyController::class, 'validateRow'])
             ->name('taxonomy.validate');
+
+        // Le tolleranze sugli scostamenti: nessun valore di partenza.
+        Route::get('/censimento-spese/tolleranze', [ToleranceRuleController::class, 'index'])
+            ->name('taxonomy.tolerances.index');
+        Route::post('/censimento-spese/tolleranze', [ToleranceRuleController::class, 'store'])
+            ->name('taxonomy.tolerances.store');
+        Route::post('/censimento-spese/tolleranze/{toleranceRule}/attiva', [ToleranceRuleController::class, 'toggle'])
+            ->name('taxonomy.tolerances.toggle');
+        Route::post('/censimento-spese/tolleranze/{toleranceRule}/valida', [ToleranceRuleController::class, 'validateRule'])
+            ->name('taxonomy.tolerances.validate');
     });
 
     Route::middleware('role:staff')->group(function () {

@@ -278,6 +278,12 @@ const valida = (tipo, id) =>
                         >
                             Scarica il foglio
                         </a>
+                        <a
+                            :href="route('taxonomy.tolerances.index')"
+                            class="inline-flex items-center rounded-md border border-gray-300 bg-white px-4 py-2 text-xs font-semibold uppercase tracking-widest text-gray-700 hover:bg-gray-50"
+                        >
+                            Tolleranze sugli scostamenti
+                        </a>
 
                         <form
                             v-if="can.manage"

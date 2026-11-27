@@ -38,6 +38,21 @@ class GrantProgramPolicy
         return $user->canAdminister();
     }
 
+    /**
+     * Scrivere sul catalogo nel suo insieme: censimento delle spese,
+     * tolleranze, unioni di voci.
+     *
+     * Un'abilità senza modello, apposta. Prima questi punti chiamavano
+     * `update` con la sola classe: `update` vuole un bando preciso, e per
+     * chiunque non fosse admin la chiamata andava in errore (500) invece di
+     * rispondere «non hai il permesso» (403). Con l'admin non si vedeva,
+     * perché `Gate::before` risponde prima.
+     */
+    public function manageCatalog(User $user): bool
+    {
+        return $user->canAdminister();
+    }
+
     public function update(User $user, GrantProgram $program): bool
     {
         return $user->canAdminister();

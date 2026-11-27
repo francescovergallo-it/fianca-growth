@@ -189,7 +189,7 @@ class ExpenseTaxonomyController extends Controller
 
     public function destroySubcategory(ExpenseTaxonomySubcategory $subcategory): RedirectResponse
     {
-        Gate::authorize('delete', GrantProgram::class);
+        Gate::authorize('manageCatalog', GrantProgram::class);
 
         $esito = $this->taxonomy->removeSubcategory($subcategory);
 
@@ -204,7 +204,7 @@ class ExpenseTaxonomyController extends Controller
 
     public function merge(Request $request): RedirectResponse
     {
-        Gate::authorize('update', GrantProgram::class);
+        Gate::authorize('manageCatalog', GrantProgram::class);
 
         $validati = $request->validate([
             'survivor_id' => ['required', 'integer', 'exists:expense_taxonomy_subcategories,id'],
@@ -246,7 +246,7 @@ class ExpenseTaxonomyController extends Controller
 
     public function setEligibility(Request $request): RedirectResponse
     {
-        Gate::authorize('update', GrantProgram::class);
+        Gate::authorize('manageCatalog', GrantProgram::class);
 
         $validati = $request->validate([
             'grant_expense_category_id' => ['required', 'integer', 'exists:grant_expense_categories,id'],
@@ -300,7 +300,7 @@ class ExpenseTaxonomyController extends Controller
      */
     public function validateRow(Request $request): RedirectResponse
     {
-        Gate::authorize('update', GrantProgram::class);
+        Gate::authorize('manageCatalog', GrantProgram::class);
 
         $validati = $request->validate([
             'type' => ['required', Rule::in(['category', 'subcategory', 'mapping'])],
