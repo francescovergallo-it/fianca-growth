@@ -904,6 +904,20 @@ Un requisito documentale del bando può avere una soglia
 sopra si chiede con il motivo, e **senza investimento noto si chiede in via
 prudenziale**. Nessun valore di partenza: la soglia è un dato dell'Avviso.
 
+## Variazioni, PEC, titoli, piano canoni, tolleranze
+
+- **Variazioni**: scheda del dossier con il simulatore (non salva niente, si
+  usa in lettura) e le richieste, che avanzano con gli stati del servizio;
+  «approvata» solo dopo «inviata», e solo lì il piano ha una versione nuova.
+- **PEC registrata dallo studio**: ricezione obbligatoria; se il bando dichiara
+  i giorni, il termine si **propone** nel modulo e si conferma sulla PEC.
+- **Titoli tecnici**: «suggerisci dal piano», e i suggerimenti restano tali.
+- **Piano canoni**: generatore e tabella da correggere prima di salvare
+  (maxicanone e riscatto hanno importi diversi); ammissibilità canone per
+  canone, «no» con il motivo.
+- **Tolleranze**: pagina dal censimento, nessun valore di partenza, ogni riga
+  da validare e con la fonte, ordinate per specificità.
+
 ---
 
 ## Cosa resta

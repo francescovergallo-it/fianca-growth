@@ -184,6 +184,12 @@ sottocategoria classificata male, o un'ammissibilità sbagliata, non si vede
 subito — si vede in rendicontazione, su tutte le pratiche collegate insieme.
 Allargare il permesso dopo è una riga; riparare un catalogo corrotto no.
 
+Nel codice è l'abilità `manageCatalog` della policy dei bandi: un'abilità
+senza modello, perché riguarda il catalogo nel suo insieme. Fino al 27/11/2026
+quei punti chiamavano `update` con la sola classe, che vuole un bando preciso:
+per chi non era admin la risposta era un errore del server (500) invece di un
+«non hai il permesso» (403). Copre censimento e tolleranze.
+
 **[CHIEDERE]** Il brief prevede un permesso dedicato «gestione catalogo» per
 chi non è amministratore. Serve una decisione su **chi lo riceve**: oggi i ruoli
 sono admin / supervisor / editor / viewer, e assegnarlo da sé significherebbe

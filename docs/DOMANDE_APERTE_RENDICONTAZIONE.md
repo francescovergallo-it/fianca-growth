@@ -111,11 +111,20 @@ non si è potuta installare:
 
 ## D. Cose che restano da scrivere, senza decisioni da prendere
 
-- **la vista affiancata in interfaccia**: il servizio `MatchingService` produce
-  già i confronti, la pagina Vue no;
-- **le pagine Vue** delle fasi 2-10 in generale: i servizi, i modelli e i
-  controlli ci sono e sono coperti da test; l'interfaccia esiste solo per il
-  censimento (fase 1).
+Dal 27/11/2026 sono fatte le pagine del dossier (acquisti, coda da abbinare,
+vista affiancata, pagamenti, liberatoria, piano canoni, variazioni e
+simulatore, titoli tecnici, integrazioni, riepilogo per l'ente, import),
+l'Area Cliente del §12, l'import dal Drive con annullamento, la soglia DNSH,
+la perizia giurata e le tolleranze. Resta:
+
+- **l'import assistito della domanda proponente** (§11.1): estrarre dal PDF
+  voci, cronoprogramma e titoli tecnici richiede un modello di lettura
+  documenti, e una bozza sbagliata confermata in fretta diventa il piano
+  «presentato». Oggi il piano si importa dal foglio (`InvestmentPlanImporter`)
+  e i titoli si suggeriscono dal piano. Va deciso **quale modello** e con
+  **quale consenso** sui documenti del cliente prima di scriverlo;
+- **l'oscuramento dell'estratto conto nel browser**: fermo sulla dipendenza
+  `pdfjs-dist` (sezione C).
 
 ## E. Quello che la prova sul campo dirà, e nessun altro
 
