@@ -124,6 +124,33 @@
     </p>
 @endif
 
+{{--
+    Timbro e firma del cliente: solo quando un operatore autorizzato li ha
+    applicati, con conferma, in base a una delega in vigore. Il riquadro dice
+    in base a quale delega: un timbro senza riferimento sembrerebbe apposto
+    dal cliente di persona.
+--}}
+@if(! empty($clientMarks))
+    <table style="width:100%; margin-top:22px;">
+        <tr>
+            <td style="width:50%; vertical-align:bottom;">
+                @if(! empty($clientMarks['timbro']))
+                    <img src="{{ $clientMarks['timbro'] }}" alt="Timbro" style="max-height:80px; max-width:180px;">
+                @endif
+            </td>
+            <td style="width:50%; vertical-align:bottom; text-align:right;">
+                @if(! empty($clientMarks['firma']))
+                    <img src="{{ $clientMarks['firma'] }}" alt="Firma" style="max-height:60px; max-width:200px;">
+                @endif
+            </td>
+        </tr>
+    </table>
+    <p class="muted" style="margin-top:4px;">
+        Timbro e firma apposti da {{ $clientMarks['applied_by'] }} il {{ $clientMarks['applied_at'] }},
+        in base alla delega di {{ $clientMarks['grantor'] }} (registro deleghe n. {{ $clientMarks['delegation_id'] }}).
+    </p>
+@endif
+
 <p class="muted" style="margin-top:12px;">
     Documento generato il {{ $generatedAt }}@if($generatedBy) da {{ $generatedBy }}@endif.
 </p>

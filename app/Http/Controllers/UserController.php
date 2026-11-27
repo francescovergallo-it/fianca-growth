@@ -161,6 +161,7 @@ class UserController extends Controller
                 'client_id' => $user->client_id,
                 'client_sub_role' => $user->client_sub_role?->value,
                 'assigned_client_ids' => $user->assignedClients()->pluck('clients.id')->all(),
+                'can_use_client_signatures' => (bool) $user->can_use_client_signatures,
             ],
             'clients' => $this->clientOptions(),
             'roles' => $this->roleOptions(),
@@ -358,6 +359,31 @@ class UserController extends Controller
      * sensibile nel registro azioni, con l'indicazione che e' stata fatta da
      * qualcun altro.
      */
+    /**
+     * Il permesso dedicato all'uso di timbro e firma dei clienti.
+     *
+     * Non sta nel modulo dell'utente con gli altri campi: è un atto a sé,
+     * registrato con chi l'ha dato e quando, e solo a personale interno. Il
+     * parere legale vuole un permesso dedicato, non un effetto del ruolo.
+     */
+    public function toggleSignaturePermission(Request $request, User $user, AuditLogger $audit): RedirectResponse
+    {
+        $this->authorize('update', $user);
+
+        if (! $user->isStaff()) {
+            return back()->with('error', 'Il permesso si dà solo al personale interno dello studio.');
+        }
+
+        $nuovo = ! $user->can_use_client_signatures;
+        $user->forceFill(['can_use_client_signatures' => $nuovo])->save();
+
+        $audit->log(AuditAction::SignaturePermissionChanged, $user, ['granted' => $nuovo], $request->user());
+
+        return back()->with('success', $nuovo
+            ? sprintf('%s ora può applicare timbri e firme dei clienti, con delega e conferma.', $user->name)
+            : sprintf('%s non può più applicare timbri e firme dei clienti.', $user->name));
+    }
+
     public function disableTwoFactor(
         Request $request,
         User $user,

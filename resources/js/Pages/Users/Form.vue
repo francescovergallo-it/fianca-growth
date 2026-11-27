@@ -4,7 +4,7 @@ import InputLabel from '@/Components/InputLabel.vue';
 import PrimaryButton from '@/Components/PrimaryButton.vue';
 import TextInput from '@/Components/TextInput.vue';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
-import { Head, Link, useForm } from '@inertiajs/vue3';
+import { Head, Link, router, useForm } from '@inertiajs/vue3';
 import { computed } from 'vue';
 
 const props = defineProps({
@@ -52,6 +52,10 @@ const submit = () => {
     }
     form.post(route('users.store'));
 };
+
+// Il permesso dedicato a timbri e firme: un atto a sé, registrato.
+const toggleSignatures = () =>
+    router.post(route('users.signature-permission', props.user.id), {}, { preserveScroll: true });
 </script>
 
 <template>
@@ -142,6 +146,28 @@ const submit = () => {
                         <Link :href="route('users.index')" class="text-sm text-gray-600 hover:underline">Annulla</Link>
                     </div>
                 </form>
+
+                <div
+                    v-if="mode === 'edit' && user && user.role !== 'client' && $page.props.auth?.can?.signatures_module"
+                    class="mt-6 rounded-lg bg-white p-6 shadow-sm"
+                >
+                    <h3 class="text-sm font-semibold text-gray-800">Timbri e firme dei clienti</h3>
+                    <p class="mt-1 text-sm text-gray-600">
+                        Permesso dedicato: chi lo ha può vedere e applicare timbro e firma grafica dei clienti
+                        a moduli della piattaforma, sempre con una delega in vigore e una conferma per ogni uso.
+                        Non viene dal ruolo, nemmeno per l'amministrazione.
+                    </p>
+                    <p class="mt-2 text-sm">
+                        Oggi: <strong>{{ user.can_use_client_signatures ? 'concesso' : 'non concesso' }}</strong>
+                    </p>
+                    <button
+                        type="button"
+                        class="mt-3 rounded-md border border-gray-300 px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-50"
+                        @click="toggleSignatures"
+                    >
+                        {{ user.can_use_client_signatures ? 'Togli il permesso' : 'Concedi il permesso' }}
+                    </button>
+                </div>
             </div>
         </div>
     </AuthenticatedLayout>

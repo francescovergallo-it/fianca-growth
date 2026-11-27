@@ -114,11 +114,14 @@ class InvestmentPlanExporter
     /**
      * Il PDF, come stringa binaria.
      */
-    public function pdf(InvestmentPlanVersion $version, ?User $actor = null): string
+    /**
+     * @param  array<string, mixed>|null  $clientMarks  timbro e firma già decifrati, SOLO da SignedModuleService
+     */
+    public function pdf(InvestmentPlanVersion $version, ?User $actor = null, ?array $clientMarks = null): string
     {
         $chroot = str_replace('\\', '/', (string) realpath(base_path('..')));
 
-        return Pdf::loadView('pdf.investment-plan', $this->payload($version, $actor))
+        return Pdf::loadView('pdf.investment-plan', $this->payload($version, $actor) + ['clientMarks' => $clientMarks])
             ->setPaper('a4', 'portrait')
             ->setOption('defaultFont', 'DejaVu Sans')
             ->setOption('isHtml5ParserEnabled', true)

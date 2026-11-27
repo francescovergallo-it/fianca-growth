@@ -7,7 +7,7 @@
  * sotto l'elenco di quello che c'è già.
  */
 import { computed, ref } from 'vue';
-import { Head, useForm } from '@inertiajs/vue3';
+import { Head, router, useForm } from '@inertiajs/vue3';
 import ClientLayout from '@/Layouts/ClientLayout.vue';
 import StatementRedactor from '@/Components/ClientArea/StatementRedactor.vue';
 
@@ -15,6 +15,8 @@ const props = defineProps({
     companyName: { type: String, default: null },
     documents: { type: Array, default: () => [] },
     documentTypes: { type: Array, default: () => [] },
+    // Timbro e firma: solo lo stato, mai l'immagine. null a modulo spento.
+    signatures: { type: Array, default: null },
 });
 
 const formatDate = (value) =>
@@ -59,6 +61,16 @@ const onRedacted = (file) => {
     form.file = file;
     redactedReady.value = true;
 };
+
+const signatureForm = useForm({ kind: 'timbro', file: null });
+const submitSignature = () =>
+    signatureForm.post(route('client-area.signatures.store'), {
+        preserveScroll: true,
+        forceFormData: true,
+        onSuccess: () => signatureForm.reset(),
+    });
+const revokeSignature = (id) =>
+    router.post(route('client-area.signatures.revoke', id), {}, { preserveScroll: true });
 
 const submit = () => {
     form.post(route('client-area.documents.store'), {
@@ -182,6 +194,39 @@ const submit = () => {
                         </button>
                     </div>
                 </form>
+            </section>
+
+            <!-- Timbro e firma per lo studio: si caricano, non si rivedono. -->
+            <section v-if="signatures" class="rounded-xl border border-gray-200 bg-white p-4 sm:p-5">
+                <h2 class="text-base font-semibold text-gray-900">Timbro e firma per lo studio</h2>
+                <p class="mt-1 text-sm text-gray-600">
+                    Lo studio li appone solo sui moduli che prepara per voi, con la vostra delega e
+                    registrando ogni uso. Dopo il caricamento non sono più visibili da qui: li conserviamo
+                    cifrati. Potete revocarli quando volete.
+                </p>
+                <ul v-if="signatures.length" class="mt-3 divide-y divide-gray-100 text-sm">
+                    <li v-for="s in signatures" :key="s.id" class="flex items-center justify-between py-2">
+                        <span>{{ s.kind_label }} · caricato il {{ formatDate(s.uploaded_at) }}</span>
+                        <button type="button" class="text-sm text-red-700 hover:underline" @click="revokeSignature(s.id)">
+                            Revoca
+                        </button>
+                    </li>
+                </ul>
+                <form class="mt-3 flex flex-wrap items-end gap-2" @submit.prevent="submitSignature">
+                    <select v-model="signatureForm.kind" class="rounded-lg border-gray-300 text-sm">
+                        <option value="timbro">Timbro</option>
+                        <option value="firma">Firma (immagine)</option>
+                    </select>
+                    <input type="file" accept="image/png,image/jpeg" class="text-sm" @input="signatureForm.file = $event.target.files[0]" />
+                    <button
+                        type="submit"
+                        :disabled="signatureForm.processing || !signatureForm.file"
+                        class="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
+                    >
+                        Carica
+                    </button>
+                </form>
+                <p v-if="signatureForm.errors.file" class="mt-1 text-sm text-red-600">{{ signatureForm.errors.file }}</p>
             </section>
 
             <!-- Da rifare o scaduti: in cima, perché sono le azioni. -->

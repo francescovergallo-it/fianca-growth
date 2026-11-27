@@ -97,6 +97,11 @@ const formatCurrency = (value) => {
                         Associa Progetto
                     </Link>
                     <Link :href="route('clients.edit', client.id)" class="text-sm text-blue-600 hover:underline">Modifica</Link>
+                    <Link
+                        v-if="$page.props.auth?.can?.signatures_module"
+                        :href="route('clients.signatures.index', client.id)"
+                        class="text-sm text-blue-600 hover:underline"
+                    >Deleghe, timbri e firme</Link>
                     <DangerButton @click="remove">Elimina</DangerButton>
                 </div>
             </div>

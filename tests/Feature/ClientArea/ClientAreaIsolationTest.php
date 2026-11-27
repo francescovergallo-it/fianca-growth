@@ -23,6 +23,7 @@ use App\Models\GrantExpenseCategory;
 use App\Models\GrantOpportunity;
 use App\Models\GrantProgram;
 use App\Models\InvestmentPlanVersion;
+use App\Models\SignatureAsset;
 use App\Models\User;
 use App\Services\Alerts\AlertEngine;
 use App\Services\Documents\ClientDocumentService;
@@ -509,6 +510,8 @@ class ClientAreaIsolationTest extends TestCase
             'description' => 'SENTINELLA-ACQUISTO-ALTRUI',
         ], $this->admin);
 
+        config(['fianca.signature_module_enabled' => true]);
+
         // Parametro della rotta => id di una risorsa dell'ALTRA azienda.
         $altrui = [
             'application' => $otherGranted->id,
@@ -517,6 +520,23 @@ class ClientAreaIsolationTest extends TestCase
             'notification' => $otherNotification->id,
             'thread' => $otherThread->id,
             'procurement' => $otherProcurement->id,
+
+            /*
+             * Un timbro dell'altra azienda (§10). Il modulo si accende qui
+             * sotto: a modulo spento il 404 arriverebbe comunque, e il
+             * guardiano non verificherebbe il filtro per azienda.
+             */
+            'asset' => SignatureAsset::query()->create([
+                'tenant_id' => 'default',
+                'client_id' => $this->other->id,
+                'kind' => 'timbro',
+                'disk' => 'local',
+                'path' => 'private/signatures/altro.enc',
+                'mime_type' => 'image/png',
+                'size_bytes' => 10,
+                'plain_sha256' => str_repeat('0', 64),
+                'uploaded_via' => 'cliente',
+            ])->id,
 
             // Una riga di fattura dell'altra azienda: «a quale voce corrisponde?» (§5.3).
             'line' => ExpenseLine::query()->create([

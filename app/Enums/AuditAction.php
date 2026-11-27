@@ -99,6 +99,13 @@ enum AuditAction: string
     case TelegramLinkRevoked = 'telegram.link_revoked';
     case TelegramUnknownChat = 'telegram.unknown_chat';
 
+    // Timbro e firma grafica del cliente (§10, usi autorizzati il 27/11/2026).
+    case SignatureAssetStored = 'signature.asset_stored';
+    case SignatureAssetViewed = 'signature.asset_viewed';
+    case SignatureAssetRevoked = 'signature.asset_revoked';
+    case SignatureApplied = 'signature.applied';
+    case SignaturePermissionChanged = 'signature.permission_changed';
+
     public function label(): string
     {
         return match ($this) {
@@ -146,6 +153,11 @@ enum AuditAction: string
             self::TelegramLinkConfirmed => 'Canale Telegram collegato',
             self::TelegramLinkRevoked => 'Canale Telegram revocato',
             self::TelegramUnknownChat => 'Messaggio da una chat Telegram non collegata',
+            self::SignatureAssetStored => 'Timbro o firma del cliente caricati',
+            self::SignatureAssetViewed => 'Timbro o firma del cliente visualizzati',
+            self::SignatureAssetRevoked => 'Timbro o firma del cliente revocati',
+            self::SignatureApplied => 'Timbro o firma applicati a un modulo',
+            self::SignaturePermissionChanged => 'Permesso di uso di timbri e firme cambiato',
         };
     }
 
@@ -194,6 +206,8 @@ enum AuditAction: string
             self::ClientImportedFromNotion => 'Integrazioni',
             self::TelegramLinkCodeIssued, self::TelegramLinkConfirmed,
             self::TelegramLinkRevoked, self::TelegramUnknownChat => 'Accessi',
+            self::SignatureAssetStored, self::SignatureAssetViewed, self::SignatureAssetRevoked,
+            self::SignatureApplied, self::SignaturePermissionChanged => 'Timbri e firme',
         };
     }
 

@@ -208,18 +208,19 @@ neri si possono selezionare e copiare (vedi `RedactionGuard`).
 **[CHIEDERE]** se la verifica degli estratti conto debba essere un permesso a
 sé, più stretto della visibilità sulla pratica.
 
-### `signature.use` — non esiste, e non deve
+### `signature.use` — il permesso dedicato (dal 27/11/2026)
 
-Il modulo deleghe/firme è **bloccato fino al parere legale** (§10 del brief).
-Non esiste nessuna tabella per immagini di firma o timbro, quindi non esiste
-nemmeno un permesso per usarle: un permesso senza la funzione sarebbe un
-invito a implementarla.
+Dopo il parere legale il committente ha autorizzato due usi di timbro e firma
+grafica del cliente: conservarli e apporli a moduli generati dalla piattaforma.
+Il permesso è un flag sull'utente (`can_use_client_signatures`), concesso
+dall'amministrazione dalla scheda dell'utente con un atto a sé, registrato
+nell'audit, e solo a personale interno. `Gate::before` lo **esclude**: nemmeno
+l'admin lo ha per ruolo. Senza il permesso si vede che timbro e firma ci sono,
+non com'è fatta l'immagine, e non si applicano.
 
-Le regole già decise per quel giorno — permesso dedicato e non tutti gli
-editor, cifratura a riposo, mai all'AI, nessuna applicazione automatica,
-nessuna credenziale di firma conservata — stanno scritte in
-`docs/RENDICONTAZIONE.md` e nella migrazione del registro, perché non vengano
-riscoperte da zero.
+Oltre al permesso, ogni uso pretende una delega in vigore che lo autorizzi
+esplicitamente e nomini l'operatore, e la sua conferma. Vedi
+`docs/RENDICONTAZIONE.md`.
 
 ## Aggiungere una rotta su una commessa
 

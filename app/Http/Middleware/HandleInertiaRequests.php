@@ -65,6 +65,8 @@ class HandleInertiaRequests extends Middleware
                     'is_viewer' => (bool) $user?->isViewer(),
                     'is_client' => (bool) $user?->isClientUser(),
                     'export_bulk' => (bool) $user?->canWrite(),
+                    // La pagina «Deleghe, timbri e firme» esiste solo a modulo acceso.
+                    'signatures_module' => (bool) config('fianca.signature_module_enabled') && (bool) $user?->isStaff(),
                 ],
             ],
             'flash' => [

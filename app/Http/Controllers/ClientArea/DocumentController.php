@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\ClientDocument;
 use App\Models\DocumentType;
 use App\Models\GrantApplicationDocument;
+use App\Models\SignatureAsset;
 use App\Services\Documents\ClientDocumentService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -52,6 +53,8 @@ class DocumentController extends Controller
 
         $documents = ClientDocument::query()
             ->where('client_id', $clientId)
+            // I moduli con timbro e firma restano allo studio: dentro c'è l'immagine.
+            ->where('source', '!=', ClientDocument::SOURCE_SIGNED_MODULE)
             ->current()
             ->with('documentType')
             ->orderBy('document_type_id')
@@ -76,7 +79,27 @@ class DocumentController extends Controller
             ->values()
             ->all();
 
+        /*
+         * Timbro e firma: SOLO lo stato, mai l'immagine né un indirizzo.
+         * Nessuna chiave porta il file: il payload non può mostrarlo.
+         */
+        $timbriFirme = (bool) config('fianca.signature_module_enabled', false)
+            ? SignatureAsset::query()
+                ->where('client_id', $clientId)
+                ->whereNull('revoked_at')
+                ->get()
+                ->map(fn (SignatureAsset $a): array => [
+                    'id' => $a->id,
+                    'kind' => $a->kind,
+                    'kind_label' => $a->kindLabel(),
+                    'uploaded_at' => $a->created_at?->toDateString(),
+                ])
+                ->values()
+                ->all()
+            : null;
+
         return Inertia::render('ClientArea/Documents', [
+            'signatures' => $timbriFirme,
             'companyName' => $user->client->company_name ?? null,
             'documents' => $documents,
             /*
@@ -163,6 +186,8 @@ class DocumentController extends Controller
         $model = ClientDocument::query()
             ->where('client_id', $user->client_id)
             ->whereKey($document)
+            // Un modulo con timbro e firma non si scarica dall'Area Cliente: «non esiste».
+            ->where('source', '!=', ClientDocument::SOURCE_SIGNED_MODULE)
             ->firstOrFail();
 
         $this->documents->recordDownload($model, $user);

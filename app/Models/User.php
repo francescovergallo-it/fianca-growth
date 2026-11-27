@@ -103,6 +103,7 @@ class User extends Authenticatable
     protected function casts(): array
     {
         return [
+            'can_use_client_signatures' => 'boolean',
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
             'role' => UserRole::class,

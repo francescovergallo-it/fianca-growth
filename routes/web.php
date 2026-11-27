@@ -15,10 +15,12 @@ use App\Http\Controllers\ClientArea\OpportunityController as ClientAreaOpportuni
 use App\Http\Controllers\ClientArea\PrivacyController as ClientAreaPrivacyController;
 use App\Http\Controllers\ClientArea\ReportingController as ClientAreaReportingController;
 use App\Http\Controllers\ClientArea\RequestController as ClientAreaRequestController;
+use App\Http\Controllers\ClientArea\SignatureController as ClientAreaSignatureController;
 use App\Http\Controllers\ClientArea\ThreadController as ClientAreaThreadController;
 use App\Http\Controllers\ClientAreaTextController;
 use App\Http\Controllers\ClientController;
 use App\Http\Controllers\ClientDocumentController;
+use App\Http\Controllers\ClientSignatureController;
 use App\Http\Controllers\ClientStructureController;
 use App\Http\Controllers\CollectionController;
 use App\Http\Controllers\CompanyProfileController;
@@ -229,6 +231,13 @@ Route::middleware('auth')->group(function () {
             Route::get('/documenti/{document}/scarica', [ClientAreaDocumentController::class, 'download'])
                 ->whereNumber('document')
                 ->name('documents.download');
+
+            // Timbro e firma: si caricano e si revocano, non si rivedono.
+            Route::post('/timbro-firma', [ClientAreaSignatureController::class, 'store'])
+                ->name('signatures.store');
+            Route::post('/timbro-firma/{asset}/revoca', [ClientAreaSignatureController::class, 'revoke'])
+                ->whereNumber('asset')
+                ->name('signatures.revoke');
 
             Route::post('/opportunita/{opportunity}/decisione', [ClientAreaOpportunityController::class, 'decide'])
                 ->whereNumber('opportunity')
@@ -527,6 +536,10 @@ Route::middleware('auth')->group(function () {
         Route::delete('users/{user}/due-fattori', [UserController::class, 'disableTwoFactor'])
             ->name('users.two-factor.destroy');
 
+        // Il permesso dedicato all'uso di timbri e firme dei clienti: un atto a se', registrato.
+        Route::post('users/{user}/permesso-firme', [UserController::class, 'toggleSignaturePermission'])
+            ->name('users.signature-permission');
+
         /*
         | Revoca del canale Telegram di un utente.
         |
@@ -820,6 +833,36 @@ Route::middleware('auth')->group(function () {
     | dall'Area Cliente (fase 4), che chiamera' lo stesso service.
     | ClientDocumentPolicy e' gia' scritta per riconoscere l'utente cliente.
     */
+    /*
+    |----------------------------------------------------------------------
+    | Deleghe, timbri e firme (§10, usi autorizzati il 27/11/2026)
+    |----------------------------------------------------------------------
+    | Tutto 404 a interruttore spento. L'uso di timbro e firma pretende il
+    | permesso dedicato `signature.use`, una delega in vigore e la conferma.
+    | Fuori da scopeBindings(): deleghe e archivio si controllano a mano.
+    */
+    Route::middleware('resource.access')->group(function () {
+        Route::middleware('role:staff')->group(function () {
+            Route::get('/clients/{client}/deleghe-firme', [ClientSignatureController::class, 'index'])
+                ->name('clients.signatures.index');
+            Route::get('/clients/{client}/deleghe-firme/archivio/{signatureAsset}/anteprima', [ClientSignatureController::class, 'preview'])
+                ->name('clients.signatures.preview');
+        });
+
+        Route::middleware('role:write')->group(function () {
+            Route::post('/clients/{client}/deleghe-firme/deleghe', [ClientSignatureController::class, 'storeDelegation'])
+                ->name('clients.signatures.delegations.store');
+            Route::post('/clients/{client}/deleghe-firme/deleghe/{delegation}/revoca', [ClientSignatureController::class, 'revokeDelegation'])
+                ->name('clients.signatures.delegations.revoke');
+            Route::post('/clients/{client}/deleghe-firme/archivio', [ClientSignatureController::class, 'storeAsset'])
+                ->name('clients.signatures.assets.store');
+            Route::post('/clients/{client}/deleghe-firme/archivio/{signatureAsset}/revoca', [ClientSignatureController::class, 'revokeAsset'])
+                ->name('clients.signatures.assets.revoke');
+            Route::post('/clients/{client}/deleghe-firme/applica', [ClientSignatureController::class, 'apply'])
+                ->name('clients.signatures.apply');
+        });
+    });
+
     Route::middleware('resource.access')->scopeBindings()->group(function () {
         Route::middleware('role:staff')->group(function () {
             Route::get('/clients/{client}/documenti', [ClientDocumentController::class, 'index'])

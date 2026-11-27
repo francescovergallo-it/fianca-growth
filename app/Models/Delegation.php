@@ -57,6 +57,9 @@ class Delegation extends Model
         'agent_name',
         'scope',
         'limits',
+
+        // La delega autorizza l'uso di timbro e firma solo se lo dice: non si deduce dal testo.
+        'covers_signature_use',
         'valid_from',
         'valid_to',
         'signed_document_id',
@@ -72,6 +75,7 @@ class Delegation extends Model
             'valid_from' => 'date',
             'valid_to' => 'date',
             'revoked_at' => 'date',
+            'covers_signature_use' => 'boolean',
         ];
     }
 

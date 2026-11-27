@@ -81,6 +81,15 @@ class ClientDocument extends Model
      */
     public const SOURCE_SUPPLIER_LINK = 'supplier_link';
 
+    /*
+     * Un modulo generato dalla piattaforma con timbro e firma del cliente.
+     *
+     * Resta FUORI dall'archivio dell'impresa: dentro c'è l'immagine del
+     * timbro, e da un PDF un'immagine si estrae. Dopo il caricamento il
+     * cliente non deve poter rivedere né scaricare i suoi dati di firma.
+     */
+    public const SOURCE_SIGNED_MODULE = 'signed_module';
+
     public const SCAN_NOT_RUN = 'non_eseguita';
 
     public const SCAN_CLEAN = 'pulito';

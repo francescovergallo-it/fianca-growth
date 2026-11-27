@@ -146,7 +146,22 @@ class AppServiceProvider extends ServiceProvider
          * per una. Metterlo qui gli darebbe anche la gestione utenti, che non
          * è il suo ruolo, e gliela darebbe in silenzio.
          */
+        Gate::define('signature.use', fn (User $user): bool => $user->isStaff()
+            && (bool) $user->can_use_client_signatures
+            && (bool) config('fianca.signature_module_enabled'));
+
         Gate::before(function (User $user, string $ability, array $arguments = []): ?bool {
+            /*
+             * L'uso di timbro e firma del cliente non passa da qui.
+             *
+             * Il parere legale chiede un permesso DEDICATO: nemmeno l'admin lo
+             * ha per il solo fatto di essere admin. Può darselo, ma è un atto
+             * esplicito e registrato, non un effetto collaterale del ruolo.
+             */
+            if ($ability === 'signature.use') {
+                return null;
+            }
+
             if (! $user->canAdminister()) {
                 return null;
             }

@@ -231,10 +231,13 @@ return [
     | suggerisce che la piattaforma gestisca le firme, e qualcuno ci caricherebbe
     | un timbro aspettandosi che serva a qualcosa.
     |
-    | NON va acceso per abilitare l'uso di firme: quell'uso non esiste, e
-    | quando esistera' avra' le sue regole - permesso dedicato, cifratura a
-    | riposo, nessuna applicazione automatica, nessuna credenziale di firma
-    | conservata. Vedi la migrazione del registro e docs/RENDICONTAZIONE.md.
+    | Dal 27/11/2026 il parere legale è arrivato e il committente ha
+    | autorizzato DUE usi: conservare timbro e firma grafica del cliente
+    | (cifrati) e apporli a moduli generati dalla piattaforma, con permesso
+    | dedicato `signature.use`, delega in vigore che lo preveda, conferma
+    | esplicita e registro di ogni uso. Acceso, l'interruttore attiva solo
+    | questi due usi. La firma digitale resta fuori: nessuna credenziale.
+    | Vedi docs/RENDICONTAZIONE.md, «Firme e timbri: gli usi autorizzati».
     */
     'signature_module_enabled' => (bool) env('FIANCA_SIGNATURE_MODULE_ENABLED', false),
 

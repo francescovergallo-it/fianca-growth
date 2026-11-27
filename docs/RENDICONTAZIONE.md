@@ -734,7 +734,55 @@ minime elencate nella riunione.
 
 ---
 
-# Deleghe, firme e timbri — MODULO BLOCCATO
+# Firme e timbri: gli usi autorizzati (27/11/2026)
+
+**Il 27/11/2026 il committente ha confermato per iscritto, in sessione, che il
+parere legale è arrivato e autorizza due usi:**
+
+1. **conservare** in piattaforma timbro e firma grafica del cliente;
+2. **apporli a moduli generati dalla piattaforma**, da parte di un operatore con
+   un permesso dedicato, con conferma esplicita e registro di ogni uso, in base
+   a una delega in vigore.
+
+Restano **esclusi**, e il codice li rifiuta: la firma digitale (nessuna colonna
+per PIN, OTP, password o credenziali, e un test lo verifica), l'applicazione
+automatica o in blocco, l'uso su documenti non generati dalla piattaforma.
+
+## Come è fatto
+
+- **Conservazione.** Immagine PNG o JPEG (tipo reale, max 2 MB), scritta sul
+  disco **cifrata** con la chiave dell'applicazione; in tabella solo il percorso
+  del file cifrato e l'impronta dell'originale, mai l'immagine. Un tipo ha un
+  solo esemplare attivo: il nuovo revoca il vecchio, che resta per gli usi
+  passati. Nessun indirizzo pubblico: l'immagine esce solo decifrata in memoria,
+  e ogni lettura si registra.
+- **Il cliente non la rivede.** Dall'Area Cliente la carica e la revoca; vede
+  «caricato il…», non l'immagine. Il modulo firmato **non compare** nel suo
+  archivio e non si scarica da lì: dentro c'è l'immagine, e da un PDF si estrae.
+- **Il permesso dedicato** `signature.use`: un flag sull'utente, dato
+  dall'amministrazione con un atto a sé registrato, solo a personale interno.
+  `Gate::before` lo esclude: **nemmeno l'admin lo ha per ruolo**.
+- **La delega.** Deve essere dell'impresa, in vigore (non revocata, con l'atto
+  firmato, dentro le date), dire **esplicitamente** che autorizza timbro e firma
+  (`covers_signature_use`: non si deduce dal testo) e nominare proprio
+  l'operatore che applica.
+- **L'applicazione.** Dalla pagina «Deleghe, timbri e firme» dell'azienda:
+  pratica, modulo (oggi il piano degli investimenti su carta intestata), delega,
+  timbro e/o firma, conferma. Il modulo riporta chi ha apposto, quando e in base
+  a quale delega. Ogni uso è una riga di `signature_usages`, che non si cancella.
+- **Mai all'AI**: l'archivio non è un documento dell'impresa, e nessun percorso
+  verso il modello lo legge.
+
+**Il registro delle deleghe** ha ora la sua pagina (fino a oggi esisteva solo il
+modello).
+
+---
+
+# Deleghe, firme e timbri — la fase 9 (storico)
+
+> Quello che segue descrive la fase 9, quando il modulo era bloccato. Resta per
+> spiegare le scelte; dal 27/11/2026 vale la sezione qui sopra.
+
 
 > Nona fase del brief (§10). Il brief la dichiara **bloccata fino al parere
 > legale**, e questa fase costruisce **solo** le tre cose che autorizza.

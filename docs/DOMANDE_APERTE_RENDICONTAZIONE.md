@@ -67,15 +67,13 @@ calcola sull'imponibile in proporzione al bonifico?
 contava come pagati **anche i bonifici non verificati e quelli respinti**. Ora
 conta solo il verificato, come il saldo della fattura (fase 5).
 
-### A6. Il parere legale su firme e timbri
+### A6. Il parere legale su firme e timbri — RISOLTA il 27/11/2026
 
-Il modulo è **bloccato**. Non esiste nessuna tabella per immagini di firma o
-timbro, e c'è un test che lo verifica: se qualcuno ne aggiungesse una, quel test
-fallirebbe.
-
-Serve la conferma **per iscritto** che il parere è arrivato e **quali usi
-autorizza**. E per il legale: *l'impresa deve poter vedere almeno il registro
-degli utilizzi, anche se non vede più l'immagine?*
+Il committente ha confermato che il parere è arrivato e autorizza: conservare
+timbro e firma grafica, e apporli a moduli generati dalla piattaforma. È
+implementato in questi limiti. Resta aperta la domanda per il legale: *l'impresa
+deve poter vedere almeno il registro degli utilizzi?* Oggi lo vede solo lo
+studio.
 
 ## B. Da leggere negli Avvisi — dato per bando
 

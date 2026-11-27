@@ -119,45 +119,71 @@ class DelegationAndSignatureTest extends TestCase
     }
 
     // ------------------------------------------------------------------
-    // Il modulo resta bloccato
+    // I confini del modulo (usi autorizzati il 27/11/2026)
     // ------------------------------------------------------------------
 
-    public function test_l_interruttore_del_modulo_firme_e_spento(): void
+    public function test_l_interruttore_del_modulo_e_spento_di_default(): void
     {
         /*
-         * Una pagina «Deleghe e mandati» visibile suggerisce che la
-         * piattaforma gestisca le firme, e qualcuno ci caricherebbe un timbro
-         * aspettandosi che serva a qualcosa. Il parere legale arriverebbe su
-         * una funzione già in uso.
+         * Il parere legale ha autorizzato due usi, ma il modulo si accende
+         * per installazione, non da solo: una pagina «Deleghe e firme»
+         * visibile dove nessuno l'ha attivata farebbe caricare timbri a chi
+         * non sa che cosa ne farà lo studio.
          */
         $this->assertFalse((bool) config('fianca.signature_module_enabled'));
     }
 
-    public function test_non_esiste_nessuna_tabella_per_firme_o_timbri(): void
+    public function test_nessuna_colonna_per_credenziali_di_firma(): void
     {
         /*
-         * L'elenco delle tabelle dallo schema, non da `sqlite_master`.
-         *
-         * Fino al 27/11/2026 questi due test interrogavano `sqlite_master`, che
-         * esiste solo su SQLite: su MariaDB, il database di produzione, non
-         * verificavano niente. Un test che tiene fermo un blocco deve
-         * valere proprio dove il blocco conta.
+         * Prima della fase autorizzata, qui c'era il test che impediva
+         * QUALSIASI tabella per firme o timbri. Ora le tabelle ci sono, per i
+         * due usi autorizzati, e il guardiano diventa quello dei confini: la
+         * firma digitale resta fuori, quindi nessuna colonna può contenere
+         * PIN, OTP, password o credenziali. Se un giorno qualcuno ne
+         * aggiungesse una, questo test fallirebbe prima del codice.
          */
-        $tabelle = collect(Schema::getTableListing(schemaQualified: false))
-            ->map(fn ($n): string => (string) $n);
+        $vietate = ['pin', 'otp', 'password', 'credential', 'secret', 'token', 'private_key', 'certificate'];
 
+        foreach (['signature_assets', 'signature_usages', 'delegations'] as $tabella) {
+            $this->assertTrue(Schema::hasTable($tabella), "Manca la tabella «{$tabella}».");
+
+            foreach (Schema::getColumnListing($tabella) as $colonna) {
+                foreach ($vietate as $parola) {
+                    $this->assertStringNotContainsString(
+                        $parola,
+                        mb_strtolower($colonna),
+                        "«{$tabella}.{$colonna}»: la piattaforma non conserva credenziali di firma."
+                    );
+                }
+            }
+        }
+    }
+
+    public function test_l_immagine_non_sta_mai_in_tabella(): void
+    {
         /*
-         * È il test che tiene fermo il blocco. Se un giorno qualcuno
-         * aggiungesse una tabella per le immagini di firma, questo test
-         * fallirebbe — e la discussione si riaprirebbe prima del codice,
-         * invece che dopo.
+         * La riga dell'archivio ha il percorso del file CIFRATO e l'impronta,
+         * mai l'immagine: una colonna «content» o «image» la porterebbe in
+         * chiaro in ogni copia del database.
          */
-        foreach (['signatures', 'stamps', 'client_signatures', 'signature_images'] as $vietata) {
-            $this->assertFalse(
-                $tabelle->contains($vietata),
-                "La tabella «{$vietata}» non deve esistere: il modulo firme è bloccato "
-                .'fino al parere legale.'
-            );
+        $colonne = Schema::getColumnListing('signature_assets');
+
+        foreach (['content', 'image', 'data', 'blob', 'base64'] as $parola) {
+            foreach ($colonne as $colonna) {
+                $this->assertStringNotContainsString($parola, mb_strtolower($colonna));
+            }
+        }
+
+        $this->assertContains('plain_sha256', $colonne);
+    }
+
+    public function test_le_vecchie_tabelle_vietate_non_esistono(): void
+    {
+        $tabelle = collect(Schema::getTableListing(schemaQualified: false))->map(fn ($n): string => (string) $n);
+
+        foreach (['signatures', 'stamps', 'client_signatures', 'signature_images', 'signature_credentials'] as $vietata) {
+            $this->assertFalse($tabelle->contains($vietata), "La tabella «{$vietata}» non deve esistere.");
         }
     }
 
