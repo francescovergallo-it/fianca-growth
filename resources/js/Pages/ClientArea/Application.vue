@@ -7,7 +7,7 @@
  * quella che serve.
  */
 import { computed, ref } from 'vue';
-import { Head, Link, useForm } from '@inertiajs/vue3';
+import { Head, Link, router, useForm } from '@inertiajs/vue3';
 import ClientLayout from '@/Layouts/ClientLayout.vue';
 import RequestForm from '@/Components/ClientArea/RequestForm.vue';
 import ReportingPanel from '@/Components/ClientArea/ReportingPanel.vue';
@@ -22,6 +22,8 @@ const props = defineProps({
     nextStep: { type: String, default: null },
     // La rendicontazione, solo da pratica ammessa.
     reporting: { type: Object, default: null },
+    // La classificazione dell'impresa (§5.3): null quando l'interruttore è spento.
+    classification: { type: Object, default: null },
 });
 
 const formatMoney = (value) =>
@@ -76,7 +78,49 @@ const submitDocument = () => {
 
 // Caricamento delle fatture: più file in una volta, perché è così che
 // arrivano dal commercialista.
-const invoiceForm = useForm({ files: [], note: '' });
+const invoiceForm = useForm({
+    files: [],
+    note: '',
+    investment_plan_item_id: '',
+    expense_taxonomy_subcategory_id: '',
+});
+
+// --- Classificazione da parte dell'impresa (facoltativa) ---
+const taxonomyQuery = ref('');
+const taxonomyResults = ref([]);
+const taxonomyChosen = ref(null);
+let taxonomyTimer = null;
+const searchTaxonomy = () => {
+    clearTimeout(taxonomyTimer);
+    if (taxonomyQuery.value.trim().length < 2) {
+        taxonomyResults.value = [];
+        return;
+    }
+    taxonomyTimer = setTimeout(async () => {
+        const { data } = await window.axios.get(route('client-area.classification.search'), {
+            params: { q: taxonomyQuery.value },
+        });
+        taxonomyResults.value = data;
+    }, 250);
+};
+const chooseTaxonomy = (r) => {
+    taxonomyChosen.value = r;
+    invoiceForm.expense_taxonomy_subcategory_id = r.id;
+    taxonomyResults.value = [];
+    taxonomyQuery.value = '';
+};
+const clearTaxonomy = () => {
+    taxonomyChosen.value = null;
+    invoiceForm.expense_taxonomy_subcategory_id = '';
+};
+
+const answers = ref({});
+const answerLine = (lineId) =>
+    router.post(
+        route('client-area.applications.lines.answer', [props.application.id, lineId]),
+        { investment_plan_item_id: answers.value[lineId] },
+        { preserveScroll: true },
+    );
 
 const onInvoiceFiles = (event) => {
     invoiceForm.files = Array.from(event.target.files ?? []);
@@ -88,7 +132,10 @@ const submitInvoices = () => {
         {
             preserveScroll: true,
             forceFormData: true,
-            onSuccess: () => invoiceForm.reset(),
+            onSuccess: () => {
+                invoiceForm.reset();
+                clearTaxonomy();
+            },
         }
     );
 };
@@ -340,6 +387,49 @@ const submitInvoices = () => {
                         {{ invoiceForm.errors.files }}
                     </p>
 
+                    <!-- Facoltativo: che cosa avete comprato. Lo studio controlla e conferma. -->
+                    <div v-if="classification" class="space-y-2 rounded-lg bg-gray-50 p-3">
+                        <p class="text-sm font-medium text-gray-700">
+                            Ci dite a che cosa si riferiscono? (facoltativo)
+                        </p>
+                        <select
+                            v-if="classification.plan.length"
+                            v-model="invoiceForm.investment_plan_item_id"
+                            class="block w-full rounded-lg border-gray-300 text-sm"
+                        >
+                            <option value="">— una voce del vostro piano —</option>
+                            <option v-for="v in classification.plan" :key="v.id" :value="v.id">
+                                {{ v.description }}
+                            </option>
+                        </select>
+                        <div>
+                            <p v-if="taxonomyChosen" class="text-sm text-gray-700">
+                                Tipo di bene o servizio: <strong>{{ taxonomyChosen.name }}</strong>
+                                <span class="text-xs text-gray-500">({{ taxonomyChosen.category }})</span>
+                                <button type="button" class="ml-2 text-xs text-indigo-700 underline" @click="clearTaxonomy">cambia</button>
+                            </p>
+                            <template v-else>
+                                <input
+                                    v-model="taxonomyQuery"
+                                    type="search"
+                                    placeholder="…oppure cercate il tipo di bene (es. computer, scaffale)"
+                                    class="block w-full rounded-lg border-gray-300 text-sm"
+                                    @input="searchTaxonomy"
+                                />
+                                <ul v-if="taxonomyResults.length" class="mt-1 divide-y divide-gray-100 rounded-lg border border-gray-200 bg-white text-sm">
+                                    <li v-for="r in taxonomyResults" :key="r.id">
+                                        <button type="button" class="w-full px-3 py-2 text-left hover:bg-gray-50" @click="chooseTaxonomy(r)">
+                                            {{ r.name }} <span class="text-xs text-gray-500">· {{ r.category }}</span>
+                                        </button>
+                                    </li>
+                                </ul>
+                            </template>
+                        </div>
+                        <p class="text-xs text-gray-500">
+                            Se non lo sapete, lasciate vuoto: lo abbiniamo noi.
+                        </p>
+                    </div>
+
                     <button
                         type="submit"
                         :disabled="invoiceForm.processing || invoiceForm.files.length === 0"
@@ -378,6 +468,44 @@ const submitInvoices = () => {
                         <p v-if="!expense.is_fully_paid" class="mt-1 text-xs text-amber-700">
                             Manca la prova del pagamento.
                         </p>
+                    </li>
+                </ul>
+            </section>
+
+            <!-- Le domande semplici: righe di fattura che nessuno ha saputo abbinare -->
+            <section
+                v-if="classification && classification.questions.length && classification.plan.length"
+                class="rounded-xl border border-indigo-200 bg-indigo-50 p-4 sm:p-5"
+            >
+                <h2 class="text-base font-semibold text-indigo-900">Ci aiutate ad abbinare?</h2>
+                <p class="mt-1 text-sm text-indigo-900">
+                    Per queste righe non sappiamo a quale voce del vostro piano corrispondono.
+                    Se lo sapete, ditecelo: lo controlliamo noi prima che valga.
+                </p>
+                <ul class="mt-3 space-y-2 text-sm">
+                    <li v-for="q in classification.questions" :key="q.line_id" class="rounded-lg bg-white p-3">
+                        <p class="text-gray-900">
+                            {{ q.description || 'Riga senza descrizione' }}
+                            <span class="text-xs text-gray-500">
+                                · fattura {{ q.invoice_number || '—' }} · {{ formatMoney(q.total) }}
+                            </span>
+                        </p>
+                        <div class="mt-2 flex flex-wrap gap-2">
+                            <select v-model="answers[q.line_id]" class="rounded-lg border-gray-300 text-sm">
+                                <option :value="undefined">— a quale voce corrisponde —</option>
+                                <option v-for="v in classification.plan" :key="v.id" :value="v.id">
+                                    {{ v.description }}
+                                </option>
+                            </select>
+                            <button
+                                type="button"
+                                :disabled="!answers[q.line_id]"
+                                class="rounded-lg bg-indigo-600 px-3 py-1.5 text-sm font-medium text-white disabled:opacity-50"
+                                @click="answerLine(q.line_id)"
+                            >
+                                Invia
+                            </button>
+                        </div>
                     </li>
                 </ul>
             </section>

@@ -5,10 +5,17 @@ namespace App\Http\Controllers\ClientArea;
 use App\Enums\ExpenseStatus;
 use App\Http\Controllers\Controller;
 use App\Models\Expense;
+use App\Models\ExpenseLine;
+use App\Models\ExpenseTaxonomySubcategory;
 use App\Models\GrantApplication;
+use App\Models\InvestmentPlanItem;
 use App\Models\User;
+use App\Services\ClientArea\ClientClassificationService;
 use App\Services\Grants\ExpenseService;
+use App\Services\Grants\ExpenseTaxonomyService;
 use App\Services\Grants\FatturaPaExpenseImporter;
+use App\Services\Grants\InvoiceImporter;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
@@ -33,7 +40,68 @@ class ExpenseController extends Controller
     public function __construct(
         private readonly FatturaPaExpenseImporter $importer,
         private readonly ExpenseService $expenses,
+        private readonly InvoiceImporter $invoices,
+        private readonly ClientClassificationService $classification,
     ) {}
+
+    /**
+     * La risposta dell'impresa: a quale voce del piano corrisponde una riga.
+     */
+    public function answerLine(Request $request, int $application, int $line): RedirectResponse
+    {
+        $user = $request->user();
+
+        $model = GrantApplication::query()
+            ->where('client_id', $user->client_id)
+            ->whereKey($application)
+            ->firstOrFail();
+
+        // Solo righe delle fatture di questa pratica: una riga altrui non esiste.
+        $riga = ExpenseLine::query()
+            ->whereKey($line)
+            ->whereHas('expense', fn ($q) => $q->where('grant_application_id', $model->id))
+            ->firstOrFail();
+
+        $dati = $request->validate([
+            'investment_plan_item_id' => ['required', 'integer'],
+        ], [
+            'investment_plan_item_id.required' => 'Scegliete la voce del piano a cui corrisponde.',
+        ]);
+
+        $voce = InvestmentPlanItem::query()->with('version')->find($dati['investment_plan_item_id']);
+
+        if ($voce === null) {
+            return back()->with('error', 'Voce del piano non trovata.');
+        }
+
+        try {
+            $this->classification->answer($riga, $voce, $user);
+        } catch (RuntimeException $e) {
+            return back()->with('error', $e->getMessage());
+        }
+
+        return back()->with('success', 'Grazie: lo studio controlla e conferma.');
+    }
+
+    /**
+     * La ricerca nella tassonomia, per chi carica.
+     *
+     * Solo nome e categoria: le note di ammissibilità e lo stato di
+     * validazione sono lavoro dello studio, e mostrarli all'impresa la farebbe
+     * decidere da sé che cosa è ammissibile.
+     */
+    public function searchTaxonomy(Request $request, ExpenseTaxonomyService $taxonomy): JsonResponse
+    {
+        abort_unless($this->classification->enabled(), 404);
+
+        $testo = (string) $request->query('q', '');
+
+        return response()->json(array_map(fn (array $r): array => [
+            'id' => $r['subcategory_id'],
+            'name' => $r['name'],
+            'category' => $r['category'],
+        ], $taxonomy->search($testo, 10)));
+    }
 
     public function store(Request $request, int $application): RedirectResponse
     {
@@ -50,9 +118,28 @@ class ExpenseController extends Controller
             'files' => ['required', 'array', 'max:20'],
             'files.*' => ['required', 'file', 'max:'.$maxKb],
             'note' => ['nullable', 'string', 'max:1000'],
+
+            // La classificazione dell'impresa (§5.3): facoltativa, e solo a interruttore acceso.
+            'investment_plan_item_id' => ['nullable', 'integer'],
+            'expense_taxonomy_subcategory_id' => ['nullable', 'integer'],
         ], [
             'files.max' => 'Si possono caricare al massimo 20 fatture per volta.',
         ]);
+
+        $classifica = $this->classification->enabled();
+
+        $voce = $classifica && filled($validated['investment_plan_item_id'] ?? null)
+            ? InvestmentPlanItem::query()->with('version')->find($validated['investment_plan_item_id'])
+            : null;
+
+        // Una voce di un'altra pratica non si accetta: «non esiste».
+        if ($voce !== null && (int) $voce->version?->grant_application_id !== (int) $model->id) {
+            $voce = null;
+        }
+
+        $sotto = $classifica && filled($validated['expense_taxonomy_subcategory_id'] ?? null)
+            ? ExpenseTaxonomySubcategory::query()->where('is_active', true)->find($validated['expense_taxonomy_subcategory_id'])
+            : null;
 
         $imported = 0;
         $manual = 0;
@@ -60,7 +147,20 @@ class ExpenseController extends Controller
 
         foreach ($request->file('files') as $file) {
             try {
-                $this->importer->import($model, $file, $user);
+                /*
+                 * A interruttore acceso anche i PDF si leggono, con la lettura
+                 * AI già in uso — che rifiuta senza il consenso AI
+                 * dell'impresa, e allora il file resta allo studio come prima.
+                 * Spento, solo le fatture elettroniche si leggono da sé.
+                 */
+                $esito = $classifica
+                    ? $this->invoices->import($model, $file, $user)
+                    : $this->importer->import($model, $file, $user);
+
+                if ($classifica) {
+                    $this->classification->afterUpload($esito['expense'], $voce, $sotto, $user);
+                }
+
                 $imported++;
             } catch (RuntimeException $exception) {
                 /*

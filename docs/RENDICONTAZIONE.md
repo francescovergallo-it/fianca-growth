@@ -918,6 +918,26 @@ browser: i test lo eseguono con Node (`npm run test:js`) e un test PHP passa il
 suo PDF al servizio documenti come estratto conto. Le pagine si disegnano con
 `pdfjs-dist` (versione fissata 4.10.38), caricato solo quando serve.
 
+## La classificazione da parte di chi carica (§5.3)
+
+Dietro `FIANCA_CLIENT_CLASSIFICATION_ENABLED`, **spento**. Acceso:
+
+- caricando una fattura dall'Area Cliente l'impresa può indicare (facoltativo)
+  la voce del suo piano, o cercare il tipo di bene nella tassonomia — vede solo
+  nome e categoria, non ammissibilità né validazione;
+- anche i PDF si leggono, con la lettura AI già in uso, che **rifiuta senza il
+  consenso AI dell'impresa** (e allora il file resta allo studio come prima);
+- ogni riga riceve le proposte: quella dell'impresa e quella per parole chiave
+  della tassonomia, **senza confidenza** (nessun numero inventato: conta come
+  confidenza bassa);
+- le righe senza nessuna proposta tornano all'impresa come domanda semplice,
+  «a quale voce del piano corrisponde?»;
+- lo studio riceve un avviso per ogni fattura; **niente vale finché il personale
+  non conferma** dalla coda «da abbinare», dove i disaccordi si vedono;
+- le statistiche (Censimento → Statistiche dell'abbinamento): proposte e
+  confermate per origine, coda aperta, mediana delle ore fino alla conferma,
+  nessuna percentuale sotto le 20 proposte.
+
 ## Variazioni, PEC, titoli, piano canoni, tolleranze
 
 - **Variazioni**: scheda del dossier con il simulatore (non salva niente, si

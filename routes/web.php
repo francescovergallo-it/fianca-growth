@@ -201,6 +201,16 @@ Route::middleware('auth')->group(function () {
                 ->name('applications.expenses.store');
 
             /*
+            | Classificazione da parte dell'impresa (§5.3), dietro interruttore.
+            | La risposta e la ricerca sono proposte: il personale conferma.
+            */
+            Route::post('/pratiche/{application}/righe/{line}/voce', [ClientAreaExpenseController::class, 'answerLine'])
+                ->whereNumber(['application', 'line'])
+                ->name('applications.lines.answer');
+            Route::get('/classificazione/cerca', [ClientAreaExpenseController::class, 'searchTaxonomy'])
+                ->name('classification.search');
+
+            /*
             | Rendicontazione: le due segnalazioni dell'impresa.
             |
             | «Ho ricevuto una PEC» e «Posso cambiare questo acquisto?»
@@ -471,6 +481,8 @@ Route::middleware('auth')->group(function () {
         // Le tolleranze sugli scostamenti: nessun valore di partenza.
         Route::get('/censimento-spese/tolleranze', [ToleranceRuleController::class, 'index'])
             ->name('taxonomy.tolerances.index');
+        Route::get('/censimento-spese/statistiche-abbinamento', [ExpenseTaxonomyController::class, 'matchingStatistics'])
+            ->name('taxonomy.matching-stats');
         Route::post('/censimento-spese/tolleranze', [ToleranceRuleController::class, 'store'])
             ->name('taxonomy.tolerances.store');
         Route::post('/censimento-spese/tolleranze/{toleranceRule}/attiva', [ToleranceRuleController::class, 'toggle'])

@@ -700,11 +700,32 @@ class MatchingService
             ];
         }
 
+        /*
+         * Il tempo di chiusura della coda: dalla proposta alla conferma.
+         *
+         * In ore e come mediana, non come media: una proposta rimasta un mese
+         * in coda alzerebbe la media fino a farla sembrare il caso tipico.
+         */
+        $ore = (clone $query)->confirmed()
+            ->get(['created_at', 'confirmed_at'])
+            ->map(fn (ExpenseLineAllocation $a): float => $a->created_at === null || $a->confirmed_at === null
+                ? 0.0
+                : max(0.0, $a->created_at->diffInMinutes($a->confirmed_at) / 60))
+            ->sort()
+            ->values();
+
+        $mediana = $ore->isEmpty()
+            ? null
+            : round((float) ($ore->count() % 2 === 1
+                ? $ore[intdiv($ore->count(), 2)]
+                : ($ore[$ore->count() / 2 - 1] + $ore[$ore->count() / 2]) / 2), 1);
+
         return [
             'total' => $totali,
             'confirmed' => $confermate,
             'pending' => $totali - $confermate,
             'by_source' => $perOrigine,
+            'median_hours_to_confirm' => $mediana,
 
             /*
              * La percentuale si calcola solo con numeri abbastanza grandi.

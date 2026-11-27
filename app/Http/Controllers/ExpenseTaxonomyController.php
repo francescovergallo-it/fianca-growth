@@ -10,6 +10,7 @@ use App\Models\GrantExpenseCategory;
 use App\Models\GrantExpenseCategoryMapping;
 use App\Models\GrantProgram;
 use App\Services\Grants\ExpenseTaxonomyService;
+use App\Services\Grants\MatchingService;
 use App\Services\Grants\TaxonomySheet;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -126,6 +127,23 @@ class ExpenseTaxonomyController extends Controller
             ])
             ->values()
             ->all();
+    }
+
+    /**
+     * Quanto funziona la classificazione assistita (§5.3).
+     *
+     * Serve a decidere DOPO la prova se tenere la classificazione da parte
+     * dell'impresa: senza numeri, la decisione si prenderebbe sull'impressione
+     * dell'ultimo caso andato male.
+     */
+    public function matchingStatistics(MatchingService $matching): Response
+    {
+        Gate::authorize('viewAny', GrantProgram::class);
+
+        return Inertia::render('Taxonomy/MatchingStats', [
+            'stats' => $matching->statistics(),
+            'clientClassificationEnabled' => (bool) config('fianca.classification.client_classification_enabled', false),
+        ]);
     }
 
     public function storeCategory(Request $request): RedirectResponse

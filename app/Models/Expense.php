@@ -175,6 +175,16 @@ class Expense extends Model
         return $this->belongsTo(GrantApplication::class, 'grant_application_id');
     }
 
+    /**
+     * Chi ha caricato la spesa: serve a riconoscere le fatture dell'impresa.
+     *
+     * @return BelongsTo<User, $this>
+     */
+    public function creator(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'created_by');
+    }
+
     /** @return BelongsTo<GrantExpenseCategory, $this> */
     public function category(): BelongsTo
     {

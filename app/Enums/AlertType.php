@@ -130,6 +130,15 @@ enum AlertType: string
      */
     case ClientReportedPec = 'client_reported_pec';
 
+    /*
+     * Una fattura caricata dall'impresa con righe da abbinare (§5.3).
+     *
+     * A evento: le proposte - dell'impresa e del riconoscimento a parole
+     * chiave - non valgono finché il personale non le conferma, e senza un
+     * avviso la coda si riempirebbe senza che nessuno lo sappia.
+     */
+    case ClientUploadToMatch = 'client_upload_to_match';
+
     public function label(): string
     {
         return match ($this) {
@@ -158,6 +167,7 @@ enum AlertType: string
             self::ClientRequest => 'Richiesta del cliente',
             self::VariationQuestion => 'Domanda su una variazione',
             self::ClientReportedPec => 'PEC ricevuta dal cliente',
+            self::ClientUploadToMatch => 'Fattura del cliente da abbinare',
         };
     }
 
@@ -249,7 +259,8 @@ enum AlertType: string
             // Una richiesta del cliente non e' informativa: qualcuno deve
             // risponderle, e un avviso informativo si scorre senza leggerlo.
             self::ClientRequest,
-            self::VariationQuestion => RuleSeverity::Warning,
+            self::VariationQuestion,
+            self::ClientUploadToMatch => RuleSeverity::Warning,
 
             // Una PEC con un termine che decorre già: non si scorre.
             self::ClientReportedPec => RuleSeverity::Blocking,

@@ -7,6 +7,7 @@ use App\Http\Resources\ClientArea\ApplicationSummaryResource;
 use App\Http\Resources\ClientArea\CompassResource;
 use App\Http\Resources\ClientArea\RequiredDocumentResource;
 use App\Models\GrantApplication;
+use App\Services\ClientArea\ClientClassificationService;
 use App\Services\ClientArea\ClientReportingView;
 use App\Services\Grants\CompassService;
 use App\Services\Grants\GrantApplicationService;
@@ -28,6 +29,7 @@ class ApplicationController extends Controller
         private readonly CompassService $compass,
         private readonly GrantApplicationService $applications,
         private readonly ClientReportingView $reporting,
+        private readonly ClientClassificationService $classification,
     ) {}
 
     public function show(Request $request, int $application): Response
@@ -99,6 +101,17 @@ class ApplicationController extends Controller
              */
             'reporting' => $model->status->isGranted()
                 ? $this->reporting->forApplication($model)
+                : null,
+
+            /*
+             * La classificazione da parte dell'impresa (§5.3): solo a
+             * interruttore acceso, e solo da pratica ammessa come le fatture.
+             */
+            'classification' => $this->classification->enabled() && $model->status->isGranted()
+                ? [
+                    'plan' => $this->classification->planChoices($model),
+                    'questions' => $this->classification->questionsFor($model, (int) $user->client_id),
+                ]
                 : null,
 
             'nextStep' => $this->nextStep($model),

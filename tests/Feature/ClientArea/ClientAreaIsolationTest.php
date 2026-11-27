@@ -15,6 +15,7 @@ use App\Models\ClientDocument;
 use App\Models\ClientNotification;
 use App\Models\DocumentType;
 use App\Models\Expense;
+use App\Models\ExpenseLine;
 use App\Models\GrantApplication;
 use App\Models\GrantApplicationDocument;
 use App\Models\GrantDocumentRequirement;
@@ -29,6 +30,7 @@ use App\Services\Grants\ExpenseService;
 use App\Services\Grants\GrantApplicationService;
 use App\Services\Grants\InvestmentPlanService;
 use App\Services\Grants\OpportunityService;
+use App\Services\Grants\ProcurementService;
 use App\Services\Messaging\MessageThreadService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
@@ -503,7 +505,7 @@ class ClientAreaIsolationTest extends TestCase
          * Arrivato con «Posso cambiare questo acquisto?» (27/11/2026): il test
          * è fallito chiedendo il parametro, come deve.
          */
-        $otherProcurement = app(\App\Services\Grants\ProcurementService::class)->create($otherGranted, [
+        $otherProcurement = app(ProcurementService::class)->create($otherGranted, [
             'description' => 'SENTINELLA-ACQUISTO-ALTRUI',
         ], $this->admin);
 
@@ -515,6 +517,26 @@ class ClientAreaIsolationTest extends TestCase
             'notification' => $otherNotification->id,
             'thread' => $otherThread->id,
             'procurement' => $otherProcurement->id,
+
+            // Una riga di fattura dell'altra azienda: «a quale voce corrisponde?» (§5.3).
+            'line' => ExpenseLine::query()->create([
+                'expense_id' => Expense::query()->create([
+                    'tenant_id' => 'default',
+                    'grant_application_id' => $otherGranted->id,
+                    'invoice_number' => 'SENTINELLA-FATTURA-ALTRUI',
+                    'invoice_date' => '2026-03-15',
+                    'taxable_amount' => 100,
+                    'vat_amount' => 22,
+                    'total_amount' => 122,
+                    'status' => ExpenseStatus::Caricata,
+                    'source' => 'manual',
+                ])->id,
+                'description' => 'Riga altrui',
+                'quantity' => 1,
+                'unit_price' => 100,
+                'total' => 100,
+                'vat_rate' => 22,
+            ])->id,
         ];
 
         $verificate = 0;
