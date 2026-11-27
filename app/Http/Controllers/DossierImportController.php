@@ -3,10 +3,13 @@
 namespace App\Http\Controllers;
 
 use App\Jobs\ImportDriveFolder;
+use App\Models\ClientDocument;
+use App\Models\DocumentType;
 use App\Models\GrantApplication;
 use App\Models\ImportBatch;
 use App\Services\Documents\Import\PracticeImportProgress;
 use App\Services\Documents\ImportBatchService;
+use App\Services\Grants\ApplicationReadingService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -78,6 +81,53 @@ class DossierImportController extends Controller
         return back()->with('success', $confermati > 0
             ? sprintf('Import della pratica chiuso, e %d import confermati insieme: da qui non si annullano più.', $confermati)
             : 'Import della pratica chiuso.');
+    }
+
+    /**
+     * Legge la domanda con l'AI e ne fa una bozza del piano (§11.1).
+     *
+     * La conferma di chi lancia è obbligatoria, e il gateway pretende anche il
+     * consenso AI dell'impresa: senza uno dei due la lettura non parte.
+     */
+    public function readApplication(
+        Request $request,
+        GrantApplication $grantApplication,
+        ApplicationReadingService $reader,
+    ): RedirectResponse {
+        Gate::authorize('update', $grantApplication);
+
+        $request->validate(['consent' => ['accepted']], [
+            'consent.accepted' => 'Conferma di sapere che la domanda viene letta da un modello AI.',
+        ]);
+
+        $tipo = DocumentType::query()->where('code', 'domanda_presentata')->value('id');
+        $domanda = $tipo === null ? null : ClientDocument::query()
+            ->where('client_id', $grantApplication->client_id)
+            ->where('document_type_id', $tipo)
+            ->latest('id')
+            ->first();
+
+        if ($domanda === null) {
+            return back()->with('error', "In archivio non c'è la domanda presentata: caricala prima.");
+        }
+
+        try {
+            $esito = $reader->read($grantApplication, $domanda, $request->user(), true);
+        } catch (RuntimeException $e) {
+            return back()->with('error', $e->getMessage());
+        }
+
+        $parti = [sprintf('%d voci nella bozza del piano', $esito['items'])];
+
+        if ($esito['skipped'] !== []) {
+            $parti[] = sprintf('%d voci da aggiungere a mano (capitolo o importo non leggibili: il motivo è nella bozza)', count($esito['skipped']));
+        }
+
+        if ($esito['titles'] > 0) {
+            $parti[] = sprintf('%d titoli tecnici suggeriti', $esito['titles']);
+        }
+
+        return back()->with('success', 'Domanda letta: '.implode(', ', $parti).'. La bozza non vale finché non la confermi dalla pagina del piano.');
     }
 
     public function fromDrive(Request $request, GrantApplication $grantApplication): RedirectResponse

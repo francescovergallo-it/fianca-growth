@@ -1137,6 +1137,8 @@ Route::middleware('auth')->group(function () {
                 ->name('grant-applications.dossier.import.drive');
             Route::post('/pratiche/{grantApplication}/dossier/import/chiudi', [DossierImportController::class, 'complete'])
                 ->name('grant-applications.dossier.import.complete');
+            Route::post('/pratiche/{grantApplication}/dossier/import/leggi-domanda', [DossierImportController::class, 'readApplication'])
+                ->name('grant-applications.dossier.import.read-application');
             Route::post('/pratiche/{grantApplication}/dossier/import/{importBatch}/conferma', [DossierImportController::class, 'confirm'])
                 ->name('grant-applications.dossier.import.confirm');
             Route::post('/pratiche/{grantApplication}/dossier/import/{importBatch}/annulla', [DossierImportController::class, 'cancel'])

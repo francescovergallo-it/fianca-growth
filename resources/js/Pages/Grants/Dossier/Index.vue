@@ -363,6 +363,12 @@ const completeImport = () =>
         {},
         { preserveScroll: true },
     );
+const readForm = useForm({ consent: false });
+const readApplication = () =>
+    readForm.post(
+        route('grant-applications.dossier.import.read-application', props.application.id),
+        { preserveScroll: true, onSuccess: () => readForm.reset() },
+    );
 const cancelNote = ref({});
 const cancelImport = (id) =>
     router.post(
@@ -1403,6 +1409,23 @@ const cancelImport = (id) =>
                                 <div>
                                     <p class="font-medium text-gray-800">{{ s.label }}</p>
                                     <p class="text-xs text-gray-500">{{ s.detail }}</p>
+                                    <form
+                                        v-if="s.key === 'piano' && !s.done && importProgress.steps[0].done && can.update"
+                                        class="mt-2 space-y-1 rounded border border-gray-100 p-2"
+                                        @submit.prevent="readApplication"
+                                    >
+                                        <label class="flex items-start gap-2 text-xs text-gray-700">
+                                            <input v-model="readForm.consent" type="checkbox" class="mt-0.5 rounded border-gray-300" />
+                                            <span>
+                                                So che la domanda viene letta da un modello AI. Serve anche il consenso
+                                                AI dell'impresa; il risultato è una bozza da controllare voce per voce.
+                                            </span>
+                                        </label>
+                                        <InputError :message="readForm.errors.consent" />
+                                        <SecondaryButton type="submit" :disabled="!readForm.consent || readForm.processing">
+                                            {{ readForm.processing ? 'Leggo la domanda…' : 'Leggi il piano dalla domanda' }}
+                                        </SecondaryButton>
+                                    </form>
                                 </div>
                             </li>
                         </ol>

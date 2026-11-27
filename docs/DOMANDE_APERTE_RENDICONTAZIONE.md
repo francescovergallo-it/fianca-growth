@@ -121,12 +121,7 @@ simulatore, titoli tecnici, integrazioni, riepilogo per l'ente, import),
 l'Area Cliente del §12, l'import dal Drive con annullamento, la soglia DNSH,
 la perizia giurata e le tolleranze. Resta:
 
-- **l'import assistito della domanda proponente** (§11.1): estrarre dal PDF
-  voci, cronoprogramma e titoli tecnici richiede un modello di lettura
-  documenti, e una bozza sbagliata confermata in fretta diventa il piano
-  «presentato». Oggi il piano si importa dal foglio (`InvestmentPlanImporter`)
-  e i titoli si suggeriscono dal piano. Va deciso **quale modello** e con
-  **quale consenso** sui documenti del cliente prima di scriverlo;
+- ~~l'import assistito della domanda proponente (§11.1)~~: **fatto il 27/11/2026**, con la lettura AI già in uso per le fatture (scelta del committente), consenso dell'impresa e di chi lancia, risultato sempre in bozza.
 
 ## E. Quello che la prova sul campo dirà, e nessun altro
 

@@ -51,9 +51,15 @@ php artisan fianca:taxonomy-sheet check --file=censimento.xlsx   # prima il cens
 Il censimento (`docs/TASSONOMIA_SPESE.md`) va compilato **prima**: senza, la
 classificazione non si appoggia a niente e ogni riga finisce in «Altro».
 
-Poi il piano investimenti, dalla domanda, con l'import già esistente
-(`InvestmentPlanImporter`). La bozza diventa la versione «presentata» solo dopo
-la conferma di una persona.
+Poi il piano investimenti, dalla domanda: dal foglio (`InvestmentPlanImporter`)
+oppure **letto con l'AI** dalla scheda Import del dossier, passo «Piano» (§11.1).
+La lettura parte solo con la conferma di chi la lancia **e** il consenso AI
+dell'impresa; le voci diventano una **bozza** (il piano vigente non cambia), i
+titoli tecnici citati diventano **suggerimenti**, il cronoprogramma si scrive
+nella motivazione della bozza come proposta — le date della pratica non si
+toccano. Una voce con un capitolo che il bando non ha, o con un importo
+illeggibile, non entra: si dichiara, e si aggiunge a mano. La bozza diventa la
+versione «presentata» solo dopo la conferma di una persona.
 
 ### 3. Import dei documenti
 
