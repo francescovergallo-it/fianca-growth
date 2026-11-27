@@ -28,6 +28,10 @@ const props = defineProps({
     integrations: { type: Object, required: true },
     regional: { type: Object, required: true },
     planItems: { type: Array, required: true },
+    variations: { type: Array, default: () => [] },
+    chapters: { type: Array, default: () => [] },
+    subcategories: { type: Array, default: () => [] },
+    integrationResponseDays: { type: Number, default: null },
     options: { type: Object, required: true },
     can: { type: Object, required: true },
 });
@@ -39,6 +43,7 @@ const flashError = computed(() => page.props.flash?.error || '');
 const tabs = [
     { key: 'acquisti', label: 'Acquisti' },
     { key: 'coda', label: 'Da abbinare' },
+    { key: 'variazioni', label: 'Variazioni' },
     { key: 'titoli', label: 'Titoli tecnici' },
     { key: 'integrazioni', label: 'Integrazioni' },
     { key: 'ente', label: "Riepilogo per l'ente" },
@@ -201,6 +206,138 @@ const markSent = (id) =>
             id,
         ]),
         {},
+        { preserveScroll: true },
+    );
+
+// --- Registrare una PEC ricevuta dallo studio ---
+const showPecForm = ref(false);
+const pecForm = useForm({
+    received_at: '',
+    due_date: '',
+    subject: '',
+    portal_reference: '',
+});
+
+/*
+ * Il termine si PROPONE, non si impone.
+ *
+ * Se il bando dichiara i giorni per rispondere, al cambio della data di
+ * ricezione il campo del termine si riempie con la proposta — visibile e
+ * modificabile. Chi registra la PEC lo confronta con quello scritto nella PEC:
+ * se l'ente ne indica un altro, vince quello.
+ */
+const proposedDueDate = computed(() => {
+    if (!props.integrationResponseDays || !pecForm.received_at) return '';
+    const d = new Date(pecForm.received_at);
+    d.setDate(d.getDate() + props.integrationResponseDays);
+    return d.toISOString().slice(0, 10);
+});
+const applyProposal = () => {
+    pecForm.due_date = proposedDueDate.value;
+};
+const submitPec = () =>
+    pecForm.post(
+        route('grant-applications.dossier.integration.store', props.application.id),
+        {
+            preserveScroll: true,
+            onSuccess: () => {
+                pecForm.reset();
+                showPecForm.value = false;
+            },
+        },
+    );
+
+const addingItemTo = ref(null);
+const itemForm = useForm({ description: '', responsible: 'impresa' });
+const submitItem = () =>
+    itemForm.post(
+        route('grant-applications.dossier.integration.item', [
+            props.application.id,
+            addingItemTo.value,
+        ]),
+        {
+            preserveScroll: true,
+            onSuccess: () => itemForm.reset('description'),
+        },
+    );
+
+// --- Titoli: suggerimenti dal piano ---
+const suggestTechnical = () =>
+    router.post(
+        route('grant-applications.dossier.technical.suggest', props.application.id),
+        {},
+        { preserveScroll: true },
+    );
+
+// --- Variazioni: il simulatore e le richieste ---
+const simForm = ref({
+    from_investment_plan_item_id: '',
+    amount: '',
+    to_grant_expense_category_id: '',
+    to_expense_taxonomy_subcategory_id: '',
+});
+const simulation = ref(null);
+const simulating = ref(false);
+const simError = ref('');
+
+const simulate = async () => {
+    simulating.value = true;
+    simError.value = '';
+    simulation.value = null;
+    try {
+        const { data } = await window.axios.post(
+            route('grant-applications.dossier.variation.simulate', props.application.id),
+            simForm.value,
+        );
+        simulation.value = data;
+    } catch (e) {
+        const errors = e.response?.data?.errors;
+        simError.value = errors
+            ? Object.values(errors).flat().join(' ')
+            : e.response?.data?.message || 'La simulazione non è riuscita.';
+    } finally {
+        simulating.value = false;
+    }
+};
+
+const ruleText = (v) =>
+    typeof v === 'string'
+        ? v
+        : v.message || v.description || v.label || v.rule || JSON.stringify(v);
+
+const variationForm = useForm({
+    type: 'cambio_bene',
+    description: '',
+    reason: '',
+    from_investment_plan_item_id: '',
+    to_grant_expense_category_id: '',
+    to_expense_taxonomy_subcategory_id: '',
+    amount: '',
+});
+const fromSimulation = () => {
+    variationForm.from_investment_plan_item_id = simForm.value.from_investment_plan_item_id;
+    variationForm.to_grant_expense_category_id = simForm.value.to_grant_expense_category_id;
+    variationForm.to_expense_taxonomy_subcategory_id =
+        simForm.value.to_expense_taxonomy_subcategory_id;
+    variationForm.amount = simForm.value.amount;
+    variationForm.type = simForm.value.to_grant_expense_category_id
+        ? 'cambio_categoria'
+        : 'cambio_bene';
+};
+const submitVariation = () =>
+    variationForm.post(
+        route('grant-applications.dossier.variation.store', props.application.id),
+        { preserveScroll: true, onSuccess: () => variationForm.reset() },
+    );
+
+const variationNote = ref({});
+const moveVariation = (v, status) =>
+    router.post(
+        route('grant-applications.dossier.variation.transition', [
+            props.application.id,
+            v.id,
+        ]),
+        { status, note: variationNote.value[v.id] || '' },
         { preserveScroll: true },
     );
 </script>
@@ -597,13 +734,273 @@ const markSent = (id) =>
                     </div>
                 </section>
 
+                <!-- ============ VARIAZIONI ============ -->
+                <section v-if="tab === 'variazioni'" class="space-y-4">
+                    <div class="rounded-lg bg-white p-4 shadow-sm">
+                        <h3 class="text-sm font-semibold text-gray-800">
+                            Simulatore: «cosa succede se»
+                        </h3>
+                        <p class="mt-1 text-xs text-gray-500">
+                            Non salva niente: è una domanda, non una decisione.
+                        </p>
+                        <div class="mt-3 grid gap-3 sm:grid-cols-4">
+                            <div>
+                                <InputLabel value="Dalla voce" />
+                                <select
+                                    v-model="simForm.from_investment_plan_item_id"
+                                    class="mt-1 block w-full rounded-md border-gray-300 text-sm"
+                                >
+                                    <option value="">— scegli —</option>
+                                    <option v-for="v in planItems" :key="v.id" :value="v.id">
+                                        {{ v.description }} ({{ formatAmount(v.planned_amount) }})
+                                    </option>
+                                </select>
+                            </div>
+                            <div>
+                                <InputLabel value="Importo (€)" />
+                                <TextInput
+                                    v-model="simForm.amount"
+                                    type="number"
+                                    step="0.01"
+                                    class="mt-1 block w-full"
+                                />
+                            </div>
+                            <div>
+                                <InputLabel value="Verso il capitolo" />
+                                <select
+                                    v-model="simForm.to_grant_expense_category_id"
+                                    class="mt-1 block w-full rounded-md border-gray-300 text-sm"
+                                >
+                                    <option value="">— lo stesso —</option>
+                                    <option v-for="c in chapters" :key="c.id" :value="c.id">
+                                        {{ c.name }}
+                                    </option>
+                                </select>
+                            </div>
+                            <div>
+                                <InputLabel value="Che cosa (sottocategoria)" />
+                                <select
+                                    v-model="simForm.to_expense_taxonomy_subcategory_id"
+                                    class="mt-1 block w-full rounded-md border-gray-300 text-sm"
+                                >
+                                    <option value="">—</option>
+                                    <option v-for="s in subcategories" :key="s.id" :value="s.id">
+                                        {{ s.name }}
+                                    </option>
+                                </select>
+                            </div>
+                        </div>
+                        <div class="mt-3">
+                            <PrimaryButton
+                                type="button"
+                                :disabled="simulating"
+                                @click="simulate"
+                            >
+                                Simula
+                            </PrimaryButton>
+                        </div>
+                        <p v-if="simError" class="mt-2 text-sm text-red-700">{{ simError }}</p>
+
+                        <div v-if="simulation" class="mt-4 space-y-3 text-sm">
+                            <p v-if="!simulation.ok" class="text-amber-800">
+                                {{ simulation.message }}
+                            </p>
+                            <template v-else>
+                                <p
+                                    v-if="simulation.exceeds_source"
+                                    class="font-medium text-red-700"
+                                >
+                                    L'importo supera quello disponibile sulla voce
+                                    ({{ formatAmount(simulation.source?.available) }}).
+                                </p>
+                                <table class="w-full text-left text-xs">
+                                    <thead class="text-gray-500">
+                                        <tr>
+                                            <th class="py-1">Capitolo</th>
+                                            <th>Prima</th>
+                                            <th>Dopo</th>
+                                            <th>Quota prima → dopo</th>
+                                            <th>Tetto</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody class="divide-y divide-gray-100">
+                                        <tr v-for="q in simulation.shares" :key="q.category_id">
+                                            <td class="py-1">{{ q.category }}</td>
+                                            <td>{{ formatAmount(q.before) }}</td>
+                                            <td>{{ formatAmount(q.after) }}</td>
+                                            <td>
+                                                {{ q.share_before ?? '—' }}% →
+                                                {{ q.share_after ?? '—' }}%
+                                            </td>
+                                            <td>
+                                                {{ q.max_share_percent ? q.max_share_percent + '%' : '—' }}
+                                            </td>
+                                        </tr>
+                                    </tbody>
+                                </table>
+                                <p v-if="simulation.formal_request">
+                                    <strong>
+                                        {{
+                                            simulation.formal_request.required
+                                                ? 'Serve una richiesta di variazione.'
+                                                : 'Non risulta necessaria una richiesta formale.'
+                                        }}
+                                    </strong>
+                                    {{ simulation.formal_request.reason }}
+                                </p>
+                                <div v-if="simulation.new_violations?.length">
+                                    <p class="font-medium text-red-700">
+                                        Regole del bando che risulterebbero violate:
+                                    </p>
+                                    <ul class="list-inside list-disc text-red-700">
+                                        <li v-for="(v, i) in simulation.new_violations" :key="i">
+                                            {{ ruleText(v) }}
+                                        </li>
+                                    </ul>
+                                </div>
+                                <p v-else class="text-emerald-700">
+                                    Nessuna regola nuova violata.
+                                </p>
+                                <p
+                                    v-if="simulation.destination?.eligibility?.message"
+                                    class="text-gray-700"
+                                >
+                                    Ammissibilità: {{ simulation.destination.eligibility.message }}
+                                </p>
+                                <div v-if="simulation.technical_requirements?.length">
+                                    <p class="font-medium text-gray-800">
+                                        Titoli tecnici da valutare (suggerimenti):
+                                    </p>
+                                    <ul class="list-inside list-disc text-gray-700">
+                                        <li v-for="(t, i) in simulation.technical_requirements" :key="i">
+                                            {{ ruleText(t) }}
+                                        </li>
+                                    </ul>
+                                </div>
+                                <div v-if="simulation.alternatives?.length">
+                                    <p class="font-medium text-gray-800">Alternative possibili:</p>
+                                    <ul class="list-inside list-disc text-gray-700">
+                                        <li v-for="(a, i) in simulation.alternatives" :key="i">
+                                            {{ a.category || ruleText(a) }}
+                                            <span v-if="a.current_amount !== undefined">
+                                                (oggi {{ formatAmount(a.current_amount) }})</span
+                                            >
+                                        </li>
+                                    </ul>
+                                </div>
+                                <SecondaryButton
+                                    v-if="can.update"
+                                    type="button"
+                                    @click="fromSimulation"
+                                >
+                                    Prepara una richiesta con questi dati
+                                </SecondaryButton>
+                            </template>
+                        </div>
+                    </div>
+
+                    <form
+                        v-if="can.update"
+                        class="grid gap-3 rounded-lg bg-white p-4 shadow-sm sm:grid-cols-3"
+                        @submit.prevent="submitVariation"
+                    >
+                        <h3 class="text-sm font-semibold text-gray-800 sm:col-span-3">
+                            Nuova richiesta di variazione
+                        </h3>
+                        <div>
+                            <InputLabel value="Tipo" />
+                            <select
+                                v-model="variationForm.type"
+                                class="mt-1 block w-full rounded-md border-gray-300 text-sm"
+                            >
+                                <option
+                                    v-for="(label, value) in options.variationTypes"
+                                    :key="value"
+                                    :value="value"
+                                >
+                                    {{ label }}
+                                </option>
+                            </select>
+                        </div>
+                        <div class="sm:col-span-2">
+                            <InputLabel value="Che cosa cambia" />
+                            <TextInput v-model="variationForm.description" class="mt-1 block w-full" />
+                            <InputError :message="variationForm.errors.description" />
+                        </div>
+                        <div class="sm:col-span-3">
+                            <InputLabel value="Perché" />
+                            <TextInput v-model="variationForm.reason" class="mt-1 block w-full" />
+                        </div>
+                        <div class="sm:col-span-3">
+                            <PrimaryButton :disabled="variationForm.processing">
+                                Registra in bozza
+                            </PrimaryButton>
+                        </div>
+                    </form>
+
+                    <p
+                        v-if="!variations.length"
+                        class="rounded-lg bg-white p-6 text-sm text-gray-500 shadow-sm"
+                    >
+                        Nessuna richiesta di variazione aperta.
+                    </p>
+                    <div
+                        v-for="v in variations"
+                        :key="v.id"
+                        class="rounded-lg bg-white p-4 shadow-sm"
+                    >
+                        <div class="flex flex-wrap items-start justify-between gap-2">
+                            <div>
+                                <p class="font-medium text-gray-800">{{ v.description }}</p>
+                                <p class="text-xs text-gray-500">
+                                    {{ v.type_label }}
+                                    <span v-if="v.from"> · da «{{ v.from }}»</span>
+                                    <span v-if="v.to_category"> → {{ v.to_category }}</span>
+                                    <span v-if="v.amount"> · {{ formatAmount(v.amount) }}</span>
+                                    <span v-if="v.from_client"> · chiesta dal cliente</span>
+                                </p>
+                            </div>
+                            <span class="rounded-full bg-gray-100 px-2 py-0.5 text-xs text-gray-700">
+                                {{ v.status_label }}
+                            </span>
+                        </div>
+                        <div
+                            v-if="can.update && v.allowed_next.length"
+                            class="mt-3 flex flex-wrap items-center gap-2"
+                        >
+                            <TextInput
+                                v-model="variationNote[v.id]"
+                                placeholder="Nota (risposta dell'ente, motivo…)"
+                                class="w-72"
+                            />
+                            <SecondaryButton
+                                v-for="n in v.allowed_next"
+                                :key="n.value"
+                                type="button"
+                                @click="moveVariation(v, n.value)"
+                            >
+                                {{ n.label }}
+                            </SecondaryButton>
+                        </div>
+                    </div>
+                </section>
+
                 <!-- ============ TITOLI TECNICI ============ -->
                 <section v-if="tab === 'titoli'" class="space-y-3">
-                    <p class="text-sm text-gray-600">
-                        Un suggerimento non è un requisito: diventa tale quando
-                        lo confermi. «Presentato» chiede il protocollo, «non
-                        necessario» chiede il motivo.
-                    </p>
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <p class="text-sm text-gray-600">
+                            Un suggerimento non è un requisito: diventa tale
+                            quando lo confermi. «Presentato» chiede il
+                            protocollo, «non necessario» chiede il motivo.
+                        </p>
+                        <SecondaryButton
+                            v-if="can.update"
+                            type="button"
+                            @click="suggestTechnical"
+                        >
+                            Suggerisci dal piano
+                        </SecondaryButton>
+                    </div>
                     <p
                         v-if="!technicalRows.length"
                         class="rounded-lg bg-white p-6 text-sm text-gray-500 shadow-sm"
@@ -739,6 +1136,64 @@ const markSent = (id) =>
 
                 <!-- ============ INTEGRAZIONI ============ -->
                 <section v-if="tab === 'integrazioni'" class="space-y-3">
+                    <div v-if="can.update" class="flex justify-end">
+                        <PrimaryButton type="button" @click="showPecForm = !showPecForm">
+                            Registra una PEC dall'ente
+                        </PrimaryButton>
+                    </div>
+                    <form
+                        v-if="showPecForm"
+                        class="grid gap-3 rounded-lg bg-white p-4 shadow-sm sm:grid-cols-4"
+                        @submit.prevent="submitPec"
+                    >
+                        <div>
+                            <InputLabel value="Ricevuta il" />
+                            <TextInput
+                                v-model="pecForm.received_at"
+                                type="date"
+                                class="mt-1 block w-full"
+                            />
+                            <InputError :message="pecForm.errors.received_at" />
+                        </div>
+                        <div>
+                            <InputLabel value="Termine per rispondere" />
+                            <TextInput
+                                v-model="pecForm.due_date"
+                                type="date"
+                                class="mt-1 block w-full"
+                            />
+                            <InputError :message="pecForm.errors.due_date" />
+                            <p v-if="proposedDueDate" class="mt-1 text-xs text-gray-500">
+                                Il bando indica {{ integrationResponseDays }} giorni:
+                                <button
+                                    type="button"
+                                    class="text-indigo-700 underline"
+                                    @click="applyProposal"
+                                >
+                                    usa {{ formatDate(proposedDueDate) }}
+                                </button>
+                                — verifica sulla PEC.
+                            </p>
+                            <p
+                                v-else-if="!integrationResponseDays"
+                                class="mt-1 text-xs text-gray-500"
+                            >
+                                Il bando non dichiara un termine: scrivi quello della PEC.
+                            </p>
+                        </div>
+                        <div>
+                            <InputLabel value="Oggetto" />
+                            <TextInput v-model="pecForm.subject" class="mt-1 block w-full" />
+                        </div>
+                        <div>
+                            <InputLabel value="Riferimento sul portale" />
+                            <TextInput v-model="pecForm.portal_reference" class="mt-1 block w-full" />
+                        </div>
+                        <div class="sm:col-span-4">
+                            <PrimaryButton :disabled="pecForm.processing">Registra</PrimaryButton>
+                        </div>
+                    </form>
+
                     <p
                         v-if="!integrations.requests.length"
                         class="rounded-lg bg-white p-6 text-sm text-gray-500 shadow-sm"
@@ -852,6 +1307,45 @@ const markSent = (id) =>
                             v-if="dismissing && r.items.some((i) => i.id === dismissing)"
                             :message="dismissForm.errors.reason"
                         />
+
+                        <div v-if="can.update && r.status !== 'inviata' && r.status !== 'chiusa'" class="mt-3">
+                            <button
+                                v-if="addingItemTo !== r.id"
+                                type="button"
+                                class="text-xs font-medium text-indigo-700 hover:underline"
+                                @click="addingItemTo = r.id"
+                            >
+                                + Aggiungi un elemento richiesto
+                            </button>
+                            <form
+                                v-else
+                                class="flex flex-wrap items-end gap-2"
+                                @submit.prevent="submitItem"
+                            >
+                                <TextInput
+                                    v-model="itemForm.description"
+                                    placeholder="Che cosa chiede l'ente"
+                                    class="w-72"
+                                />
+                                <select
+                                    v-model="itemForm.responsible"
+                                    class="rounded-md border-gray-300 text-sm"
+                                >
+                                    <option
+                                        v-for="(label, value) in options.itemResponsibles"
+                                        :key="value"
+                                        :value="value"
+                                    >
+                                        {{ label }}
+                                    </option>
+                                </select>
+                                <PrimaryButton :disabled="itemForm.processing">Aggiungi</PrimaryButton>
+                                <SecondaryButton type="button" @click="addingItemTo = null">
+                                    Chiudi
+                                </SecondaryButton>
+                            </form>
+                            <InputError :message="itemForm.errors.description" />
+                        </div>
                     </div>
                 </section>
 

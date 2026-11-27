@@ -12,15 +12,21 @@ use App\Models\ExpenseLineAllocation;
 use App\Models\ExpensePayment;
 use App\Models\GrantApplication;
 use App\Models\GrantApplicationTechnicalRequirement;
+use App\Models\GrantExpenseCategory;
 use App\Models\GrantProgram;
 use App\Models\IntegrationRequest;
 use App\Models\IntegrationRequestItem;
+use App\Models\InvestmentPlanItem;
+use App\Models\InvestmentPlanVersion;
 use App\Models\Procurement;
 use App\Models\TechnicalRequirementType;
 use App\Models\User;
+use App\Models\VariationRequest;
 use App\Services\Grants\IntegrationRequestService;
+use App\Services\Grants\InvestmentPlanService;
 use App\Services\Grants\MatchingService;
 use App\Services\Grants\ProcurementService;
+use App\Services\Grants\VariationRequestService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -498,5 +504,232 @@ class ReportingDossierPageTest extends TestCase
 
         $this->assertStringContainsString('Linea di produzione', $fuori);
         $this->assertStringNotContainsString('Linea di produzione', $dentro);
+    }
+
+    // ------------------------------------------------------------------
+    // Variazioni: il simulatore e le richieste
+    // ------------------------------------------------------------------
+
+    /**
+     * @return array{0: InvestmentPlanItem, 1: GrantExpenseCategory, 2: GrantExpenseCategory}
+     */
+    private function pianoConDueCapitoli(GrantApplication $pratica): array
+    {
+        $programma = $pratica->program;
+
+        $macchinari = $programma->expenseCategories()->create([
+            'code' => 'MAC', 'name' => 'Macchinari', 'sort_order' => 1, 'is_active' => true,
+        ]);
+        $opere = $programma->expenseCategories()->create([
+            'code' => 'OPE', 'name' => 'Opere murarie', 'sort_order' => 2, 'is_active' => true,
+        ]);
+
+        $versione = app(InvestmentPlanService::class)->createVersion(
+            $pratica,
+            InvestmentPlanVersion::KIND_SUBMITTED,
+            [
+                ['grant_expense_category_id' => $macchinari->id, 'description' => 'Tornio', 'planned_amount' => 8000],
+                ['grant_expense_category_id' => $opere->id, 'description' => 'Pavimento', 'planned_amount' => 2000],
+            ],
+            $this->admin
+        );
+
+        return [$versione->items()->where('description', 'Tornio')->firstOrFail(), $macchinari, $opere];
+    }
+
+    public function test_il_simulatore_risponde_e_non_salva_niente(): void
+    {
+        [$voce, , $opere] = $this->pianoConDueCapitoli($this->pratica);
+        $versioni = InvestmentPlanVersion::query()->count();
+
+        $this->actingAs($this->admin)
+            ->postJson(route('grant-applications.dossier.variation.simulate', $this->pratica), [
+                'from_investment_plan_item_id' => $voce->id,
+                'amount' => 1000,
+                'to_grant_expense_category_id' => $opere->id,
+            ])
+            ->assertOk()
+            ->assertJsonPath('ok', true)
+            ->assertJsonPath('amount', 1000)
+            ->assertJsonStructure(['shares', 'new_violations', 'formal_request']);
+
+        // È una domanda, non una decisione.
+        $this->assertSame(0, VariationRequest::query()->count());
+        $this->assertSame($versioni, InvestmentPlanVersion::query()->count());
+    }
+
+    public function test_chi_legge_puo_simulare(): void
+    {
+        [$voce] = $this->pianoConDueCapitoli($this->pratica);
+
+        $lettore = User::factory()->viewer()->create();
+        $lettore->assignedClients()->attach($this->pratica->client_id);
+
+        $this->actingAs($lettore)
+            ->postJson(route('grant-applications.dossier.variation.simulate', $this->pratica), [
+                'from_investment_plan_item_id' => $voce->id,
+                'amount' => 500,
+            ])
+            ->assertOk();
+    }
+
+    public function test_non_si_simula_su_una_voce_di_un_altra_pratica(): void
+    {
+        [$voceAltrui] = $this->pianoConDueCapitoli($this->altra);
+
+        $this->actingAs($this->admin)
+            ->postJson(route('grant-applications.dossier.variation.simulate', $this->pratica), [
+                'from_investment_plan_item_id' => $voceAltrui->id,
+                'amount' => 500,
+            ])
+            ->assertStatus(422)
+            ->assertJsonPath('ok', false);
+    }
+
+    public function test_una_variazione_non_si_approva_senza_essere_inviata(): void
+    {
+        [$voce, , $opere] = $this->pianoConDueCapitoli($this->pratica);
+
+        $this->actingAs($this->admin)
+            ->post(route('grant-applications.dossier.variation.store', $this->pratica), [
+                'type' => 'cambio_categoria',
+                'description' => 'Sposto 1.000 € sulle opere',
+                'from_investment_plan_item_id' => $voce->id,
+                'to_grant_expense_category_id' => $opere->id,
+                'amount' => 1000,
+            ])
+            ->assertSessionHas('success');
+
+        $richiesta = VariationRequest::query()->firstOrFail();
+
+        $this->actingAs($this->admin)
+            ->post(route('grant-applications.dossier.variation.transition', [$this->pratica, $richiesta]), [
+                'status' => 'approvata',
+            ])
+            ->assertSessionHas('error', fn (string $m): bool => str_contains($m, 'dopo essere stata inviata'));
+
+        $this->assertSame('bozza', $richiesta->fresh()->status->value);
+    }
+
+    public function test_approvata_dopo_l_invio_il_piano_ha_una_versione_nuova(): void
+    {
+        [$voce, , $opere] = $this->pianoConDueCapitoli($this->pratica);
+
+        $this->actingAs($this->admin)->post(route('grant-applications.dossier.variation.store', $this->pratica), [
+            'type' => 'cambio_categoria',
+            'description' => 'Sposto 1.000 € sulle opere',
+            'from_investment_plan_item_id' => $voce->id,
+            'to_grant_expense_category_id' => $opere->id,
+            'amount' => 1000,
+        ]);
+
+        $richiesta = VariationRequest::query()->firstOrFail();
+        $versioni = InvestmentPlanVersion::query()->count();
+
+        foreach (['in_valutazione_interna', 'inviata', 'approvata'] as $stato) {
+            $this->actingAs($this->admin)
+                ->post(route('grant-applications.dossier.variation.transition', [$this->pratica, $richiesta]), [
+                    'status' => $stato,
+                    'note' => 'Prova',
+                ])
+                ->assertSessionHas('success');
+        }
+
+        $this->assertSame($versioni + 1, InvestmentPlanVersion::query()->count());
+    }
+
+    public function test_la_variazione_di_un_altra_pratica_non_si_tocca(): void
+    {
+        $estranea = app(VariationRequestService::class)->create($this->altra, [
+            'type' => 'altro',
+            'description' => 'Non mia',
+        ], $this->admin);
+
+        $this->actingAs($this->admin)
+            ->post(route('grant-applications.dossier.variation.transition', [$this->pratica, $estranea]), [
+                'status' => 'in_valutazione_interna',
+            ])
+            ->assertNotFound();
+    }
+
+    // ------------------------------------------------------------------
+    // La PEC registrata dallo studio, e i suoi elementi
+    // ------------------------------------------------------------------
+
+    public function test_la_pec_vuole_la_ricezione_e_un_termine_dopo(): void
+    {
+        $this->actingAs($this->admin)
+            ->post(route('grant-applications.dossier.integration.store', $this->pratica), [])
+            ->assertSessionHasErrors('received_at');
+
+        $this->actingAs($this->admin)
+            ->post(route('grant-applications.dossier.integration.store', $this->pratica), [
+                'received_at' => '2026-11-20',
+                'due_date' => '2026-11-10',
+            ])
+            ->assertSessionHasErrors('due_date');
+
+        $this->assertSame(0, IntegrationRequest::query()->count());
+    }
+
+    public function test_la_pec_si_registra_con_il_termine_scritto(): void
+    {
+        $this->actingAs($this->admin)
+            ->post(route('grant-applications.dossier.integration.store', $this->pratica), [
+                'received_at' => '2026-11-20',
+                'due_date' => '2026-12-05',
+                'subject' => 'Integrazione',
+            ])
+            ->assertSessionHas('success');
+
+        $richiesta = IntegrationRequest::query()->firstOrFail();
+        $this->assertSame('2026-12-05', $richiesta->due_date->toDateString());
+        $this->assertSame(IntegrationRequest::ORIGIN_STUDIO, $richiesta->origin);
+    }
+
+    public function test_il_termine_del_bando_arriva_alla_pagina_come_proposta(): void
+    {
+        $this->pratica->program->update(['integration_response_days' => 15]);
+
+        $this->actingAs($this->admin)
+            ->get(route('grant-applications.dossier.index', $this->pratica))
+            ->assertInertia(fn (Assert $page) => $page->where('integrationResponseDays', 15));
+    }
+
+    public function test_un_elemento_si_aggiunge_solo_alla_propria_richiesta(): void
+    {
+        $estranea = $this->integrazione($this->altra);
+
+        $this->actingAs($this->admin)
+            ->post(route('grant-applications.dossier.integration.item', [$this->pratica, $estranea]), [
+                'description' => 'Visura',
+                'responsible' => 'impresa',
+            ])
+            ->assertNotFound();
+
+        $mia = $this->integrazione($this->pratica);
+
+        $this->actingAs($this->admin)
+            ->post(route('grant-applications.dossier.integration.item', [$this->pratica, $mia]), [
+                'description' => 'Visura',
+                'responsible' => 'chiunque',
+            ])
+            ->assertSessionHasErrors('responsible');
+
+        $this->actingAs($this->admin)
+            ->post(route('grant-applications.dossier.integration.item', [$this->pratica, $mia]), [
+                'description' => 'Bilancio 2025',
+                'responsible' => 'impresa',
+            ])
+            ->assertSessionHas('success');
+
+        $this->assertSame(2, $mia->items()->count());
+    }
+
+    public function test_senza_piano_il_suggerimento_dei_titoli_lo_dice(): void
+    {
+        $this->actingAs($this->admin)
+            ->post(route('grant-applications.dossier.technical.suggest', $this->pratica))
+            ->assertSessionHas('success', fn (string $m): bool => str_contains($m, 'Nessun titolo nuovo'));
     }
 }

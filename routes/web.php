@@ -26,6 +26,7 @@ use App\Http\Controllers\ComplianceController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DigitalChannelController;
 use App\Http\Controllers\DocumentRequestController;
+use App\Http\Controllers\DossierVariationController;
 use App\Http\Controllers\ExpenseChapterController;
 use App\Http\Controllers\ExpenseController;
 use App\Http\Controllers\ExpenseTaxonomyController;
@@ -1055,6 +1056,10 @@ Route::middleware('auth')->group(function () {
                 ->name('grant-applications.dossier.summary');
             Route::get('/pratiche/{grantApplication}/dossier/acquisti/{procurement}/liberatoria/facsimile', [SupplierReleaseController::class, 'facsimile'])
                 ->name('grant-applications.dossier.release.facsimile');
+
+            // Il simulatore non salva niente: basta poter vedere la pratica.
+            Route::post('/pratiche/{grantApplication}/dossier/variazioni/simula', [DossierVariationController::class, 'simulate'])
+                ->name('grant-applications.dossier.variation.simulate');
         });
 
         Route::middleware('role:write')->group(function () {
@@ -1086,6 +1091,18 @@ Route::middleware('auth')->group(function () {
                 ->name('grant-applications.dossier.integration.dismiss');
             Route::post('/pratiche/{grantApplication}/dossier/integrazioni/{integrationRequest}/inviata', [ReportingDossierController::class, 'markIntegrationSent'])
                 ->name('grant-applications.dossier.integration.sent');
+
+            Route::post('/pratiche/{grantApplication}/dossier/integrazioni', [ReportingDossierController::class, 'storeIntegration'])
+                ->name('grant-applications.dossier.integration.store');
+            Route::post('/pratiche/{grantApplication}/dossier/integrazioni/{integrationRequest}/elementi', [ReportingDossierController::class, 'addIntegrationItem'])
+                ->name('grant-applications.dossier.integration.item');
+            Route::post('/pratiche/{grantApplication}/dossier/titoli/suggerisci', [ReportingDossierController::class, 'suggestTechnical'])
+                ->name('grant-applications.dossier.technical.suggest');
+
+            Route::post('/pratiche/{grantApplication}/dossier/variazioni', [DossierVariationController::class, 'store'])
+                ->name('grant-applications.dossier.variation.store');
+            Route::post('/pratiche/{grantApplication}/dossier/variazioni/{variation}/stato', [DossierVariationController::class, 'transition'])
+                ->name('grant-applications.dossier.variation.transition');
 
             // La liberatoria del fornitore.
             Route::post('/pratiche/{grantApplication}/dossier/acquisti/{procurement}/liberatoria', [SupplierReleaseController::class, 'open'])

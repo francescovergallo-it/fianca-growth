@@ -10,6 +10,7 @@ use App\Models\ClientDocument;
 use App\Models\ExpenseLine;
 use App\Models\ExpenseLineAllocation;
 use App\Models\ExpensePayment;
+use App\Models\ExpenseTaxonomySubcategory;
 use App\Models\GrantApplication;
 use App\Models\GrantApplicationTechnicalRequirement;
 use App\Models\IntegrationRequest;
@@ -17,6 +18,7 @@ use App\Models\IntegrationRequestItem;
 use App\Models\Procurement;
 use App\Models\ProcurementDocument;
 use App\Models\SupplierRelease;
+use App\Models\VariationRequest;
 use App\Services\Grants\IntegrationRequestService;
 use App\Services\Grants\MatchingService;
 use App\Services\Grants\PaymentProofService;
@@ -24,8 +26,10 @@ use App\Services\Grants\ProcurementService;
 use App\Services\Grants\RegionalSummarySheet;
 use App\Services\Grants\SupplierReleaseService;
 use App\Services\Grants\TechnicalRequirementService;
+use App\Services\Grants\VariationRequestService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
@@ -60,6 +64,7 @@ class ReportingDossierController extends Controller
         private readonly IntegrationRequestService $integrations,
         private readonly RegionalSummarySheet $summary,
         private readonly SupplierReleaseService $releases,
+        private readonly VariationRequestService $variations,
     ) {}
 
     public function index(GrantApplication $grantApplication): Response
@@ -83,10 +88,40 @@ class ReportingDossierController extends Controller
             'integrations' => $this->integrations->summary($grantApplication),
             'regional' => $this->summary->preview($grantApplication),
             'planItems' => $this->vociDiPiano($grantApplication),
+            'variations' => $this->variations->openFor($grantApplication),
+            'chapters' => $grantApplication->program
+                ? $grantApplication->program->expenseCategories()
+                    ->where('is_active', true)
+                    ->orderBy('sort_order')
+                    ->get(['id', 'name'])
+                    ->map(fn ($c): array => ['id' => $c->id, 'name' => $c->name])
+                    ->values()
+                    ->all()
+                : [],
+            'subcategories' => ExpenseTaxonomySubcategory::query()
+                ->where('is_active', true)
+                ->orderBy('name')
+                ->get(['id', 'name'])
+                ->map(fn ($s): array => ['id' => $s->id, 'name' => $s->name])
+                ->values()
+                ->all(),
+
+            /*
+             * I giorni per rispondere a un'integrazione, se il bando li
+             * dichiara: la pagina PROPONE il termine nel modulo, e chi registra
+             * la PEC lo conferma o lo corregge. Senza il dato del bando il
+             * campo resta vuoto: un termine calcolato su un numero inventato
+             * farebbe organizzare il lavoro su una data che l'ente non
+             * riconosce.
+             */
+            'integrationResponseDays' => $grantApplication->program?->integration_response_days,
+
             'options' => [
                 'natures' => ExpenseNature::options(),
                 'invoicingModes' => InvoicingMode::options(),
                 'technicalStatuses' => TechnicalRequirementStatus::options(),
+                'variationTypes' => VariationRequest::TYPES,
+                'itemResponsibles' => IntegrationRequestItem::RESPONSIBLES,
             ],
             'can' => [
                 'update' => Gate::allows('update', $grantApplication),
@@ -476,6 +511,68 @@ class ReportingDossierController extends Controller
         }
 
         return back()->with('success', 'Risposta all\'integrazione segnata come inviata.');
+    }
+
+    public function storeIntegration(Request $request, GrantApplication $grantApplication): RedirectResponse
+    {
+        Gate::authorize('update', $grantApplication);
+
+        $dati = $request->validate([
+            'received_at' => ['required', 'date', 'before_or_equal:today'],
+            'due_date' => ['nullable', 'date', 'after_or_equal:received_at'],
+            'subject' => ['nullable', 'string', 'max:255'],
+            'portal_reference' => ['nullable', 'string', 'max:255'],
+        ], [
+            'received_at.required' => 'Serve la data di ricezione della PEC: il termine decorre da lì.',
+            'due_date.after_or_equal' => 'Il termine non può essere prima della ricezione.',
+        ]);
+
+        try {
+            $this->integrations->create($grantApplication, [
+                'received_at' => Carbon::parse($dati['received_at']),
+                'due_date' => filled($dati['due_date'] ?? null) ? Carbon::parse($dati['due_date']) : null,
+                'subject' => $dati['subject'] ?? null,
+                'portal_reference' => $dati['portal_reference'] ?? null,
+            ], $request->user());
+        } catch (RuntimeException $e) {
+            return back()->with('error', $e->getMessage());
+        }
+
+        return back()->with('success', 'Richiesta d\'integrazione registrata: aggiungi gli elementi da fornire.');
+    }
+
+    public function addIntegrationItem(
+        Request $request,
+        GrantApplication $grantApplication,
+        IntegrationRequest $integrationRequest,
+    ): RedirectResponse {
+        Gate::authorize('update', $grantApplication);
+
+        $this->appartiene((int) $integrationRequest->grant_application_id === (int) $grantApplication->id);
+
+        $dati = $request->validate([
+            'description' => ['required', 'string', 'max:1000'],
+            'responsible' => ['required', Rule::in(array_keys(IntegrationRequestItem::RESPONSIBLES))],
+        ]);
+
+        try {
+            $this->integrations->addItem($integrationRequest, $dati);
+        } catch (RuntimeException $e) {
+            return back()->with('error', $e->getMessage());
+        }
+
+        return back()->with('success', 'Elemento aggiunto alla richiesta.');
+    }
+
+    public function suggestTechnical(Request $request, GrantApplication $grantApplication): RedirectResponse
+    {
+        Gate::authorize('update', $grantApplication);
+
+        $creati = $this->technical->suggestFromPlan($grantApplication);
+
+        return back()->with('success', count($creati) === 0
+            ? 'Nessun titolo nuovo da suggerire: le voci del piano sono già state guardate.'
+            : sprintf('%d titoli suggeriti dal piano: sono suggerimenti, confermali uno per uno.', count($creati)));
     }
 
     // ------------------------------------------------------------------
