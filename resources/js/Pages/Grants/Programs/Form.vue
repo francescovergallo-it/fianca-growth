@@ -103,6 +103,7 @@ const form = useForm({
             is_mandatory: d.is_mandatory,
             scope: d.scope,
             client_instructions: d.client_instructions ?? '',
+            min_investment_amount: d.min_investment_amount ?? '',
             template_url: d.template_url ?? '',
             is_active: d.is_active,
         }),
@@ -156,6 +157,7 @@ const addRequirement = () => {
         is_mandatory: true,
         scope: 'specific',
         client_instructions: '',
+        min_investment_amount: '',
         template_url: '',
         is_active: true,
     });
@@ -1260,6 +1262,25 @@ const submit = () => {
                                 class="mt-1 block w-full rounded-md border-gray-300 shadow-sm"
                                 placeholder="Serve la visura camerale aggiornata. Possiamo richiederla noi se preferite."
                             ></textarea>
+                        </div>
+
+                        <div>
+                            <InputLabel
+                                :for="`req_threshold_${index}`"
+                                value="Richiesto solo sopra un investimento di (€)"
+                            />
+                            <TextInput
+                                :id="`req_threshold_${index}`"
+                                v-model="requirement.min_investment_amount"
+                                type="number"
+                                min="0"
+                                step="0.01"
+                                class="mt-1 block w-48"
+                            />
+                            <p class="mt-1 text-xs text-gray-500">
+                                Vuoto = sempre richiesto. Con la soglia, sotto non si chiede e
+                                senza investimento noto si chiede comunque.
+                            </p>
                         </div>
 
                         <DangerButton

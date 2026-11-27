@@ -500,4 +500,32 @@ class GrantCatalogueTest extends TestCase
             'incentive_reference_event' => 'data_fissa',
         ]))->assertSessionHasErrors('incentive_reference_date');
     }
+
+    public function test_la_soglia_d_investimento_del_requisito_si_salva_e_torna(): void
+    {
+        $tipo = DocumentType::factory()->create(['name' => 'Dichiarazione DNSH']);
+
+        $this->actingAs($this->admin())->post(route('grant-programs.store'), $this->validPayload([
+            'document_requirements' => [[
+                'document_type_id' => $tipo->id,
+                'phase' => GrantPhase::Application->value,
+                'is_mandatory' => true,
+                'scope' => GrantDocumentRequirement::SCOPE_SPECIFIC,
+                'min_investment_amount' => 250000,
+                'is_active' => true,
+            ]],
+        ]))->assertSessionHasNoErrors();
+
+        $program = GrantProgram::query()->where('name', 'Bando di prova')->firstOrFail();
+
+        /*
+         * Il controllo sulla soglia funzionava dal 27/11, ma la soglia non si
+         * poteva scrivere: mancava da validazione, salvataggio e pagina.
+         */
+        $this->assertSame(250000.0, (float) $program->documentRequirements()->value('min_investment_amount'));
+
+        $this->actingAs($this->admin())
+            ->get(route('grant-programs.edit', $program))
+            ->assertInertia(fn ($page) => $page->where('program.document_requirements.0.min_investment_amount', 250000));
+    }
 }

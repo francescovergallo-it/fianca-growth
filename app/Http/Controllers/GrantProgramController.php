@@ -316,6 +316,7 @@ class GrantProgramController extends Controller
                 'is_mandatory' => $requirement->is_mandatory,
                 'scope' => $requirement->scope,
                 'client_instructions' => $requirement->client_instructions,
+                'min_investment_amount' => $requirement->min_investment_amount === null ? null : (float) $requirement->min_investment_amount,
                 'template_path' => $requirement->template_path,
                 'template_url' => $requirement->template_url,
                 'sort_order' => $requirement->sort_order,

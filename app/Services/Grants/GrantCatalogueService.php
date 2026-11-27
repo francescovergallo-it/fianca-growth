@@ -445,6 +445,11 @@ class GrantCatalogueService
                     'is_mandatory' => (bool) ($row['is_mandatory'] ?? true),
                     'scope' => (string) ($row['scope'] ?? 'specific'),
                     'client_instructions' => $this->nullableString($row['client_instructions'] ?? null),
+
+                    // Richiesto solo sopra questa soglia d'investimento (es. DNSH).
+                    'min_investment_amount' => isset($row['min_investment_amount']) && $row['min_investment_amount'] !== ''
+                        ? (float) $row['min_investment_amount']
+                        : null,
                     'template_path' => $this->nullableString($row['template_path'] ?? null),
                     'template_url' => $this->nullableString($row['template_url'] ?? null),
                     'sort_order' => (int) ($row['sort_order'] ?? $index),

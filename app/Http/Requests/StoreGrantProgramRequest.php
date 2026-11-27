@@ -150,6 +150,7 @@ class StoreGrantProgramRequest extends FormRequest
                 Rule::in([GrantDocumentRequirement::SCOPE_BASE, GrantDocumentRequirement::SCOPE_SPECIFIC]),
             ],
             'document_requirements.*.client_instructions' => ['nullable', 'string', 'max:2000'],
+            'document_requirements.*.min_investment_amount' => ['nullable', 'numeric', 'min:0'],
             'document_requirements.*.template_path' => ['nullable', 'string', 'max:500'],
             'document_requirements.*.template_url' => ['nullable', 'url', 'max:500'],
             'document_requirements.*.sort_order' => ['nullable', 'integer', 'min:0'],
