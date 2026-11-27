@@ -43,6 +43,7 @@ use App\Http\Controllers\OpportunityController;
 use App\Http\Controllers\ProcessController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\ProjectController;
+use App\Http\Controllers\ReportingDossierController;
 use App\Http\Controllers\SalesPerformanceController;
 use App\Http\Controllers\SettingsController;
 use App\Http\Controllers\SurveyController;
@@ -999,6 +1000,57 @@ Route::middleware('auth')->group(function () {
 
         Route::get('/pratiche', [GrantApplicationController::class, 'index'])
             ->name('grant-applications.index');
+    });
+
+    /*
+    |----------------------------------------------------------------------
+    | Dossier di rendicontazione
+    |----------------------------------------------------------------------
+    | Fuori da scopeBindings() di proposito: imputazioni, pagamenti ed
+    | elementi d'integrazione non sono figli diretti della pratica, e lo
+    | scoping automatico cercherebbe relazioni che non esistono. L'appartenenza
+    | alla pratica la controlla il controller, oggetto per oggetto, con un 404.
+    */
+    Route::middleware('resource.access')->group(function () {
+        Route::middleware('role:staff')->group(function () {
+            Route::get('/pratiche/{grantApplication}/dossier', [ReportingDossierController::class, 'index'])
+                ->name('grant-applications.dossier.index');
+            Route::get('/pratiche/{grantApplication}/dossier/acquisti/{procurement}', [ReportingDossierController::class, 'show'])
+                ->name('grant-applications.dossier.show');
+            Route::get('/pratiche/{grantApplication}/dossier/riepilogo-ente', [ReportingDossierController::class, 'downloadSummary'])
+                ->name('grant-applications.dossier.summary');
+        });
+
+        Route::middleware('role:write')->group(function () {
+            Route::post('/pratiche/{grantApplication}/dossier/acquisti', [ReportingDossierController::class, 'storeProcurement'])
+                ->name('grant-applications.dossier.store');
+            Route::post('/pratiche/{grantApplication}/dossier/acquisti/{procurement}/documenti', [ReportingDossierController::class, 'attachDocument'])
+                ->name('grant-applications.dossier.attach');
+            Route::delete('/pratiche/{grantApplication}/dossier/acquisti/{procurement}/documenti/{procurementDocument}', [ReportingDossierController::class, 'detachDocument'])
+                ->name('grant-applications.dossier.detach');
+
+            Route::post('/pratiche/{grantApplication}/dossier/imputazioni/{allocation}/conferma', [ReportingDossierController::class, 'confirmAllocation'])
+                ->name('grant-applications.dossier.allocation.confirm');
+            Route::post('/pratiche/{grantApplication}/dossier/righe/{expenseLine}/imputa', [ReportingDossierController::class, 'allocateLine'])
+                ->name('grant-applications.dossier.line.allocate');
+
+            Route::post('/pratiche/{grantApplication}/dossier/pagamenti/{expensePayment}/verifica', [ReportingDossierController::class, 'verifyPayment'])
+                ->name('grant-applications.dossier.payment.verify');
+            Route::post('/pratiche/{grantApplication}/dossier/pagamenti/{expensePayment}/rifiuta', [ReportingDossierController::class, 'rejectPayment'])
+                ->name('grant-applications.dossier.payment.reject');
+
+            Route::post('/pratiche/{grantApplication}/dossier/titoli/{requirement}/conferma', [ReportingDossierController::class, 'confirmTechnical'])
+                ->name('grant-applications.dossier.technical.confirm');
+            Route::post('/pratiche/{grantApplication}/dossier/titoli/{requirement}/stato', [ReportingDossierController::class, 'transitionTechnical'])
+                ->name('grant-applications.dossier.technical.transition');
+
+            Route::post('/pratiche/{grantApplication}/dossier/integrazioni/elementi/{item}/fornito', [ReportingDossierController::class, 'provideItem'])
+                ->name('grant-applications.dossier.integration.provide');
+            Route::post('/pratiche/{grantApplication}/dossier/integrazioni/elementi/{item}/scarta', [ReportingDossierController::class, 'dismissItem'])
+                ->name('grant-applications.dossier.integration.dismiss');
+            Route::post('/pratiche/{grantApplication}/dossier/integrazioni/{integrationRequest}/inviata', [ReportingDossierController::class, 'markIntegrationSent'])
+                ->name('grant-applications.dossier.integration.sent');
+        });
     });
 
     // scopeBindings(): {planVersion} deve appartenere alla pratica indicata

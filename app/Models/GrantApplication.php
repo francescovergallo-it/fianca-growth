@@ -203,6 +203,36 @@ class GrantApplication extends Model
     }
 
     /**
+     * Gli acquisti della pratica: l'unità del dossier di spesa.
+     *
+     * Serve anche a `scopeBindings()`: un `{procurement}` nell'URL deve
+     * appartenere alla pratica indicata, altrimenti si aprirebbe il dossier di
+     * un'altra pratica cambiando un numero.
+     *
+     * @return HasMany<Procurement, $this>
+     */
+    public function procurements(): HasMany
+    {
+        return $this->hasMany(Procurement::class)->orderBy('id');
+    }
+
+    /**
+     * @return HasMany<IntegrationRequest, $this>
+     */
+    public function integrationRequests(): HasMany
+    {
+        return $this->hasMany(IntegrationRequest::class);
+    }
+
+    /**
+     * @return HasMany<GrantApplicationTechnicalRequirement, $this>
+     */
+    public function technicalRequirements(): HasMany
+    {
+        return $this->hasMany(GrantApplicationTechnicalRequirement::class);
+    }
+
+    /**
      * Versioni del piano investimenti, dalla piu' recente.
      *
      * @return HasMany<InvestmentPlanVersion, $this>
