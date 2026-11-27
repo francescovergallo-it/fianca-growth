@@ -152,6 +152,67 @@ const submitRejectRelease = () =>
             rejectReleaseForm.reset();
         },
     });
+
+// --- Piano canoni del leasing ---
+const generator = ref({ count: '', first: '', amount: '', every: 1 });
+const leaseForm = useForm({ rows: [], source_document_id: '' });
+const leaseTotal = computed(() =>
+    leaseForm.rows.reduce((t, r) => t + Number(r.amount || 0), 0),
+);
+const leaseErrors = computed(() => Object.values(leaseForm.errors).join(' '));
+
+const generateRows = () => {
+    const n = Number(generator.value.count || 0);
+    const step = Math.max(1, Number(generator.value.every || 1));
+    if (!n || !generator.value.first) return;
+    const rows = [];
+    for (let i = 0; i < n; i++) {
+        const d = new Date(generator.value.first);
+        d.setMonth(d.getMonth() + i * step);
+        rows.push({
+            number: i + 1,
+            due_date: d.toISOString().slice(0, 10),
+            amount: generator.value.amount,
+        });
+    }
+    leaseForm.rows = rows;
+};
+const submitLease = () =>
+    leaseForm.post(
+        route('grant-applications.dossier.lease.store', [
+            props.application.id,
+            props.procurement.id,
+        ]),
+        { preserveScroll: true, onSuccess: () => leaseForm.reset() },
+    );
+
+const eligibilityValue = (r) =>
+    r.is_eligible === null || r.is_eligible === undefined ? '' : r.is_eligible ? '1' : '0';
+const eligibilityLabel = (r) =>
+    ({ '': 'da decidere', 1: 'sì', 0: 'no' })[eligibilityValue(r)];
+
+const eligibilityEdit = ref({});
+const eligibilityNote = ref({});
+const saveEligibility = (r, value) =>
+    router.post(
+        route('grant-applications.dossier.lease.eligibility', [props.application.id, r.id]),
+        {
+            is_eligible: value === '' ? null : value === '1',
+            eligibility_note: eligibilityNote.value[r.id] || null,
+        },
+        {
+            preserveScroll: true,
+            onSuccess: () => {
+                eligibilityEdit.value[r.id] = undefined;
+            },
+        },
+    );
+
+// Un «no» chiede il motivo prima di salvare; «sì» e «da decidere» si salvano subito.
+const setEligibility = (r, value) => {
+    eligibilityEdit.value[r.id] = value;
+    if (value !== '0') saveEligibility(r, value);
+};
 </script>
 
 <template>
@@ -637,10 +698,14 @@ const submitRejectRelease = () =>
                     <h3 class="text-sm font-semibold text-gray-800">
                         Piano dei canoni
                     </h3>
-                    <p v-if="!leasePlan.has_plan" class="mt-2 text-sm text-amber-700">
+                    <p
+                        class="mt-1 text-sm"
+                        :class="leasePlan.has_plan ? 'text-gray-600' : 'text-amber-700'"
+                    >
                         {{ leasePlan.message }}
                     </p>
-                    <table v-else class="mt-3 w-full text-left text-sm">
+
+                    <table v-if="leasePlan.has_plan" class="mt-3 w-full text-left text-sm">
                         <thead class="text-xs text-gray-500">
                             <tr>
                                 <th class="py-1">N.</th>
@@ -652,20 +717,99 @@ const submitRejectRelease = () =>
                         <tbody class="divide-y divide-gray-100">
                             <tr v-for="r in leasePlan.instalments" :key="r.id || r.number">
                                 <td class="py-1">{{ r.number }}</td>
-                                <td>{{ formatDate(r.due_date) }}</td>
+                                <td>
+                                    {{ formatDate(r.due_date) }}
+                                    <span v-if="r.is_overdue" class="text-xs text-red-700">scaduto</span>
+                                </td>
                                 <td>{{ formatAmount(r.amount) }}</td>
                                 <td>
-                                    {{
-                                        r.is_eligible === null || r.is_eligible === undefined
-                                            ? 'da decidere'
-                                            : r.is_eligible
-                                              ? 'sì'
-                                              : 'no'
-                                    }}
+                                    <div v-if="can.update" class="flex flex-wrap items-center gap-1">
+                                        <select
+                                            :value="eligibilityValue(r)"
+                                            class="rounded-md border-gray-300 py-0.5 text-xs"
+                                            @change="(e) => setEligibility(r, e.target.value)"
+                                        >
+                                            <option value="">da decidere</option>
+                                            <option value="1">sì</option>
+                                            <option value="0">no</option>
+                                        </select>
+                                        <template v-if="eligibilityEdit[r.id] === '0'">
+                                            <TextInput
+                                                v-model="eligibilityNote[r.id]"
+                                                placeholder="Perché no (interessi, riscatto…)"
+                                                class="w-56 py-0.5 text-xs"
+                                            />
+                                            <SecondaryButton type="button" @click="saveEligibility(r, '0')">
+                                                Salva
+                                            </SecondaryButton>
+                                        </template>
+                                    </div>
+                                    <span v-else>{{ eligibilityLabel(r) }}</span>
+                                    <p v-if="r.eligibility_note" class="text-xs text-gray-500">
+                                        {{ r.eligibility_note }}
+                                    </p>
                                 </td>
                             </tr>
                         </tbody>
                     </table>
+
+                    <!-- Il piano si scrive dal contratto: un generatore, poi la tabella da correggere. -->
+                    <div v-if="can.update" class="mt-4 rounded border border-gray-100 p-3">
+                        <p class="text-xs font-medium text-gray-700">
+                            {{ leasePlan.has_plan ? 'Riscrivi il piano' : 'Registra il piano' }} dal contratto
+                        </p>
+                        <div class="mt-2 flex flex-wrap items-end gap-2 text-xs">
+                            <label>N. canoni
+                                <TextInput v-model="generator.count" type="number" min="1" class="mt-1 block w-20" />
+                            </label>
+                            <label>Prima scadenza
+                                <TextInput v-model="generator.first" type="date" class="mt-1 block" />
+                            </label>
+                            <label>Importo
+                                <TextInput v-model="generator.amount" type="number" step="0.01" class="mt-1 block w-28" />
+                            </label>
+                            <label>Ogni (mesi)
+                                <TextInput v-model="generator.every" type="number" min="1" class="mt-1 block w-20" />
+                            </label>
+                            <SecondaryButton type="button" @click="generateRows">Prepara le righe</SecondaryButton>
+                        </div>
+                        <p class="mt-1 text-xs text-gray-500">
+                            Maxicanone e riscatto di solito hanno importi diversi:
+                            correggili qui sotto prima di salvare.
+                        </p>
+
+                        <div v-if="leaseForm.rows.length" class="mt-3 space-y-1">
+                            <div
+                                v-for="(row, i) in leaseForm.rows"
+                                :key="i"
+                                class="flex flex-wrap items-center gap-2 text-xs"
+                            >
+                                <TextInput v-model="row.number" type="number" class="w-16 py-0.5" />
+                                <TextInput v-model="row.due_date" type="date" class="py-0.5" />
+                                <TextInput v-model="row.amount" type="number" step="0.01" class="w-28 py-0.5" />
+                                <button type="button" class="text-red-700" @click="leaseForm.rows.splice(i, 1)">
+                                    togli
+                                </button>
+                            </div>
+                            <div class="mt-2 flex flex-wrap items-end gap-2">
+                                <label class="text-xs">Contratto di leasing (fonte)
+                                    <select
+                                        v-model="leaseForm.source_document_id"
+                                        class="mt-1 block w-72 rounded-md border-gray-300 text-xs"
+                                    >
+                                        <option value="">— non indicato —</option>
+                                        <option v-for="a in attachable" :key="a.id" :value="a.id">
+                                            {{ a.label }}
+                                        </option>
+                                    </select>
+                                </label>
+                                <PrimaryButton type="button" :disabled="leaseForm.processing" @click="submitLease">
+                                    Salva il piano ({{ leaseForm.rows.length }} canoni, {{ formatAmount(leaseTotal) }})
+                                </PrimaryButton>
+                            </div>
+                            <InputError :message="leaseErrors" />
+                        </div>
+                    </div>
                 </section>
             </div>
         </div>

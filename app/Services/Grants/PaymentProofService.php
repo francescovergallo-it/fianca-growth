@@ -319,6 +319,7 @@ class PaymentProofService
                 'amount' => (float) $r->amount,
                 'status' => $r->status,
                 'is_eligible' => $r->is_eligible,
+                'eligibility_note' => $r->eligibility_note,
                 'has_source' => $r->source_document_id !== null,
                 'is_overdue' => $r->isOverdue(),
             ])->values()->all(),

@@ -39,6 +39,7 @@ use App\Http\Controllers\GrantReportController;
 use App\Http\Controllers\IntegrationsController;
 use App\Http\Controllers\InterventionController;
 use App\Http\Controllers\InvestmentPlanController;
+use App\Http\Controllers\LeasePlanController;
 use App\Http\Controllers\MandateController;
 use App\Http\Controllers\MessageThreadController;
 use App\Http\Controllers\OnboardingController;
@@ -1112,6 +1113,12 @@ Route::middleware('auth')->group(function () {
                 ->name('grant-applications.dossier.import.confirm');
             Route::post('/pratiche/{grantApplication}/dossier/import/{importBatch}/annulla', [DossierImportController::class, 'cancel'])
                 ->name('grant-applications.dossier.import.cancel');
+
+            // Il piano canoni del leasing, e l'ammissibilita' canone per canone.
+            Route::post('/pratiche/{grantApplication}/dossier/acquisti/{procurement}/canoni', [LeasePlanController::class, 'store'])
+                ->name('grant-applications.dossier.lease.store');
+            Route::post('/pratiche/{grantApplication}/dossier/canoni/{leaseInstalment}/ammissibilita', [LeasePlanController::class, 'eligibility'])
+                ->name('grant-applications.dossier.lease.eligibility');
 
             // La liberatoria del fornitore.
             Route::post('/pratiche/{grantApplication}/dossier/acquisti/{procurement}/liberatoria', [SupplierReleaseController::class, 'open'])
