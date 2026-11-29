@@ -1,3 +1,39 @@
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+
+/*
+ * Brand FIANCA (public/brand/BRAND.md): le poche regole che non sono colori.
+ */
+@layer base {
+    /* Titoli di pagina e di sezione: Archivo 800 maiuscolo, tracking ~3%. */
+    header h1,
+    header h2 {
+        font-family: Archivo, Arial, sans-serif;
+        font-weight: 800;
+        text-transform: uppercase;
+        letter-spacing: 0.03em;
+        color: #14263f;
+    }
+
+    /* Focus visibile ovunque, in ottone. Non negoziabile. */
+    :focus-visible {
+        outline: 2px solid #a9803c;
+        outline-offset: 2px;
+    }
+
+    /* Importi, date e codici allineati in colonna. */
+    .tabular-nums,
+    td {
+        font-variant-numeric: tabular-nums;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+        *,
+        *::before,
+        *::after {
+            transition-duration: 0.01ms !important;
+            animation-duration: 0.01ms !important;
+        }
+    }
+}

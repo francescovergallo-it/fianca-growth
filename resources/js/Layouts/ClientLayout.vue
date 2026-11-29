@@ -14,6 +14,7 @@
 import { computed, ref } from 'vue';
 import { Link, usePage } from '@inertiajs/vue3';
 import ApplicationLogo from '@/Components/ApplicationLogo.vue';
+import FiancaFooter from '@/Components/FiancaFooter.vue';
 
 defineProps({
     // Il titolo della schermata. Sempre visibile: su telefono, senza, non si
@@ -77,9 +78,9 @@ const isCurrent = (pattern) => route().current(pattern);
 </script>
 
 <template>
-    <div class="flex min-h-screen flex-col bg-gray-50">
-        <!-- Intestazione -->
-        <header class="sticky top-0 z-20 border-b border-gray-200 bg-white">
+    <div class="flex min-h-screen flex-col bg-fianca-carta">
+        <!-- Intestazione: la linguetta di Growth in alto, come in tutta la collana FIANCA -->
+        <header class="sticky top-0 z-20 border-b border-fianca-bordo border-t-[3px] border-t-growth-700 bg-white">
             <div class="mx-auto flex max-w-4xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
                 <Link :href="route('client-area.index')" class="flex items-center gap-3">
                     <ApplicationLogo variant="icon" class="h-8 w-auto object-contain" />
@@ -227,11 +228,9 @@ const isCurrent = (pattern) => route().current(pattern);
             </div>
         </div>
 
-        <footer class="hidden border-t border-gray-200 bg-white py-4 sm:block">
-            <div class="mx-auto max-w-4xl px-4 text-xs text-gray-500 sm:px-6">
-                {{ product.name }}<span v-if="product.suite"> — {{ product.suite }}</span>
-            </div>
-        </footer>
+        <div class="hidden sm:block">
+            <FiancaFooter />
+        </div>
 
         <!--
             Navigazione sotto i 640px: barra in basso, bersagli da 44px.

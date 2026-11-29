@@ -23,9 +23,7 @@ const form = useForm({
 });
 
 const page = usePage();
-const ownerCompany = page.props.ownerCompany ?? {};
 const product = page.props.product ?? {};
-const softwareOwner = page.props.softwareOwner ?? {};
 
 const submit = () => {
     form.post(route('login'), {
@@ -83,7 +81,7 @@ const submit = () => {
                 <label class="flex items-center">
                     <Checkbox name="remember" v-model:checked="form.remember" />
                     <span class="ms-2 text-sm text-gray-600"
-                        >Remember me</span
+                        >Ricordami su questo dispositivo</span
                     >
                 </label>
             </div>
@@ -94,7 +92,7 @@ const submit = () => {
                     :href="route('password.request')"
                     class="rounded-md text-sm text-gray-600 underline hover:text-gray-900 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2"
                 >
-                    Forgot your password?
+                    Password dimenticata?
                 </Link>
 
                 <PrimaryButton
@@ -107,19 +105,6 @@ const submit = () => {
             </div>
         </form>
 
-        <!-- Lo studio che eroga il servizio: è lui il riferimento per il cliente. -->
-        <div
-            v-if="ownerCompany.display_name"
-            class="mt-6 rounded-md border border-indigo-100 bg-indigo-50 p-3 text-xs text-indigo-900"
-        >
-            <p class="font-semibold">{{ ownerCompany.display_name }}</p>
-            <p v-if="ownerCompany.vat_number">P.IVA: {{ ownerCompany.vat_number }}</p>
-            <p v-if="ownerCompany.rea_number">REA: {{ ownerCompany.rea_number }}</p>
-            <p v-if="ownerCompany.pec">PEC: {{ ownerCompany.pec }}</p>
-        </div>
-
-        <p v-if="softwareOwner.name" class="mt-4 text-center text-xs text-gray-400">
-            {{ product.name }} — software di {{ softwareOwner.name }}
-        </p>
+        <!-- Studio e produttore del software sono nel piede della collana (FiancaFooter). -->
     </GuestLayout>
 </template>

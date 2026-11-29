@@ -16,7 +16,7 @@
     $letterhead = app(\App\Services\Documents\LetterheadService::class)->toArray();
 @endphp
 
-<div style="display:flex;align-items:flex-start;justify-content:space-between;gap:16px;border-bottom:1px solid #d1d5db;padding-bottom:10px;margin-bottom:12px;">
+<div style="display:flex;align-items:flex-start;justify-content:space-between;gap:16px;border-bottom:1px solid #DDD9CF;border-top:3px solid #2D5674;padding-top:10px;padding-bottom:10px;margin-bottom:12px;">
     <div>
         <p style="margin:0;font-size:15px;font-weight:700;">{{ $letterhead['name'] }}</p>
 
@@ -49,3 +49,8 @@
         <img src="{{ $letterhead['logo'] }}" alt="{{ $letterhead['name'] }}" style="height:50px;max-width:180px;object-fit:contain;">
     @endif
 </div>
+
+{{-- Attribuzione fissa della collana FIANCA (public/brand/BRAND.md): in piccolo, sotto l'intestazione dello studio. --}}
+<p style="margin:-6px 0 12px 0;font-size:9px;letter-spacing:.08em;text-transform:uppercase;color:#55606E;">
+    {{ config('fianca.product.name', 'FIANCA Growth') }} · prodotto da {{ config('fianca.software_owner.name', 'Growth Solution Technology') }} · in partnership con {{ config('fianca.partner.name') }}
+</p>

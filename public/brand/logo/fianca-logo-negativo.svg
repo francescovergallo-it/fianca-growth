@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 520 96" role="img" aria-label="FIANCA">
+  <!-- FIANCA · logotipo orizzontale · negativo su blu istituzione -->
+  <rect x="0" y="0" width="520" height="96" fill="#14263F"/>
+  <rect x="18" y="14" width="68" height="68" rx="6" fill="#F6F4EF"/>
+  <rect x="42" y="28" width="9" height="40" rx="1.5" fill="#14263F"/>
+  <rect x="56" y="40" width="9" height="28" rx="1.5" fill="#A9803C"/>
+  <text x="110" y="64"
+        font-family="Archivo, Arial, sans-serif" font-weight="800"
+        font-size="46" letter-spacing="4" fill="#F6F4EF">FIANCA</text>
+</svg>

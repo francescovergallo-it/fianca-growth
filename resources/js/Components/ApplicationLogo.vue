@@ -10,31 +10,28 @@ const props = defineProps({
 });
 
 /*
- * Il logo dello studio P.A.N. (People AI Needs), da `public/assets/branding/`:
- * completo per la pagina di accesso, il solo simbolo per le intestazioni.
+ * Il marchio FIANCA (public/brand/logo): il logo orizzontale per la pagina
+ * di accesso, il solo segno per le barre di navigazione.
  *
- * Fino al 27/11/2026 il componente puntava a due PNG in `storage/…` che in
- * questa installazione non esistono: la pagina di accesso mostrava l'icona
- * dell'immagine rotta. I file in `public/assets` sono serviti direttamente,
- * senza dipendere dal collegamento `storage:link`. Quando arriverà il brand
- * kit FIANCA basterà sostituire questi due file.
+ * Dal 29/11/2026 la piattaforma si chiama FIANCA Growth e usa il brand
+ * della collana. Lo studio P.A.N. resta come partner, nell'intestazione e nel
+ * piede (FiancaHeader, FiancaFooter): non è più il logo del programma.
+ * Gli SVG sono l'originale; i PNG servono solo dove l'SVG non entra.
  */
 const source = computed(() =>
     props.variant === 'horizontal'
-        ? '/assets/branding/logo-pan.png'
-        : '/assets/branding/logo-pan-icon.png',
+        ? '/brand/logo/fianca-logo-orizzontale.svg'
+        : '/brand/logo/fianca-mark.svg',
 );
 
 const page = usePage();
-const label = computed(
-    () => page.props.ownerCompany?.display_name || page.props.product?.name || '',
-);
+const label = computed(() => page.props.product?.name || 'FIANCA Growth');
 
-// Se l'immagine non si carica, il nome dello studio al posto dell'icona rotta.
+// Se l'immagine non si carica, il nome del prodotto al posto dell'icona rotta.
 const broken = ref(false);
 </script>
 
 <template>
     <img v-if="!broken" :src="source" :alt="label" v-bind="$attrs" @error="broken = true" >
-    <span v-else class="text-lg font-semibold text-gray-800">{{ label }}</span>
+    <span v-else class="font-display text-lg font-extrabold uppercase text-fianca-blu">{{ label }}</span>
 </template>

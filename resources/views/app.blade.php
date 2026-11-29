@@ -6,9 +6,17 @@
 
         <title inertia>{{ config('app.name', 'FIANCA Growth') }}</title>
 
-        <!-- Fonts -->
-        <link rel="preconnect" href="https://fonts.bunny.net">
-        <link href="https://fonts.bunny.net/css?family=figtree:400,500,600&display=swap" rel="stylesheet" />
+        {{--
+            Brand FIANCA: caratteri ospitati da noi (Archivo, IBM Plex Sans e
+            Mono, licenza SIL), niente servizi esterni: la CSP ammette solo
+            font-src 'self', e un CDN di font vede l'indirizzo di ogni utente.
+        --}}
+        <link rel="stylesheet" href="/brand/fianca-font.css">
+        <link rel="icon" type="image/svg+xml" href="/brand/logo/fianca-favicon.svg">
+        <link rel="icon" type="image/png" sizes="64x64" href="/brand/logo/png/fianca-favicon-64.png">
+        <link rel="apple-touch-icon" href="/brand/logo/png/fianca-favicon-256.png">
+        <meta name="theme-color" content="#14263F">
+        <meta property="og:image" content="/brand/social/fianca-og.png">
 
         {{--
             Il nonce serve a @routes (Ziggy), che emette uno script inline:
@@ -25,7 +33,7 @@
         @vite(['resources/js/app.js', "resources/js/Pages/{$page['component']}.vue"])
         @inertiaHead
     </head>
-    <body class="font-sans antialiased">
+    <body class="bg-fianca-carta font-sans text-fianca-inchiostro antialiased">
         @inertia
     </body>
 </html>

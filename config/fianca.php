@@ -16,6 +16,8 @@ return [
         'name' => (string) env('FIANCA_PRODUCT_NAME', 'FIANCA Growth'),
         'tagline' => (string) env('FIANCA_PRODUCT_TAGLINE', 'Metodo 4A e finanza agevolata'),
         'suite' => (string) env('FIANCA_PRODUCT_SUITE', 'Ecosistema FIANCA'),
+        // Mostrata nel piede («ver. ...»). Vuota, la riga non compare.
+        'version' => (string) env('FIANCA_PRODUCT_VERSION', ''),
     ],
 
     /*
@@ -36,11 +38,27 @@ return [
     |
     */
 
+    /*
+    | Il partner della collana FIANCA: nell'intestazione, nel piede e
+    | nell'attribuzione dei documenti («in partnership con ...»). Distinto
+    | dallo studio licenziatario (config/owner_company.php), anche se oggi
+    | coincidono.
+    */
+    'partner' => [
+        'name' => (string) (env('FIANCA_PARTNER_NAME') ?: 'P.A.N. Srls'),
+        'logo' => '/brand/partner/logo-pan.png',
+    ],
+
     'software_owner' => [
+        // I predefiniti sono quelli del piede della collana FIANCA (kit brand
+        // §4, public/brand): il produttore è lo stesso per tutti i programmi.
         'name' => (string) env('FIANCA_SOFTWARE_OWNER_NAME', 'Growth Solution Technology'),
-        'vat_number' => (string) env('FIANCA_SOFTWARE_OWNER_VAT', ''),
-        'email' => (string) env('FIANCA_SOFTWARE_OWNER_EMAIL', ''),
-        'website_url' => (string) env('FIANCA_SOFTWARE_OWNER_WEBSITE', ''),
+        'holder' => (string) (env('FIANCA_SOFTWARE_OWNER_HOLDER') ?: 'di Vergallo Francesco'),
+        'address' => (string) (env('FIANCA_SOFTWARE_OWNER_ADDRESS') ?: 'via Purgatorio snc'),
+        'city' => (string) (env('FIANCA_SOFTWARE_OWNER_CITY') ?: '74026 Pulsano (TA)'),
+        'vat_number' => (string) (env('FIANCA_SOFTWARE_OWNER_VAT') ?: '02989160730'),
+        'email' => (string) (env('FIANCA_SOFTWARE_OWNER_EMAIL') ?: 'francescovergallo@pan4a.it'),
+        'website_url' => (string) (env('FIANCA_SOFTWARE_OWNER_WEBSITE') ?: 'https://www.francescovergallo.it'),
     ],
 
     /*

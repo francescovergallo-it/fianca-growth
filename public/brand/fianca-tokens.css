@@ -1,0 +1,154 @@
+/* ============================================================
+   FIANCA — Design Tokens · Direzione Civica
+   Da importare come base in ogni interfaccia dell'ecosistema.
+   Prodotto Growth Solution Technology · Partner P.A.N. Srls
+   ============================================================ */
+
+:root {
+  /* ---------- Colore: palette di marca ---------- */
+  --fianca-blu:        #14263F;  /* Blu istituzione — primario, testi forti, header */
+  --fianca-carta:      #F6F4EF;  /* Carta protocollo — sfondi */
+  --fianca-ottone:     #A9803C;  /* Ottone di targa — accento, link, focus */
+  --fianca-ardesia:    #55606E;  /* Ardesia — testi secondari, icone */
+  --fianca-inchiostro: #111820;  /* Inchiostro d'atto — testo corpo */
+  --fianca-bianco:     #FFFFFF;  /* Superfici card */
+
+  /* ---------- Colore: stati funzionali ---------- */
+  --fianca-ok:         #2E6B4F;  /* Verde timbro — consegnata, attiva, pagato */
+  --fianca-ok-bg:      #E7F0EB;
+  --fianca-errore:     #A03328;  /* Rosso ceralacca — scartata, errore */
+  --fianca-errore-bg:  #F7E9E7;
+  --fianca-attesa:     #8A6D2F;  /* Ocra — in attesa di incasso, inviata */
+  --fianca-attesa-bg:  #F4EDDD;
+  --fianca-sospesa:    #55606E;  /* Ardesia — sospesa, disattiva */
+  --fianca-sospesa-bg: #EBEDF0;
+
+  /* ---------- Tipografia ---------- */
+  /* Display: Archivo 800 maiuscolo · Interfaccia: IBM Plex Sans · Dati: IBM Plex Mono */
+  --fianca-font-display: 'Archivo', Arial, sans-serif;
+  --fianca-font-ui:      'IBM Plex Sans', system-ui, sans-serif;
+  --fianca-font-dati:    'IBM Plex Mono', 'Courier New', monospace;
+
+  --fianca-h1: 800 clamp(26px, 3.2vw, 34px)/1.15 var(--fianca-font-display);
+  --fianca-h2: 800 clamp(20px, 2.4vw, 24px)/1.2  var(--fianca-font-display);
+  --fianca-h3: 600 17px/1.3 var(--fianca-font-ui);
+  --fianca-corpo: 400 15px/1.55 var(--fianca-font-ui);
+  --fianca-piccolo: 400 13px/1.5 var(--fianca-font-ui);
+  --fianca-dato: 500 13px/1.4 var(--fianca-font-dati);
+  --fianca-etichetta: 500 11px/1.3 var(--fianca-font-dati); /* + uppercase + tracking */
+  --fianca-tracking-etichetta: 0.1em;
+
+  /* ---------- Geometria ---------- */
+  --fianca-radius:      4px;   /* angoli d'atto: netti, mai morbidi */
+  --fianca-radius-card: 6px;
+  --fianca-bordo:       1px solid #DDD9CF;
+  --fianca-ombra:       0 1px 2px rgba(17, 24, 32, .07);
+
+  /* ---------- Spaziatura (scala 4) ---------- */
+  --sp-1: 4px;  --sp-2: 8px;  --sp-3: 12px; --sp-4: 16px;
+  --sp-5: 20px; --sp-6: 24px; --sp-8: 32px; --sp-10: 40px; --sp-12: 48px;
+}
+
+/* ---------- Base ---------- */
+.fianca body, body.fianca {
+  font: var(--fianca-corpo);
+  color: var(--fianca-inchiostro);
+  background: var(--fianca-carta);
+}
+
+/* ---------- Bottoni ---------- */
+.f-btn {
+  display: inline-block;
+  font: 600 14px/1 var(--fianca-font-ui);
+  padding: 10px 18px;
+  border-radius: var(--fianca-radius);
+  border: 1px solid transparent;
+  cursor: pointer;
+  text-decoration: none;
+}
+.f-btn--primario { background: var(--fianca-blu); color: #fff; }
+.f-btn--primario:hover { background: #0E1C30; }
+.f-btn--secondario { background: #fff; color: var(--fianca-blu); border-color: var(--fianca-blu); }
+.f-btn--secondario:hover { background: #EEF0F4; }
+.f-btn--pericolo { background: var(--fianca-errore); color: #fff; }
+.f-btn:focus-visible { outline: 2px solid var(--fianca-ottone); outline-offset: 2px; }
+
+/* ---------- Card ---------- */
+.f-card {
+  background: var(--fianca-bianco);
+  border: var(--fianca-bordo);
+  border-radius: var(--fianca-radius-card);
+  box-shadow: var(--fianca-ombra);
+  padding: var(--sp-5) var(--sp-6);
+}
+
+/* ---------- Badge di stato (macchina a stati fatture/licenze) ---------- */
+.f-badge {
+  display: inline-block;
+  font: var(--fianca-etichetta);
+  letter-spacing: var(--fianca-tracking-etichetta);
+  text-transform: uppercase;
+  padding: 4px 10px;
+  border-radius: 3px;
+}
+.f-badge--consegnata, .f-badge--attiva, .f-badge--ok
+  { background: var(--fianca-ok-bg); color: var(--fianca-ok); }
+.f-badge--scartata, .f-badge--errore
+  { background: var(--fianca-errore-bg); color: var(--fianca-errore); }
+.f-badge--inviata, .f-badge--attesa
+  { background: var(--fianca-attesa-bg); color: var(--fianca-attesa); }
+.f-badge--sospesa, .f-badge--scaduta
+  { background: var(--fianca-sospesa-bg); color: var(--fianca-sospesa); }
+
+/* ---------- Etichette e dati ---------- */
+.f-etichetta {
+  font: var(--fianca-etichetta);
+  letter-spacing: var(--fianca-tracking-etichetta);
+  text-transform: uppercase;
+  color: var(--fianca-ardesia);
+}
+.f-dato { font: var(--fianca-dato); }         /* numeri fattura, CIG, importi */
+.f-importo { font: 600 20px/1.2 var(--fianca-font-dati); }
+
+/* ---------- Tabelle (registri) ---------- */
+.f-tabella { width: 100%; border-collapse: collapse; background: #fff; }
+.f-tabella th {
+  font: var(--fianca-etichetta);
+  letter-spacing: var(--fianca-tracking-etichetta);
+  text-transform: uppercase; text-align: left;
+  color: var(--fianca-ardesia);
+  padding: 10px 14px; border-bottom: 2px solid var(--fianca-blu);
+}
+.f-tabella td { padding: 12px 14px; border-bottom: var(--fianca-bordo); }
+
+/* ---------- Input ---------- */
+.f-input {
+  font: var(--fianca-corpo);
+  padding: 9px 12px;
+  border: 1px solid #C6C2B6;
+  border-radius: var(--fianca-radius);
+  background: #fff; color: var(--fianca-inchiostro);
+  width: 100%;
+}
+.f-input:focus { outline: 2px solid var(--fianca-ottone); outline-offset: 1px; border-color: var(--fianca-ottone); }
+
+/* ---------- Barra di navigazione ---------- */
+.f-nav {
+  background: var(--fianca-blu); color: #fff;
+  display: flex; align-items: center; gap: var(--sp-6);
+  padding: 0 var(--sp-6); height: 56px;
+}
+.f-nav a { color: #C8CDD6; text-decoration: none; font: 500 14px/1 var(--fianca-font-ui); }
+.f-nav a:hover, .f-nav a[aria-current="page"] { color: #fff; }
+.f-nav a[aria-current="page"] { box-shadow: inset 0 -3px 0 var(--fianca-ottone); padding-bottom: 18px; margin-bottom: -18px; }
+
+/* ---------- Avvisi ---------- */
+.f-avviso {
+  border-radius: var(--fianca-radius);
+  padding: var(--sp-3) var(--sp-4);
+  font: var(--fianca-piccolo);
+  border-left: 3px solid;
+}
+.f-avviso--ok     { background: var(--fianca-ok-bg);     border-color: var(--fianca-ok);     color: #1E4634; }
+.f-avviso--errore { background: var(--fianca-errore-bg); border-color: var(--fianca-errore); color: #6E241C; }
+.f-avviso--attesa { background: var(--fianca-attesa-bg); border-color: var(--fianca-attesa); color: #5C491F; }

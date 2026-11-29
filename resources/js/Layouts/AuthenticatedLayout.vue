@@ -1,20 +1,85 @@
 <script setup>
 import { ref } from 'vue';
 import ApplicationLogo from '@/Components/ApplicationLogo.vue';
+import FiancaFooter from '@/Components/FiancaFooter.vue';
+import FiancaHeader from '@/Components/FiancaHeader.vue';
 import Dropdown from '@/Components/Dropdown.vue';
 import DropdownLink from '@/Components/DropdownLink.vue';
 import NavLink from '@/Components/NavLink.vue';
+import NavGroup from '@/Components/NavGroup.vue';
 import ResponsiveNavLink from '@/Components/ResponsiveNavLink.vue';
-import { Link } from '@inertiajs/vue3';
+import { Link, usePage } from '@inertiajs/vue3';
+import { computed } from 'vue';
 
 const showingNavigationDropdown = ref(false);
+
+/*
+ * Il menu per aree di lavoro.
+ *
+ * Fino al 29/11/2026 erano più di venti voci su una riga: andavano a capo e
+ * le ultime uscivano dallo schermo. Ora sette voci, tre delle quali aprono
+ * un gruppo; utenti, registro e configurazioni stanno nel menu del nome, a
+ * destra, perché si aprono di rado e solo da chi amministra. Le regole di
+ * visibilità sono quelle di prima, voce per voce.
+ */
+const page = usePage();
+const role = computed(() => page.props.auth.user.role);
+const can = computed(() => page.props.auth.can ?? {});
+const isStaff = computed(() => role.value !== 'client');
+
+const grantsMenu = computed(() =>
+    isStaff.value
+        ? [
+              { label: 'Cruscotto', route: 'grants.dashboard', active: 'grants.dashboard' },
+              { label: 'Pratiche', route: 'grant-applications.index', active: 'grant-applications.*' },
+              { label: 'Bandi', route: 'grant-programs.index', active: 'grant-programs.*' },
+              { label: 'Radar bandi', route: 'radar.index', active: 'radar.*' },
+              // Su cosa si sta spendendo: la domanda che le altre non coprono.
+              { label: 'Capitoli di spesa', route: 'grants.expense-chapters', active: 'grants.expense-chapters' },
+          ]
+        : [],
+);
+
+const workMenu = computed(() =>
+    [
+        // Il proprio lavoro lo vede chi lavora: un visualizzatore non ne ha.
+        can.value.manage && { label: 'Il mio lavoro', route: 'work.mine', active: 'work.mine' },
+        // Le conversazioni le vede tutto lo staff, non solo chi risponde.
+        isStaff.value && { label: 'Conversazioni', route: 'threads.index', active: 'threads.*' },
+        isStaff.value && { label: 'Assistente', route: 'assistant.index', active: 'assistant.*' },
+    ].filter(Boolean),
+);
+
+// Chi vede l'intero portafoglio: performance ed estratti conto cambiano
+// significato se aperti a tutti.
+const managementMenu = computed(() =>
+    can.value.supervise
+        ? [
+              { label: 'Supervisione', route: 'work.supervision', active: 'work.supervision' },
+              { label: 'Contabilità', route: 'work.accounting', active: 'work.accounting' },
+              { label: 'Performance', route: 'sales.performance', active: 'sales.performance' },
+              { label: 'Estratti conto', route: 'statements.index', active: 'statements.*' },
+          ]
+        : [],
+);
+
+const adminMenu = computed(() =>
+    role.value === 'admin'
+        ? [
+              { label: 'Utenti', route: 'users.index', active: 'users.*' },
+              { label: 'Registro', route: 'audit.index', active: 'audit.*' },
+              { label: 'Configurazioni', route: 'settings.index', active: 'settings.*' },
+          ]
+        : [],
+);
 </script>
 
 <template>
     <div>
-        <div class="min-h-screen bg-gray-100">
+        <div class="min-h-screen bg-fianca-carta">
+            <FiancaHeader compact />
             <nav
-                class="border-b border-gray-100 bg-white"
+                class="border-b border-fianca-bordo bg-white"
             >
                 <!-- Primary Navigation Menu -->
                 <div class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
@@ -25,179 +90,42 @@ const showingNavigationDropdown = ref(false);
                                 <Link :href="route('dashboard')">
                                     <ApplicationLogo
                                         variant="icon"
-                                        class="block h-12 w-24 object-contain"
+                                        class="block h-9 w-9 object-contain"
                                     />
                                 </Link>
                             </div>
 
-                            <!-- Navigation Links -->
-                            <div
-                                class="hidden space-x-8 sm:-my-px sm:ms-10 sm:flex"
-                            >
-                                <NavLink
-                                    :href="route('dashboard')"
-                                    :active="route().current('dashboard')"
-                                >
-                                    Dashboard
+                            <!-- Navigazione per aree -->
+                            <div class="hidden gap-6 sm:-my-px sm:ms-8 sm:flex lg:gap-8">
+                                <NavLink :href="route('dashboard')" :active="route().current('dashboard')">
+                                    Panoramica
                                 </NavLink>
-                                <NavLink
-                                    v-if="$page.props.auth.user.role !== 'client'"
-                                    :href="route('clients.index')"
-                                    :active="route().current('clients.*')"
-                                >
+                                <NavLink v-if="isStaff" :href="route('clients.index')" :active="route().current('clients.*')">
                                     Clienti
                                 </NavLink>
-                                <NavLink
-                                    v-if="$page.props.auth.user.role !== 'client'"
-                                    :href="route('projects.index')"
-                                    :active="route().current('projects.*')"
-                                >
+                                <NavLink v-if="isStaff" :href="route('projects.index')" :active="route().current('projects.*')">
                                     Progetti
                                 </NavLink>
-                                <NavLink
-                                    :href="route('alerts.index')"
-                                    :active="route().current('alerts.*')"
-                                >
+                                <NavGroup v-if="grantsMenu.length" label="Finanza agevolata" :items="grantsMenu" />
+                                <NavGroup v-if="workMenu.length" label="Lavoro" :items="workMenu" />
+                                <NavLink :href="route('alerts.index')" :active="route().current('alerts.*')">
                                     Avvisi
                                 </NavLink>
                                 <NavLink
-                                    v-if="$page.props.auth.user.role !== 'client'"
-                                    :href="route('grants.dashboard')"
-                                    :active="route().current('grants.dashboard')"
-                                >
-                                    Cruscotto
-                                </NavLink>
-                                <!--
-                                    Capitoli di spesa: terza pagina d'insieme,
-                                    e risponde a una domanda che le altre due
-                                    non coprono - su cosa si sta spendendo.
-                                -->
-                                <NavLink
-                                    v-if="$page.props.auth.user.role !== 'client'"
-                                    :href="route('grants.expense-chapters')"
-                                    :active="
-                                        route().current('grants.expense-chapters')
-                                    "
-                                >
-                                    Capitoli di spesa
-                                </NavLink>
-                                <NavLink
-                                    v-if="$page.props.auth.user.role !== 'client'"
-                                    :href="route('assistant.index')"
-                                    :active="route().current('assistant.*')"
-                                >
-                                    Assistente
-                                </NavLink>
-                                <NavLink
-                                    v-if="$page.props.auth.user.role !== 'client'"
-                                    :href="route('grant-applications.index')"
-                                    :active="route().current('grant-applications.*')"
-                                >
-                                    Pratiche
-                                </NavLink>
-                                <NavLink
-                                    v-if="$page.props.auth.user.role !== 'client'"
-                                    :href="route('grant-programs.index')"
-                                    :active="route().current('grant-programs.*')"
-                                >
-                                    Bandi
-                                </NavLink>
-                                <!--
-                                    Il proprio lavoro: lo vede chi lavora.
-                                    Un visualizzatore non ha attivita' da fare,
-                                    e una voce di menu che porta a una pagina
-                                    sempre vuota si impara a ignorare.
-                                -->
-                                <NavLink
-                                    v-if="$page.props.auth.can.manage"
-                                    :href="route('work.mine')"
-                                    :active="route().current('work.mine')"
-                                >
-                                    Il mio lavoro
-                                </NavLink>
-                                <NavLink
-                                    v-if="$page.props.auth.user.role === 'client'"
+                                    v-if="role === 'client'"
                                     :href="route('client-area.index')"
                                     :active="route().current('client-area.*')"
                                 >
                                     Area Cliente
                                 </NavLink>
-                                <!--
-                                    Conversazioni: lo vede tutto lo staff, non
-                                    solo chi risponde. Un visualizzatore che
-                                    non sa cosa il cliente ha chiesto risponde
-                                    al telefono cose diverse da quelle scritte.
-                                -->
-                                <NavLink
-                                    v-if="$page.props.auth.user.role !== 'client'"
-                                    :href="route('threads.index')"
-                                    :active="route().current('threads.*')"
-                                >
-                                    Conversazioni
-                                </NavLink>
-                                <NavLink
-                                    v-if="$page.props.auth.can.supervise"
-                                    :href="route('work.supervision')"
-                                    :active="route().current('work.supervision')"
-                                >
-                                    Supervisione
-                                </NavLink>
-                                <NavLink
-                                    v-if="$page.props.auth.can.supervise"
-                                    :href="route('work.accounting')"
-                                    :active="route().current('work.accounting')"
-                                >
-                                    Contabilità
-                                </NavLink>
-                                <!--
-                                    Performance ed estratti conto: chi vede
-                                    l'intero portafoglio. La prima confronta le
-                                    persone fra loro, e aperta a tutti cambia
-                                    significato; il secondo decide che un
-                                    cliente ha pagato.
-                                -->
-                                <NavLink
-                                    v-if="$page.props.auth.can.supervise"
-                                    :href="route('sales.performance')"
-                                    :active="route().current('sales.performance')"
-                                >
-                                    Performance
-                                </NavLink>
-                                <NavLink
-                                    v-if="$page.props.auth.can.supervise"
-                                    :href="route('statements.index')"
-                                    :active="route().current('statements.*')"
-                                >
-                                    Estratti conto
-                                </NavLink>
-                                <NavLink
-                                    v-if="$page.props.auth.user.role === 'admin'"
-                                    :href="route('users.index')"
-                                    :active="route().current('users.*')"
-                                >
-                                    Utenti
-                                </NavLink>
-                                <NavLink
-                                    v-if="$page.props.auth.user.role === 'admin'"
-                                    :href="route('audit.index')"
-                                    :active="route().current('audit.*')"
-                                >
-                                    Registro
-                                </NavLink>
-                                <NavLink
-                                    v-if="$page.props.auth.user.role === 'admin'"
-                                    :href="route('settings.index')"
-                                    :active="route().current('settings.*')"
-                                >
-                                    Configurazioni
-                                </NavLink>
+                                <NavGroup v-if="managementMenu.length" label="Direzione" :items="managementMenu" />
                             </div>
                         </div>
 
                         <div class="hidden sm:ms-6 sm:flex sm:items-center">
                             <!-- Settings Dropdown -->
                             <div class="relative ms-3">
-                                <Dropdown align="right" width="48">
+                                <Dropdown align="right" width="56">
                                     <template #trigger>
                                         <span class="inline-flex rounded-md">
                                             <button
@@ -223,17 +151,22 @@ const showingNavigationDropdown = ref(false);
                                     </template>
 
                                     <template #content>
-                                        <DropdownLink
-                                            :href="route('profile.edit')"
-                                        >
-                                            Profile
+                                        <DropdownLink :href="route('profile.edit')">
+                                            Il mio profilo
                                         </DropdownLink>
-                                        <DropdownLink
-                                            :href="route('logout')"
-                                            method="post"
-                                            as="button"
-                                        >
-                                            Log Out
+                                        <template v-if="adminMenu.length">
+                                            <div
+                                                class="mt-1 border-t border-fianca-bordo px-4 pb-1 pt-2 font-mono text-[10px] font-medium uppercase tracking-widest text-gray-400"
+                                            >
+                                                Amministrazione
+                                            </div>
+                                            <DropdownLink v-for="item in adminMenu" :key="item.route" :href="route(item.route)">
+                                                {{ item.label }}
+                                            </DropdownLink>
+                                        </template>
+                                        <div class="mt-1 border-t border-fianca-bordo" />
+                                        <DropdownLink :href="route('logout')" method="post" as="button">
+                                            Esci
                                         </DropdownLink>
                                     </template>
                                 </Dropdown>
@@ -296,7 +229,7 @@ const showingNavigationDropdown = ref(false);
                             :href="route('dashboard')"
                             :active="route().current('dashboard')"
                         >
-                            Dashboard
+                            Panoramica
                         </ResponsiveNavLink>
                         <ResponsiveNavLink
                             v-if="$page.props.auth.user.role !== 'client'"
@@ -347,6 +280,13 @@ const showingNavigationDropdown = ref(false);
                             Bandi
                         </ResponsiveNavLink>
                         <ResponsiveNavLink
+                            v-if="$page.props.auth.user.role !== 'client'"
+                            :href="route('radar.index')"
+                            :active="route().current('radar.*')"
+                        >
+                            Radar
+                        </ResponsiveNavLink>
+                        <ResponsiveNavLink
                             v-if="$page.props.auth.user.role === 'client'"
                             :href="route('client-area.index')"
                             :active="route().current('client-area.*')"
@@ -393,14 +333,14 @@ const showingNavigationDropdown = ref(false);
 
                         <div class="mt-3 space-y-1">
                             <ResponsiveNavLink :href="route('profile.edit')">
-                                Profile
+                                Il mio profilo
                             </ResponsiveNavLink>
                             <ResponsiveNavLink
                                 :href="route('logout')"
                                 method="post"
                                 as="button"
                             >
-                                Log Out
+                                Esci
                             </ResponsiveNavLink>
                         </div>
                     </div>
@@ -421,52 +361,7 @@ const showingNavigationDropdown = ref(false);
             <main>
                 <slot />
             </main>
-            <!--
-                Due soggetti distinti: a sinistra lo studio che eroga il
-                servizio, a destra chi sviluppa il software. I link compaiono
-                solo se configurati.
-            -->
-            <footer class="border-t border-gray-200 bg-white">
-                <div class="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2 px-4 py-3 text-xs text-gray-600 sm:px-6 lg:px-8">
-                    <div class="flex flex-wrap items-center gap-4">
-                        <span v-if="$page.props.ownerCompany.display_name" class="font-medium">
-                            {{ $page.props.ownerCompany.display_name }}
-                        </span>
-                        <a
-                            v-if="$page.props.ownerCompany.website_url"
-                            :href="$page.props.ownerCompany.website_url"
-                            target="_blank"
-                            rel="noopener"
-                            class="text-indigo-600 hover:underline"
-                        >
-                            Sito aziendale
-                        </a>
-                        <a
-                            v-if="$page.props.ownerCompany.personal_website_url"
-                            :href="$page.props.ownerCompany.personal_website_url"
-                            target="_blank"
-                            rel="noopener"
-                            class="text-indigo-600 hover:underline"
-                        >
-                            Sito personale
-                        </a>
-                    </div>
-                    <span class="text-gray-400">
-                        {{ $page.props.product.name }}
-                        <template v-if="$page.props.softwareOwner.name">
-                            —
-                            <a
-                                v-if="$page.props.softwareOwner.website_url"
-                                :href="$page.props.softwareOwner.website_url"
-                                target="_blank"
-                                rel="noopener"
-                                class="hover:underline"
-                            >{{ $page.props.softwareOwner.name }}</a>
-                            <span v-else>{{ $page.props.softwareOwner.name }}</span>
-                        </template>
-                    </span>
-                </div>
-            </footer>
+            <FiancaFooter />
         </div>
     </div>
 </template>

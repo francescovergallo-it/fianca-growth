@@ -1,6 +1,6 @@
 # Standard operativo per generare nuove schede di Mappatura Processi/Procedure
 
-Questo documento va passato a Claude per produrre nuove schede compatibili con il software PAN4A (modulo `processes`).
+Questo documento va passato a Claude per produrre nuove schede compatibili con il software FIANCA Growth (modulo `processes`).
 
 Obiettivo: ottenere output coerente, completo e importabile senza reinterpretazioni.
 

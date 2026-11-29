@@ -121,11 +121,22 @@ class HandleInertiaRequests extends Middleware
                 'name' => (string) config('fianca.product.name', 'FIANCA Growth'),
                 'tagline' => (string) config('fianca.product.tagline', ''),
                 'suite' => (string) config('fianca.product.suite', ''),
+                'version' => (string) config('fianca.product.version', ''),
+            ],
+            'partner' => [
+                'name' => (string) config('fianca.partner.name', ''),
+                'logo' => (string) config('fianca.partner.logo', ''),
             ],
             // Chi sviluppa il software: soggetto distinto dallo studio che
-            // eroga il servizio. I campi vuoti non vengono mostrati.
+            // eroga il servizio. I campi vuoti non vengono mostrati. Sono i
+            // dati del piede della collana FIANCA (FiancaFooter.vue).
             'softwareOwner' => [
                 'name' => (string) config('fianca.software_owner.name', ''),
+                'holder' => (string) config('fianca.software_owner.holder', ''),
+                'address' => (string) config('fianca.software_owner.address', ''),
+                'city' => (string) config('fianca.software_owner.city', ''),
+                'vat_number' => (string) config('fianca.software_owner.vat_number', ''),
+                'email' => (string) config('fianca.software_owner.email', ''),
                 'website_url' => (string) config('fianca.software_owner.website_url', ''),
             ],
             // Lo studio che eroga il servizio al cliente finale.

@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 520 96" role="img" aria-label="FIANCA">
+  <!-- FIANCA · logotipo orizzontale · positivo su chiaro -->
+  <rect x="0" y="0" width="96" height="96" rx="8" fill="#14263F"/>
+  <rect x="34" y="22" width="12" height="52" rx="2" fill="#F6F4EF"/>
+  <rect x="52" y="38" width="12" height="36" rx="2" fill="#A9803C"/>
+  <text x="120" y="66"
+        font-family="Archivo, Arial, sans-serif" font-weight="800"
+        font-size="52" letter-spacing="4" fill="#14263F">FIANCA</text>
+</svg>

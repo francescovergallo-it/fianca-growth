@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96" role="img" aria-label="FIANCA — marchio">
+  <!-- FIANCA · segno "al fianco" · direzione Civica
+       Barra piena = il cliente. Barra accanto = FIANCA, che affianca.
+       Blocco quadrato con angolo 8: il "timbro". -->
+  <rect x="0" y="0" width="96" height="96" rx="8" fill="#14263F"/>
+  <!-- barra piena (il cliente) -->
+  <rect x="34" y="22" width="12" height="52" rx="2" fill="#F6F4EF"/>
+  <!-- barra che affianca (FIANCA), piu' corta, appoggiata alla base -->
+  <rect x="52" y="38" width="12" height="36" rx="2" fill="#A9803C"/>
+</svg>

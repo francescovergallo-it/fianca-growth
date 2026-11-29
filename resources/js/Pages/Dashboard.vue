@@ -68,14 +68,14 @@ const loadPreset = () => {
 </script>
 
 <template>
-    <Head title="Dashboard" />
+    <Head title="Panoramica" />
 
     <AuthenticatedLayout>
         <template #header>
             <h2
                 class="text-xl font-semibold leading-tight text-gray-800"
             >
-                Dashboard Operativa 4A
+                Panoramica progetti 4A
             </h2>
         </template>
 
