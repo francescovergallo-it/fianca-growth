@@ -58,6 +58,15 @@ class DashboardController extends Controller
             // «non serve niente da voi» e nient'altro.
             'onboarding' => $this->onboarding($clientId),
 
+            // «Cosa fare qui»: la guida della prima pagina. Serve sapere se
+            // l'azienda ha già mandato qualcosa, per spuntare il primo passo
+            // e per capire se è il primo accesso.
+            'archive' => [
+                'documents' => ClientDocument::query()->where('client_id', $clientId)->count(),
+                'is_new' => ! ClientDocument::query()->where('client_id', $clientId)->exists()
+                    && $applications->isEmpty(),
+            ],
+
             'alerts' => AlertResource::collection(
                 Alert::query()
                     ->visibleTo($user)
@@ -113,7 +122,7 @@ class DashboardController extends Controller
     /**
      * Il percorso di avvio, in parole per il cliente.
      *
-     * @return array{label: string, description: string, appointment_at: ?string}|null
+     * @return array{label: string, description: string, step: int, total_steps: int, appointment_at: ?string}|null
      */
     private function onboarding(int $clientId): ?array
     {
@@ -129,6 +138,8 @@ class DashboardController extends Controller
         return [
             'label' => $onboarding->status->clientLabel(),
             'description' => $onboarding->status->clientDescription(),
+            'step' => $onboarding->status->step(),
+            'total_steps' => OnboardingStatus::totalSteps(),
             // Solo la data confermata: una proposta non è un appuntamento.
             'appointment_at' => $onboarding->status === OnboardingStatus::AppuntamentoFissato
                 ? $onboarding->appointment_at?->toDateTimeString()

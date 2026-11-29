@@ -12,6 +12,7 @@ import { Link, router, useForm } from '@inertiajs/vue3';
 import { Head } from '@inertiajs/vue3';
 import ClientLayout from '@/Layouts/ClientLayout.vue';
 import RequestForm from '@/Components/ClientArea/RequestForm.vue';
+import ClientGuide from '@/Components/ClientArea/ClientGuide.vue';
 
 const props = defineProps({
     companyName: { type: String, default: null },
@@ -21,6 +22,7 @@ const props = defineProps({
     opportunities: { type: Array, default: () => [] },
     projects: { type: Array, default: () => [] },
     onboarding: { type: Object, default: null },
+    archive: { type: Object, default: () => ({ documents: 0, is_new: false }) },
 });
 
 const formatMoney = (value) =>
@@ -107,6 +109,15 @@ const goToDocuments = () => router.visit(route('client-area.documents.index'));
 
     <ClientLayout :company-name="companyName">
         <div class="space-y-6">
+            <!-- Cosa fare qui: aperta al primo accesso, poi si chiude. -->
+            <ClientGuide
+                :is-new="archive.is_new"
+                :documents-in-archive="archive.documents"
+                :has-something-to-do="hasSomethingToDo"
+                :awaiting-opportunities="awaitingOpportunities.length"
+                :applications="applications.length"
+            />
+
             <!--
                 0. A che punto siamo: il percorso di avvio, in parole semplici.
                 Senza, un cliente appena invitato trova una pagina che dice
@@ -119,6 +130,12 @@ const goToDocuments = () => router.visit(route('client-area.documents.index'));
                 <p class="font-mono text-[11px] font-medium uppercase tracking-widest text-growth-700">A che punto siamo</p>
                 <h2 class="mt-1 text-base font-semibold text-fianca-blu sm:text-lg">{{ onboarding.label }}</h2>
                 <p class="mt-1 text-sm text-gray-700">{{ onboarding.description }}</p>
+                <div v-if="onboarding.total_steps" class="mt-3">
+                    <div class="h-1.5 overflow-hidden rounded-full bg-growth-100" role="progressbar" :aria-valuenow="onboarding.step" aria-valuemin="0" :aria-valuemax="onboarding.total_steps">
+                        <div class="h-full rounded-full bg-growth-700" :style="{ width: `${(onboarding.step / onboarding.total_steps) * 100}%` }" />
+                    </div>
+                    <p class="mt-1 text-xs text-gray-500">Passo {{ onboarding.step }} di {{ onboarding.total_steps }}</p>
+                </div>
                 <p v-if="onboarding.appointment_at" class="mt-2 text-sm font-medium text-fianca-blu">
                     Appuntamento: {{ formatDateTime(onboarding.appointment_at) }}
                 </p>
@@ -235,7 +252,7 @@ const goToDocuments = () => router.visit(route('client-area.documents.index'));
             </section>
 
             <!-- 3. Opportunità in attesa di una risposta. -->
-            <section v-if="awaitingOpportunities.length" class="space-y-3">
+            <section v-if="awaitingOpportunities.length" id="bandi" class="scroll-mt-20 space-y-3">
                 <h2 class="text-base font-semibold text-gray-900 sm:text-lg">
                     Bandi che potrebbero interessarvi
                 </h2>

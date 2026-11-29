@@ -122,7 +122,22 @@ class WhereToStartTest extends TestCase
             ->assertOk()
             ->assertInertia(fn ($page) => $page
                 ->where('onboarding.label', 'Abbiamo ricevuto la vostra richiesta')
+                ->where('onboarding.step', 1)
+                ->where('onboarding.total_steps', 8)
                 ->has('todo.requests', 1)
                 ->where('todo.requests.0.title', 'Ultimo bilancio depositato'));
+    }
+
+    public function test_al_primo_accesso_il_cliente_trova_la_guida_aperta(): void
+    {
+        $mia = $this->azienda('Nuova');
+        $cliente = User::factory()->clientUser($mia->id)->create(['must_change_password' => false]);
+
+        $this->actingAs($cliente)->get(route('client-area.index'))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->component('ClientArea/Home')
+                ->where('archive.is_new', true)
+                ->where('archive.documents', 0));
     }
 }
