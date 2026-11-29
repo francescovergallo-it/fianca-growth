@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\UserRole;
 use App\Http\Requests\StoreClientRequest;
 use App\Http\Requests\UpdateClientRequest;
 use App\Jobs\ProvisionDriveFolders;
@@ -9,6 +10,7 @@ use App\Models\Client;
 use App\Models\ClientNote;
 use App\Models\ClientUserAssignment;
 use App\Models\User;
+use App\Models\UserInvitation;
 use App\Services\Drive\GoogleDriveVisuraFetcher;
 use App\Services\Gemini\GeminiVisuraExtractor;
 use Illuminate\Http\Request;
@@ -150,6 +152,35 @@ class ClientController extends Controller
             ]),
             'projects_count' => $client->projects()->count(),
             'associated_projects' => $associatedProjects,
+
+            /*
+             * La scheda come centro di tutto il lavoro sull'azienda.
+             *
+             * Fino al 29/11/2026 da qui si raggiungevano solo i progetti 4A:
+             * avvio, mandati, scheda azienda e opportunità esistevano ma non
+             * avevano un collegamento da nessuna parte, e l'invito nell'area
+             * cliente stava nella pagina Utenti. Qui i numeri dicono dove c'è
+             * qualcosa da fare.
+             */
+            'hub' => [
+                'onboarding' => ($onboarding = $client->onboardings()->latest('id')->first()) === null
+                    ? null
+                    : ['status' => $onboarding->status->value, 'label' => $onboarding->status->label()],
+                'applications_open' => $client->grantApplications()->open()->count(),
+                'applications_total' => $client->grantApplications()->count(),
+                'needs_open' => $client->needs()->open()->count(),
+                'opportunities_to_review' => $client->opportunities()->awaitingStaff()->count(),
+                'documents' => $client->clientDocuments()->count(),
+                'document_requests_pending' => $client->documentRequests()->pending()->count(),
+                'mandates' => $client->mandates()->count(),
+                'client_users' => User::query()->where('client_id', $client->id)->where('role', UserRole::Client->value)->count(),
+                'invitations_pending' => UserInvitation::query()
+                    ->where('client_id', $client->id)
+                    ->whereNull('accepted_at')
+                    ->whereNull('revoked_at')
+                    ->count(),
+                'can_invite' => (bool) $request->user()?->canAdminister(),
+            ],
 
             /*
              * Note interne, incluse quelle importate da Notion.

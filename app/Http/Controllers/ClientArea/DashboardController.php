@@ -6,8 +6,11 @@ use App\Http\Controllers\Controller;
 use App\Http\Resources\ClientArea\AlertResource;
 use App\Http\Resources\ClientArea\ApplicationSummaryResource;
 use App\Http\Resources\ClientArea\OpportunityResource;
+use App\Enums\OnboardingStatus;
 use App\Models\Alert;
 use App\Models\ClientDocument;
+use App\Models\ClientOnboarding;
+use App\Models\DocumentRequest;
 use App\Models\GrantApplication;
 use App\Models\GrantApplicationDocument;
 use App\Models\GrantOpportunity;
@@ -47,7 +50,13 @@ class DashboardController extends Controller
             'todo' => [
                 'documents' => $this->pendingDocuments($clientId),
                 'expiring_documents' => $this->expiringDocuments($clientId),
+                'requests' => $this->documentRequests($clientId),
             ],
+
+            // A che punto è il percorso di avvio. Fino al 29/11/2026 il cliente
+            // non lo vedeva: dopo l'invito trovava una pagina che diceva
+            // «non serve niente da voi» e nient'altro.
+            'onboarding' => $this->onboarding($clientId),
 
             'alerts' => AlertResource::collection(
                 Alert::query()
@@ -73,6 +82,58 @@ class DashboardController extends Controller
             // più pensa che siano state cancellate.
             'projects' => $this->projects($clientId),
         ]);
+    }
+
+    /**
+     * Le richieste di documenti fatte dallo studio dalla scheda azienda.
+     *
+     * Erano invisibili al cliente: arrivava solo l'email di sollecito, e chi
+     * entrava nell'area non trovava cosa gli era stato chiesto.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    private function documentRequests(int $clientId): array
+    {
+        return DocumentRequest::query()
+            ->where('client_id', $clientId)
+            ->pending()
+            ->orderByRaw('due_at is null')
+            ->orderBy('due_at')
+            ->get(['id', 'title', 'instructions', 'due_at'])
+            ->map(fn (DocumentRequest $request): array => [
+                'id' => $request->id,
+                'title' => $request->title,
+                'instructions' => $request->instructions,
+                'due_at' => $request->due_at?->toDateString(),
+            ])
+            ->values()
+            ->all();
+    }
+
+    /**
+     * Il percorso di avvio, in parole per il cliente.
+     *
+     * @return array{label: string, description: string, appointment_at: ?string}|null
+     */
+    private function onboarding(int $clientId): ?array
+    {
+        $onboarding = ClientOnboarding::query()
+            ->where('client_id', $clientId)
+            ->latest('id')
+            ->first();
+
+        if ($onboarding === null) {
+            return null;
+        }
+
+        return [
+            'label' => $onboarding->status->clientLabel(),
+            'description' => $onboarding->status->clientDescription(),
+            // Solo la data confermata: una proposta non è un appuntamento.
+            'appointment_at' => $onboarding->status === OnboardingStatus::AppuntamentoFissato
+                ? $onboarding->appointment_at?->toDateTimeString()
+                : null,
+        ];
     }
 
     /**

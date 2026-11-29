@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Project;
 use App\Services\Audit\AuditLogger;
+use App\Services\Onboarding\FirstStepsService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Inertia\Inertia;
@@ -19,6 +20,14 @@ class DashboardController extends Controller
     public function index(Request $request): Response
     {
         $data = $this->buildDashboardData($request);
+
+        /*
+         * I primi passi: a chi amministra, finché non sono tutti fatti. Sono
+         * le cose che solo l'amministratore può fare (configurazioni, inviti,
+         * catalogo), e una lista completa non ha più niente da dire.
+         */
+        $steps = $request->user()?->canAdminister() ? app(FirstStepsService::class)->steps() : [];
+        $data['firstSteps'] = collect($steps)->every(fn (array $s): bool => $s['done']) ? [] : $steps;
 
         return Inertia::render('Dashboard', $data);
     }

@@ -20,10 +20,14 @@ const page = usePage();
 const flashSuccess = computed(() => page.props.flash?.success || '');
 const flashError = computed(() => page.props.flash?.error || '');
 
+// Dalla scheda cliente si arriva qui con ?invita=<id>: l'azienda e' gia'
+// scelta, resta solo l'email.
+const invitaCliente = new URLSearchParams(window.location.search).get('invita') || '';
+
 const inviteForm = useForm({
     email: '',
     role: 'client',
-    client_id: '',
+    client_id: invitaCliente,
 });
 
 const sendInvite = () => {
@@ -229,7 +233,7 @@ const statusClass = (status) => {
                         password al primo accesso.
                     </p>
 
-                    <form class="mt-4 grid gap-3 sm:grid-cols-4 sm:items-end" @submit.prevent="sendInvite">
+                    <form id="invito" class="mt-4 grid gap-3 sm:grid-cols-4 sm:items-end" @submit.prevent="sendInvite">
                         <div class="sm:col-span-2">
                             <InputLabel for="invite_email" value="Email" />
                             <TextInput id="invite_email" v-model="inviteForm.email" type="email" class="mt-1 block w-full" required />

@@ -1,4 +1,5 @@
 <script setup>
+import ClientHub from '@/Components/ClientHub.vue';
 import DangerButton from '@/Components/DangerButton.vue';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import { Head, Link, router } from '@inertiajs/vue3';
@@ -19,6 +20,10 @@ const props = defineProps({
     internal_notes: {
         type: Array,
         default: () => [],
+    },
+    hub: {
+        type: Object,
+        required: true,
     },
     notion: {
         type: Object,
@@ -108,7 +113,9 @@ const formatCurrency = (value) => {
         </template>
 
         <div class="py-8">
-            <div class="mx-auto max-w-4xl space-y-4 sm:px-6 lg:px-8">
+            <div class="mx-auto max-w-5xl space-y-4 sm:px-6 lg:px-8">
+                <ClientHub :client="client" :hub="hub" :projects-count="projects_count" />
+
                 <div class="rounded bg-white p-6 shadow">
                     <dl class="grid grid-cols-1 gap-3 md:grid-cols-2">
                         <div><dt class="text-sm text-gray-500">Ragione sociale</dt><dd class="text-sm text-gray-900">{{ client.company_name }}</dd></div>

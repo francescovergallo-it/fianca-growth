@@ -261,7 +261,14 @@ const formatDate = (value) =>
                                         colspan="5"
                                         class="px-4 py-10 text-center text-sm text-gray-500"
                                     >
-                                        Nessun bando in catalogo.
+                                        Nessun bando in catalogo. Arrivano dal
+                                        <Link :href="route('radar.index')" class="font-semibold text-growth-700 underline">radar</Link>,
+                                        che li cerca ogni mattina sulle fonti pubbliche,
+                                        <template v-if="can.create">
+                                            oppure si inseriscono a mano con
+                                            <Link :href="route('grant-programs.create')" class="font-semibold text-growth-700 underline">Nuovo bando</Link>.
+                                        </template>
+                                        Un bando nuovo nasce spento: si attiva quando è stato letto sull'Avviso.
                                     </td>
                                 </tr>
                             </tbody>

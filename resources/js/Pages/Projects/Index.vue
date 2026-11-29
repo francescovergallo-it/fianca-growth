@@ -72,7 +72,11 @@ const canManage = usePage().props.auth.can.manage;
                                 </td>
                             </tr>
                             <tr v-if="projects.data.length === 0">
-                                <td colspan="7" class="px-4 py-6 text-center text-sm text-gray-500">Nessun progetto disponibile.</td>
+                                <td colspan="7" class="px-4 py-8 text-center text-sm text-gray-500">
+                                    Nessun progetto del Metodo 4A. Si apre dalla scheda di un cliente, con
+                                    «Nuovo progetto».
+                                    <Link :href="route('clients.index')" class="font-semibold text-growth-700 underline">Vai ai clienti</Link>.
+                                </td>
                             </tr>
                         </tbody>
                     </table>

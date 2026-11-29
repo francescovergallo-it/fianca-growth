@@ -45,7 +45,11 @@ defineProps({
                                 </td>
                             </tr>
                             <tr v-if="clients.data.length === 0">
-                                <td colspan="4" class="px-4 py-6 text-center text-sm text-gray-500">Nessun cliente disponibile.</td>
+                                <td colspan="4" class="px-4 py-8 text-center text-sm text-gray-500">
+                                    Nessuna azienda qui. Un cliente è il punto da cui parte tutto: progetti, pratiche,
+                                    documenti, opportunità.
+                                    <Link :href="route('clients.create')" class="font-semibold text-growth-700 underline">Inserisci la prima azienda</Link>.
+                                </td>
                             </tr>
                         </tbody>
                     </table>

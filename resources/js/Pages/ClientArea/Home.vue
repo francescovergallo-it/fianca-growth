@@ -20,6 +20,7 @@ const props = defineProps({
     applications: { type: Array, default: () => [] },
     opportunities: { type: Array, default: () => [] },
     projects: { type: Array, default: () => [] },
+    onboarding: { type: Object, default: null },
 });
 
 const formatMoney = (value) =>
@@ -36,10 +37,25 @@ const formatDate = (value) =>
 
 const pendingDocuments = computed(() => props.todo.documents ?? []);
 const expiringDocuments = computed(() => props.todo.expiring_documents ?? []);
+const requestedDocuments = computed(() => props.todo.requests ?? []);
 
 const hasSomethingToDo = computed(
-    () => pendingDocuments.value.length > 0 || expiringDocuments.value.length > 0
+    () =>
+        pendingDocuments.value.length > 0 ||
+        expiringDocuments.value.length > 0 ||
+        requestedDocuments.value.length > 0
 );
+
+const formatDateTime = (value) =>
+    value
+        ? new Date(value.replace(' ', 'T')).toLocaleString('it-IT', {
+              weekday: 'long',
+              day: 'numeric',
+              month: 'long',
+              hour: '2-digit',
+              minute: '2-digit',
+          })
+        : null;
 
 const awaitingOpportunities = computed(() =>
     props.opportunities.filter((opportunity) => opportunity.awaiting_decision)
@@ -92,6 +108,23 @@ const goToDocuments = () => router.visit(route('client-area.documents.index'));
     <ClientLayout :company-name="companyName">
         <div class="space-y-6">
             <!--
+                0. A che punto siamo: il percorso di avvio, in parole semplici.
+                Senza, un cliente appena invitato trova una pagina che dice
+                «non serve niente» e non sa se qualcuno lo sta seguendo.
+            -->
+            <section
+                v-if="onboarding"
+                class="rounded-xl border border-fianca-bordo border-t-[3px] border-t-growth-700 bg-white p-4 sm:p-5"
+            >
+                <p class="font-mono text-[11px] font-medium uppercase tracking-widest text-growth-700">A che punto siamo</p>
+                <h2 class="mt-1 text-base font-semibold text-fianca-blu sm:text-lg">{{ onboarding.label }}</h2>
+                <p class="mt-1 text-sm text-gray-700">{{ onboarding.description }}</p>
+                <p v-if="onboarding.appointment_at" class="mt-2 text-sm font-medium text-fianca-blu">
+                    Appuntamento: {{ formatDateTime(onboarding.appointment_at) }}
+                </p>
+            </section>
+
+            <!--
                 1. Cosa serve da me.
                 Prima di tutto, con un bottone che porta dove si carica.
             -->
@@ -118,6 +151,23 @@ const goToDocuments = () => router.visit(route('client-area.documents.index'));
                             <span v-if="document.application_code">
                                 · pratica {{ document.application_code }}</span
                             >
+                        </p>
+                    </li>
+                </ul>
+
+                <!-- Le richieste fatte dallo studio fuori da una pratica. -->
+                <ul v-if="requestedDocuments.length" class="mt-3 space-y-3">
+                    <li
+                        v-for="request in requestedDocuments"
+                        :key="`dr-${request.id}`"
+                        class="rounded-lg bg-white p-3"
+                    >
+                        <p class="font-medium text-gray-900">{{ request.title }}</p>
+                        <p v-if="request.instructions" class="mt-1 text-sm text-gray-600">
+                            {{ request.instructions }}
+                        </p>
+                        <p v-if="request.due_at" class="mt-1 text-xs text-gray-500">
+                            Entro il {{ formatDate(request.due_at) }}
                         </p>
                     </li>
                 </ul>

@@ -1,4 +1,5 @@
 <script setup>
+import FirstSteps from '@/Components/FirstSteps.vue';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import { Head, Link, router, usePage } from '@inertiajs/vue3';
 import { computed, reactive, ref, watch } from 'vue';
@@ -8,6 +9,7 @@ const props = defineProps({
     kpi: { type: Object, required: true },
     progressPolicy: { type: Object, required: true },
     filters: { type: Object, required: true },
+    firstSteps: { type: Array, default: () => [] },
 });
 
 const page = usePage();
@@ -93,6 +95,8 @@ const loadPreset = () => {
                         X
                     </button>
                 </div>
+
+                <FirstSteps v-if="firstSteps.length" :steps="firstSteps" />
 
                 <div class="grid grid-cols-1 gap-4 md:grid-cols-4">
                     <div class="rounded bg-white p-4 shadow">
@@ -212,8 +216,10 @@ const loadPreset = () => {
                                 </td>
                             </tr>
                             <tr v-if="projectRows.data.length === 0">
-                                <td colspan="5" class="px-4 py-6 text-center text-sm text-gray-500">
-                                    Nessun progetto disponibile.
+                                <td colspan="5" class="px-4 py-8 text-center text-sm text-gray-500">
+                                    Nessun progetto del Metodo 4A. Si apre dalla scheda di un cliente.
+                                    Per la finanza agevolata guarda il
+                                    <Link :href="route('grants.dashboard')" class="font-semibold text-growth-700 underline">cruscotto delle pratiche</Link>.
                                 </td>
                             </tr>
                         </tbody>

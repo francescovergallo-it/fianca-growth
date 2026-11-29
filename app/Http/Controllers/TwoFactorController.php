@@ -118,11 +118,11 @@ class TwoFactorController extends Controller
         $user = $request->user();
 
         if (! $user->hasTwoFactorEnabled()) {
-            return redirect()->route('dashboard');
+            return redirect($user->homeUrl());
         }
 
         if ($request->session()->has(EnsureTwoFactor::SESSION_KEY)) {
-            return redirect()->intended(route('dashboard'));
+            return redirect()->intended($user->homeUrl());
         }
 
         return Inertia::render('Auth/TwoFactorChallenge', [
@@ -167,7 +167,7 @@ class TwoFactorController extends Controller
         $request->session()->regenerate();
         $request->session()->put(EnsureTwoFactor::SESSION_KEY, now()->toDateTimeString());
 
-        return redirect()->intended(route('dashboard'));
+        return redirect()->intended($user->homeUrl());
     }
 
     /**

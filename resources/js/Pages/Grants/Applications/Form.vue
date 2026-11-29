@@ -16,7 +16,10 @@ const props = defineProps({
 const isEdit = computed(() => props.application !== null);
 
 const form = useForm({
-    client_id: props.application?.client_id ?? '',
+    // Dalla scheda cliente si arriva con ?client_id=: l'azienda e' gia' scelta.
+    client_id:
+        props.application?.client_id ??
+        (new URLSearchParams(window.location.search).get('client_id') || ''),
     grant_program_id: props.application?.grant_program_id ?? '',
     project_id: props.application?.project_id ?? '',
     code: props.application?.code ?? '',
@@ -108,6 +111,11 @@ const submit = () => {
                                 appartengono a questa. Se serve, crea una
                                 pratica nuova.
                             </p>
+                            <p v-if="!isEdit && !options.clients.length" class="mt-1 text-xs text-amber-800">
+                                Non c'è ancora nessuna azienda.
+                                <Link :href="route('clients.create')" class="font-semibold underline">Inseriscila prima</Link>:
+                                la pratica appartiene a lei.
+                            </p>
                             <InputError
                                 class="mt-2"
                                 :message="form.errors.client_id"
@@ -132,6 +140,14 @@ const submit = () => {
                                     </template>
                                 </option>
                             </select>
+                            <p v-if="!options.programs.length" class="mt-1 text-xs text-amber-800">
+                                Nel catalogo non c'è ancora un bando attivo.
+                                Aggiungilo dal
+                                <Link :href="route('grant-programs.index')" class="font-semibold underline">catalogo</Link>
+                                o portalo dal
+                                <Link :href="route('radar.index')" class="font-semibold underline">radar</Link>,
+                                poi attivalo.
+                            </p>
                             <InputError
                                 class="mt-2"
                                 :message="form.errors.grant_program_id"

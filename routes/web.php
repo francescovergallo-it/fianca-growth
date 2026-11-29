@@ -131,7 +131,9 @@ Route::middleware('throttle:20,1')->group(function () {
 
 Route::get('/', function () {
     if (auth()->check()) {
-        return redirect()->route('dashboard');
+        // Lo staff alla Panoramica, il cliente alla sua area: /dashboard e'
+        // dello staff, e un cliente ci troverebbe un 403.
+        return redirect(auth()->user()->homeUrl());
     }
 
     return redirect()->route('login');

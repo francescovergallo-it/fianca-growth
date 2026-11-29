@@ -253,6 +253,20 @@ class User extends Authenticatable
     }
 
     /**
+     * La pagina da cui l'utente parte dopo l'accesso.
+     *
+     * Fino al 29/11/2026 tutti finivano su /dashboard, che è dello staff: un
+     * cliente che entrava dalla pagina di accesso normale (e non dal link
+     * dell'invito) si trovava davanti un 403 invece della sua area.
+     */
+    public function homeUrl(): string
+    {
+        return $this->isClientUser()
+            ? route('client-area.index', absolute: false)
+            : route('dashboard', absolute: false);
+    }
+
+    /**
      * Utente interno allo studio (admin, editor, viewer).
      */
     public function isStaff(): bool
