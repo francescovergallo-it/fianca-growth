@@ -3,6 +3,11 @@
 Stato al 29/11/2026: **scritto e provato con un hub finto, spento in
 produzione.** Si accende con `FIANCA_HUB_ACCESSO=true` dopo i passi in fondo.
 
+**Stessa logica di Contract** (decisione del 29/11/2026): un'installazione di
+Growth per cliente FIANCA, con la credenziale d'installazione nel `.env`; le
+persone si creano e si tolgono sul cruscotto FIANCA, Growth assegna solo ruolo
+e azienda.
+
 Il riferimento è il contratto di integrazione dell'hub
 (`FIANCA-HUB/documenti/CONTRATTO_INTEGRAZIONE.md`, §2, §4, §4bis, §5, §6). La
 regola in una riga: **l'hub sa chi sei, per chi lavori e se puoi entrare;
@@ -16,8 +21,9 @@ Growth sa cosa sai fare e cosa vedi.**
 | Password, reimpostazione | sì, solo lì | niente: nessuna rotta, nessuna colonna usata |
 | Secondo fattore | sì (obbligatorio per lo staff FIANCA) | niente: il 2FA locale si spegne |
 | Licenza e abilitazione | sì (`/api/licenza/verifica`) | ubbidisce |
-| Creare persone | sì: invito senza password | chiede l'invito (`POST /api/cliente/utenti`) |
-| Ruolo | lo conserva sull'abilitazione | lo decide e lo scrive (`PUT …/abilitazione`) |
+| Creare e togliere persone | sì, dal cruscotto (`/cruscotto/persone`) | niente: chi entra la prima volta compare qui |
+| Ruolo | lo trasporta (`verifica.ruolo`) | lo assegna dalla pagina Utenti |
+| Di chi è l'installazione | la credenziale d'installazione | `FIANCA_HUB_CLIENTE_ID` o l'anagrafica |
 | Studio | il cliente che ha la licenza | `tenants.hub_cliente_id` |
 | Azienda seguita, assegnazioni | — | solo locale |
 
@@ -66,22 +72,32 @@ All'uscita il gettone torna all'hub (`/api/auth/logout`).
 
 ## Le persone
 
-Con l'interruttore acceso `UserProvisioningService`:
+Come in Contract, con l'interruttore acceso **Growth non crea nessuno**:
+«Nuovo utente», gli inviti e l'eliminazione rimandano al cruscotto FIANCA
+(`/cruscotto/persone`), dove la persona riceve l'invito e sceglie la password.
+Al primo accesso compare nella pagina Utenti: se l'abilitazione sull'hub porta
+un ruolo di Growth lo prende, altrimenti resta «in attesa di abilitazione»
+finché lo studio non le assegna ruolo e, per i clienti, l'azienda. Assegnare
+ruolo e azienda non chiama l'hub.
 
-- **crea / invita** → `POST /api/cliente/utenti {nome, email, ruolo}`; l'hub
-  manda l'invito per la password, qui resta la riga con ruolo, studio,
-  azienda (clienti) e assegnazioni (operatori, visualizzatori). Growth non
-  manda email;
-- **cambio di ruolo** → `PUT /api/cliente/utenti/{id}/abilitazione`;
-- **eliminare** → `DELETE …/abilitazione`: spegne Growth per quella persona,
-  l'utenza FIANCA resta per gli altri programmi;
-- **link per la password** → non c'è: rimanda a `/password/dimenticata`.
+## L'installazione e le revoche
 
-L'hub accetta queste chiamate solo da chi è **amministratore** del cliente
-sull'hub (`io.amministratore`): non è il ruolo «Amministratore studio» di
-Growth. Le pagine lo dicono e linkano `/cruscotto/persone`. I rifiuti
-(`non_amministratore`, `email_altrove`, `ultimo_amministratore`, `429`…)
-diventano frasi (`HubPeople`).
+Un'installazione per cliente, la credenziale d'installazione (`fianca_ins_…`,
+generata dal cliente su `/cruscotto/anagrafica`) nel `.env`:
+
+- **`fianca:hub-revoche`, ogni minuto**: `GET /api/revoche?dopo=<segnalibro>`;
+  a chi è nell'elenco si scrive `users.sessioni_valide_da`, e le sessioni
+  aperte prima si chiudono alla richiesta successiva. Il segnalibro resta
+  fermo se l'hub non risponde. Nel registro va solo il numero.
+- **`fianca:hub-sincronizza`, alle 03:20**: `GET /api/cliente/anagrafica`;
+  ragione sociale e partita IVA vanno sullo studio legato al cliente (o
+  sull'unico studio non ancora legato), e l'id del cliente resta in cache.
+- **Chi può entrare**: solo le persone del cliente di questa installazione
+  (`FIANCA_HUB_CLIENTE_ID`, o l'id letto dall'anagrafica). La chiave del
+  modulo è la stessa per tutte le installazioni di Growth: senza questo
+  controllo la persona di un altro cliente, con la sua licenza, entrerebbe
+  qui. Lo staff FIANCA entra sempre. Finché l'installazione non sa di chi è
+  (nessuno dei due) non si blocca nessuno.
 
 ## Cosa sparisce con l'interruttore acceso
 
@@ -98,6 +114,8 @@ FIANCA_HUB_ACCESSO=false        # l'interruttore
 FIANCA_HUB_URL=https://fianca.it
 FIANCA_MODULO_CODICE=growth
 FIANCA_MODULO_CHIAVE=           # la scrive l'utente con fianca-segreto
+FIANCA_INSTALLAZIONE_TOKEN=     # fianca_ins_..., dal cruscotto del cliente
+FIANCA_HUB_CLIENTE_ID=          # facoltativo: l'id del cliente FIANCA di questa installazione
 SESSION_ENCRYPT=true            # consigliato: in sessione ci sono i gettoni
 ```
 
@@ -109,8 +127,9 @@ SESSION_ENCRYPT=true            # consigliato: in sessione ci sono i gettoni
    che oggi entrano in Growth abilitate al modulo, con **la stessa email** che
    hanno qui (serve all'aggancio). Il ruolo sull'abilitazione può restare
    vuoto: vale quello di Growth.
-3. Un amministratore del cliente nominato sull'hub
-   (`fianca:amministratore:nomina`), per poter invitare da Growth.
+3. La credenziale d'installazione generata dal cliente su
+   `/cruscotto/anagrafica` e messa nel `.env` (`FIANCA_INSTALLAZIONE_TOKEN`),
+   poi `php artisan fianca:hub-sincronizza` per leggere l'anagrafica.
 4. `FIANCA_HUB_ACCESSO=true`, `php artisan config:cache` e `route:cache`
    (le rotte cambiano con l'interruttore).
 5. Primo accesso dell'amministratore dello studio: si aggancia lui e lo
@@ -121,12 +140,8 @@ ancora (la colonna resta finché l'hub non è l'unica via).
 
 ## Non ancora fatto
 
-- `GET /api/revoche` e la credenziale d'installazione (§6bis): la credenziale
-  è legata a una coppia (cliente, modulo), e Growth ospita più studi. Fino ad
-  allora vale la riverifica ogni 5 minuti, che il contratto chiede comunque.
-- Anagrafica e logo dell'intestatario dall'hub (`/api/cliente/anagrafica`,
-  `/api/cliente/logo`), identità visiva (`/api/modulo/identita`), rapporto di
-  salute (`/api/modulo/salute`).
+- Logo dell'intestatario (`/api/cliente/logo`), identità visiva
+  (`/api/modulo/identita`), rapporto di salute (`/api/modulo/salute`).
 - `limite_aziende` di `verifica`: Growth non lo applica ancora.
 - Togliere la colonna `password` e le parti locali, quando l'hub sarà l'unica
   via.
@@ -135,5 +150,5 @@ ancora (la colonna resta finché l'hub non è l'unica via).
 
 `tests/Feature/Auth/HubAccessTest.php` (accesso, secondo fattore, rifiuti,
 aggancio, cambio email, riverifica, rinnovo, uscita, nessuna rotta locale per
-la password) e `tests/Feature/Security/HubPeopleTest.php` (invito, ruolo,
-spegnimento, rifiuti). L'hub è finto con `Http::fake`.
+la password) e `tests/Feature/Security/HubInstallationTest.php` (nessuna creazione da
+Growth, ruolo locale, revoche, anagrafica, persone di un altro cliente). L'hub è finto con `Http::fake`.

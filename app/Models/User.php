@@ -24,7 +24,9 @@ use Illuminate\Support\Carbon;
  * @property string $name
  * @property string $email
  * @property Carbon|null $email_verified_at
- * @property string $password
+ * @property string|null $password  Null con l'identità dall'hub FIANCA.
+ * @property int|null $hub_utente_id
+ * @property Carbon|null $sessioni_valide_da
  * @property UserRole|null $role
  * @property int|null $client_id
  * @property ClientSubRole|null $client_sub_role
@@ -109,6 +111,7 @@ class User extends Authenticatable
             'role' => UserRole::class,
             'client_sub_role' => ClientSubRole::class,
             'must_change_password' => 'boolean',
+            'sessioni_valide_da' => 'datetime',
             'email_digest_enabled' => 'boolean',
 
             /*

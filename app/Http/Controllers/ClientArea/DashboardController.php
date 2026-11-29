@@ -2,11 +2,11 @@
 
 namespace App\Http\Controllers\ClientArea;
 
+use App\Enums\OnboardingStatus;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\ClientArea\AlertResource;
 use App\Http\Resources\ClientArea\ApplicationSummaryResource;
 use App\Http\Resources\ClientArea\OpportunityResource;
-use App\Enums\OnboardingStatus;
 use App\Models\Alert;
 use App\Models\ClientDocument;
 use App\Models\ClientOnboarding;

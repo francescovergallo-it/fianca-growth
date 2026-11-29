@@ -377,6 +377,19 @@ return [
         'url' => rtrim((string) (env('FIANCA_HUB_URL') ?: 'https://fianca.it'), '/'),
         'modulo_codice' => (string) (env('FIANCA_MODULO_CODICE') ?: 'growth'),
         'modulo_chiave' => env('FIANCA_MODULO_CHIAVE'),
+        // Come in Contract: un'installazione di Growth per cliente FIANCA.
+        // La credenziale d'installazione (fianca_ins_...) la genera il
+        // cliente sul cruscotto FIANCA, e lega questa installazione al suo
+        // cliente: serve ai lavori di fondo (revoche, anagrafica).
+        'installazione' => env('FIANCA_INSTALLAZIONE_TOKEN'),
+        // Il cliente FIANCA di questa installazione. Se è indicato (o
+        // l'anagrafica l'ha già detto), entra solo chi lavora per lui: la
+        // chiave del modulo è la stessa per tutte le installazioni di Growth,
+        // e senza questo controllo la persona di un altro cliente con la sua
+        // licenza entrerebbe qui.
+        'cliente_id' => env('FIANCA_HUB_CLIENTE_ID') !== null && env('FIANCA_HUB_CLIENTE_ID') !== ''
+            ? (int) env('FIANCA_HUB_CLIENTE_ID')
+            : null,
         'timeout' => (int) env('FIANCA_HUB_TIMEOUT', 10),
         // Quanto vale una verifica della licenza prima di ripeterla. Il
         // contratto chiede cinque minuti: un accesso spento sull'hub deve

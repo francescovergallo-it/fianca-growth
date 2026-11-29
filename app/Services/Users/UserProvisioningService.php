@@ -13,7 +13,6 @@ use App\Models\User;
 use App\Models\UserInvitation;
 use App\Services\Audit\AuditLogger;
 use App\Services\Hub\HubClient;
-use App\Services\Hub\HubPeople;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Mail;
@@ -31,16 +30,11 @@ use Illuminate\Validation\ValidationException;
  */
 class UserProvisioningService
 {
-    public function __construct(
-        private AuditLogger $audit,
-        private HubPeople $hubPersone,
-    ) {}
+    public function __construct(private AuditLogger $audit) {}
 
     /**
-     * Con l'accesso dall'hub acceso le persone nascono sull'hub: Growth
-     * chiede l'invito, l'hub crea l'utenza senza password e manda alla
-     * persona il link per sceglierla. Qui resta la riga locale con il ruolo,
-     * lo studio, l'azienda e le assegnazioni: quello che è di Growth.
+     * Con l'identità dall'hub le persone le crea il cruscotto FIANCA (come in
+     * Contract): qui non si crea nessuno e la password non esiste.
      */
     private function viaHub(): bool
     {
@@ -55,39 +49,12 @@ class UserProvisioningService
      */
     public function createUser(array $data, User $actor, array $clientIds = []): User
     {
-        $hubUtenteId = null;
-        if ($this->viaHub()) {
-            $ruolo = $data['role'] instanceof UserRole ? $data['role']->value : (string) $data['role'];
-            $hubUtenteId = $this->hubPersone->invita((string) $data['name'], (string) $data['email'], $ruolo)['id'];
-        }
-
-        $user = DB::transaction(function () use ($data, $actor, $clientIds, $hubUtenteId): User {
+        $user = DB::transaction(function () use ($data, $actor, $clientIds): User {
             $role = $data['role'] instanceof UserRole
                 ? $data['role']
                 : UserRole::from((string) $data['role']);
 
             $clientId = $role === UserRole::Client ? ($data['client_id'] ?? null) : null;
-
-            if ($hubUtenteId !== null) {
-                // La persona può già esistere qui (aveva un altro ruolo, o
-                // l'invito è stato rimandato): la chiave è l'id dell'hub.
-                $user = User::withoutGlobalScopes()->where('hub_utente_id', $hubUtenteId)->first() ?? new User;
-                $user->forceFill([
-                    'hub_utente_id' => $hubUtenteId,
-                    'name' => $data['name'],
-                    'email' => $data['email'],
-                    'password' => $user->exists ? $user->password : null,
-                    'role' => $role,
-                    'tenant_id' => $this->tenantFor($actor, $clientId),
-                    'client_id' => $clientId,
-                    'client_sub_role' => $role === UserRole::Client ? ($data['client_sub_role'] ?? null) : null,
-                    'must_change_password' => false,
-                ])->save();
-
-                $this->syncAssignedClients($user, $clientIds, $actor);
-
-                return $user;
-            }
 
             $user = User::create([
                 'name' => $data['name'],
@@ -118,10 +85,7 @@ class UserProvisioningService
             actor: $actor,
         );
 
-        // Con l'hub l'invito con il link per la password l'ha già mandato lui.
-        if (! $this->viaHub()) {
-            $this->sendPasswordLink($user, $actor, welcome: true);
-        }
+        $this->sendPasswordLink($user, $actor, welcome: true);
 
         return $user;
     }
@@ -175,14 +139,6 @@ class UserProvisioningService
     public function updateUser(User $user, array $data, User $actor, ?array $clientIds = null): User
     {
         $previousRole = $user->role;
-
-        // Il ruolo è di Growth ma l'hub lo conserva sull'abilitazione, e al
-        // login vale quello: cambiarlo solo qui durerebbe fino al prossimo
-        // accesso.
-        $nuovoRuolo = $data['role'] instanceof UserRole ? $data['role'] : UserRole::from((string) $data['role']);
-        if ($this->viaHub() && $user->hub_utente_id !== null && $nuovoRuolo !== $previousRole) {
-            $this->hubPersone->abilita((int) $user->hub_utente_id, $nuovoRuolo->value);
-        }
 
         $user = DB::transaction(function () use ($user, $data, $actor, $clientIds): User {
             $role = $data['role'] instanceof UserRole

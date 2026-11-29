@@ -6,9 +6,9 @@ use App\Enums\ClientSubRole;
 use App\Enums\UserRole;
 use App\Models\User;
 use App\Models\UserInvitation;
+use App\Services\Hub\HubClient;
 use App\Services\Users\UserProvisioningService;
 use Illuminate\Http\Request;
-use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 
 /**
@@ -21,6 +21,12 @@ class UserInvitationController extends Controller
     public function store(Request $request, UserProvisioningService $provisioning)
     {
         $this->authorize('create', User::class);
+
+        // Con l'identità dall'hub gli inviti li manda il cruscotto FIANCA.
+        if (config('fianca.hub.accesso')) {
+            return back()->with('error', 'Le persone si invitano dal cruscotto FIANCA ('
+                .HubClient::pagina('cruscotto/persone').'): al primo accesso compaiono qui.');
+        }
 
         $validated = $request->validate([
             'email' => ['required', 'email', 'max:255'],
@@ -48,23 +54,6 @@ class UserInvitationController extends Controller
             return back()->withErrors([
                 'email' => 'Esiste già un utente attivo con questa email.',
             ]);
-        }
-
-        // Con l'accesso dall'hub l'invito lo manda l'hub: la persona nasce
-        // lì senza password e qui resta la riga con ruolo e azienda.
-        if (config('fianca.hub.accesso')) {
-            $provisioning->createUser(
-                data: [
-                    'name' => Str::before($validated['email'], '@'),
-                    'email' => $validated['email'],
-                    'role' => $role,
-                    'client_id' => $validated['client_id'] ?? null,
-                    'client_sub_role' => $validated['client_sub_role'] ?? null,
-                ],
-                actor: $request->user(),
-            );
-
-            return back()->with('success', 'Invito mandato da FIANCA a '.$validated['email'].': la persona sceglie lì la sua password.');
         }
 
         $provisioning->invite(

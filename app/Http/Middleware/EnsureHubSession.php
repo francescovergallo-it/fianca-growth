@@ -36,7 +36,13 @@ class EnsureHubSession
             return $next($request);
         }
 
+        // Revocata dall'hub dopo che questa sessione si è aperta
+        // (`fianca:hub-revoche`): spenta, password reimpostata, 2FA cambiato.
+        $revocata = $user->sessioni_valide_da !== null
+            && $this->sessione->accesoAt() < $user->sessioni_valide_da->getTimestamp();
+
         $valida = $this->sessione->presente()
+            && ! $revocata
             && (! ($this->sessione->daRiverificare() || $this->sessione->scaduto())
                 || $this->hub->riverifica($user));
 

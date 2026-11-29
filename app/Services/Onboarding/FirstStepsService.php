@@ -12,6 +12,7 @@ use App\Models\User;
 use App\Models\UserInvitation;
 use App\Services\Ai\AiGateway;
 use App\Services\ClientArea\ClientAreaTextService;
+use App\Services\Hub\HubClient;
 use App\Services\Settings\SettingsManager;
 use Throwable;
 
@@ -86,8 +87,10 @@ class FirstStepsService
                 'hint' => 'Riceve un link per entrare: vede cosa gli serve fare, carica i documenti, segue le pratiche.',
                 'done' => User::query()->where('role', UserRole::Client->value)->exists()
                     || UserInvitation::query()->whereNull('revoked_at')->where('role', UserRole::Client->value)->exists(),
-                'action' => 'Invita dalla scheda cliente',
-                'route' => route('clients.index'),
+                // Con l'identità dall'hub le persone si invitano dal
+                // cruscotto FIANCA, come in Contract.
+                'action' => config('fianca.hub.accesso') ? 'Invita dal cruscotto FIANCA' : 'Invita dalla scheda cliente',
+                'route' => config('fianca.hub.accesso') ? HubClient::pagina('cruscotto/persone') : route('clients.index'),
             ],
             [
                 'key' => 'catalogue',

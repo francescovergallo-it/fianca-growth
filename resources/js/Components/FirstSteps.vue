@@ -23,6 +23,8 @@ const toggle = () => {
 
 const doneCount = computed(() => props.steps.filter((s) => s.done).length);
 const nextKey = computed(() => props.steps.find((s) => !s.done)?.key);
+
+const isExternal = (url) => /^https?:\/\//.test(url) && !url.startsWith(window.location.origin);
 </script>
 
 <template>
@@ -67,14 +69,16 @@ const nextKey = computed(() => props.steps.find((s) => !s.done)?.key);
                     </p>
                     <p v-if="!step.done" class="mt-0.5 text-sm text-gray-600">{{ step.hint }}</p>
                 </div>
-                <Link
+                <!-- Un passo può portare fuori, sul cruscotto FIANCA: lì serve un collegamento vero, non una visita Inertia. -->
+                <component
+                    :is="isExternal(step.route) ? 'a' : Link"
                     v-if="!step.done"
                     :href="step.route"
                     class="shrink-0 whitespace-nowrap rounded-md px-3 py-1.5 text-sm font-semibold"
                     :class="step.key === nextKey ? 'bg-fianca-blu text-white hover:bg-[#0E1C30]' : 'text-growth-700 hover:underline'"
                 >
                     {{ step.action }}
-                </Link>
+                </component>
             </li>
         </ol>
     </section>

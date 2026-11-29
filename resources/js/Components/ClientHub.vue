@@ -90,8 +90,16 @@ const access = computed(() => {
             <h3 class="font-display text-sm font-extrabold uppercase tracking-wide text-fianca-blu">Lavoro su questa azienda</h3>
             <div class="flex flex-wrap items-center gap-3 text-sm">
                 <span class="text-gray-600">{{ access }}</span>
+                <!-- Con l'identità dall'hub l'invito parte dal cruscotto FIANCA. -->
+                <a
+                    v-if="hub.can_invite && !hub.client_users && $page.props.hubAccesso"
+                    :href="$page.props.hubAccesso.persone"
+                    class="rounded-md bg-fianca-blu px-3 py-1.5 font-semibold text-white hover:bg-[#0E1C30]"
+                >
+                    Invita dal cruscotto FIANCA
+                </a>
                 <Link
-                    v-if="hub.can_invite && !hub.client_users"
+                    v-else-if="hub.can_invite && !hub.client_users"
                     :href="`${route('users.index')}?invita=${client.id}#invito`"
                     class="rounded-md bg-fianca-blu px-3 py-1.5 font-semibold text-white hover:bg-[#0E1C30]"
                 >

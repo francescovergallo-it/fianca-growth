@@ -35,6 +35,8 @@ final class HubLoginResult
 
     public const NON_ABILITATO = 'non_abilitato';
 
+    public const ALTRO_CLIENTE = 'altro_cliente';
+
     public const HUB_IRRAGGIUNGIBILE = 'hub_irraggiungibile';
 
     public const RISPOSTA_INATTESA = 'risposta_inattesa';
@@ -83,6 +85,7 @@ final class HubLoginResult
             self::TENTATIVI_FINITI => 'Troppi codici sbagliati: rifai l\'accesso.',
             self::NON_AUTORIZZATO => 'La licenza di FIANCA Growth della tua azienda non è attiva. Si rinnova dal cruscotto FIANCA.',
             self::NON_ABILITATO => 'La tua azienda non ti ha dato accesso a FIANCA Growth. Chiedi a chi gestisce le persone.',
+            self::ALTRO_CLIENTE => 'Questo FIANCA Growth è di un\'altra azienda: entra dall\'indirizzo della tua.',
             self::HUB_IRRAGGIUNGIBILE => 'Il servizio di accesso FIANCA non risponde. Riprova fra qualche minuto.',
             default => 'L\'accesso non è riuscito per un errore inatteso. Riprova, e se si ripete avvisa l\'assistenza FIANCA.',
         };

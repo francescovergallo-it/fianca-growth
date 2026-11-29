@@ -27,6 +27,7 @@ class HubSession
             'refresh_token' => $gettoni['refresh_token'] ?? null,
             'scade_at' => now()->addSeconds((int) ($gettoni['expires_in'] ?? 3600))->getTimestamp(),
             'verificato_at' => now()->getTimestamp(),
+            'acceso_at' => now()->getTimestamp(),
             'amministratore' => $amministratore,
         ]);
     }
@@ -75,6 +76,12 @@ class HubSession
         $minuti = (int) config('fianca.hub.riverifica_minuti', 5);
 
         return (int) ($this->dati()['verificato_at'] ?? 0) <= now()->subMinutes($minuti)->getTimestamp();
+    }
+
+    /** Quando è iniziata questa sessione: le revoche successive la chiudono. */
+    public function accesoAt(): int
+    {
+        return (int) ($this->dati()['acceso_at'] ?? 0);
     }
 
     /** Chi gestisce le persone del cliente sull'hub: non è il ruolo «admin» di Growth. */

@@ -9,7 +9,7 @@ use App\Models\Client;
 use App\Models\User;
 use App\Models\UserInvitation;
 use App\Services\Audit\AuditLogger;
-use App\Services\Hub\HubPeople;
+use App\Services\Hub\HubClient;
 use App\Services\Telegram\TelegramLinkService;
 use App\Services\Users\TwoFactorService;
 use App\Services\Users\UserProvisioningService;
@@ -114,9 +114,28 @@ class UserController extends Controller
         ]);
     }
 
-    public function create(Request $request): Response
+    /**
+     * Con l'identità dall'hub le persone si creano sul cruscotto FIANCA, come
+     * in Contract: Growth non crea utenze e non manda inviti. Chi entra per
+     * la prima volta compare qui da solo, e lo studio gli assegna ruolo e
+     * azienda.
+     */
+    private function personeSuFianca(): RedirectResponse
+    {
+        return redirect()->route('users.index')->with(
+            'error',
+            'Le persone si aggiungono e si tolgono sul cruscotto FIANCA ('.HubClient::pagina('cruscotto/persone').'). '
+                .'Al primo accesso compaiono qui, e da qui assegni ruolo e azienda.'
+        );
+    }
+
+    public function create(Request $request): Response|RedirectResponse
     {
         $this->authorize('create', User::class);
+
+        if (config('fianca.hub.accesso')) {
+            return $this->personeSuFianca();
+        }
 
         return Inertia::render('Users/Form', [
             'mode' => 'create',
@@ -131,6 +150,10 @@ class UserController extends Controller
     {
         $this->authorize('create', User::class);
 
+        if (config('fianca.hub.accesso')) {
+            return $this->personeSuFianca();
+        }
+
         $validated = $this->validateUser($request);
 
         $provisioning->createUser(
@@ -141,9 +164,7 @@ class UserController extends Controller
 
         return redirect()->route('users.index')->with(
             'success',
-            config('fianca.hub.accesso')
-                ? 'Invito mandato da FIANCA: la persona sceglie lì la sua password.'
-                : 'Utente creato. Gli abbiamo mandato per email il link per scegliere la password.'
+            'Utente creato. Gli abbiamo mandato per email il link per scegliere la password.'
         );
     }
 
@@ -213,11 +234,10 @@ class UserController extends Controller
             return back()->with('error', 'Non puoi eliminare il tuo utente.');
         }
 
-        // Con l'hub, togliere qualcuno da Growth vuol dire togliergli
-        // l'abilitazione al modulo: senza, rientrerebbe al prossimo accesso
-        // con una riga nuova. L'utenza FIANCA resta (gli altri programmi).
-        if (config('fianca.hub.accesso') && $user->hub_utente_id !== null) {
-            app(HubPeople::class)->disabilita((int) $user->hub_utente_id);
+        // Con l'hub chi entra lo decide FIANCA: eliminare la riga qui non
+        // toglierebbe l'accesso, la persona ricomparirebbe al login dopo.
+        if (config('fianca.hub.accesso')) {
+            return $this->personeSuFianca();
         }
 
         // Registrato prima dell'eliminazione: dopo, email e ruolo sarebbero persi.

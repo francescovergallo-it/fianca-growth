@@ -2,12 +2,14 @@
 
 namespace App\Services\Hub;
 
+use App\Console\Commands\HubSyncRegistry;
 use App\Enums\AuditAction;
 use App\Enums\UserRole;
 use App\Models\Tenant;
 use App\Models\User;
 use App\Services\Audit\AuditLogger;
 use Illuminate\Http\Client\Response;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
@@ -230,11 +232,44 @@ class HubAuthenticator
             return HubLoginResult::di(HubLoginResult::NON_ABILITATO);
         }
 
+        // Un'installazione per cliente, come in Contract: la chiave del
+        // modulo è la stessa per tutte le installazioni di Growth, quindi
+        // la licenza dice solo che la persona può usare Growth, non questo.
+        if (! $this->delCliente($io)) {
+            return HubLoginResult::di(HubLoginResult::ALTRO_CLIENTE);
+        }
+
         $user = $this->rigaLocale($io, $verifica);
 
         $this->sessione->store($gettoni, (bool) ($io['amministratore'] ?? false));
 
         return HubLoginResult::entrato($user);
+    }
+
+    /**
+     * La persona lavora per il cliente di questa installazione?
+     *
+     * Il cliente lo dice `FIANCA_HUB_CLIENTE_ID` o, in mancanza, l'anagrafica
+     * letta con la credenziale d'installazione. Finché nessuno dei due lo
+     * sa (installazione appena messa su) si lascia entrare: lo staff FIANCA
+     * sempre, perché assiste tutti.
+     *
+     * @param  array<string, mixed>  $io
+     */
+    private function delCliente(array $io): bool
+    {
+        if ((bool) ($io['staff'] ?? false)) {
+            return true;
+        }
+
+        $atteso = config('fianca.hub.cliente_id') ?? Cache::get(HubSyncRegistry::CLIENTE);
+        if ($atteso === null) {
+            return true;
+        }
+
+        $cliente = is_array($io['cliente'] ?? null) ? ($io['cliente']['id'] ?? null) : null;
+
+        return (int) ($cliente ?? $io['cliente_id'] ?? 0) === (int) $atteso;
     }
 
     /**

@@ -50,28 +50,19 @@ class HubClient
         return $this->get('/api/licenza/verifica', $token);
     }
 
-    public function persone(string $token): Response
-    {
-        return $this->get('/api/cliente/utenti', $token);
-    }
-
     /**
-     * Invita una persona. L'hub crea l'utenza senza password e le manda
-     * l'invito per sceglierla sull'hub: la password non passa da qui.
+     * Chi ha smesso di poter entrare (contratto, §6). Con la credenziale
+     * d'installazione: la chiama un processo di fondo, non una persona.
      */
-    public function invita(string $token, string $nome, string $email, string $ruolo): Response
+    public function revoche(?string $dopo): Response
     {
-        return $this->post('/api/cliente/utenti', ['nome' => $nome, 'email' => $email, 'ruolo' => $ruolo], $token);
+        return $this->sendInstallazione('get', '/api/revoche', $dopo === null ? [] : ['dopo' => $dopo]);
     }
 
-    public function abilita(string $token, int $hubUtenteId, string $ruolo): Response
+    /** L'anagrafica del cliente di questa installazione (contratto, §6). */
+    public function anagrafica(): Response
     {
-        return $this->send('put', "/api/cliente/utenti/{$hubUtenteId}/abilitazione", ['ruolo' => $ruolo], $token);
-    }
-
-    public function disabilita(string $token, int $hubUtenteId): Response
-    {
-        return $this->send('delete', "/api/cliente/utenti/{$hubUtenteId}/abilitazione", [], $token);
+        return $this->sendInstallazione('get', '/api/cliente/anagrafica', []);
     }
 
     /** Un indirizzo dell'hub che apre la persona con il suo browser (contratto §4bis). */
@@ -83,6 +74,33 @@ class HubClient
     public static function configurato(): bool
     {
         return filled(config('fianca.hub.modulo_chiave')) && filled(config('fianca.hub.modulo_codice'));
+    }
+
+    public static function installazioneConfigurata(): bool
+    {
+        return self::configurato() && filled(config('fianca.hub.installazione'));
+    }
+
+    /**
+     * La credenziale d'installazione (§6bis) al posto del gettone di una
+     * persona. Come in Contract: un'installazione per cliente, la credenziale
+     * nel .env. Apre solo le rotte in lettura e il rapporto di salute.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    private function sendInstallazione(string $method, string $path, array $data): Response
+    {
+        if (! self::installazioneConfigurata()) {
+            throw new HubUnavailable('Manca la credenziale d\'installazione (FIANCA_INSTALLAZIONE_TOKEN).');
+        }
+
+        try {
+            return $this->request(null)
+                ->withHeaders(['X-Installazione-Token' => (string) config('fianca.hub.installazione')])
+                ->{$method}(config('fianca.hub.url').$path, $data);
+        } catch (ConnectionException $e) {
+            throw new HubUnavailable('L\'hub FIANCA non risponde.', previous: $e);
+        }
     }
 
     private function get(string $path, ?string $token = null): Response

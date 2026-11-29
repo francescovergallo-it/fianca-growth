@@ -106,7 +106,15 @@ const statusClass = (status) => {
         <template #header>
             <div class="flex items-center justify-between">
                 <h2 class="text-xl font-semibold leading-tight text-gray-800">Utenti</h2>
-                <Link :href="route('users.create')" class="rounded bg-indigo-600 px-4 py-2 text-sm font-medium text-white">
+                <!-- Con l'identità dall'hub le persone si creano sul cruscotto FIANCA, come in Contract. -->
+                <a
+                    v-if="$page.props.hubAccesso"
+                    :href="$page.props.hubAccesso.persone"
+                    class="rounded bg-indigo-600 px-4 py-2 text-sm font-medium text-white"
+                >
+                    Le persone su FIANCA
+                </a>
+                <Link v-else :href="route('users.create')" class="rounded bg-indigo-600 px-4 py-2 text-sm font-medium text-white">
                     Nuovo utente
                 </Link>
             </div>
@@ -229,13 +237,13 @@ const statusClass = (status) => {
                     <h3 class="text-base font-semibold text-gray-900">Inviti</h3>
                     <div v-if="$page.props.hubAccesso" class="mt-1 space-y-2 text-sm text-gray-600">
                         <p>
-                            L'invito lo manda FIANCA: la persona riceve l'email e sceglie lì la sua
-                            password. Qui decidi il ruolo e, per i clienti, l'azienda.
+                            Le persone, compresi i clienti per la loro area, si aggiungono e si tolgono sul
+                            cruscotto FIANCA: lì ricevono l'invito e scelgono la password. Al primo accesso
+                            compaiono in questo elenco, e da qui assegni il ruolo e, per i clienti, l'azienda.
                         </p>
-                        <p v-if="!$page.props.hubAccesso.amministratore" class="rounded-md bg-amber-50 p-2 text-amber-900">
-                            Per invitare devi essere chi gestisce le persone della tua azienda su FIANCA.
-                            <a :href="$page.props.hubAccesso.persone" class="font-semibold underline">Le persone su FIANCA</a>
-                        </p>
+                        <a :href="$page.props.hubAccesso.persone" class="inline-block font-semibold text-growth-700 underline">
+                            Apri le persone su FIANCA
+                        </a>
                     </div>
                     <p v-else class="mt-1 text-sm text-gray-600">
                         La registrazione pubblica è disattivata. I clienti ricevono un
@@ -243,7 +251,7 @@ const statusClass = (status) => {
                         password al primo accesso.
                     </p>
 
-                    <form id="invito" class="mt-4 grid gap-3 sm:grid-cols-4 sm:items-end" @submit.prevent="sendInvite">
+                    <form v-if="!$page.props.hubAccesso" id="invito" class="mt-4 grid gap-3 sm:grid-cols-4 sm:items-end" @submit.prevent="sendInvite">
                         <div class="sm:col-span-2">
                             <InputLabel for="invite_email" value="Email" />
                             <TextInput id="invite_email" v-model="inviteForm.email" type="email" class="mt-1 block w-full" required />

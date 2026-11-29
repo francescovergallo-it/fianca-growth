@@ -8,6 +8,20 @@ Artisan::command('inspire', function () {
     $this->comment(Inspiring::quote());
 })->purpose('Display an inspiring quote');
 
+/*
+ * Identità dall'hub FIANCA, come in Contract: le revoche ogni minuto (chi è
+ * stato spento esce entro un minuto, la riverifica a 5 resta comunque),
+ * l'anagrafica del cliente una volta per notte. Senza accesso dall'hub o
+ * senza credenziale d'installazione i comandi non fanno niente.
+ */
+Schedule::command('fianca:hub-revoche')
+    ->everyMinute()
+    ->withoutOverlapping(5);
+
+Schedule::command('fianca:hub-sincronizza')
+    ->dailyAt('03:20')
+    ->withoutOverlapping();
+
 Schedule::command('app:sync-visure-from-drive')
     ->everyFifteenMinutes()
     ->withoutOverlapping();

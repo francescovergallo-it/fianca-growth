@@ -3,7 +3,6 @@
 namespace App\Http\Middleware;
 
 use App\Services\Hub\HubClient;
-use App\Services\Hub\HubSession;
 use App\Services\Notifications\ClientNotifier;
 use Illuminate\Http\Request;
 use Inertia\Middleware;
@@ -37,13 +36,11 @@ class HandleInertiaRequests extends Middleware
         return [
             ...parent::share($request),
             /*
-             * L'identità dall'hub FIANCA: se è accesa, e se chi è collegato
-             * gestisce le persone della sua azienda sull'hub (che non è il
-             * ruolo «Amministratore studio» di Growth). Serve a mostrare
-             * «Invita» solo a chi l'hub lo lascerà fare.
+             * L'identità dall'hub FIANCA: se è accesa, le persone, la
+             * password e il secondo fattore si gestiscono sul cruscotto FIANCA
+             * (come in Contract), e le pagine mandano lì.
              */
             'hubAccesso' => config('fianca.hub.accesso') ? [
-                'amministratore' => app(HubSession::class)->amministratore(),
                 'persone' => HubClient::pagina('cruscotto/persone'),
                 'password_dimenticata' => HubClient::pagina('password/dimenticata'),
                 'sicurezza' => HubClient::pagina('cruscotto/sicurezza'),
