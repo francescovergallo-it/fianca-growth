@@ -6,7 +6,7 @@ from pathlib import Path
 
 
 DOCX_PATH = Path(r"c:\Users\User\Downloads\Schede_CGE_CCA_Unified.docx")
-DB_PATH = Path(r"C:\FIANCA\GROWTH\pan4a\database\database.sqlite")
+DB_PATH = Path(r"C:\FIANCA\GROWTH\database\database.sqlite")
 PROJECT_ID = 1
 
 

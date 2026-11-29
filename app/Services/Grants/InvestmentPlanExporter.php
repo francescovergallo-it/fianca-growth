@@ -119,7 +119,7 @@ class InvestmentPlanExporter
      */
     public function pdf(InvestmentPlanVersion $version, ?User $actor = null, ?array $clientMarks = null): string
     {
-        $chroot = str_replace('\\', '/', (string) realpath(base_path('..')));
+        $chroot = str_replace('\\', '/', (string) realpath(base_path()));
 
         return Pdf::loadView('pdf.investment-plan', $this->payload($version, $actor) + ['clientMarks' => $clientMarks])
             ->setPaper('a4', 'portrait')

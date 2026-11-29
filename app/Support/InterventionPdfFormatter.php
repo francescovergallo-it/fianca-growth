@@ -72,7 +72,6 @@ class InterventionPdfFormatter
     public static function panLogoPath(): ?string
     {
         $candidates = [
-            base_path('../public/image/logo_pan.png'),
             public_path('image/logo_pan.png'),
         ];
 
@@ -90,11 +89,17 @@ class InterventionPdfFormatter
         return null;
     }
 
-    /** Percorso relativo al chroot DomPDF (parent di pan4a). */
+    /**
+     * Percorso relativo al chroot DomPDF, che e' la radice del progetto.
+     *
+     * Fino al 29/11/2026 il progetto stava in GROWTH\pan4a e il chroot era la
+     * cartella sopra: dopo lo spostamento nella radice quella sarebbe diventata
+     * C:\FIANCA, e i PDF avrebbero potuto leggere i file di ogni altro progetto.
+     */
     public static function panLogoRelativePath(): ?string
     {
         $absolute = self::panLogoPath();
-        $chroot = realpath(base_path('..'));
+        $chroot = realpath(base_path());
         if ($absolute === null || $chroot === false) {
             return null;
         }

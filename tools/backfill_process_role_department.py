@@ -1,6 +1,6 @@
 import sqlite3
 
-DB_PATH = r"C:\FIANCA\GROWTH\pan4a\database\database.sqlite"
+DB_PATH = r"C:\FIANCA\GROWTH\database\database.sqlite"
 PROJECT_ID = 1
 
 

@@ -69,7 +69,7 @@ class MandateExporter
 
     public function pdf(Mandate $mandate, ?User $actor = null): string
     {
-        $chroot = str_replace('\\', '/', (string) realpath(base_path('..')));
+        $chroot = str_replace('\\', '/', (string) realpath(base_path()));
 
         return Pdf::loadView('pdf.mandate', $this->payload($mandate, $actor))
             ->setPaper('a4', 'portrait')

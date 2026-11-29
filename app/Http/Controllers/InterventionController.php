@@ -227,7 +227,7 @@ class InterventionController extends Controller
             'generated_at' => now(),
         ]);
 
-        $chroot = str_replace('\\', '/', (string) realpath(base_path('..')));
+        $chroot = str_replace('\\', '/', (string) realpath(base_path()));
 
         $pdf = Pdf::loadView('pdf.interventions.report', [
             'report' => $report,

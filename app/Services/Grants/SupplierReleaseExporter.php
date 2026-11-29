@@ -24,7 +24,7 @@ class SupplierReleaseExporter
     {
         $dati = $this->releases->facsimileData($liberatoria);
 
-        $chroot = str_replace('\\', '/', (string) realpath(base_path('..')));
+        $chroot = str_replace('\\', '/', (string) realpath(base_path()));
 
         return Pdf::loadView('pdf.supplier-release', $dati)
             ->setPaper('a4', 'portrait')
