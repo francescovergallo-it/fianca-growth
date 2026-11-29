@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Middleware\EnsureHubSession;
 use App\Http\Middleware\EnsurePrivacyAcknowledged;
 use App\Http\Middleware\EnsureProjectAccess;
 use App\Http\Middleware\EnsureTenantIsActive;
@@ -24,6 +25,12 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->web(append: [
             HandleInertiaRequests::class,
             AddLinkHeadersForPreloadedAssets::class,
+            /*
+             * Con l'accesso dall'hub, prima di tutto: chi è stato spento
+             * sull'hub esce qui, prima che gli altri controlli lo
+             * mandino a configurare qualcosa.
+             */
+            EnsureHubSession::class,
             EnsureUserIsActivated::class,
             /*
              * Studio sospeso: prima di tutto il resto.

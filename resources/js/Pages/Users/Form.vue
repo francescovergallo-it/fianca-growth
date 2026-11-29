@@ -92,7 +92,20 @@ const toggleSignatures = () =>
                         massimo gli rimanda il link.
                     -->
                     <div class="rounded-md border border-fianca-bordo bg-fianca-carta px-4 py-3 text-sm text-gray-700">
-                        <template v-if="mode === 'create'">
+                        <template v-if="$page.props.hubAccesso">
+                            <p class="font-medium text-fianca-blu">Password e accesso</p>
+                            <p class="mt-1">
+                                Stanno su FIANCA.
+                                <template v-if="mode === 'create'">Salvando, FIANCA manda alla persona l'invito per scegliere la sua password.</template>
+                                <template v-else>Se l'ha dimenticata, la rimette da sola dalla pagina di accesso.</template>
+                            </p>
+                            <p v-if="!$page.props.hubAccesso.amministratore" class="mt-2 text-amber-800">
+                                Per invitare o togliere accessi devi essere chi gestisce le persone della tua
+                                azienda su FIANCA.
+                                <a :href="$page.props.hubAccesso.persone" class="font-semibold underline">Le persone su FIANCA</a>
+                            </p>
+                        </template>
+                        <template v-else-if="mode === 'create'">
                             <p class="font-medium text-fianca-blu">Password</p>
                             <p class="mt-1">
                                 La sceglie l'utente. Appena salvi gli mandiamo per email il link per

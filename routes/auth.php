@@ -4,6 +4,7 @@ use App\Http\Controllers\Auth\AuthenticatedSessionController;
 use App\Http\Controllers\Auth\ConfirmablePasswordController;
 use App\Http\Controllers\Auth\EmailVerificationNotificationController;
 use App\Http\Controllers\Auth\EmailVerificationPromptController;
+use App\Http\Controllers\Auth\HubSessionController;
 use App\Http\Controllers\Auth\InvitationAcceptanceController;
 use App\Http\Controllers\Auth\NewPasswordController;
 use App\Http\Controllers\Auth\PasswordController;
@@ -12,7 +13,39 @@ use App\Http\Controllers\Auth\RegisteredUserController;
 use App\Http\Controllers\Auth\VerifyEmailController;
 use Illuminate\Support\Facades\Route;
 
-Route::middleware('guest')->group(function () {
+/*
+|--------------------------------------------------------------------------
+| Due porte, una sola aperta
+|--------------------------------------------------------------------------
+|
+| Con `fianca.hub.accesso` acceso l'identità sta nell'hub FIANCA: login,
+| password, secondo fattore e inviti passano da lì, e qui non si registra
+| nessuna rotta che tocchi una password (registrazione, password
+| dimenticata, reimpostazione, accettazione inviti, cambio password). Una
+| seconda strada verso la stessa password sarebbe la prima cosa a divergere.
+|
+| Spento, si entra come prima con la password locale.
+|
+*/
+$hub = (bool) config('fianca.hub.accesso');
+
+Route::middleware('guest')->group(function () use ($hub) {
+    Route::get('login', [AuthenticatedSessionController::class, 'create'])
+        ->name('login');
+
+    if ($hub) {
+        Route::post('login', [HubSessionController::class, 'store']);
+        Route::get('accesso/codice', [HubSessionController::class, 'totp'])
+            ->name('hub.totp');
+        Route::post('accesso/codice', [HubSessionController::class, 'verifyTotp'])
+            ->middleware('throttle:10,5')
+            ->name('hub.totp.verify');
+
+        return;
+    }
+
+    Route::post('login', [AuthenticatedSessionController::class, 'store']);
+
     /*
     |----------------------------------------------------------------------
     | Registrazione pubblica
@@ -48,11 +81,6 @@ Route::middleware('guest')->group(function () {
             ->name('invitations.accept.store');
     });
 
-    Route::get('login', [AuthenticatedSessionController::class, 'create'])
-        ->name('login');
-
-    Route::post('login', [AuthenticatedSessionController::class, 'store']);
-
     Route::get('forgot-password', [PasswordResetLinkController::class, 'create'])
         ->name('password.request');
 
@@ -66,7 +94,7 @@ Route::middleware('guest')->group(function () {
         ->name('password.store');
 });
 
-Route::middleware('auth')->group(function () {
+Route::middleware('auth')->group(function () use ($hub) {
     Route::get('verify-email', EmailVerificationPromptController::class)
         ->name('verification.notice');
 
@@ -77,6 +105,13 @@ Route::middleware('auth')->group(function () {
     Route::post('email/verification-notification', [EmailVerificationNotificationController::class, 'store'])
         ->middleware('throttle:6,1')
         ->name('verification.send');
+
+    if ($hub) {
+        Route::post('logout', [HubSessionController::class, 'destroy'])
+            ->name('logout');
+
+        return;
+    }
 
     Route::get('confirm-password', [ConfirmablePasswordController::class, 'show'])
         ->name('password.confirm');

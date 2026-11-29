@@ -352,4 +352,36 @@ return [
 
     'ca_bundle' => env('FIANCA_CA_BUNDLE'),
 
+    /*
+    |--------------------------------------------------------------------------
+    | Identità dall'hub FIANCA
+    |--------------------------------------------------------------------------
+    |
+    | L'hub sa chi sei, per chi lavori e se puoi entrare; Growth sa cosa sai
+    | fare e cosa vedi (contratto di integrazione dell'hub, docs/HUB_IDENTITA.md).
+    |
+    | `accesso` è l'interruttore: spento, si entra come prima con la password
+    | locale; acceso, login, password, secondo fattore e inviti passano
+    | dall'hub e Growth non tiene password. Si accende solo dopo aver messo
+    | la chiave del modulo sul server e provato un accesso: acceso senza
+    | chiave, non entra nessuno.
+    |
+    | Gli indirizzi si compongono da `url`, mai scritti nel codice: un
+    | collaudo che punta a un hub di prova non deve mandare le persone sul
+    | sito vero.
+    |
+    */
+
+    'hub' => [
+        'accesso' => (bool) env('FIANCA_HUB_ACCESSO', false),
+        'url' => rtrim((string) (env('FIANCA_HUB_URL') ?: 'https://fianca.it'), '/'),
+        'modulo_codice' => (string) (env('FIANCA_MODULO_CODICE') ?: 'growth'),
+        'modulo_chiave' => env('FIANCA_MODULO_CHIAVE'),
+        'timeout' => (int) env('FIANCA_HUB_TIMEOUT', 10),
+        // Quanto vale una verifica della licenza prima di ripeterla. Il
+        // contratto chiede cinque minuti: un accesso spento sull'hub deve
+        // smettere di valere qui entro quel tempo.
+        'riverifica_minuti' => 5,
+    ],
+
 ];

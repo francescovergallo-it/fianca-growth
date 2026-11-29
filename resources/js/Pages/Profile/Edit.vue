@@ -3,7 +3,8 @@ import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import DeleteUserForm from './Partials/DeleteUserForm.vue';
 import UpdatePasswordForm from './Partials/UpdatePasswordForm.vue';
 import UpdateProfileInformationForm from './Partials/UpdateProfileInformationForm.vue';
-import { Head } from '@inertiajs/vue3';
+import { Head, usePage } from '@inertiajs/vue3';
+import { computed } from 'vue';
 
 defineProps({
     mustVerifyEmail: {
@@ -13,6 +14,9 @@ defineProps({
         type: String,
     },
 });
+
+// Con l'accesso dall'hub password, secondo fattore e utenza stanno su FIANCA.
+const hub = computed(() => usePage().props.hubAccesso);
 </script>
 
 <template>
@@ -39,17 +43,33 @@ defineProps({
                     />
                 </div>
 
-                <div
-                    class="bg-white p-4 shadow sm:rounded-lg sm:p-8"
-                >
-                    <UpdatePasswordForm class="max-w-xl" />
+                <div v-if="hub" class="bg-white p-4 shadow sm:rounded-lg sm:p-8">
+                    <section class="max-w-xl">
+                        <h2 class="text-lg font-medium text-gray-900">Password e secondo fattore</h2>
+                        <p class="mt-1 text-sm text-gray-600">
+                            Entri con il tuo profilo FIANCA, lo stesso degli altri programmi FIANCA:
+                            password e secondo fattore si cambiano lì, una volta per tutti.
+                        </p>
+                        <div class="mt-4 flex flex-wrap gap-4 text-sm">
+                            <a :href="hub.sicurezza" class="font-semibold text-growth-700 underline">Secondo fattore</a>
+                            <a :href="hub.password_dimenticata" class="font-semibold text-growth-700 underline">Cambia la password</a>
+                        </div>
+                    </section>
                 </div>
 
-                <div
-                    class="bg-white p-4 shadow sm:rounded-lg sm:p-8"
-                >
-                    <DeleteUserForm class="max-w-xl" />
-                </div>
+                <template v-else>
+                    <div
+                        class="bg-white p-4 shadow sm:rounded-lg sm:p-8"
+                    >
+                        <UpdatePasswordForm class="max-w-xl" />
+                    </div>
+
+                    <div
+                        class="bg-white p-4 shadow sm:rounded-lg sm:p-8"
+                    >
+                        <DeleteUserForm class="max-w-xl" />
+                    </div>
+                </template>
             </div>
         </div>
     </AuthenticatedLayout>

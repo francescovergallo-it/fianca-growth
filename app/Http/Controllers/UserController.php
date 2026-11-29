@@ -9,6 +9,7 @@ use App\Models\Client;
 use App\Models\User;
 use App\Models\UserInvitation;
 use App\Services\Audit\AuditLogger;
+use App\Services\Hub\HubPeople;
 use App\Services\Telegram\TelegramLinkService;
 use App\Services\Users\TwoFactorService;
 use App\Services\Users\UserProvisioningService;
@@ -140,7 +141,9 @@ class UserController extends Controller
 
         return redirect()->route('users.index')->with(
             'success',
-            'Utente creato. Gli abbiamo mandato per email il link per scegliere la password.'
+            config('fianca.hub.accesso')
+                ? 'Invito mandato da FIANCA: la persona sceglie lì la sua password.'
+                : 'Utente creato. Gli abbiamo mandato per email il link per scegliere la password.'
         );
     }
 
@@ -208,6 +211,13 @@ class UserController extends Controller
 
         if ((int) $request->user()->id === (int) $user->id) {
             return back()->with('error', 'Non puoi eliminare il tuo utente.');
+        }
+
+        // Con l'hub, togliere qualcuno da Growth vuol dire togliergli
+        // l'abilitazione al modulo: senza, rientrerebbe al prossimo accesso
+        // con una riga nuova. L'utenza FIANCA resta (gli altri programmi).
+        if (config('fianca.hub.accesso') && $user->hub_utente_id !== null) {
+            app(HubPeople::class)->disabilita((int) $user->hub_utente_id);
         }
 
         // Registrato prima dell'eliminazione: dopo, email e ruolo sarebbero persi.
