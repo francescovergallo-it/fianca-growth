@@ -22,9 +22,16 @@ Schedule::command('fianca:hub-sincronizza')
     ->dailyAt('03:20')
     ->withoutOverlapping();
 
-Schedule::command('app:sync-visure-from-drive')
-    ->everyFifteenMinutes()
-    ->withoutOverlapping();
+/*
+ * Visure da Drive: non più pianificata (29/11/2026).
+ *
+ * Leggere una visura è un'elaborazione AI, e l'AI di Growth passa dall'hub
+ * FIANCA con il gettone di una persona: un lavoro che parte ogni quindici
+ * minuti senza nessuno davanti non ce l'ha, e non deve spendere il credito
+ * del cliente senza che qualcuno l'abbia chiesto. Decisione dell'utente:
+ * l'AI solo su richiesta. Si avvia dalla pagina conformità del progetto
+ * («ingest automatico visura»), o a mano con `app:sync-visure-from-drive`.
+ */
 
 Schedule::command('app:send-action-reminders')
     ->dailyAt('08:30')
@@ -48,7 +55,13 @@ Schedule::command('fianca:prune-ai-data')
  * mezzo mondo e i portali della PA rispondono peggio. Il giro dura qualche
  * minuto (pausa di cortesia fra le richieste allo stesso sito).
  */
-Schedule::command('fianca:radar-collect')
+/*
+ * Il giro del mattino raccoglie e classifica, senza AI: le schede si
+ * chiedono a mano («Chiedi la scheda», o «Fai il giro adesso» che le fa con
+ * il gettone di chi preme). L'AI passa dall'hub con il gettone di una
+ * persona e si usa solo su richiesta (decisione del 29/11/2026).
+ */
+Schedule::command('fianca:radar-collect --without-ai')
     ->dailyAt('06:40')
     ->withoutOverlapping()
     ->runInBackground();

@@ -206,7 +206,7 @@ di sollevare: un errore AI non deve far fallire l'intera elaborazione.
 
 | Quando | Comando | Cosa fa |
 | --- | --- | --- |
-| ogni 15 min | `app:sync-visure-from-drive` | Visure nuove da Drive |
+| — | `app:sync-visure-from-drive` | Visure nuove da Drive: **non più pianificato** dal 29/11/2026, l'AI si usa solo su richiesta |
 | 02:30 | `fianca:sync-notion` | Riallineamento verso Notion dei clienti con sincronizzazione attiva |
 | 02:50 | `fianca:import-notion` | Note di riunione e anagrafiche da Notion |
 | 03:15 | `fianca:prune-ai-data` | Retention: interazioni oltre 12 mesi, file intermedi oltre 90 giorni |

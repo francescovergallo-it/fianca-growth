@@ -19,7 +19,7 @@ un'opportunità prima che qualcuno l'abbia letto sull'Avviso.
 
 ## Il giro
 
-`php artisan fianca:radar-collect`, nello scheduler alle **06:40**. Come tutti i
+`php artisan fianca:radar-collect --without-ai`, nello scheduler alle **06:40**: dal 29/11/2026 il giro pianificato non usa l'AI (passa dall'hub con il gettone di una persona, e si usa solo su richiesta); le schede si chiedono a mano o con «Fai il giro adesso». Come tutti i
 comandi programmati, gira solo se `php artisan schedule:run` è lanciato ogni
 minuto (`GO_LIVE.md` §9): il 29/11/2026 su questa macchina non lo è. Le
 tabelle le crea il `migrate` dell'avvio della piattaforma.
