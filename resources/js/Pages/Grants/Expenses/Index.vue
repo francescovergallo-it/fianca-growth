@@ -1033,6 +1033,11 @@ const applyFilter = () => {
                                     >
                                         Pagato
                                         {{ formatAmount(expense.total_paid) }}
+                                        <span v-if="expense.awaiting_verification > 0">
+                                            (più
+                                            {{ formatAmount(expense.awaiting_verification) }}
+                                            da verificare)</span
+                                        >
                                         <span
                                             v-if="!expense.is_fully_paid"
                                             class="font-medium text-amber-800"

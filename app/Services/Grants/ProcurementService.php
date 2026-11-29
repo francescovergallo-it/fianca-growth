@@ -560,7 +560,7 @@ class ProcurementService
             'roles' => [ProcurementDocumentRole::ContabileBonifico->value],
             'note' => $daPagare > 0.009
                 ? sprintf(
-                    'Pagati %s € sul fatturato: restano %s € da pagare.',
+                    'Pagati %s € sulle fatture IVA inclusa: restano %s € da pagare.',
                     number_format($acquisto->paidAmount(), 2, ',', '.'),
                     number_format($daPagare, 2, ',', '.')
                 )
@@ -743,12 +743,28 @@ class ProcurementService
         }
 
         if ($regola === 'pro_quota') {
+            /*
+             * La quota pagata, riportata sull'imponibile.
+             *
+             * Il bonifico comprende l'IVA, e l'IVA non è una spesa
+             * rendicontabile: 6.100 € pagati su una fattura da 12.200 €
+             * (10.000 + IVA) sono metà fattura, cioè 5.000 € di imponibile,
+             * non 6.100. Senza un totale noto si prende il pagato, al più
+             * l'imponibile.
+             */
+            $fatturatoTotale = $acquisto->invoicedTotalAmount();
+            $quota = $fatturatoTotale > 0.009
+                ? $pagato * $fatturato / $fatturatoTotale
+                : $pagato;
+            $quota = round(min($quota, $fatturato), 2);
+
             return [
                 'rule' => 'pro_quota',
-                'amount' => round($pagato, 2),
+                'amount' => $quota,
                 'note' => sprintf(
-                    'Spesa non chiusa: si rendiconta la quota pagata (%s €). '
-                    .'La regola del bando è «pro quota».',
+                    'Spesa non chiusa: si rendiconta la quota pagata, %s € di imponibile '
+                    .'su %s € bonificati IVA inclusa. La regola del bando è «pro quota».',
+                    number_format($quota, 2, ',', '.'),
                     number_format($pagato, 2, ',', '.')
                 ),
             ];
@@ -759,7 +775,7 @@ class ProcurementService
             'amount' => 0.0,
             'note' => sprintf(
                 'Spesa non pagata per intero: con la regola «%s» non è ancora rendicontabile. '
-                .'Pagati %s € sul fatturato.',
+                .'Pagati %s € sulle fatture IVA inclusa.',
                 $regola,
                 number_format($pagato, 2, ',', '.')
             ),

@@ -48,24 +48,33 @@ non un requisito: la pagina delle statistiche misura la percentuale di proposte
 accettate, e **sotto le 20 proposte non pubblica nessuna percentuale** — «il
 100% accettate» su due casi è vero e non significa niente.
 
-### A5-bis. Il pagamento si confronta con l'imponibile o con il totale? (27/11/2026)
+### A5-bis. Il pagamento si confronta con l'imponibile o con il totale? — RISOLTA il 29/11/2026
 
-Oggi un acquisto si dice «pagato» confrontando i bonifici **verificati** con
-l'**imponibile** delle fatture. Se il bonifico comprende l'IVA — il caso
-normale — un pagamento parziale di 10.000 € su una fattura da 12.200 €
-(10.000 + IVA) risulta **saldo pieno**: l'acquisto si chiude con 2.200 € ancora
-da pagare.
+**Regola dello studio: il pagato si confronta con il totale IVA inclusa.** Era
+già la regola della singola fattura (`Expense::isFullyPaid()`); fino al 29/11
+l'acquisto invece confrontava con l'imponibile, e un bonifico da 10.000 € su
+una fattura da 12.200 € (10.000 + IVA) lo chiudeva come pagato. Ora:
 
-Non l'ho corretto da solo, perché ci sono casi in cui il bonifico è davvero il
-solo imponibile (inversione contabile) e la regola sbagliata nell'altro verso
-lascerebbe aperti acquisti pagati. **Serve la regola dello studio:** si
-confronta con il totale della fattura, salvo i casi di inversione contabile da
-segnare sulla fattura? E nella rendicontazione pro quota, la quota pagata si
-calcola sull'imponibile in proporzione al bonifico?
+- `Procurement::remainingToPay()` e `isFullyPaid()` usano il totale delle
+  fatture (`invoicedTotalAmount()`); il confronto «Fatture → pagamenti» degli
+  abbinamenti anche. Contrattuale, fatturato e rendicontazione restano
+  sull'imponibile.
+- Nella regola **pro quota** si rendiconta la quota pagata **riportata
+  sull'imponibile**: 610 € bonificati su una fattura da 1.220 € sono 500 € di
+  imponibile, non 610. L'IVA non è una spesa rendicontabile.
 
-*Corretto invece, perché la regola era già decisa:* fino al 27/11 l'acquisto
-contava come pagati **anche i bonifici non verificati e quelli respinti**. Ora
-conta solo il verificato, come il saldo della fattura (fase 5).
+*Corretto insieme, perché la regola era già decisa (fase 5):* anche il saldo
+della **singola fattura** contava i bonifici da verificare e quelli respinti —
+una fattura con il solo bonifico respinto risultava saldata nel riepilogo per
+l'ente e nella bussola. Ora conta solo il verificato; i da verificare si
+mostrano a parte («in verifica dallo studio» nell'Area Cliente). E il tetto
+«non pagare più del totale» non conta più i respinti, che impedivano di
+registrare il bonifico giusto.
+
+**Resta da segnare, se capita:** la piattaforma non ha un campo «inversione
+contabile» sulla fattura. Se in quei casi la fattura si registra con IVA a zero
+il totale coincide con l'imponibile e la regola funziona da sola; se si
+registra con l'IVA nel totale, l'acquisto resterebbe aperto e serve il campo.
 
 ### A6. Il parere legale su firme e timbri — RISOLTA il 27/11/2026
 

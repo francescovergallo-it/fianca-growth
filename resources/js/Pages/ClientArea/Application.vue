@@ -465,7 +465,13 @@ const submitInvoices = () => {
                                 </p>
                             </div>
                         </div>
-                        <p v-if="!expense.is_fully_paid" class="mt-1 text-xs text-amber-700">
+                        <p
+                            v-if="!expense.is_fully_paid && expense.has_payment_awaiting_verification"
+                            class="mt-1 text-xs text-gray-600"
+                        >
+                            Pagamento ricevuto, in verifica dallo studio.
+                        </p>
+                        <p v-else-if="!expense.is_fully_paid" class="mt-1 text-xs text-amber-700">
                             Manca la prova del pagamento.
                         </p>
                     </li>

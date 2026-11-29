@@ -239,9 +239,34 @@ class Expense extends Model
         return (float) ($this->eligible_amount ?? $this->taxable_amount);
     }
 
+    /**
+     * Il pagato sulla fattura: SOLO i pagamenti verificati.
+     *
+     * Fino al 29/11/2026 sommava ogni pagamento registrato, anche quelli da
+     * verificare e quelli respinti: una fattura con il solo bonifico respinto
+     * risultava saldata, e come tale entrava nel riepilogo per l'ente e nella
+     * bussola. È la regola della fase 5 («un pagamento senza CRO è una
+     * disposizione, non un pagamento»), la stessa di Procurement::paidAmount().
+     */
     public function totalPaid(): float
     {
-        return (float) $this->payments->sum('amount');
+        return (float) $this->payments
+            ->where('verification_status', ExpensePayment::VERIFICATION_VERIFIED)
+            ->sum('amount');
+    }
+
+    /**
+     * I pagamenti registrati ma non ancora verificati.
+     *
+     * Non contano come pagati, ma si dicono: senza questo numero una fattura
+     * con il bonifico in attesa sembrerebbe non pagata affatto, e l'impresa
+     * verrebbe sollecitata a pagare una seconda volta.
+     */
+    public function awaitingVerificationPaid(): float
+    {
+        return (float) $this->payments
+            ->where('verification_status', ExpensePayment::VERIFICATION_PENDING)
+            ->sum('amount');
     }
 
     /**

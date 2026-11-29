@@ -433,6 +433,7 @@ class ExpenseController extends Controller
             'has_file' => $expense->path !== null,
 
             'total_paid' => round($expense->totalPaid(), 2),
+            'awaiting_verification' => round($expense->awaitingVerificationPaid(), 2),
             'is_fully_paid' => $expense->isFullyPaid(),
             'payments' => $expense->payments->map(fn ($payment): array => [
                 'id' => $payment->id,

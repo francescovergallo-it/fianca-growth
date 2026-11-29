@@ -5,6 +5,7 @@ namespace App\Services\Grants;
 use App\Enums\AuditAction;
 use App\Enums\ExpenseStatus;
 use App\Models\Expense;
+use App\Models\ExpensePayment;
 use App\Models\GrantApplication;
 use App\Models\User;
 use App\Services\Audit\AuditLogger;
@@ -314,7 +315,12 @@ class ExpenseService
 
         // Pagare più del totale documento è quasi sempre un errore di
         // battitura, e falserebbe il controllo «fattura non pagata».
-        $alreadyPaid = $expense->payments()->sum('amount');
+        // I respinti non contano: altrimenti un bonifico respinto impedirebbe
+        // di registrare quello giusto. I da verificare sì, perché sono soldi
+        // che l'impresa dice di aver già mandato.
+        $alreadyPaid = $expense->payments()
+            ->where('verification_status', '!=', ExpensePayment::VERIFICATION_REJECTED)
+            ->sum('amount');
 
         if ($expense->total_amount > 0 && $alreadyPaid + $amount > $expense->total_amount + 0.01) {
             throw new RuntimeException(sprintf(

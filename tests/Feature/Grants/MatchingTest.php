@@ -408,7 +408,7 @@ class MatchingTest extends TestCase
         ExpensePayment::query()->create([
             'expense_id' => $fattura->id,
             'paid_at' => '2026-11-15',
-            'amount' => 10000,
+            'amount' => 12200,
             'method' => 'bonifico',
             'bank_reference' => 'CRO1',
             // Con il CRO e verificato: solo cosi' un pagamento conta come pagato.

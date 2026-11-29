@@ -199,7 +199,7 @@ class ProcurementTest extends TestCase
         $acquisto = $this->acquisto();
 
         $fattura = $this->fattura($acquisto, 30000);
-        $this->pagamento($fattura, 30000);
+        $this->pagamento($fattura, 36600); // 30.000 + IVA
 
         $this->service->refreshStatus($acquisto);
         $acquisto->refresh();
@@ -417,7 +417,7 @@ class ProcurementTest extends TestCase
         ]);
 
         $fattura = $this->fattura($acquisto, 1000);
-        $this->pagamento($fattura, 1000);
+        $this->pagamento($fattura, 1220); // 1.000 + IVA: il bonifico comprende l'IVA
 
         $this->service->refreshStatus($acquisto);
 
@@ -450,7 +450,7 @@ class ProcurementTest extends TestCase
         ]);
 
         $fattura = $this->fattura($acquisto, 1000);
-        $this->pagamento($fattura, 1000);
+        $this->pagamento($fattura, 1220); // 1.000 + IVA: il bonifico comprende l'IVA
 
         foreach ([
             'accettazione_preventivo' => ProcurementDocumentRole::AccettazionePreventivo,
@@ -480,7 +480,7 @@ class ProcurementTest extends TestCase
         ]);
 
         $fattura = $this->fattura($acquisto, 1000);
-        $this->pagamento($fattura, 1000);
+        $this->pagamento($fattura, 1220); // 1.000 + IVA: il bonifico comprende l'IVA
 
         $this->service->refreshStatus($acquisto);
 
@@ -542,12 +542,34 @@ class ProcurementTest extends TestCase
         $acquisto = $this->acquisto(['contract_amount' => 1000]);
 
         $fattura = $this->fattura($acquisto, 1000);
-        $this->pagamento($fattura, 400);
+        // Metà della fattura da 1.220 € (1.000 + IVA).
+        $this->pagamento($fattura, 610);
 
         $esito = $this->service->reportableAmount($acquisto->fresh());
 
+        // Si rendiconta metà dell'IMPONIBILE, non il bonificato: l'IVA non è
+        // una spesa rendicontabile.
         $this->assertSame('pro_quota', $esito['rule']);
-        $this->assertSame(400.0, $esito['amount']);
+        $this->assertSame(500.0, $esito['amount']);
+    }
+
+    /**
+     * Il caso della domanda A5-bis: un bonifico pari all'imponibile non salda
+     * una fattura con l'IVA. Fino al 29/11/2026 l'acquisto si chiudeva così
+     * con 2.200 € ancora da pagare.
+     */
+    public function test_un_bonifico_pari_all_imponibile_non_salda_l_acquisto(): void
+    {
+        $acquisto = $this->acquisto(['contract_amount' => 10000]);
+
+        $fattura = $this->fattura($acquisto, 10000);
+        $this->pagamento($fattura, 10000);
+
+        $acquisto->refresh();
+
+        $this->assertSame(12200.0, $acquisto->invoicedTotalAmount());
+        $this->assertSame(2200.0, $acquisto->remainingToPay());
+        $this->assertFalse($acquisto->isFullyPaid());
     }
 
     public function test_una_spesa_chiusa_si_rendiconta_per_intero(): void
@@ -558,7 +580,7 @@ class ProcurementTest extends TestCase
         ]);
 
         $fattura = $this->fattura($acquisto, 1000);
-        $this->pagamento($fattura, 1000);
+        $this->pagamento($fattura, 1220); // 1.000 + IVA: il bonifico comprende l'IVA
 
         $this->assertSame(1000.0, $this->service->reportableAmount($acquisto)['amount']);
     }
@@ -638,7 +660,7 @@ class ProcurementTest extends TestCase
         ]);
 
         $fattura = $this->fattura($acquisto, 1000);
-        $this->pagamento($fattura, 1000);
+        $this->pagamento($fattura, 1220); // 1.000 + IVA: il bonifico comprende l'IVA
 
         $righe = [];
 

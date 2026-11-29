@@ -8,6 +8,7 @@ use App\Enums\GrantRuleType;
 use App\Enums\RuleSeverity;
 use App\Models\Client;
 use App\Models\Expense;
+use App\Models\ExpensePayment;
 use App\Models\GrantApplication;
 use App\Models\GrantExpenseCategory;
 use App\Models\GrantProgram;
@@ -494,6 +495,10 @@ class CompassTest extends TestCase
             'method' => 'bonifico',
             'has_grant_reference' => true,
         ], $this->admin);
+
+        // Conta come pagato solo il bonifico verificato (fase 5).
+        ExpensePayment::query()->where('expense_id', $expense->id)
+            ->update(['verification_status' => ExpensePayment::VERIFICATION_VERIFIED]);
 
         $compass = $this->compass()->forApplication($this->application);
 

@@ -279,6 +279,7 @@ class ExpenseController extends Controller
                 'status_label' => $expense->status->clientLabel(),
                 'is_discarded' => $expense->status === ExpenseStatus::Scartata,
                 'is_fully_paid' => $expense->isFullyPaid(),
+                'has_payment_awaiting_verification' => $expense->awaitingVerificationPaid() > 0.009,
                 'original_filename' => $expense->original_filename,
             ])
             ->values()

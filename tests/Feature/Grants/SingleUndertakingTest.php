@@ -109,14 +109,6 @@ class SingleUndertakingTest extends TestCase
         $gruppo = $this->gruppo();
 
         $this->assertSame([$this->nostro->id], $gruppo['client_ids']);
-        file_put_contents(
-            'C:/Users/User/AppData/Local/Temp/claude/954e26d772cd9904/1cab8319-5a90-4e14-9980-bf8a370bde31/scratchpad/diag.json',
-            json_encode([
-                'gruppo' => $gruppo,
-                'enforced' => config('fianca.tenancy_enforced'),
-                'righe' => ClientParticipation::withoutTenancy()->get(['id', 'tenant_id', 'owner_client_id', 'participated_client_id'])->toArray(),
-            ])
-        );
         $this->assertFalse($gruppo['is_group']);
         $this->assertTrue($gruppo['complete']);
     }

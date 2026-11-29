@@ -117,7 +117,7 @@ class SuspendedPaymentsAlertTest extends TestCase
         ExpensePayment::query()->create([
             'expense_id' => $fattura->id,
             'paid_at' => '2026-07-15',
-            'amount' => 30000,
+            'amount' => 36600, // 30.000 + IVA
             'method' => 'bonifico',
             'bank_reference' => 'TRN-1',
             // Con il CRO e verificato: solo cosi' un pagamento conta come pagato.
@@ -149,7 +149,8 @@ class SuspendedPaymentsAlertTest extends TestCase
 
         $this->assertNotNull($avviso);
         $this->assertStringContainsString('Linea di produzione', $avviso->staff_message);
-        $this->assertStringContainsString('30.000', $avviso->staff_message);
+        // L'acconto pagato, IVA inclusa: 30.000 + IVA.
+        $this->assertStringContainsString('36.600', $avviso->staff_message);
 
         // Il residuo da FATTURARE compare accanto a quello da pagare: sono
         // due numeri diversi e l'impresa deve conoscerli entrambi.
@@ -238,7 +239,7 @@ class SuspendedPaymentsAlertTest extends TestCase
         ExpensePayment::query()->create([
             'expense_id' => $fattura->id,
             'paid_at' => '2026-11-05',
-            'amount' => 1000,
+            'amount' => 1220, // 1.000 + IVA: il bonifico comprende l'IVA
             'method' => 'bonifico',
             'bank_reference' => 'TRN-1',
             // Con il CRO e verificato: solo cosi' un pagamento conta come pagato.

@@ -5,6 +5,7 @@ namespace Tests\Feature\Grants;
 use App\Enums\ExpenseStatus;
 use App\Models\Client;
 use App\Models\Expense;
+use App\Models\ExpensePayment;
 use App\Models\GrantApplication;
 use App\Models\GrantExpenseCategory;
 use App\Models\GrantProgram;
@@ -295,10 +296,69 @@ class ExpenseTest extends TestCase
             'amount' => 6100,
         ], $this->admin);
 
+        $this->verificaTutti($expense);
         $expense->load('payments');
 
         $this->assertSame(12200.0, $expense->totalPaid());
         $this->assertTrue($expense->isFullyPaid());
+    }
+
+    /**
+     * Un pagamento da verificare non salda la fattura, ma si dice: senza il
+     * numero l'impresa verrebbe sollecitata a pagare una seconda volta.
+     */
+    public function test_un_pagamento_da_verificare_non_salda_la_fattura(): void
+    {
+        $expense = $this->makeExpense(['grant_expense_category_id' => $this->prod->id]);
+
+        $expense = $this->expenses()->addPayment($expense, [
+            'paid_at' => now()->toDateString(),
+            'amount' => 12200,
+        ], $this->admin);
+
+        $expense->load('payments');
+
+        $this->assertSame(0.0, $expense->totalPaid());
+        $this->assertSame(12200.0, $expense->awaitingVerificationPaid());
+        $this->assertFalse($expense->isFullyPaid());
+    }
+
+    /**
+     * Fino al 29/11/2026 una fattura con il solo bonifico respinto risultava
+     * saldata, ed entrava così nel riepilogo per l'ente.
+     */
+    public function test_un_pagamento_respinto_non_salda_e_non_blocca_quello_giusto(): void
+    {
+        $expense = $this->makeExpense(['grant_expense_category_id' => $this->prod->id]);
+
+        $expense = $this->expenses()->addPayment($expense, [
+            'paid_at' => now()->toDateString(),
+            'amount' => 12200,
+        ], $this->admin);
+
+        ExpensePayment::query()->where('expense_id', $expense->id)
+            ->update(['verification_status' => ExpensePayment::VERIFICATION_REJECTED]);
+
+        $this->assertFalse($expense->refresh()->load('payments')->isFullyPaid());
+
+        // Il bonifico giusto si registra: il respinto non conta nel tetto.
+        $expense = $this->expenses()->addPayment($expense, [
+            'paid_at' => now()->toDateString(),
+            'amount' => 12200,
+            'bank_reference' => 'CRO-GIUSTO',
+        ], $this->admin);
+
+        ExpensePayment::query()->where('expense_id', $expense->id)
+            ->where('bank_reference', 'CRO-GIUSTO')
+            ->update(['verification_status' => ExpensePayment::VERIFICATION_VERIFIED]);
+
+        $this->assertTrue($expense->refresh()->load('payments')->isFullyPaid());
+    }
+
+    private function verificaTutti(Expense $expense): void
+    {
+        ExpensePayment::query()->where('expense_id', $expense->id)
+            ->update(['verification_status' => ExpensePayment::VERIFICATION_VERIFIED]);
     }
 
     /**
@@ -313,6 +373,8 @@ class ExpenseTest extends TestCase
             'paid_at' => now()->toDateString(),
             'amount' => 12199.99,
         ], $this->admin);
+
+        $this->verificaTutti($expense);
 
         $this->assertTrue($expense->refresh()->load('payments')->isFullyPaid());
     }

@@ -371,14 +371,18 @@ class MatchingService
         );
 
         // --- fatture ↔ pagamenti ---
+        // IVA inclusa: il bonifico comprende l'IVA, e confrontarlo con
+        // l'imponibile darebbe un pagamento parziale per corrispondente.
+        $fatturatoTotale = $acquisto->invoicedTotalAmount();
+
         $confronti[] = $this->confronto(
             'fatture_pagamenti',
             'Fatture → pagamenti',
-            $fatturato > 0 ? $fatturato : null,
+            $fatturatoTotale > 0 ? $fatturatoTotale : null,
             $pagato > 0 ? $pagato : null,
             $programmaId,
             $sotto,
-            'Le fatture valgono %s, i pagamenti %s.'
+            'Le fatture valgono %s IVA inclusa, i pagamenti %s.'
         );
 
         // --- fornitore ---

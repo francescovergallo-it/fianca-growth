@@ -153,6 +153,21 @@ class Procurement extends Model
     }
 
     /**
+     * Il totale delle fatture IVA inclusa, sulle fatture non scartate.
+     *
+     * Serve SOLO per il confronto con i pagamenti: il bonifico comprende
+     * l'IVA, come per il saldo della singola fattura (Expense::isFullyPaid()).
+     * Per la rendicontazione e per il confronto con il contrattuale vale
+     * l'imponibile, invoicedAmount().
+     */
+    public function invoicedTotalAmount(): float
+    {
+        return (float) $this->expenses()
+            ->where('status', '!=', ExpenseStatus::Scartata->value)
+            ->sum('total_amount');
+    }
+
+    /**
      * Il totale pagato, su tutte le fatture dell'acquisto: SOLO i pagamenti
      * verificati.
      *
@@ -163,12 +178,10 @@ class Procurement extends Model
      * della fase 5 («un pagamento senza CRO è una disposizione, non un
      * pagamento»), che valeva per il saldo della fattura e non per l'acquisto.
      *
-     * [CHIEDERE] Il confronto è fra pagamenti e IMPONIBILE. Se il bonifico
-     * comprende l'IVA, un pagamento parziale di 10.000 € su una fattura da
-     * 12.200 € (10.000 + IVA) risulta saldo pieno. Non si corregge da soli:
-     * ci sono casi in cui il bonifico è davvero il solo imponibile (inversione
-     * contabile), e la regola la decide lo studio. Vedi
-     * docs/DOMANDE_APERTE_RENDICONTAZIONE.md.
+     * Si confronta con il TOTALE delle fatture IVA inclusa
+     * (invoicedTotalAmount()), regola dello studio del 29/11/2026. Fino ad
+     * allora il confronto era con l'imponibile, e un bonifico da 10.000 € su
+     * una fattura da 12.200 € (10.000 + IVA) chiudeva l'acquisto come pagato.
      */
     public function paidAmount(): float
     {
@@ -215,10 +228,12 @@ class Procurement extends Model
      * 500.000 con un acconto da 30.000 pagato ha zero da pagare e 470.000 da
      * fatturare: due numeri diversi, e confonderli è il modo in cui un ciclo
      * aperto sembra chiuso.
+     *
+     * Ed è IVA inclusa: è quello che l'impresa deve ancora bonificare.
      */
     public function remainingToPay(): float
     {
-        return round($this->invoicedAmount() - $this->paidAmount(), 2);
+        return round($this->invoicedTotalAmount() - $this->paidAmount(), 2);
     }
 
     public function isFullyPaid(): bool

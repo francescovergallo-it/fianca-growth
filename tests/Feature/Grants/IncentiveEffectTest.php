@@ -314,7 +314,7 @@ class IncentiveEffectTest extends TestCase
         ExpensePayment::query()->create([
             'expense_id' => $fattura->id,
             'paid_at' => '2026-11-15',
-            'amount' => 1000,
+            'amount' => 1220, // 1.000 + IVA: il bonifico comprende l'IVA
             'method' => 'bonifico',
             'bank_reference' => 'CRO1',
             // Con il CRO e verificato: solo cosi' un pagamento conta come pagato.
@@ -360,7 +360,7 @@ class IncentiveEffectTest extends TestCase
         ExpensePayment::query()->create([
             'expense_id' => $fattura->id,
             'paid_at' => '2026-11-15',
-            'amount' => 1000,
+            'amount' => 1220, // 1.000 + IVA: il bonifico comprende l'IVA
             'method' => 'bonifico',
             'bank_reference' => 'CRO1',
             // Con il CRO e verificato: solo cosi' un pagamento conta come pagato.
