@@ -2,18 +2,21 @@
 
 namespace App\Jobs;
 
+use App\Jobs\Concerns\UsesHubAiDelegation;
 use App\Models\AiInteraction;
 use App\Models\ProjectContractUpload;
 use App\Services\Gemini\GeminiContractPlannerService;
 use App\Support\SecretSanitizer;
+use Illuminate\Contracts\Queue\ShouldBeEncrypted;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 
-class ProcessContractPlanUpload implements ShouldQueue
+class ProcessContractPlanUpload implements ShouldBeEncrypted, ShouldQueue
 {
     use Queueable;
+    use UsesHubAiDelegation;
 
     public function __construct(public int $uploadId) {}
 

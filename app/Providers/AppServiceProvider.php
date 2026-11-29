@@ -19,6 +19,7 @@ use App\Policies\RadarItemPolicy;
 use App\Policies\UserPolicy;
 use App\Services\Documents\Contracts\FileScanner;
 use App\Services\Documents\Scanners\NullFileScanner;
+use App\Services\Hub\HubAiDelegation;
 use App\Services\Invoices\Contracts\InvoiceSourceConnector;
 use App\Services\Invoices\Sources\ManualUploadInvoiceSource;
 use App\Services\Invoicing\Contracts\InvoicingGateway;
@@ -63,6 +64,12 @@ class AppServiceProvider extends ServiceProvider
          * vincolate allo studio richiesto, pur sembrando di esserlo.
          */
         $this->app->singleton(TenantContext::class);
+
+        // La delega AI del lavoro in corso: tiene stato, come TenantContext.
+        // Con un binding normale il fornitore AI dell'hub vedrebbe un'altra
+        // istanza, senza la delega, e il lavoro fallirebbe come «senza
+        // nessuno dietro».
+        $this->app->singleton(HubAiDelegation::class);
 
         /*
          * Scansione antivirus dei file caricati dai clienti.

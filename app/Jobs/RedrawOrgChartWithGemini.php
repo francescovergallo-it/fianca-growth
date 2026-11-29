@@ -2,17 +2,20 @@
 
 namespace App\Jobs;
 
+use App\Jobs\Concerns\UsesHubAiDelegation;
 use App\Models\Project;
 use App\Models\ProjectOrgChart;
 use App\Services\Gemini\GeminiSurveyReportService;
+use Illuminate\Contracts\Queue\ShouldBeEncrypted;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
-class RedrawOrgChartWithGemini implements ShouldQueue
+class RedrawOrgChartWithGemini implements ShouldBeEncrypted, ShouldQueue
 {
     use Queueable;
+    use UsesHubAiDelegation;
 
     public function __construct(
         public int $projectId,

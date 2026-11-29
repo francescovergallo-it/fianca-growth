@@ -65,6 +65,49 @@ class HubClient
         return $this->sendInstallazione('get', '/api/cliente/anagrafica', []);
     }
 
+    // ------------------------------------------------------------------
+    // AI (AVVISO_MODULI_ai.md): sempre dall'hub, mai diretta al fornitore.
+    // ------------------------------------------------------------------
+
+    /** L'AI c'è per questo cliente su Growth? */
+    public function aiStato(string $token): Response
+    {
+        return $this->get('/api/ai/stato', $token);
+    }
+
+    /**
+     * Una richiesta all'AI con il gettone della persona collegata.
+     *
+     * @param  array<string, mixed>  $corpo
+     */
+    public function aiEsegui(string $token, array $corpo, int $timeout): Response
+    {
+        return $this->sendCon('post', '/api/ai/esegui', $corpo, $token, null, $timeout);
+    }
+
+    /**
+     * La stessa richiesta da un lavoro in coda: con la delega della persona
+     * che l'ha avviato, senza il suo gettone.
+     *
+     * @param  array<string, mixed>  $corpo
+     */
+    public function aiDelegatoEsegui(string $delega, array $corpo, int $timeout): Response
+    {
+        return $this->sendCon('post', '/api/ai/delegato/esegui', $corpo, null, $delega, $timeout);
+    }
+
+    /** Chiede una delega breve per un lavoro che va in coda. */
+    public function aiDelega(string $token, int $ore, float $tettoEur): Response
+    {
+        return $this->post('/api/ai/delega', ['ore' => $ore, 'tetto_eur' => $tettoEur], $token);
+    }
+
+    /** Restituisce la delega a lavoro finito. Risponde sempre 200. */
+    public function aiRevocaDelega(string $delega): Response
+    {
+        return $this->sendCon('delete', '/api/ai/delega', [], null, $delega, null);
+    }
+
     /** Un indirizzo dell'hub che apre la persona con il suo browser (contratto §4bis). */
     public static function pagina(string $percorso): string
     {
@@ -127,6 +170,30 @@ class HubClient
 
         try {
             return $this->request($token)->{$method}(config('fianca.hub.url').$path, $data);
+        } catch (ConnectionException $e) {
+            throw new HubUnavailable('L\'hub FIANCA non risponde.', previous: $e);
+        }
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     */
+    private function sendCon(string $method, string $path, array $data, ?string $token, ?string $delega, ?int $timeout): Response
+    {
+        if (! self::configurato()) {
+            throw new HubUnavailable('Manca la chiave del modulo (FIANCA_MODULO_CHIAVE).');
+        }
+
+        $richiesta = $this->request($token);
+        if ($delega !== null) {
+            $richiesta = $richiesta->withHeaders(['X-Ai-Delega' => $delega]);
+        }
+        if ($timeout !== null) {
+            $richiesta = $richiesta->timeout($timeout);
+        }
+
+        try {
+            return $richiesta->{$method}(config('fianca.hub.url').$path, $data);
         } catch (ConnectionException $e) {
             throw new HubUnavailable('L\'hub FIANCA non risponde.', previous: $e);
         }

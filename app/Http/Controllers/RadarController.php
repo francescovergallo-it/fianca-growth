@@ -142,7 +142,7 @@ class RadarController extends Controller
             return back()->with('error', 'Un giro del radar è già in corso: aspetta che finisca, la pagina si aggiorna da sola.');
         }
 
-        RadarCollectJob::dispatch($request->user()?->id);
+        dispatch((new RadarCollectJob($request->user()?->id))->conAiDiChiLoChiede());
 
         return back()->with('success', 'Giro del radar avviato. Dura qualche minuto: gli avvisi nuovi compaiono qui quando ha finito.');
     }

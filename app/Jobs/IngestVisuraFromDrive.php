@@ -2,17 +2,20 @@
 
 namespace App\Jobs;
 
+use App\Jobs\Concerns\UsesHubAiDelegation;
 use App\Models\AiInteraction;
 use App\Models\Project;
 use App\Services\Automation\VisuraAutomationService;
 use App\Support\SecretSanitizer;
+use Illuminate\Contracts\Queue\ShouldBeEncrypted;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Facades\Log;
 
-class IngestVisuraFromDrive implements ShouldQueue
+class IngestVisuraFromDrive implements ShouldBeEncrypted, ShouldQueue
 {
     use Queueable;
+    use UsesHubAiDelegation;
 
     public function __construct(
         public int $projectId,

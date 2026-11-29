@@ -141,7 +141,7 @@ class ComplianceController extends Controller
                 ->with('error', 'Impossibile avviare ingest visura: imposta prima la cartella Google Drive nel profilo cliente.');
         }
 
-        IngestVisuraFromDrive::dispatch($project->id);
+        dispatch((new IngestVisuraFromDrive($project->id))->conAiDiChiLoChiede());
         $project->update(['visura_sync_status' => 'queued']);
 
         return redirect()

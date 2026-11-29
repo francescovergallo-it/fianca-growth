@@ -2,17 +2,20 @@
 
 namespace App\Jobs;
 
+use App\Jobs\Concerns\UsesHubAiDelegation;
 use App\Models\Project;
 use App\Services\Drive\GoogleDriveVisuraFetcher;
 use App\Services\Gemini\GeminiContractPlannerService;
 use App\Support\SecretSanitizer;
+use Illuminate\Contracts\Queue\ShouldBeEncrypted;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Facades\Log;
 
-class AnalyzeClosedGrantPractice implements ShouldQueue
+class AnalyzeClosedGrantPractice implements ShouldBeEncrypted, ShouldQueue
 {
     use Queueable;
+    use UsesHubAiDelegation;
 
     public function __construct(
         public int $projectId,

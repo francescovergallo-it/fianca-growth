@@ -141,7 +141,7 @@ class BankStatementController extends Controller
 
         // In coda: la lettura di un PDF costa decine di secondi, e chi carica
         // non deve restare a guardare una pagina che gira.
-        ReadBankStatement::dispatch($statement->id);
+        dispatch((new ReadBankStatement($statement->id))->conAiDiChiLoChiede());
 
         return redirect()
             ->route('statements.show', $statement)

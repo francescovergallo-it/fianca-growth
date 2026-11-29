@@ -11,6 +11,7 @@ use App\Models\Project;
 use App\Models\User;
 use App\Models\UserInvitation;
 use App\Services\Ai\AiGateway;
+use App\Services\Ai\Providers\HubAiProvider;
 use App\Services\ClientArea\ClientAreaTextService;
 use App\Services\Hub\HubClient;
 use App\Services\Settings\SettingsManager;
@@ -59,11 +60,13 @@ class FirstStepsService
             ],
             [
                 'key' => 'ai',
-                'label' => 'Collega il modello AI',
-                'hint' => 'Serve per leggere i documenti, le schede del radar e le proposte di intervento. Il resto funziona anche senza.',
+                'label' => config('fianca.hub.accesso') ? 'Fai attivare l\'AI dal cruscotto FIANCA' : 'Collega il modello AI',
+                'hint' => config('fianca.hub.accesso')
+                    ? 'L\'AI passa da FIANCA: la accende lo staff FIANCA e la concede alla tua azienda. Serve per leggere i documenti, le schede del radar e le proposte di intervento.'
+                    : 'Serve per leggere i documenti, le schede del radar e le proposte di intervento. Il resto funziona anche senza.',
                 'done' => $this->aiReady(),
-                'action' => 'Inserisci la chiave',
-                'route' => route('settings.index'),
+                'action' => config('fianca.hub.accesso') ? 'Apri il cruscotto FIANCA' : 'Inserisci la chiave',
+                'route' => config('fianca.hub.accesso') ? HubClient::pagina('cruscotto') : route('settings.index'),
             ],
             [
                 'key' => 'privacy',
@@ -123,7 +126,15 @@ class FirstStepsService
     private function aiReady(): bool
     {
         try {
-            return $this->ai->resolveProvider()->isConfigured();
+            $fornitore = $this->ai->resolveProvider();
+
+            // Con l'hub «configurato» vuol dire solo che c'è la chiave del
+            // modulo: se l'AI c'è davvero per questa azienda lo dice l'hub.
+            if ($fornitore instanceof HubAiProvider) {
+                return $fornitore->stato()['attiva'];
+            }
+
+            return $fornitore->isConfigured();
         } catch (Throwable) {
             return false;
         }

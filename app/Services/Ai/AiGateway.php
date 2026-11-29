@@ -7,6 +7,7 @@ use App\Models\AiInteraction;
 use App\Services\Ai\Contracts\AiProvider;
 use App\Services\Ai\Exceptions\AiGatewayException;
 use App\Services\Ai\Providers\GeminiProvider;
+use App\Services\Ai\Providers\HubAiProvider;
 use App\Services\Ai\Providers\VertexAiProvider;
 use App\Services\Audit\AuditLogger;
 use Illuminate\Support\Facades\Log;
@@ -100,6 +101,16 @@ class AiGateway
 
     public function resolveProvider(): AiProvider
     {
+        /*
+         * Con l'identità dall'hub l'AI passa SEMPRE dall'hub (decisione del
+         * 29/11/2026, come in Sales): nessuna chiave del fornitore in Growth,
+         * qualunque cosa dica la configurazione. L'hub vuole il gettone di
+         * una persona, che c'è solo con l'accesso dall'hub acceso.
+         */
+        if (config('fianca.hub.accesso')) {
+            return app(HubAiProvider::class);
+        }
+
         $configured = (string) config('fianca.ai.provider', 'gemini_api');
 
         return match ($configured) {

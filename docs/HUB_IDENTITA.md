@@ -152,3 +152,36 @@ ancora (la colonna resta finché l'hub non è l'unica via).
 aggancio, cambio email, riverifica, rinnovo, uscita, nessuna rotta locale per
 la password) e `tests/Feature/Security/HubInstallationTest.php` (nessuna creazione da
 Growth, ruolo locale, revoche, anagrafica, persone di un altro cliente). L'hub è finto con `Http::fake`.
+
+## L'AI dall'hub (29/11/2026)
+
+Con l'accesso dall'hub acceso **l'AI passa sempre dall'hub**, come in Sales
+(`AVVISO_MODULI_ai.md`, aggiornamento del 29/11/2026): `AiGateway` sceglie
+`HubAiProvider` qualunque cosa dica `FIANCA_AI_PROVIDER`, e nessuna chiave del
+fornitore serve sul server. Il gateway continua a fare quello che faceva:
+mascheramento dei dati personali, consenso del cliente per i documenti,
+limite per utente, registro delle interazioni.
+
+- **Chi paga è una persona.** Dalle pagine: il gettone di chi è collegato
+  (`POST /api/ai/esegui`). Dai lavori in coda: la delega che la persona ha
+  dato mettendo il lavoro in coda (`conAiDiChiLoChiede()`, `POST
+  /api/ai/delega`, 4 ore, 2 €), usata su `/api/ai/delegato/esegui` e
+  restituita a fine lavoro. I lavori con la delega sono `ShouldBeEncrypted`.
+  Senza gettone né delega non si chiama l'hub (`hub_no_person`).
+- **Nessuna AI pianificata.** Il radar delle 06:40 gira senza schede e le
+  visure da Drive si avviano a mano: l'AI si usa solo su richiesta.
+- **Documenti.** PDF, PNG e JPEG vanno come blocchi; DOCX e testo diventano
+  testo qui (`DocxText`); il vecchio `.doc` si rifiuta con la frase «caricalo
+  in PDF o DOCX». Massimo 20 MB in tutto e 40 blocchi per richiesta, fermati
+  prima di chiamare l'hub. Con i file si aspetta fino a 200 s.
+- **Esiti**, ciascuno con la sua frase e nessuno riprovato in ciclo:
+  `403 non_abilitata` (si attiva dal cruscotto), `402` (credito), `429`
+  (tetto, o tetto della delega), `422` (documento rifiutato), `401
+  delega_non_valida`, `503` (riprova).
+- **Stato.** `GET /api/ai/stato`, tenuto 5 minuti: lo usa «Da dove partire».
+- Nel registro dell'AI non va il testo della risposta dell'hub oltre a quello
+  che il gateway registrava già; nel grezzo restano solo i numeri del consumo.
+
+Lavori con la delega: lettura dell'estratto conto, piano di progetto dal
+contratto, analisi di una pratica chiusa, ridisegno dell'organigramma, giro
+del radar avviato a mano, lettura della visura da Drive.

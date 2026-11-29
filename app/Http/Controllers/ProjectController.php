@@ -303,7 +303,7 @@ class ProjectController extends Controller
             'context_notes' => $validated['context_notes'] ?? null,
         ]);
 
-        ProcessContractPlanUpload::dispatch($upload->id);
+        dispatch((new ProcessContractPlanUpload($upload->id))->conAiDiChiLoChiede());
 
         return back()->with('success', 'Preventivo/contratto caricato. Gemini sta generando automaticamente le azioni.');
     }
@@ -379,7 +379,7 @@ class ProjectController extends Controller
             'grant_practice_analysis_status' => 'queued',
             'grant_practice_analysis_error' => null,
         ]);
-        AnalyzeClosedGrantPractice::dispatch($project->id, (string) ($validated['context_notes'] ?? ''));
+        dispatch((new AnalyzeClosedGrantPractice($project->id, (string) ($validated['context_notes'] ?? '')))->conAiDiChiLoChiede());
 
         return back()->with('success', 'Analisi pratica evasa accodata. Attendi completamento automatico (refresh ogni 5 secondi).');
     }
@@ -966,7 +966,7 @@ class ProjectController extends Controller
             'context_notes' => (string) ($request->input('contract_context_notes') ?? ''),
         ]);
 
-        ProcessContractPlanUpload::dispatch($upload->id);
+        dispatch((new ProcessContractPlanUpload($upload->id))->conAiDiChiLoChiede());
     }
 
     private function parseCcEmails(string $raw): array

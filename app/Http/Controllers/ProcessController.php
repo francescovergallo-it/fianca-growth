@@ -322,7 +322,7 @@ class ProcessController extends Controller
             'redraw_status' => 'pending',
         ]);
 
-        RedrawOrgChartWithGemini::dispatch($project->id, $orgChart->id);
+        dispatch((new RedrawOrgChartWithGemini($project->id, $orgChart->id))->conAiDiChiLoChiede());
 
         return back()->with('success', 'Organigramma caricato. Ridisegno Gemini avviato in background.');
     }
@@ -499,7 +499,7 @@ class ProcessController extends Controller
             'redraw_error' => null,
         ]);
 
-        RedrawOrgChartWithGemini::dispatch($project->id, $orgChart->id);
+        dispatch((new RedrawOrgChartWithGemini($project->id, $orgChart->id))->conAiDiChiLoChiede());
 
         return back()->with('success', 'Riprova ridisegno avviata in background.');
     }
