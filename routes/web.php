@@ -800,6 +800,9 @@ Route::middleware('auth')->group(function () {
     */
     Route::middleware('role:staff')->group(function () {
         Route::get('/radar', [RadarController::class, 'index'])->name('radar.index');
+        // Prima delle rotte con {radarItem}: «giro» e «selezione» non sono id.
+        Route::post('/radar/giro', [RadarController::class, 'run'])->name('radar.run');
+        Route::post('/radar/selezione', [RadarController::class, 'bulk'])->name('radar.bulk');
         Route::get('/radar/{radarItem}', [RadarController::class, 'show'])->name('radar.show');
         Route::post('/radar/{radarItem}/promuovi', [RadarController::class, 'promote'])->name('radar.promote');
         Route::post('/radar/{radarItem}/scarta', [RadarController::class, 'discard'])->name('radar.discard');

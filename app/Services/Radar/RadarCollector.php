@@ -30,7 +30,14 @@ class RadarCollector
     {
         $sources = $this->sources($only);
         $minScore = (float) config('radar.min_score', 2.5);
-        $started = Carbon::now();
+
+        /*
+         * Il giro si registra quando PARTE, con `finished_at` vuoto: la pagina
+         * del radar lo mostra «in corso» e il tasto per forzarlo non ne fa
+         * partire un secondo. Un giro dura minuti (pausa di cortesia fra le
+         * richieste allo stesso sito).
+         */
+        $run = $dryRun ? null : RadarRun::query()->create(['started_at' => Carbon::now()]);
 
         $counts = ['new' => 0, 'updated' => 0, 'unchanged' => 0, 'discarded' => 0, 'sources_ok' => 0, 'sources_failed' => 0, 'expired' => 0];
         $detail = [];
@@ -122,8 +129,7 @@ class RadarCollector
 
         $counts['expired'] = $this->markExpired();
 
-        $run = RadarRun::query()->create([
-            'started_at' => $started,
+        $run?->forceFill([
             'finished_at' => Carbon::now(),
             'sources_ok' => $counts['sources_ok'],
             'sources_failed' => $counts['sources_failed'],
@@ -131,7 +137,7 @@ class RadarCollector
             'updated_items' => $counts['updated'],
             'discarded_items' => $counts['discarded'],
             'detail' => $detail,
-        ]);
+        ])->save();
 
         return ['run' => $run, 'counts' => $counts, 'detail' => $detail, 'kept' => []];
     }

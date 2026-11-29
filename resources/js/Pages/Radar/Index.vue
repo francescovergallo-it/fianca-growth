@@ -1,8 +1,10 @@
 <script setup>
+import DangerButton from '@/Components/DangerButton.vue';
+import PrimaryButton from '@/Components/PrimaryButton.vue';
 import TextInput from '@/Components/TextInput.vue';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import { Head, Link, router, usePage } from '@inertiajs/vue3';
-import { computed, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 
 const props = defineProps({
     items: { type: Object, required: true },
@@ -10,6 +12,7 @@ const props = defineProps({
     categories: { type: Object, required: true },
     counts: { type: Object, required: true },
     lastRun: { type: Object, default: null },
+    runningSince: { type: String, default: null },
     sources: { type: Array, required: true },
     can: { type: Object, required: true },
 });
@@ -21,6 +24,64 @@ const flashError = computed(() => page.props.flash?.error || '');
 const search = ref(props.filters.search || '');
 const category = ref(props.filters.category || '');
 const showSources = ref(false);
+
+// --- Il giro a mano -------------------------------------------------------
+const startRun = () => {
+    if (!confirm('Fare adesso il giro del radar su tutte le fonti? Dura qualche minuto.')) return;
+    router.post(route('radar.run'), {}, { preserveScroll: true });
+};
+
+// Mentre un giro è in corso, la pagina si aggiorna da sola ogni 15 secondi:
+// quando finisce, gli avvisi nuovi compaiono senza dover ricaricare.
+let timer = null;
+const poll = () => {
+    clearInterval(timer);
+    timer = props.runningSince
+        ? setInterval(() => router.reload({ only: ['items', 'counts', 'lastRun', 'runningSince', 'sources'] }), 15000)
+        : null;
+};
+onMounted(poll);
+watch(() => props.runningSince, poll);
+onBeforeUnmount(() => clearInterval(timer));
+
+// --- La selezione ---------------------------------------------------------
+// Si sceglie solo nella coda: un avviso già nel catalogo o scartato non ha
+// più una decisione da prendere.
+const selectable = computed(
+    () => props.filters.view === 'coda' && (props.can.promote || props.can.review),
+);
+const selected = ref([]);
+watch(() => props.items.data, () => {
+    selected.value = selected.value.filter((id) => props.items.data.some((i) => i.id === id));
+});
+const allSelected = computed(
+    () => props.items.data.length > 0 && selected.value.length === props.items.data.length,
+);
+const toggleAll = () => {
+    selected.value = allSelected.value ? [] : props.items.data.map((i) => i.id);
+};
+const discardReason = ref('');
+const askDiscard = ref(false);
+
+const bulk = (action) => {
+    const n = selected.value.length;
+    if (action === 'promote'
+        && !confirm(`Portare ${n === 1 ? 'questo avviso' : `questi ${n} avvisi`} nel catalogo? Ognuno diventa una bozza da validare e spenta.`)) {
+        return;
+    }
+    router.post(
+        route('radar.bulk'),
+        { action, ids: selected.value, reason: action === 'discard' ? discardReason.value || null : null },
+        {
+            preserveScroll: true,
+            onSuccess: () => {
+                selected.value = [];
+                askDiscard.value = false;
+                discardReason.value = '';
+            },
+        },
+    );
+};
 
 const views = [
     ['coda', 'Da guardare'],
@@ -89,7 +150,18 @@ const noticeClass = (value) => {
                         bandi del catalogo: si guardano, e si portano nel catalogo o si scartano.
                     </p>
                 </div>
-                <div class="text-right text-xs text-gray-500">
+                <div class="flex flex-col items-end gap-2 text-right text-xs text-gray-500">
+                    <PrimaryButton v-if="can.promote && !runningSince" @click="startRun">
+                        Fai il giro adesso
+                    </PrimaryButton>
+                    <span
+                        v-if="runningSince"
+                        class="inline-flex items-center gap-2 rounded-md bg-growth-50 px-3 py-2 text-sm font-medium text-growth-800 ring-1 ring-growth-200"
+                    >
+                        <span class="h-2 w-2 animate-pulse rounded-full bg-growth-600" />
+                        Giro in corso dalle {{ formatDateTime(runningSince).split(', ').pop() }}
+                    </span>
+                    <div>
                     <template v-if="lastRun">
                         Ultimo giro: {{ formatDateTime(lastRun.started_at) }} —
                         {{ lastRun.new_items }} nuovi, {{ lastRun.updated_items }} aggiornati,
@@ -97,6 +169,7 @@ const noticeClass = (value) => {
                             <span class="text-amber-700">{{ lastRun.sources_failed }} in errore</span></span>
                     </template>
                     <template v-else>Il radar non ha ancora fatto un giro.</template>
+                    </div>
                 </div>
             </div>
         </template>
@@ -192,11 +265,62 @@ const noticeClass = (value) => {
                 </div>
 
                 <div class="overflow-hidden rounded-lg bg-white shadow-sm">
+                    <!-- La barra delle scelte: compare nella coda, per chi decide. -->
+                    <div
+                        v-if="selectable && items.data.length"
+                        class="flex flex-wrap items-center gap-3 border-b border-gray-200 bg-gray-50 px-4 py-2 text-sm"
+                    >
+                        <label class="flex items-center gap-2 text-gray-700">
+                            <input type="checkbox" class="rounded border-gray-300 text-growth-700" :checked="allSelected" @change="toggleAll">
+                            Seleziona tutti
+                        </label>
+                        <span class="text-gray-500">{{ selected.length }} selezionati</span>
+                        <template v-if="selected.length">
+                            <PrimaryButton v-if="can.promote" @click="bulk('promote')">
+                                Porta nel catalogo i selezionati
+                            </PrimaryButton>
+                            <DangerButton v-if="can.review && !askDiscard" @click="askDiscard = true">
+                                Scarta i selezionati
+                            </DangerButton>
+                            <form v-if="askDiscard" class="flex flex-1 flex-wrap items-center gap-2" @submit.prevent="bulk('discard')">
+                                <input
+                                    v-model="discardReason"
+                                    type="text"
+                                    maxlength="1000"
+                                    class="min-w-[16rem] flex-1 rounded-md border-gray-300 text-sm shadow-sm"
+                                    placeholder="Perché (facoltativo, vale per tutti i selezionati)"
+                                >
+                                <DangerButton>Conferma lo scarto</DangerButton>
+                                <button type="button" class="text-gray-600 underline" @click="askDiscard = false">Annulla</button>
+                            </form>
+                        </template>
+                    </div>
+
                     <div v-if="!items.data.length" class="px-4 py-10 text-center text-sm text-gray-500">
-                        Nessun avviso in questa vista.
+                        <template v-if="filters.view === 'coda' && !lastRun && !runningSince">
+                            Il radar non ha ancora fatto un giro.
+                            <template v-if="can.promote">Premi «Fai il giro adesso» in alto per cercare gli avvisi sulle fonti.</template>
+                            <template v-else>Il primo giro automatico è alle 06:40.</template>
+                        </template>
+                        <template v-else-if="runningSince">Giro in corso: gli avvisi compaiono qui quando ha finito.</template>
+                        <template v-else>Nessun avviso in questa vista.</template>
                     </div>
                     <ul v-else class="divide-y divide-gray-100">
-                        <li v-for="item in items.data" :key="item.id" class="flex gap-4 px-4 py-3 hover:bg-gray-50">
+                        <li
+                            v-for="item in items.data"
+                            :key="item.id"
+                            class="flex gap-4 px-4 py-3 hover:bg-gray-50"
+                            :class="selected.includes(item.id) ? 'bg-growth-50' : ''"
+                        >
+                            <div v-if="selectable" class="shrink-0 pt-1">
+                                <input
+                                    v-model="selected"
+                                    type="checkbox"
+                                    :value="item.id"
+                                    class="rounded border-gray-300 text-growth-700"
+                                    :aria-label="`Seleziona ${item.title}`"
+                                >
+                            </div>
                             <div class="w-12 shrink-0 pt-0.5">
                                 <span class="inline-flex rounded-md px-2 py-0.5 text-xs font-semibold ring-1" :class="scoreClass(item.score)">
                                     {{ item.score.toFixed(1) }}

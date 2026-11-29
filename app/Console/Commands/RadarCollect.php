@@ -4,6 +4,7 @@ namespace App\Console\Commands;
 
 use App\Services\Radar\RadarCollector;
 use App\Services\Radar\RadarEnricher;
+use App\Services\Radar\RadarRunner;
 use App\Services\Radar\RadarScoring;
 use App\Services\Radar\RadarSourceException;
 use Illuminate\Console\Attributes\Description;
@@ -29,7 +30,7 @@ use Illuminate\Console\Command;
 #[Description('Radar bandi: raccoglie gli avvisi dalle fonti pubbliche e li mette in coda')]
 class RadarCollect extends Command
 {
-    public function handle(RadarCollector $collector, RadarEnricher $enricher): int
+    public function handle(RadarCollector $collector, RadarEnricher $enricher, RadarRunner $runner): int
     {
         if (! config('radar.enabled') && $this->option('source') === null) {
             $this->warn('Radar spento (FIANCA_RADAR_ENABLED=false).');
@@ -39,8 +40,24 @@ class RadarCollect extends Command
 
         $dryRun = (bool) $this->option('dry-run');
 
+        $full = ! $dryRun && $this->option('source') === null;
+
         try {
-            $result = $collector->collect($this->option('source'), $dryRun);
+            if ($full) {
+                // Il giro completo passa dal blocco: se il tasto «Fai il giro
+                // adesso» ne ha gia' avviato uno, questo non parte.
+                $outcome = $runner->run(withAi: ! $this->option('without-ai'));
+
+                if (! $outcome['started']) {
+                    $this->warn('Un giro del radar è già in corso: questo non parte.');
+
+                    return self::SUCCESS;
+                }
+
+                $result = $outcome['collect'];
+            } else {
+                $result = $collector->collect($this->option('source'), $dryRun);
+            }
         } catch (RadarSourceException $e) {
             $this->error($e->getMessage());
 
@@ -80,8 +97,9 @@ class RadarCollect extends Command
             $c['sources_ok'], $c['sources_failed'], $c['new'], $c['updated'], $c['discarded'], $c['expired']
         ));
 
-        if (! $this->option('without-ai')) {
-            $sheets = $enricher->enrichPending();
+        $sheets = $full ? ($outcome['sheets'] ?? null) : (! $this->option('without-ai') ? $enricher->enrichPending() : null);
+
+        if ($sheets !== null) {
             $this->info(sprintf(
                 'Schede: %d fatte, %d non erano bandi, %d non riuscite.',
                 $sheets['done'], $sheets['not_a_call'], $sheets['failed']

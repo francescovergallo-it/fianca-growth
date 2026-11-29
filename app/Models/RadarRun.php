@@ -31,6 +31,22 @@ class RadarRun extends Model
         'detail',
     ];
 
+    /**
+     * Il giro in corso, se c'è.
+     *
+     * Un giro che si è interrotto per un errore resta senza `finished_at`:
+     * oltre le due ore non si considera più in corso, altrimenti il tasto per
+     * forzarlo resterebbe bloccato per sempre.
+     */
+    public static function current(): ?self
+    {
+        return self::query()
+            ->whereNull('finished_at')
+            ->where('started_at', '>=', now()->subHours(2))
+            ->latest('started_at')
+            ->first();
+    }
+
     protected function casts(): array
     {
         return [

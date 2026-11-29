@@ -2,14 +2,17 @@
 
 namespace App\Http\Controllers;
 
+use App\Jobs\RadarCollectJob;
 use App\Models\RadarItem;
 use App\Models\RadarRun;
 use App\Models\RadarSourceHealth;
 use App\Services\Radar\RadarEnricher;
 use App\Services\Radar\RadarPromotionService;
+use App\Services\Radar\RadarRunner;
 use App\Services\Radar\RadarScoring;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -64,13 +67,14 @@ class RadarController extends Controller
                     ->whereBetween('deadline_on', [now()->toDateString(), now()->addDays(30)->toDateString()])
                     ->count(),
             ],
-            'lastRun' => ($run = RadarRun::query()->latest('started_at')->first()) === null ? null : [
+            'lastRun' => ($run = RadarRun::query()->whereNotNull('finished_at')->latest('started_at')->first()) === null ? null : [
                 'started_at' => $run->started_at->toDateTimeString(),
                 'sources_ok' => $run->sources_ok,
                 'sources_failed' => $run->sources_failed,
                 'new_items' => $run->new_items,
                 'updated_items' => $run->updated_items,
             ],
+            'runningSince' => RadarRun::current()?->started_at->toDateTimeString(),
             'sources' => $this->sources(),
             'can' => [
                 'review' => $user !== null && $user->isStaff() && $user->canWrite(),
@@ -122,6 +126,66 @@ class RadarController extends Controller
         return redirect()
             ->route('grant-programs.edit', $program)
             ->with('success', 'Bozza creata nel catalogo, da validare e spenta: completala leggendo l\'Avviso, poi attivala.');
+    }
+
+    /**
+     * «Fai il giro adesso»: lo stesso giro delle 06:40, in coda.
+     *
+     * Solo chi amministra: ogni giro interroga trenta siti della PA e paga
+     * le schede del modello.
+     */
+    public function run(Request $request): RedirectResponse
+    {
+        Gate::authorize('promote', new RadarItem);
+
+        if (RadarRun::current() !== null || ! Cache::lock(RadarRunner::LOCK)->get(fn (): bool => true)) {
+            return back()->with('error', 'Un giro del radar è già in corso: aspetta che finisca, la pagina si aggiorna da sola.');
+        }
+
+        RadarCollectJob::dispatch($request->user()?->id);
+
+        return back()->with('success', 'Giro del radar avviato. Dura qualche minuto: gli avvisi nuovi compaiono qui quando ha finito.');
+    }
+
+    /**
+     * Le scelte sulla coda, più avvisi alla volta: portarli nel catalogo
+     * (admin) o scartarli (chi scrive). Ogni avviso va per conto suo: uno
+     * che non si può portare non blocca gli altri, e il messaggio dice quali.
+     */
+    public function bulk(Request $request): RedirectResponse
+    {
+        $data = $request->validate([
+            'action' => ['required', 'in:promote,discard'],
+            'ids' => ['required', 'array', 'min:1', 'max:100'],
+            'ids.*' => ['integer'],
+            'reason' => ['nullable', 'string', 'max:1000'],
+        ]);
+
+        $items = RadarItem::query()->whereIn('id', $data['ids'])->get();
+        $done = 0;
+        $skipped = [];
+
+        foreach ($items as $item) {
+            $ability = $data['action'] === 'promote' ? 'promote' : 'review';
+            Gate::authorize($ability, $item);
+
+            try {
+                $data['action'] === 'promote'
+                    ? $this->promotion->promote($item, $request->user())
+                    : $this->promotion->discard($item, $request->user(), $data['reason'] ?? null);
+                $done++;
+            } catch (RuntimeException $e) {
+                $skipped[] = '«'.mb_strimwidth($item->title, 0, 60, '…').'»: '.$e->getMessage();
+            }
+        }
+
+        $message = $data['action'] === 'promote'
+            ? ($done === 1 ? '1 avviso portato nel catalogo' : "{$done} avvisi portati nel catalogo").', come bozze da validare e spente: completale e attivale dalla scheda del bando.'
+            : ($done === 1 ? '1 avviso scartato.' : "{$done} avvisi scartati.");
+
+        return back()
+            ->with('success', $message)
+            ->with('error', $skipped === [] ? null : 'Non fatti: '.implode(' · ', $skipped));
     }
 
     public function discard(Request $request, RadarItem $radarItem): RedirectResponse
