@@ -15,11 +15,18 @@ const props = defineProps({
         type: String,
         required: true,
     },
+    // true quando il link l'ha mandato lo studio: utente nuovo o password
+    // dimenticata. Cambia solo le parole e il broker che controlla il link.
+    setup: {
+        type: Boolean,
+        default: false,
+    },
 });
 
 const form = useForm({
     token: props.token,
     email: props.email,
+    setup: props.setup,
     password: '',
     password_confirmation: '',
 });
@@ -33,7 +40,13 @@ const submit = () => {
 
 <template>
     <GuestLayout>
-        <Head title="Nuova password" />
+        <Head :title="setup ? 'Scegli la tua password' : 'Nuova password'" />
+
+        <div v-if="setup" class="mb-4 text-sm text-gray-600">
+            <h1 class="mb-1 text-base font-semibold text-fianca-blu">Scegli la tua password</h1>
+            La scegli tu e nessuno dello studio la conosce. Dopo entri con la tua
+            email e questa password.
+        </div>
 
         <form @submit.prevent="submit">
             <div>
@@ -53,7 +66,7 @@ const submit = () => {
             </div>
 
             <div class="mt-4">
-                <InputLabel for="password" value="Nuova password" />
+                <InputLabel for="password" :value="setup ? 'Password' : 'Nuova password'" />
 
                 <TextInput
                     id="password"
@@ -70,7 +83,7 @@ const submit = () => {
             <div class="mt-4">
                 <InputLabel
                     for="password_confirmation"
-                    value="Ripeti la nuova password"
+                    :value="setup ? 'Ripeti la password' : 'Ripeti la nuova password'"
                 />
 
                 <TextInput
@@ -93,7 +106,7 @@ const submit = () => {
                     :class="{ 'opacity-25': form.processing }"
                     :disabled="form.processing"
                 >
-                    Salva la nuova password
+                    {{ setup ? 'Salva la password' : 'Salva la nuova password' }}
                 </PrimaryButton>
             </div>
         </form>

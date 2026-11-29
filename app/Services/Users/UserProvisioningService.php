@@ -5,6 +5,7 @@ namespace App\Services\Users;
 use App\Enums\AuditAction;
 use App\Enums\ClientSubRole;
 use App\Enums\UserRole;
+use App\Mail\AccountSetupMail;
 use App\Mail\UserInvitationMail;
 use App\Models\Client;
 use App\Models\ClientUserAssignment;
@@ -14,6 +15,7 @@ use App\Services\Audit\AuditLogger;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Password;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Str;
 
@@ -46,12 +48,15 @@ class UserProvisioningService
             $user = User::create([
                 'name' => $data['name'],
                 'email' => $data['email'],
-                'password' => Hash::make($data['password']),
+                // La password non la sceglie chi crea l'utente: ne mette una
+                // casuale che nessuno conosce, e l'utente sceglie la sua dal
+                // link che riceve subito dopo.
+                'password' => Hash::make(Str::random(64)),
                 'role' => $role,
                 'tenant_id' => $this->tenantFor($actor, $clientId),
                 'client_id' => $clientId,
                 'client_sub_role' => $role === UserRole::Client ? ($data['client_sub_role'] ?? null) : null,
-                'must_change_password' => (bool) ($data['must_change_password'] ?? false),
+                'must_change_password' => false,
             ]);
 
             $this->syncAssignedClients($user, $clientIds, $actor);
@@ -69,7 +74,43 @@ class UserProvisioningService
             actor: $actor,
         );
 
+        $this->sendPasswordLink($user, $actor, welcome: true);
+
         return $user;
+    }
+
+    /**
+     * Manda all'utente il link per scegliere la password.
+     *
+     * È l'unico modo in cui lo studio interviene su una password: la sceglie
+     * l'utente, mai l'amministratore. Vale per l'utente appena creato
+     * (`$welcome`) e per chi l'ha dimenticata. Il link dura 72 ore e sta in
+     * una tabella sua (broker `account_setup`), separata dai link chiesti da
+     * soli dalla pagina di accesso, che durano un'ora.
+     */
+    public function sendPasswordLink(User $user, User $actor, bool $welcome = false): void
+    {
+        $token = Password::broker('account_setup')->createToken($user);
+
+        $url = route('password.reset', [
+            'token' => $token,
+            'email' => $user->email,
+            'attivazione' => 1,
+        ]);
+
+        Mail::to($user->email)->send(new AccountSetupMail(
+            user: $user,
+            url: $url,
+            welcome: $welcome,
+            sentByName: (string) $actor->name,
+        ));
+
+        $this->audit->log(
+            action: AuditAction::PasswordLinkSent,
+            subject: $user,
+            meta: ['welcome' => $welcome],
+            actor: $actor,
+        );
     }
 
     /**
@@ -97,11 +138,6 @@ class UserProvisioningService
                 'client_id' => $clientId,
                 'client_sub_role' => $role === UserRole::Client ? ($data['client_sub_role'] ?? null) : null,
             ];
-
-            if (filled($data['password'] ?? null)) {
-                $attributes['password'] = Hash::make($data['password']);
-                $attributes['must_change_password'] = true;
-            }
 
             $user->update($attributes);
 

@@ -16,6 +16,7 @@ enum AuditAction: string
     case Logout = 'logout';
     case PasswordChanged = 'password.changed';
     case PasswordReset = 'password.reset';
+    case PasswordLinkSent = 'password.link_sent';
 
     // Utenti e ruoli
     case UserCreated = 'user.created';
@@ -117,6 +118,7 @@ enum AuditAction: string
             self::Logout => 'Uscita',
             self::PasswordChanged => 'Password cambiata',
             self::PasswordReset => 'Password reimpostata',
+            self::PasswordLinkSent => 'Link per la password inviato',
             self::UserCreated => 'Utente creato',
             self::UserUpdated => 'Utente modificato',
             self::UserRoleChanged => 'Ruolo modificato',
@@ -173,7 +175,7 @@ enum AuditAction: string
     {
         return match ($this) {
             self::LoginSucceeded, self::LoginFailed, self::Logout,
-            self::PasswordChanged, self::PasswordReset => 'Accessi',
+            self::PasswordChanged, self::PasswordReset, self::PasswordLinkSent => 'Accessi',
 
             self::UserCreated, self::UserUpdated, self::UserRoleChanged,
             self::UserDeleted, self::UserClientsAssigned => 'Utenti',

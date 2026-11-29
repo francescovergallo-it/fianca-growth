@@ -24,6 +24,9 @@ class NewPasswordController extends Controller
         return Inertia::render('Auth/ResetPassword', [
             'email' => $request->email,
             'token' => $request->route('token'),
+            // Il link mandato dallo studio (utente nuovo o password
+            // dimenticata) passa da un altro broker: vedi config/auth.php.
+            'setup' => $request->boolean('attivazione'),
         ]);
     }
 
@@ -43,7 +46,9 @@ class NewPasswordController extends Controller
         // Here we will attempt to reset the user's password. If it is successful we
         // will update the password on an actual user model and persist it to the
         // database. Otherwise we will parse the error and return the response.
-        $status = Password::reset(
+        $broker = $request->boolean('setup') ? 'account_setup' : null;
+
+        $status = Password::broker($broker)->reset(
             $request->only('email', 'password', 'password_confirmation', 'token'),
             function ($user) use ($request) {
                 $user->forceFill([

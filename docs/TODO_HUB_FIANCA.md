@@ -19,7 +19,11 @@ risponde 404).
 
 Gli utenti nascono in due modi, e **solo** in questi due:
 
-1. **Staff** — l'admin li crea da `UserController` (pannello Utenti).
+1. **Staff** — l'admin li crea da `UserController` (pannello Utenti) **senza
+   password**: dal 29/11/2026 l'utente riceve un link (broker
+   `account_setup`, tabella `account_setup_tokens`, 72 ore) e la sceglie da
+   solo. L'admin non imposta mai la password di qualcun altro: al massimo
+   rimanda il link (`users.password-link`).
 2. **Clienti** — ricevono un invito via email: link firmato
    (`URL::temporarySignedRoute`) con scadenza configurabile
    (`fianca.invitations.expires_hours`, default 72 ore) e monouso. In

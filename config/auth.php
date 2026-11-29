@@ -99,6 +99,16 @@ return [
             'expire' => 60,
             'throttle' => 60,
         ],
+
+        // Il link che manda lo studio: all'utente nuovo per scegliere la
+        // password, o a chi l'ha dimenticata. Dura come un invito (72 ore)
+        // e sta in una tabella sua, così non allunga i link chiesti da soli.
+        'account_setup' => [
+            'provider' => 'users',
+            'table' => 'account_setup_tokens',
+            'expire' => 72 * 60,
+            'throttle' => 0,
+        ],
     ],
 
     /*
