@@ -6,7 +6,7 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 
 DOCX_PATH = Path(r"c:\Users\User\Downloads\Schede_CGE_CCA_Unified.docx")
-DB_PATH = Path(r"c:\PIATTAFORMA4A\pan4a\database\database.sqlite")
+DB_PATH = Path(r"C:\FIANCA\GROWTH\pan4a\database\database.sqlite")
 PROJECT_ID = 1
 NS = {"w": "http://schemas.openxmlformats.org/wordprocessingml/2006/main"}
 

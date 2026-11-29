@@ -1,6 +1,6 @@
 import sqlite3
 
-db_path = r"c:\PIATTAFORMA4A\pan4a\database\database.sqlite"
+db_path = r"C:\FIANCA\GROWTH\pan4a\database\database.sqlite"
 con = sqlite3.connect(db_path)
 cur = con.cursor()
 

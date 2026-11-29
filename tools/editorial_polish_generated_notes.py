@@ -1,7 +1,7 @@
 import re
 import sqlite3
 
-DB_PATH = r"c:\PIATTAFORMA4A\pan4a\database\database.sqlite"
+DB_PATH = r"C:\FIANCA\GROWTH\pan4a\database\database.sqlite"
 PROJECT_ID = 1
 
 

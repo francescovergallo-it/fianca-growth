@@ -54,7 +54,7 @@ class VerifyPlatformStorageIntegrity extends Command
             $warnings[] = 'GEMINI_API_KEY non configurata';
         }
 
-        $legacySensitivePath = 'C:\PIATTAFORMA4A\storage\app\pan4a\google-service-account.json.json';
+        $legacySensitivePath = base_path('../storage/app/pan4a/google-service-account.json.json');
         if (file_exists($legacySensitivePath)) {
             $errors[] = 'Trovata vecchia credenziale sensibile fuori dal progetto: '.$legacySensitivePath;
         }

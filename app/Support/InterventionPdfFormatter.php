@@ -72,7 +72,6 @@ class InterventionPdfFormatter
     public static function panLogoPath(): ?string
     {
         $candidates = [
-            'C:/PIATTAFORMA4A/public/image/logo_pan.png',
             base_path('../public/image/logo_pan.png'),
             public_path('image/logo_pan.png'),
         ];

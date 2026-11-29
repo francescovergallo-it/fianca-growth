@@ -1,6 +1,6 @@
 import sqlite3
 
-con = sqlite3.connect(r"c:\PIATTAFORMA4A\pan4a\database\database.sqlite")
+con = sqlite3.connect(r"C:\FIANCA\GROWTH\pan4a\database\database.sqlite")
 cur = con.cursor()
 
 fields = [
