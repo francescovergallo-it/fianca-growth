@@ -27,6 +27,19 @@ Schedule::command('fianca:prune-ai-data')
     ->withoutOverlapping();
 
 /*
+ * Radar bandi: gli avvisi nuovi dalle fonti pubbliche.
+ *
+ * Alle 06:40, prima di tutto il resto: chi apre la piattaforma la mattina
+ * trova la coda del giorno. Non all'ora tonda, quando girano i cron di
+ * mezzo mondo e i portali della PA rispondono peggio. Il giro dura qualche
+ * minuto (pausa di cortesia fra le richieste allo stesso sito).
+ */
+Schedule::command('fianca:radar-collect')
+    ->dailyAt('06:40')
+    ->withoutOverlapping()
+    ->runInBackground();
+
+/*
  * Avvisi di finanza agevolata.
  *
  * Gira prima del riepilogo email delle 08:30, cosi' il digest trova gli

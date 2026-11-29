@@ -1,0 +1,224 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\RadarItem;
+use App\Models\RadarRun;
+use App\Models\RadarSourceHealth;
+use App\Services\Radar\RadarEnricher;
+use App\Services\Radar\RadarPromotionService;
+use App\Services\Radar\RadarScoring;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Gate;
+use Inertia\Inertia;
+use Inertia\Response;
+use RuntimeException;
+
+/**
+ * La coda del radar bandi: gli avvisi trovati sulle fonti pubbliche, da
+ * guardare e da portare nel catalogo o scartare.
+ */
+class RadarController extends Controller
+{
+    public function __construct(private readonly RadarPromotionService $promotion) {}
+
+    public function index(Request $request): Response
+    {
+        Gate::authorize('viewAny', RadarItem::class);
+
+        $view = (string) $request->query('view', 'coda');
+        $category = (string) $request->query('category', '');
+        $search = trim((string) $request->query('search', ''));
+
+        $items = RadarItem::query()
+            ->when($view === 'coda', fn ($q) => $q->open())
+            ->when($view === 'promossi', fn ($q) => $q->where('status', RadarItem::STATUS_PROMOTED))
+            ->when($view === 'scartati', fn ($q) => $q->where('status', RadarItem::STATUS_DISCARDED))
+            ->when($view === 'scaduti', fn ($q) => $q->where('status', RadarItem::STATUS_EXPIRED))
+            ->when($category !== '', fn ($q) => $q->where('category', $category))
+            ->when($search !== '', fn ($q) => $q->where(fn ($inner) => $inner
+                ->where('title', 'like', "%{$search}%")
+                ->orWhere('source_name', 'like', "%{$search}%")))
+            // In coda prima ciò che è cambiato o nuovo, poi il punteggio.
+            ->orderByRaw("case status when 'aggiornato' then 0 when 'nuovo' then 1 else 2 end")
+            ->orderByDesc('score')
+            ->orderBy('deadline_on')
+            ->paginate(25)
+            ->withQueryString()
+            ->through(fn (RadarItem $item): array => $this->row($item));
+
+        $user = $request->user();
+
+        return Inertia::render('Radar/Index', [
+            'items' => $items,
+            'filters' => ['view' => $view, 'category' => $category, 'search' => $search],
+            'categories' => collect(RadarScoring::CATEGORIES)
+                ->mapWithKeys(fn (array $c): array => [$c[0] => $c[1]])
+                ->put('altro', 'Altre misure'),
+            'counts' => [
+                'coda' => RadarItem::query()->open()->count(),
+                'nuovi' => RadarItem::query()->whereIn('status', [RadarItem::STATUS_NEW, RadarItem::STATUS_UPDATED])->count(),
+                'in_scadenza' => RadarItem::query()->open()
+                    ->whereNotNull('deadline_on')
+                    ->whereBetween('deadline_on', [now()->toDateString(), now()->addDays(30)->toDateString()])
+                    ->count(),
+            ],
+            'lastRun' => ($run = RadarRun::query()->latest('started_at')->first()) === null ? null : [
+                'started_at' => $run->started_at->toDateTimeString(),
+                'sources_ok' => $run->sources_ok,
+                'sources_failed' => $run->sources_failed,
+                'new_items' => $run->new_items,
+                'updated_items' => $run->updated_items,
+            ],
+            'sources' => $this->sources(),
+            'can' => [
+                'review' => $user !== null && $user->isStaff() && $user->canWrite(),
+                'promote' => $user !== null && $user->canAdminister(),
+            ],
+        ]);
+    }
+
+    public function show(RadarItem $radarItem): Response
+    {
+        Gate::authorize('view', $radarItem);
+
+        // Aprirla vuol dire averla vista: esce dai «nuovi».
+        if (Gate::allows('review', $radarItem)) {
+            $this->promotion->markSeen($radarItem);
+        }
+
+        return Inertia::render('Radar/Show', [
+            'item' => $this->row($radarItem->fresh(['grantProgram', 'reviewer']) ?? $radarItem) + [
+                'summary' => $radarItem->summary,
+                'body_excerpt' => $radarItem->body !== null ? mb_substr($radarItem->body, 0, 3000) : null,
+                'score_detail' => $radarItem->score_detail,
+                'sheet' => $radarItem->sheet,
+                'sheet_generated_at' => $radarItem->sheet_generated_at?->toDateTimeString(),
+                'discard_reason' => $radarItem->discard_reason,
+                'reviewer' => $radarItem->reviewer?->name,
+                'reviewed_at' => $radarItem->reviewed_at?->toDateTimeString(),
+                'first_seen_at' => $radarItem->first_seen_at?->toDateTimeString(),
+                'last_changed_at' => $radarItem->last_changed_at?->toDateTimeString(),
+            ],
+            'draft' => $radarItem->status === RadarItem::STATUS_PROMOTED ? null : $this->promotion->draft($radarItem),
+            'can' => [
+                'review' => Gate::allows('review', $radarItem),
+                'promote' => Gate::allows('promote', $radarItem),
+            ],
+        ]);
+    }
+
+    public function promote(Request $request, RadarItem $radarItem): RedirectResponse
+    {
+        Gate::authorize('promote', $radarItem);
+
+        try {
+            $program = $this->promotion->promote($radarItem, $request->user());
+        } catch (RuntimeException $e) {
+            return back()->with('error', $e->getMessage());
+        }
+
+        return redirect()
+            ->route('grant-programs.edit', $program)
+            ->with('success', 'Bozza creata nel catalogo, da validare e spenta: completala leggendo l\'Avviso, poi attivala.');
+    }
+
+    public function discard(Request $request, RadarItem $radarItem): RedirectResponse
+    {
+        Gate::authorize('review', $radarItem);
+
+        $data = $request->validate(['reason' => ['nullable', 'string', 'max:1000']]);
+
+        try {
+            $this->promotion->discard($radarItem, $request->user(), $data['reason'] ?? null);
+        } catch (RuntimeException $e) {
+            return back()->with('error', $e->getMessage());
+        }
+
+        return redirect()->route('radar.index')->with('success', 'Avviso scartato.');
+    }
+
+    public function restore(Request $request, RadarItem $radarItem): RedirectResponse
+    {
+        Gate::authorize('review', $radarItem);
+
+        try {
+            $this->promotion->restore($radarItem, $request->user());
+        } catch (RuntimeException $e) {
+            return back()->with('error', $e->getMessage());
+        }
+
+        return back()->with('success', 'Avviso rimesso in coda.');
+    }
+
+    /**
+     * La scheda chiesta a mano, per una voce sotto la soglia automatica.
+     */
+    public function enrich(Request $request, RadarItem $radarItem, RadarEnricher $enricher): RedirectResponse
+    {
+        Gate::authorize('review', $radarItem);
+
+        $sheet = $enricher->sheet($radarItem, $request->user());
+
+        return isset($sheet['errore'])
+            ? back()->with('error', 'Scheda non generata: '.$sheet['errore'].'.')
+            : back()->with('success', 'Scheda generata. È estratta dal testo della pagina: verificala sull\'Avviso.');
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function row(RadarItem $item): array
+    {
+        return [
+            'id' => $item->id,
+            'title' => $item->title,
+            'url' => $item->url,
+            'source_name' => $item->source_name,
+            'level' => $item->level,
+            'published_on' => $item->published_on?->toDateString(),
+            'deadline_on' => $item->deadline_on?->toDateString(),
+            'days_to_deadline' => $item->daysToDeadline(),
+            'themes' => array_map(fn (string $t): string => RadarScoring::THEME_LABELS[$t] ?? $t, (array) $item->themes),
+            'category' => RadarScoring::categoryLabel($item->category),
+            'score' => $item->score,
+            'notice_status' => $item->notice_status,
+            'status' => $item->status,
+            'has_sheet' => $item->sheet_generated_at !== null && ! isset($item->sheet['errore']),
+            'grant_program_id' => $item->grant_program_id,
+            'grant_program_name' => $item->grantProgram?->name,
+        ];
+    }
+
+    /**
+     * Lo stato delle fonti: una fonte che fallisce tre volte di fila va
+     * guardata, il sito è probabilmente cambiato.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    private function sources(): array
+    {
+        $health = RadarSourceHealth::query()->get()->keyBy('source_key');
+
+        return collect((array) config('radar.sources', []))
+            ->map(function (array $source, string $key) use ($health): array {
+                // Una fonte appena aggiunta non ha ancora fatto un giro.
+                $h = $health->get($key);
+
+                return [
+                    'key' => $key,
+                    'name' => $source['name'] ?? $key,
+                    'level' => $source['level'] ?? null,
+                    'type' => $source['type'] ?? null,
+                    'active' => (bool) ($source['active'] ?? true),
+                    'last_success_at' => $h?->last_success_at?->toDateTimeString(),
+                    'last_error_at' => $h?->last_error_at?->toDateTimeString(),
+                    'message' => $h?->message,
+                    'failures' => (int) ($h->consecutive_failures ?? 0),
+                ];
+            })
+            ->values()
+            ->all();
+    }
+}

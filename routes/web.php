@@ -37,6 +37,7 @@ use App\Http\Controllers\GoogleWorkspaceController;
 use App\Http\Controllers\GrantApplicationController;
 use App\Http\Controllers\GrantDashboardController;
 use App\Http\Controllers\GrantProgramController;
+use App\Http\Controllers\RadarController;
 use App\Http\Controllers\GrantReportController;
 use App\Http\Controllers\IntegrationsController;
 use App\Http\Controllers\InterventionController;
@@ -792,6 +793,20 @@ Route::middleware('auth')->group(function () {
     | clienti). L'autorizzazione è nella GrantProgramPolicy: lo staff legge,
     | solo l'admin scrive.
     */
+    /*
+    | Radar bandi: gli avvisi trovati sulle fonti pubbliche, prima del
+    | catalogo. Condiviso come il catalogo; i permessi sono nella
+    | RadarItemPolicy (staff legge, chi scrive scarta, l'admin promuove).
+    */
+    Route::middleware('role:staff')->group(function () {
+        Route::get('/radar', [RadarController::class, 'index'])->name('radar.index');
+        Route::get('/radar/{radarItem}', [RadarController::class, 'show'])->name('radar.show');
+        Route::post('/radar/{radarItem}/promuovi', [RadarController::class, 'promote'])->name('radar.promote');
+        Route::post('/radar/{radarItem}/scarta', [RadarController::class, 'discard'])->name('radar.discard');
+        Route::post('/radar/{radarItem}/ripristina', [RadarController::class, 'restore'])->name('radar.restore');
+        Route::post('/radar/{radarItem}/scheda', [RadarController::class, 'enrich'])->name('radar.enrich');
+    });
+
     // ATTENZIONE ALL'ORDINE: /bandi/crea va dichiarata PRIMA di
     // /bandi/{grantProgram}, altrimenti "crea" viene interpretato come id di
     // un bando e la pagina risponde 404.
