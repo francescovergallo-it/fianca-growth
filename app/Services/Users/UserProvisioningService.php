@@ -5,17 +5,22 @@ namespace App\Services\Users;
 use App\Enums\AuditAction;
 use App\Enums\ClientSubRole;
 use App\Enums\UserRole;
+use App\Mail\AccountSetupMail;
 use App\Mail\UserInvitationMail;
 use App\Models\Client;
 use App\Models\ClientUserAssignment;
 use App\Models\User;
 use App\Models\UserInvitation;
 use App\Services\Audit\AuditLogger;
+use App\Services\Hub\HubClient;
+use App\Services\Hub\HubPeople;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Password;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 
 /**
  * Unico punto di creazione degli utenti.
@@ -26,7 +31,21 @@ use Illuminate\Support\Str;
  */
 class UserProvisioningService
 {
-    public function __construct(private AuditLogger $audit) {}
+    public function __construct(
+        private AuditLogger $audit,
+        private HubPeople $hubPersone,
+    ) {}
+
+    /**
+     * Con l'accesso dall'hub acceso le persone nascono sull'hub: Growth
+     * chiede l'invito, l'hub crea l'utenza senza password e manda alla
+     * persona il link per sceglierla. Qui resta la riga locale con il ruolo,
+     * lo studio, l'azienda e le assegnazioni: quello che è di Growth.
+     */
+    private function viaHub(): bool
+    {
+        return (bool) config('fianca.hub.accesso');
+    }
 
     /**
      * Creazione diretta di un utente dello staff da parte dell'admin.
@@ -36,22 +55,52 @@ class UserProvisioningService
      */
     public function createUser(array $data, User $actor, array $clientIds = []): User
     {
-        $user = DB::transaction(function () use ($data, $actor, $clientIds): User {
+        $hubUtenteId = null;
+        if ($this->viaHub()) {
+            $ruolo = $data['role'] instanceof UserRole ? $data['role']->value : (string) $data['role'];
+            $hubUtenteId = $this->hubPersone->invita((string) $data['name'], (string) $data['email'], $ruolo)['id'];
+        }
+
+        $user = DB::transaction(function () use ($data, $actor, $clientIds, $hubUtenteId): User {
             $role = $data['role'] instanceof UserRole
                 ? $data['role']
                 : UserRole::from((string) $data['role']);
 
             $clientId = $role === UserRole::Client ? ($data['client_id'] ?? null) : null;
 
+            if ($hubUtenteId !== null) {
+                // La persona può già esistere qui (aveva un altro ruolo, o
+                // l'invito è stato rimandato): la chiave è l'id dell'hub.
+                $user = User::withoutGlobalScopes()->where('hub_utente_id', $hubUtenteId)->first() ?? new User;
+                $user->forceFill([
+                    'hub_utente_id' => $hubUtenteId,
+                    'name' => $data['name'],
+                    'email' => $data['email'],
+                    'password' => $user->exists ? $user->password : null,
+                    'role' => $role,
+                    'tenant_id' => $this->tenantFor($actor, $clientId),
+                    'client_id' => $clientId,
+                    'client_sub_role' => $role === UserRole::Client ? ($data['client_sub_role'] ?? null) : null,
+                    'must_change_password' => false,
+                ])->save();
+
+                $this->syncAssignedClients($user, $clientIds, $actor);
+
+                return $user;
+            }
+
             $user = User::create([
                 'name' => $data['name'],
                 'email' => $data['email'],
-                'password' => Hash::make($data['password']),
+                // La password non la sceglie chi crea l'utente: ne mette una
+                // casuale che nessuno conosce, e l'utente sceglie la sua dal
+                // link che riceve subito dopo.
+                'password' => Hash::make(Str::random(64)),
                 'role' => $role,
                 'tenant_id' => $this->tenantFor($actor, $clientId),
                 'client_id' => $clientId,
                 'client_sub_role' => $role === UserRole::Client ? ($data['client_sub_role'] ?? null) : null,
-                'must_change_password' => (bool) ($data['must_change_password'] ?? false),
+                'must_change_password' => false,
             ]);
 
             $this->syncAssignedClients($user, $clientIds, $actor);
@@ -69,7 +118,52 @@ class UserProvisioningService
             actor: $actor,
         );
 
+        // Con l'hub l'invito con il link per la password l'ha già mandato lui.
+        if (! $this->viaHub()) {
+            $this->sendPasswordLink($user, $actor, welcome: true);
+        }
+
         return $user;
+    }
+
+    /**
+     * Manda all'utente il link per scegliere la password.
+     *
+     * È l'unico modo in cui lo studio interviene su una password: la sceglie
+     * l'utente, mai l'amministratore. Vale per l'utente appena creato
+     * (`$welcome`) e per chi l'ha dimenticata. Il link dura 72 ore e sta in
+     * una tabella sua (broker `account_setup`), separata dai link chiesti da
+     * soli dalla pagina di accesso, che durano un'ora.
+     */
+    public function sendPasswordLink(User $user, User $actor, bool $welcome = false): void
+    {
+        if ($this->viaHub()) {
+            throw ValidationException::withMessages([
+                'email' => 'La password si rimette su FIANCA: '.HubClient::pagina('password/dimenticata'),
+            ]);
+        }
+
+        $token = Password::broker('account_setup')->createToken($user);
+
+        $url = route('password.reset', [
+            'token' => $token,
+            'email' => $user->email,
+            'attivazione' => 1,
+        ]);
+
+        Mail::to($user->email)->send(new AccountSetupMail(
+            user: $user,
+            url: $url,
+            welcome: $welcome,
+            sentByName: (string) $actor->name,
+        ));
+
+        $this->audit->log(
+            action: AuditAction::PasswordLinkSent,
+            subject: $user,
+            meta: ['welcome' => $welcome],
+            actor: $actor,
+        );
     }
 
     /**
@@ -81,6 +175,14 @@ class UserProvisioningService
     public function updateUser(User $user, array $data, User $actor, ?array $clientIds = null): User
     {
         $previousRole = $user->role;
+
+        // Il ruolo è di Growth ma l'hub lo conserva sull'abilitazione, e al
+        // login vale quello: cambiarlo solo qui durerebbe fino al prossimo
+        // accesso.
+        $nuovoRuolo = $data['role'] instanceof UserRole ? $data['role'] : UserRole::from((string) $data['role']);
+        if ($this->viaHub() && $user->hub_utente_id !== null && $nuovoRuolo !== $previousRole) {
+            $this->hubPersone->abilita((int) $user->hub_utente_id, $nuovoRuolo->value);
+        }
 
         $user = DB::transaction(function () use ($user, $data, $actor, $clientIds): User {
             $role = $data['role'] instanceof UserRole
@@ -97,11 +199,6 @@ class UserProvisioningService
                 'client_id' => $clientId,
                 'client_sub_role' => $role === UserRole::Client ? ($data['client_sub_role'] ?? null) : null,
             ];
-
-            if (filled($data['password'] ?? null)) {
-                $attributes['password'] = Hash::make($data['password']);
-                $attributes['must_change_password'] = true;
-            }
 
             $user->update($attributes);
 

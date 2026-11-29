@@ -28,7 +28,8 @@ class ForcePasswordChange
     {
         $user = $request->user();
 
-        if ($user === null || ! $user->must_change_password) {
+        // Con l'accesso dall'hub Growth non ha password da far cambiare.
+        if ($user === null || config('fianca.hub.accesso') || ! $user->must_change_password) {
             return $next($request);
         }
 

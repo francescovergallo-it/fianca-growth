@@ -18,7 +18,6 @@ const props = defineProps({
 const form = useForm({
     name: props.user?.name ?? '',
     email: props.user?.email ?? '',
-    password: '',
     role: props.user?.role ?? 'editor',
     client_id: props.user?.client_id ?? '',
     client_sub_role: props.user?.client_sub_role ?? '',
@@ -43,6 +42,12 @@ const toggleAssignment = (clientId) => {
         return;
     }
     form.assigned_client_ids.splice(index, 1);
+};
+
+// Il link per la password: l'unico intervento dello studio su una password.
+const linkForm = useForm({});
+const sendPasswordLink = () => {
+    linkForm.post(route('users.password-link', props.user.id), { preserveScroll: true });
 };
 
 const submit = () => {
@@ -81,10 +86,47 @@ const toggleSignatures = () =>
                         <TextInput id="email" v-model="form.email" type="email" class="mt-1 block w-full" required />
                         <InputError class="mt-1" :message="form.errors.email" />
                     </div>
-                    <div>
-                        <InputLabel for="password" :value="mode === 'edit' ? 'Password (lascia vuoto per non cambiare)' : 'Password'" />
-                        <TextInput id="password" v-model="form.password" type="password" class="mt-1 block w-full" :required="mode === 'create'" />
-                        <InputError class="mt-1" :message="form.errors.password" />
+                    <!--
+                        La password non la sceglie chi crea l'utente: l'utente
+                        riceve un link e la sceglie da solo. Lo studio al
+                        massimo gli rimanda il link.
+                    -->
+                    <div class="rounded-md border border-fianca-bordo bg-fianca-carta px-4 py-3 text-sm text-gray-700">
+                        <template v-if="$page.props.hubAccesso">
+                            <p class="font-medium text-fianca-blu">Password e accesso</p>
+                            <p class="mt-1">
+                                Stanno su FIANCA.
+                                <template v-if="mode === 'create'">Salvando, FIANCA manda alla persona l'invito per scegliere la sua password.</template>
+                                <template v-else>Se l'ha dimenticata, la rimette da sola dalla pagina di accesso.</template>
+                            </p>
+                            <p v-if="!$page.props.hubAccesso.amministratore" class="mt-2 text-amber-800">
+                                Per invitare o togliere accessi devi essere chi gestisce le persone della tua
+                                azienda su FIANCA.
+                                <a :href="$page.props.hubAccesso.persone" class="font-semibold underline">Le persone su FIANCA</a>
+                            </p>
+                        </template>
+                        <template v-else-if="mode === 'create'">
+                            <p class="font-medium text-fianca-blu">Password</p>
+                            <p class="mt-1">
+                                La sceglie l'utente. Appena salvi gli mandiamo per email il link per
+                                sceglierla (vale 72 ore).
+                            </p>
+                        </template>
+                        <template v-else>
+                            <p class="font-medium text-fianca-blu">Password</p>
+                            <p class="mt-1">
+                                La conosce solo l'utente. Se l'ha dimenticata, mandagli il link per
+                                sceglierne una nuova.
+                            </p>
+                            <button
+                                type="button"
+                                class="mt-2 rounded-md border border-gray-300 bg-white px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50"
+                                :disabled="linkForm.processing"
+                                @click="sendPasswordLink"
+                            >
+                                Manda il link per la password
+                            </button>
+                        </template>
                     </div>
                     <div>
                         <InputLabel for="role" value="Livello utente" />

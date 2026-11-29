@@ -1,8 +1,8 @@
 # TODO — Provisioning utenti dall'hub FIANCA
 
-Stato: **da fare in una fase successiva**. Qui si annota soltanto come il
-codice è stato predisposto, perché il passaggio sia una sostituzione e non un
-rifacimento.
+Stato: **l'accesso dall'hub è scritto (29/11/2026) e spento in produzione**:
+vedi [HUB_IDENTITA.md](HUB_IDENTITA.md). Quello che segue descrive come
+funziona con l'interruttore spento e com'era stato predisposto il codice.
 
 > **L'altro innesto sull'hub è la fatturazione.** L'hub ha già il suo sistema
 > fino all'emissione della fattura, e i mandati vanno fatturati con quello: la
@@ -19,7 +19,11 @@ risponde 404).
 
 Gli utenti nascono in due modi, e **solo** in questi due:
 
-1. **Staff** — l'admin li crea da `UserController` (pannello Utenti).
+1. **Staff** — l'admin li crea da `UserController` (pannello Utenti) **senza
+   password**: dal 29/11/2026 l'utente riceve un link (broker
+   `account_setup`, tabella `account_setup_tokens`, 72 ore) e la sceglie da
+   solo. L'admin non imposta mai la password di qualcun altro: al massimo
+   rimanda il link (`users.password-link`).
 2. **Clienti** — ricevono un invito via email: link firmato
    (`URL::temporarySignedRoute`) con scadenza configurabile
    (`fianca.invitations.expires_hours`, default 72 ore) e monouso. In

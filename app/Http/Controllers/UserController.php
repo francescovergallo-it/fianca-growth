@@ -9,13 +9,13 @@ use App\Models\Client;
 use App\Models\User;
 use App\Models\UserInvitation;
 use App\Services\Audit\AuditLogger;
+use App\Services\Hub\HubPeople;
 use App\Services\Telegram\TelegramLinkService;
 use App\Services\Users\TwoFactorService;
 use App\Services\Users\UserProvisioningService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
-use Illuminate\Validation\Rules\Password;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -139,7 +139,12 @@ class UserController extends Controller
             clientIds: $validated['assigned_client_ids'] ?? [],
         );
 
-        return redirect()->route('users.index')->with('success', 'Utente creato con successo.');
+        return redirect()->route('users.index')->with(
+            'success',
+            config('fianca.hub.accesso')
+                ? 'Invito mandato da FIANCA: la persona sceglie lì la sua password.'
+                : 'Utente creato. Gli abbiamo mandato per email il link per scegliere la password.'
+        );
     }
 
     public function show(string $id)
@@ -185,12 +190,34 @@ class UserController extends Controller
         return redirect()->route('users.index')->with('success', 'Utente aggiornato con successo.');
     }
 
+    /**
+     * Manda all'utente il link per scegliere una nuova password.
+     *
+     * Lo studio non imposta mai la password di qualcun altro: al massimo
+     * manda il link, e la password la sceglie chi la usa.
+     */
+    public function sendPasswordLink(Request $request, User $user, UserProvisioningService $provisioning)
+    {
+        $this->authorize('update', $user);
+
+        $provisioning->sendPasswordLink($user, $request->user());
+
+        return back()->with('success', 'Link per scegliere la password mandato a '.$user->email.'.');
+    }
+
     public function destroy(Request $request, User $user, AuditLogger $audit)
     {
         $this->authorize('delete', $user);
 
         if ((int) $request->user()->id === (int) $user->id) {
             return back()->with('error', 'Non puoi eliminare il tuo utente.');
+        }
+
+        // Con l'hub, togliere qualcuno da Growth vuol dire togliergli
+        // l'abilitazione al modulo: senza, rientrerebbe al prossimo accesso
+        // con una riga nuova. L'utenza FIANCA resta (gli altri programmi).
+        if (config('fianca.hub.accesso') && $user->hub_utente_id !== null) {
+            app(HubPeople::class)->disabilita((int) $user->hub_utente_id);
         }
 
         // Registrato prima dell'eliminazione: dopo, email e ruolo sarebbero persi.
@@ -222,7 +249,6 @@ class UserController extends Controller
                 'max:255',
                 Rule::unique('users', 'email')->ignore($user?->id),
             ],
-            'password' => [$user === null ? 'required' : 'nullable', 'string', Password::defaults()],
             /*
              * I ruoli assegnabili dipendono da CHI assegna.
              *

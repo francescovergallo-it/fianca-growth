@@ -536,6 +536,8 @@ Route::middleware('auth')->group(function () {
         | nell'interfaccia serve il secondo fattore — e se lo ha perso non
         | puo' sbloccarsi da solo.
         */
+        Route::post('users/{user}/link-password', [UserController::class, 'sendPasswordLink'])
+            ->name('users.password-link');
         Route::delete('users/{user}/due-fattori', [UserController::class, 'disableTwoFactor'])
             ->name('users.two-factor.destroy');
 

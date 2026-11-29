@@ -227,7 +227,17 @@ const statusClass = (status) => {
 
                 <div class="rounded bg-white p-6 shadow">
                     <h3 class="text-base font-semibold text-gray-900">Inviti</h3>
-                    <p class="mt-1 text-sm text-gray-600">
+                    <div v-if="$page.props.hubAccesso" class="mt-1 space-y-2 text-sm text-gray-600">
+                        <p>
+                            L'invito lo manda FIANCA: la persona riceve l'email e sceglie lì la sua
+                            password. Qui decidi il ruolo e, per i clienti, l'azienda.
+                        </p>
+                        <p v-if="!$page.props.hubAccesso.amministratore" class="rounded-md bg-amber-50 p-2 text-amber-900">
+                            Per invitare devi essere chi gestisce le persone della tua azienda su FIANCA.
+                            <a :href="$page.props.hubAccesso.persone" class="font-semibold underline">Le persone su FIANCA</a>
+                        </p>
+                    </div>
+                    <p v-else class="mt-1 text-sm text-gray-600">
                         La registrazione pubblica è disattivata. I clienti ricevono un
                         link firmato, valido una sola volta, con cui impostano la
                         password al primo accesso.
