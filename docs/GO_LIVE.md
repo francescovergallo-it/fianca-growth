@@ -218,9 +218,28 @@ Da rifare prima di ogni deploy: gli advisory escono continuamente.
 privato, ruota a 30 giorni e sincronizza offsite se `BACKUP_OFFSITE_TARGET` è
 impostato.
 
-```cron
-0 2 * * *  cd /var/www/fianca && BACKUP_OFFSITE_TARGET=remote:fianca ./scripts/backup.sh
+Sul VPS (dal 29/11/2026) gira di notte come utente `fianca-growth`, da
+`/etc/cron.d/fianca-growth`, e scrive in `/var/backups/fianca-growth`. La
+copia fuori sede la fa root con rclone, che spedisce solo i file `.age`:
+l'utente del modulo non vede le credenziali dell'Object Storage.
+
+**Cifratura.** Con `BACKUP_AGE_RECIPIENT` nel `.env` (chiave *pubblica* age)
+ogni file esce cifrato mentre si scrive: il dump in chiaro non tocca il disco.
+In produzione senza chiave lo script **si ferma**. La chiave privata sta fuori
+dalla macchina; negli archivi cifrati entra anche il `.env`, perché senza la
+stessa `APP_KEY` i segreti ripristinati non si aprono. La prova di ripristino
+sul server riceve la privata da stdin e non la scrive mai su disco:
+
+```bash
+ssh fianca "sudo -u fianca-growth bash -c 'cd /var/www/fianca-growth && \
+  BACKUP_DIR=/var/backups/fianca-growth ./scripts/restore-drill.sh --identity-stdin'" \
+  < chiave-backup-growth.key
 ```
+
+Fino al 29/11/2026 la prova puntava al database di prova con una variabile
+d'ambiente, che con la configurazione in cache Laravel ignora: in produzione
+controllava lo schema del database **vero** e dichiarava ok qualunque dump.
+Ora quei comandi girano con `APP_CONFIG_CACHE` verso un file inesistente.
 
 Tre scelte dentro lo script che vale la pena conoscere:
 

@@ -42,6 +42,22 @@
 #   ./scripts/restore-drill.sh                      # usa l'ultimo backup
 #   ./scripts/restore-drill.sh --backup-stamp 20261126-020000
 #   ./scripts/restore-drill.sh --storage-only       # salta la parte database
+#   ./scripts/restore-drill.sh --identity chiave.key  # archivi cifrati (.age)
+#   ... --identity-stdin < chiave.key               # idem, chiave da stdin
+#
+# Archivi cifrati
+# ---------------
+# Se backup.sh cifra (BACKUP_AGE_RECIPIENT), gli archivi finiscono in `.age` e
+# per aprirli serve la chiave PRIVATA, che sul server NON deve stare. Per la
+# prova sul server la si passa da stdin dal proprio PC:
+#
+#   ssh server "sudo -u fianca-growth bash -c 'cd /var/www/fianca-growth && \
+#     BACKUP_DIR=/var/backups/fianca-growth ./scripts/restore-drill.sh --identity-stdin'" \
+#     < chiave-backup-growth.key
+#
+# La chiave resta in una variabile e arriva ad `age` da una pipe: non viene
+# mai scritta sul disco del server. Gli archivi decifrati stanno nella
+# cartella temporanea della prova e spariscono con lei.
 #
 # La radice dello storage ripristinato viene passata a `fianca:verify-restore`
 # come ARGOMENTO e non come variabile d'ambiente: con la configurazione in
@@ -60,18 +76,50 @@ cd "$(dirname "$0")/.."
 BACKUP_DIR="${BACKUP_DIR:-storage/backups}"
 STAMP=""
 STORAGE_ONLY=false
+IDENTITY_FILE=""
+IDENTITY_STDIN=false
+IDENTITY=""
 
 while [ $# -gt 0 ]; do
   case "$1" in
     --backup-stamp) STAMP="${2:?--backup-stamp richiede un valore}"; shift 2 ;;
     --storage-only) STORAGE_ONLY=true; shift ;;
+    --identity) IDENTITY_FILE="${2:?--identity richiede il percorso della chiave}"; shift 2 ;;
+    --identity-stdin) IDENTITY_STDIN=true; shift ;;
     *)
       echo "Argomento non riconosciuto: $1"
-      echo "Uso: ./scripts/restore-drill.sh [--backup-stamp AAAAMMGG-HHMMSS] [--storage-only]"
+      echo "Uso: ./scripts/restore-drill.sh [--backup-stamp AAAAMMGG-HHMMSS] [--storage-only] [--identity FILE | --identity-stdin]"
       exit 1
       ;;
   esac
 done
+
+if [ "$IDENTITY_STDIN" = true ]; then
+  IDENTITY="$(cat)"
+  case "$IDENTITY" in
+    *AGE-SECRET-KEY-*) ;;
+    *) echo "Da stdin non e' arrivata una chiave privata age."; exit 1 ;;
+  esac
+fi
+
+# Decifra $1 in $2. La chiave da stdin passa ad age da una pipe, mai da disco.
+decifra() {
+  command -v age >/dev/null 2>&1 || { echo "age non trovato: non posso aprire $1"; exit 1; }
+
+  if [ "$IDENTITY_STDIN" = true ]; then
+    age --decrypt --identity <(printf '%s\n' "$IDENTITY") --output "$2" "$1"
+  elif [ -n "$IDENTITY_FILE" ]; then
+    age --decrypt --identity "$IDENTITY_FILE" --output "$2" "$1"
+  else
+    echo "L'archivio $1 e' cifrato: serve --identity FILE o --identity-stdin."
+    exit 1
+  fi
+}
+
+# Restituisce il file che esiste tra la versione in chiaro e quella .age.
+scegli() {
+  if [ -f "$1.age" ]; then echo "$1.age"; else echo "$1"; fi
+}
 
 if [ ! -f ".env" ]; then
   echo "File .env non trovato."
@@ -85,7 +133,7 @@ set +a
 
 # L'ultimo archivio dello storage, se non ne e' stato indicato uno.
 if [ -z "$STAMP" ]; then
-  LATEST="$(ls -1t "$BACKUP_DIR"/storage-*.tar.gz 2>/dev/null | head -1 || true)"
+  LATEST="$(ls -1t "$BACKUP_DIR"/storage-*.tar.gz "$BACKUP_DIR"/storage-*.tar.gz.age 2>/dev/null | head -1 || true)"
 
   if [ -z "$LATEST" ]; then
     echo "Nessun archivio dello storage in $BACKUP_DIR."
@@ -93,12 +141,30 @@ if [ -z "$STAMP" ]; then
     exit 1
   fi
 
-  STAMP="$(basename "$LATEST" | sed 's/^storage-//; s/\.tar\.gz$//')"
+  STAMP="$(basename "$LATEST" | sed 's/^storage-//; s/\.tar\.gz\(\.age\)\{0,1\}$//')"
 fi
 
-STORAGE_ARCHIVE="$BACKUP_DIR/storage-$STAMP.tar.gz"
+STORAGE_ARCHIVE="$(scegli "$BACKUP_DIR/storage-$STAMP.tar.gz")"
 WORK_DIR="$(mktemp -d)"
 trap 'rm -rf "$WORK_DIR"' EXIT
+
+# Le chiamate ad artisan qui sotto puntano al database di PROVA con una
+# variabile d'ambiente. Con la configurazione in cache - cioe' in produzione -
+# Laravel le ignora e parla col database vero: la prova controllava lo schema
+# di produzione e dichiarava ok qualunque dump. APP_CONFIG_CACHE verso un file
+# che non esiste costringe a rileggere la configurazione dall'ambiente, solo
+# per questi comandi; la cache di produzione resta com'e'.
+SENZA_CACHE="$WORK_DIR/config-non-in-cache.php"
+
+CIFRATO=false
+case "$STORAGE_ARCHIVE" in
+  *.age)
+    CIFRATO=true
+    decifra "$STORAGE_ARCHIVE" "$WORK_DIR/storage.tar.gz"
+    STORAGE_ARCHIVE="$WORK_DIR/storage.tar.gz"
+    echo "    archivio dello storage decifrato"
+    ;;
+esac
 
 START_TIME="$(date +%s)"
 FAILURES=0
@@ -140,6 +206,16 @@ else
   echo "    ok: nessun backup precedente nell'archivio"
 fi
 
+# Negli archivi cifrati il .env deve esserci: e' l'unico posto dove sta
+# l'APP_KEY che apre i segreti del database ripristinato.
+if [ "$CIFRATO" = true ]; then
+  if grep -qx '\(\./\)\{0,1\}\.env' "$WORK_DIR/listing.txt"; then
+    echo "    ok: il .env (con l'APP_KEY) e' nell'archivio cifrato"
+  else
+    fallito "l'archivio cifrato non contiene il .env: senza la stessa APP_KEY i segreti ripristinati non si aprono."
+  fi
+fi
+
 # -----------------------------------------------------------------------------
 # 2. Lo storage si scompatta
 # -----------------------------------------------------------------------------
@@ -149,7 +225,8 @@ echo "--> Ripristino dello storage"
 mkdir -p "$WORK_DIR/restore"
 tar -xzf "$STORAGE_ARCHIVE" -C "$WORK_DIR/restore"
 
-RIPRISTINATI="$(find "$WORK_DIR/restore" -type f | wc -l | tr -d ' ')"
+# Si contano solo i documenti: il .env da solo non fa un archivio pieno.
+RIPRISTINATI="$(find "$WORK_DIR/restore" -type f -path '*/storage/*' | wc -l | tr -d ' ')"
 echo "    $RIPRISTINATI file ripristinati in $WORK_DIR/restore"
 
 if [ "$RIPRISTINATI" -eq 0 ]; then
@@ -165,12 +242,16 @@ if [ "$STORAGE_ONLY" = false ]; then
 
   case "${DB_CONNECTION:-}" in
     mysql|mariadb)
-      DUMP="$BACKUP_DIR/db-$STAMP.sql.gz"
+      DUMP="$(scegli "$BACKUP_DIR/db-$STAMP.sql.gz")"
 
       if [ ! -f "$DUMP" ]; then
         echo "Dump non trovato: $DUMP"
         exit 1
       fi
+
+      case "$DUMP" in
+        *.age) decifra "$DUMP" "$WORK_DIR/db.sql.gz"; DUMP="$WORK_DIR/db.sql.gz"; echo "    dump decifrato" ;;
+      esac
 
       if ! command -v mysql >/dev/null 2>&1; then
         echo "    SALTATO: il client 'mysql' non e' installato su questa macchina."
@@ -195,7 +276,7 @@ if [ "$STORAGE_ONLY" = false ]; then
         # --pretend non applica niente: dice solo se resterebbe da applicare.
         # Qualunque migrazione in attesa significa che il dump viene da uno
         # schema diverso da quello del codice.
-        PENDING="$(DB_DATABASE="$DRILL_DB" php artisan migrate --pretend --force 2>&1 || true)"
+        PENDING="$(APP_CONFIG_CACHE="$SENZA_CACHE" DB_DATABASE="$DRILL_DB" php artisan migrate --pretend --force 2>&1 || true)"
 
         if echo "$PENDING" | grep -qi 'Nothing to migrate\|niente da migrare'; then
           echo "    ok: schema allineato alle migrazioni"
@@ -207,24 +288,28 @@ if [ "$STORAGE_ONLY" = false ]; then
         # I percorsi dei documenti devono puntare a file che esistono nello
         # storage ripristinato. E' la verifica che distingue un ripristino
         # completo da uno che sembra completo.
-        DB_DATABASE="$DRILL_DB" php artisan fianca:verify-restore \
+        APP_CONFIG_CACHE="$SENZA_CACHE" DB_DATABASE="$DRILL_DB" php artisan fianca:verify-restore \
           --root="$WORK_DIR/restore" \
           || fallito "documenti mancanti nello storage ripristinato."
       fi
       ;;
 
     sqlite)
-      DUMP="$BACKUP_DIR/db-$STAMP.sqlite.gz"
+      DUMP="$(scegli "$BACKUP_DIR/db-$STAMP.sqlite.gz")"
 
       if [ ! -f "$DUMP" ]; then
         echo "Dump non trovato: $DUMP"
         exit 1
       fi
 
+      case "$DUMP" in
+        *.age) decifra "$DUMP" "$WORK_DIR/db.sqlite.gz"; DUMP="$WORK_DIR/db.sqlite.gz"; echo "    dump decifrato" ;;
+      esac
+
       gunzip -c "$DUMP" > "$WORK_DIR/restored.sqlite"
       echo "    dump ripristinato in $WORK_DIR/restored.sqlite"
 
-      PENDING="$(DB_CONNECTION=sqlite DB_DATABASE="$WORK_DIR/restored.sqlite" \
+      PENDING="$(APP_CONFIG_CACHE="$SENZA_CACHE" DB_CONNECTION=sqlite DB_DATABASE="$WORK_DIR/restored.sqlite" \
         php artisan migrate --pretend --force 2>&1 || true)"
 
       if echo "$PENDING" | grep -qi 'Nothing to migrate\|niente da migrare'; then
@@ -234,7 +319,7 @@ if [ "$STORAGE_ONLY" = false ]; then
         echo "$PENDING" | head -5
       fi
 
-      DB_CONNECTION=sqlite DB_DATABASE="$WORK_DIR/restored.sqlite" \
+      APP_CONFIG_CACHE="$SENZA_CACHE" DB_CONNECTION=sqlite DB_DATABASE="$WORK_DIR/restored.sqlite" \
         php artisan fianca:verify-restore --root="$WORK_DIR/restore" \
         || fallito "documenti mancanti nello storage ripristinato."
       ;;
