@@ -24,7 +24,7 @@ class VisuraReader
     /**
      * @return array{fields: array<string, string>, missing: array<int, string>}
      *
-     * @throws AiGatewayException
+     * @throws AiGatewayException|RuntimeException
      */
     public function read(UploadedFile $file, Client $client, bool $byTheClient = false): array
     {

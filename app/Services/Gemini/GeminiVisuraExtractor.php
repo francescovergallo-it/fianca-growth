@@ -55,7 +55,7 @@ class GeminiVisuraExtractor
      * @param  array{mime_type: string, content: string}  $document
      * @return array<array-key, mixed>
      *
-     * @throws AiGatewayException
+     * @throws AiGatewayException|RuntimeException
      */
     public function extractOrFail(array $document, Client $client, bool $byTheClient = false): array
     {
