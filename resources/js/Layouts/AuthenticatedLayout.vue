@@ -26,6 +26,9 @@ const page = usePage();
 const role = computed(() => page.props.auth.user.role);
 const can = computed(() => page.props.auth.can ?? {});
 const isStaff = computed(() => role.value !== 'client');
+// Il superamministratore può tutto ciò che può l'amministratore di studio: il
+// menu deve dirlo, o chi gestisce la piattaforma non trova Utenti.
+const isAdmin = computed(() => ['admin', 'superadmin'].includes(role.value));
 
 const grantsMenu = computed(() =>
     isStaff.value
@@ -64,7 +67,7 @@ const managementMenu = computed(() =>
 );
 
 const adminMenu = computed(() =>
-    role.value === 'admin'
+    isAdmin.value
         ? [
               { label: 'Utenti', route: 'users.index', active: 'users.*' },
               { label: 'Registro', route: 'audit.index', active: 'audit.*' },
@@ -294,21 +297,21 @@ const adminMenu = computed(() =>
                             Area Cliente
                         </ResponsiveNavLink>
                         <ResponsiveNavLink
-                            v-if="$page.props.auth.user.role === 'admin'"
+                            v-if="isAdmin"
                             :href="route('users.index')"
                             :active="route().current('users.*')"
                         >
                             Utenti
                         </ResponsiveNavLink>
                         <ResponsiveNavLink
-                            v-if="$page.props.auth.user.role === 'admin'"
+                            v-if="isAdmin"
                             :href="route('audit.index')"
                             :active="route().current('audit.*')"
                         >
                             Registro
                         </ResponsiveNavLink>
                         <ResponsiveNavLink
-                            v-if="$page.props.auth.user.role === 'admin'"
+                            v-if="isAdmin"
                             :href="route('settings.index')"
                             :active="route().current('settings.*')"
                         >
