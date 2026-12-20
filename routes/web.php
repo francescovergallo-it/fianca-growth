@@ -750,12 +750,13 @@ Route::middleware('auth')->group(function () {
     | Clienti
     |----------------------------------------------------------------------
     */
-    Route::middleware(['role:staff', 'resource.access'])->group(function () {
-        Route::resource('clients', ClientController::class)->only(['index', 'show']);
-    });
-
+    // Prima la scrittura: `clients/{client}` si prenderebbe `clients/create`.
     Route::middleware(['role:write', 'resource.access'])->group(function () {
         Route::resource('clients', ClientController::class)->except(['index', 'show']);
+    });
+
+    Route::middleware(['role:staff', 'resource.access'])->group(function () {
+        Route::resource('clients', ClientController::class)->only(['index', 'show']);
     });
 
     /*
