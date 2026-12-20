@@ -59,6 +59,8 @@ class HubAccessTest extends TestCase
             'fianca.hub.url' => self::HUB,
             'fianca.hub.modulo_codice' => 'growth',
             'fianca.hub.modulo_chiave' => 'chiave-di-prova',
+            // L'installazione sa di quale cliente è: senza, entra solo lo staff.
+            'fianca.hub.cliente_id' => 12,
         ]);
 
         $router = $this->app['router'];
@@ -297,5 +299,37 @@ class HubAccessTest extends TestCase
         $this->get('/login')->assertInertia(fn ($p) => $p
             ->component('Auth/Login')
             ->where('hub.password_dimenticata', self::HUB.'/password/dimenticata'));
+    }
+
+    public function test_il_ruolo_staff_scritto_sull_hub_non_da_superamministratore(): void
+    {
+        // Un'azienda cliente scrive «staff» nel ruolo dell'abilitazione: non
+        // deve diventare superadmin. Lo staff vero si riconosce solo dal flag.
+        $this->fingiHub();
+        $this->verifica['ruolo'] = 'staff';
+
+        $this->entra()->assertRedirect();
+
+        $user = User::withoutGlobalScopes()->where('hub_utente_id', 7)->firstOrFail();
+        $this->assertFalse($user->isSuperadmin());
+        $this->assertNull($user->role);
+    }
+
+    public function test_senza_cliente_configurato_entra_solo_lo_staff(): void
+    {
+        config(['fianca.hub.cliente_id' => null]);
+        $this->fingiHub();
+
+        // Persona di un'azienda cliente: respinta finché l'installazione non
+        // sa di chi è.
+        $this->entra()->assertSessionHasErrors('email');
+        $this->assertGuest();
+
+        // Lo staff FIANCA entra sempre: assiste tutti.
+        $this->io = ['id' => 500, 'email' => 'staff@fianca.test', 'nome' => 'Staff', 'staff' => true, 'amministratore' => false, 'cliente_id' => null, 'cliente' => null];
+        $this->fingiHub();
+        $this->verifica['ruolo'] = 'staff';
+        $this->post('/login', ['email' => 'staff@fianca.test', 'password' => 'x'])->assertRedirect();
+        $this->assertTrue(User::withoutGlobalScopes()->where('hub_utente_id', 500)->firstOrFail()->isSuperadmin());
     }
 }

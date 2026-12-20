@@ -263,8 +263,15 @@ class HubAuthenticator
         }
 
         $atteso = config('fianca.hub.cliente_id') ?? Cache::get(HubSyncRegistry::CLIENTE);
+
+        // Finché l'installazione non sa di quale cliente è, NON si lascia
+        // entrare chiunque: la chiave del modulo è la stessa per tutte le
+        // installazioni di Growth, quindi senza questo controllo entrerebbe
+        // qualunque persona di qualunque azienda con una licenza Growth.
+        // Va impostato FIANCA_HUB_CLIENTE_ID prima di accendere l'accesso, o
+        // fatta girare la sincronizzazione dell'anagrafica.
         if ($atteso === null) {
-            return true;
+            return false;
         }
 
         $cliente = is_array($io['cliente'] ?? null) ? ($io['cliente']['id'] ?? null) : null;
@@ -278,7 +285,11 @@ class HubAuthenticator
      */
     private function rigaLocale(array $io, array $verifica): User
     {
-        $staff = (bool) ($io['staff'] ?? false) || ($verifica['ruolo'] ?? null) === 'staff';
+        // Lo staff FIANCA si riconosce SOLO dal flag `staff` dell'identità,
+        // mai dal campo `ruolo` dell'abilitazione: quel campo è testo libero
+        // scritto da chi amministra un'azienda cliente, che potrebbe scrivere
+        // «staff» e ottenere il superamministratore.
+        $staff = (bool) ($io['staff'] ?? false);
 
         return DB::transaction(function () use ($io, $verifica, $staff): User {
             $hubId = (int) $io['id'];
@@ -287,11 +298,15 @@ class HubAuthenticator
             $user = User::withoutGlobalScopes()->where('hub_utente_id', $hubId)->first();
             $agganciato = false;
 
-            if ($user === null && $email !== '') {
-                // Aggancio una tantum di chi c'era prima dell'hub.
+            if ($user === null && $email !== '' && ! $staff) {
+                // Aggancio una tantum di chi c'era prima dell'hub, per email.
+                // Mai verso un'utenza privilegiata (superadmin): un utente
+                // dell'hub con quell'email ne prenderebbe il posto. Quelle
+                // utenze si agganciano solo per flag `staff` dell'identità.
                 $user = User::withoutGlobalScopes()
                     ->whereNull('hub_utente_id')
                     ->where('email', $email)
+                    ->where('role', '!=', UserRole::Superadmin->value)
                     ->first();
                 $agganciato = $user !== null;
             }
