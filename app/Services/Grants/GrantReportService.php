@@ -378,110 +378,113 @@ class GrantReportService
         // mandato all'ente. Il binder li scrive come testo.
         Cell::setValueBinder(new SafeFormulaValueBinder);
 
-        $spreadsheet = new Spreadsheet;
+        try {
+            $spreadsheet = new Spreadsheet;
 
-        // --- Foglio 1: quadro per capitolo ---
-        $sheet = $spreadsheet->getActiveSheet();
-        $sheet->setTitle('Quadro per capitolo');
+            // --- Foglio 1: quadro per capitolo ---
+            $sheet = $spreadsheet->getActiveSheet();
+            $sheet->setTitle('Quadro per capitolo');
 
-        $sheet->fromArray([
-            ['Pratica', $application->code ?? ''],
-            ['CUP', $application->cup ?? ''],
-            ['Bando', $application->program->name ?? ''],
-            ['Tipo', $report->kindLabel()],
-            ['Data di riferimento', $report->reference_date->format('d/m/Y')],
-            [],
-            ['Capitolo', 'Descrizione', 'Numero fatture', 'Importo rendicontato'],
-        ], null, 'A1');
+            $sheet->fromArray([
+                ['Pratica', $application->code ?? ''],
+                ['CUP', $application->cup ?? ''],
+                ['Bando', $application->program->name ?? ''],
+                ['Tipo', $report->kindLabel()],
+                ['Data di riferimento', $report->reference_date->format('d/m/Y')],
+                [],
+                ['Capitolo', 'Descrizione', 'Numero fatture', 'Importo rendicontato'],
+            ], null, 'A1');
 
-        $line = 8;
+            $line = 8;
 
-        foreach ($summary['by_category'] as $row) {
-            $sheet->fromArray([[
-                $row['code'],
-                $row['name'],
-                $row['count'],
-                $row['reported'],
-            ]], null, 'A'.$line);
-            $line++;
-        }
-
-        $sheet->fromArray([['', 'TOTALE', $summary['expense_count'], $summary['total_reported']]], null, 'A'.($line + 1));
-
-        // --- Foglio 2: elenco spese ---
-        $details = $spreadsheet->createSheet();
-        $details->setTitle('Elenco spese');
-
-        $details->fromArray([[
-            'Capitolo', 'Fornitore', 'P.IVA fornitore', 'Numero fattura', 'Data fattura',
-            'Imponibile', 'IVA', 'Totale documento', 'Importo ammissibile',
-            'Importo rendicontato', 'Pagata', 'Pagamenti',
-        ]], null, 'A1');
-
-        $line = 2;
-
-        foreach ($report->expenses as $expense) {
-            $details->fromArray([[
-                $expense->category->code ?? '',
-                $expense->supplier->name ?? '',
-                $expense->supplier->vat_number ?? '',
-                $expense->invoice_number ?? '',
-                $expense->invoice_date->format('d/m/Y') ?? '',
-                $expense->taxable_amount,
-                $expense->vat_amount,
-                $expense->total_amount,
-                $expense->reportableAmount(),
-                (float) ($expense->pivot->reported_amount ?? 0),
-                $expense->isFullyPaid() ? 'Sì' : 'No',
-                $expense->payments->count(),
-            ]], null, 'A'.$line);
-            $line++;
-        }
-
-        // --- Foglio 3: elenco pagamenti ---
-        $payments = $spreadsheet->createSheet();
-        $payments->setTitle('Elenco pagamenti');
-
-        $payments->fromArray([[
-            'Numero fattura', 'Fornitore', 'Data pagamento', 'Importo',
-            'Metodo', 'Riferimento', 'Riferimento bando in causale',
-        ]], null, 'A1');
-
-        $line = 2;
-
-        foreach ($report->expenses as $expense) {
-            foreach ($expense->payments as $payment) {
-                $payments->fromArray([[
-                    $expense->invoice_number ?? '',
-                    $expense->supplier->name ?? '',
-                    $payment->paid_at->format('d/m/Y'),
-                    $payment->amount,
-                    $payment->method ?? '',
-                    $payment->bank_reference ?? '',
-                    $payment->has_grant_reference ? 'Sì' : 'No',
+            foreach ($summary['by_category'] as $row) {
+                $sheet->fromArray([[
+                    $row['code'],
+                    $row['name'],
+                    $row['count'],
+                    $row['reported'],
                 ]], null, 'A'.$line);
                 $line++;
             }
+
+            $sheet->fromArray([['', 'TOTALE', $summary['expense_count'], $summary['total_reported']]], null, 'A'.($line + 1));
+
+            // --- Foglio 2: elenco spese ---
+            $details = $spreadsheet->createSheet();
+            $details->setTitle('Elenco spese');
+
+            $details->fromArray([[
+                'Capitolo', 'Fornitore', 'P.IVA fornitore', 'Numero fattura', 'Data fattura',
+                'Imponibile', 'IVA', 'Totale documento', 'Importo ammissibile',
+                'Importo rendicontato', 'Pagata', 'Pagamenti',
+            ]], null, 'A1');
+
+            $line = 2;
+
+            foreach ($report->expenses as $expense) {
+                $details->fromArray([[
+                    $expense->category->code ?? '',
+                    $expense->supplier->name ?? '',
+                    $expense->supplier->vat_number ?? '',
+                    $expense->invoice_number ?? '',
+                    $expense->invoice_date->format('d/m/Y') ?? '',
+                    $expense->taxable_amount,
+                    $expense->vat_amount,
+                    $expense->total_amount,
+                    $expense->reportableAmount(),
+                    (float) ($expense->pivot->reported_amount ?? 0),
+                    $expense->isFullyPaid() ? 'Sì' : 'No',
+                    $expense->payments->count(),
+                ]], null, 'A'.$line);
+                $line++;
+            }
+
+            // --- Foglio 3: elenco pagamenti ---
+            $payments = $spreadsheet->createSheet();
+            $payments->setTitle('Elenco pagamenti');
+
+            $payments->fromArray([[
+                'Numero fattura', 'Fornitore', 'Data pagamento', 'Importo',
+                'Metodo', 'Riferimento', 'Riferimento bando in causale',
+            ]], null, 'A1');
+
+            $line = 2;
+
+            foreach ($report->expenses as $expense) {
+                foreach ($expense->payments as $payment) {
+                    $payments->fromArray([[
+                        $expense->invoice_number ?? '',
+                        $expense->supplier->name ?? '',
+                        $payment->paid_at->format('d/m/Y'),
+                        $payment->amount,
+                        $payment->method ?? '',
+                        $payment->bank_reference ?? '',
+                        $payment->has_grant_reference ? 'Sì' : 'No',
+                    ]], null, 'A'.$line);
+                    $line++;
+                }
+            }
+
+            $filename = sprintf(
+                'quadro_spese_%s_%s.xlsx',
+                Str::slug((string) ($application->code ?? 'pratica')),
+                $report->reference_date->format('Ymd')
+            );
+
+            // PhpSpreadsheet scrive su percorso reale: serve il path del disco.
+            Storage::disk($disk)->makeDirectory($directory);
+            $absolute = Storage::disk($disk)->path($directory.'/'.$filename);
+
+            $writer = new Xlsx($spreadsheet);
+            $writer->save($absolute);
+
+            return $directory.'/'.$filename;
+        } finally {
+            // Il binder è statico e globale: ripristinato comunque, anche se la
+            // scrittura lancia, per non alterare altri fogli prodotti nella
+            // stessa richiesta o nello stesso worker della coda.
+            Cell::setValueBinder(new DefaultValueBinder);
         }
-
-        $filename = sprintf(
-            'quadro_spese_%s_%s.xlsx',
-            Str::slug((string) ($application->code ?? 'pratica')),
-            $report->reference_date->format('Ymd')
-        );
-
-        // PhpSpreadsheet scrive su percorso reale: serve il path del disco.
-        Storage::disk($disk)->makeDirectory($directory);
-        $absolute = Storage::disk($disk)->path($directory.'/'.$filename);
-
-        $writer = new Xlsx($spreadsheet);
-        $writer->save($absolute);
-
-        // Il binder è statico e globale: ripristinato per non alterare altri
-        // fogli prodotti nella stessa richiesta o nello stesso worker.
-        Cell::setValueBinder(new DefaultValueBinder);
-
-        return $directory.'/'.$filename;
     }
 
     /**

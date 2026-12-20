@@ -107,32 +107,38 @@ class DashboardController extends Controller
 
         return response()->streamDownload(function () use ($rows): void {
             Cell::setValueBinder(new SafeFormulaValueBinder);
-            $spreadsheet = new Spreadsheet;
-            $sheet = $spreadsheet->getActiveSheet();
 
-            $sheet->fromArray([
-                ['ID', 'Progetto', 'Cliente', 'Fase', 'Stato', 'Monte Ore', 'Chi Sta Lavorando', 'Avanzamento %', 'Sync Visura'],
-            ], null, 'A1');
+            try {
+                $spreadsheet = new Spreadsheet;
+                $sheet = $spreadsheet->getActiveSheet();
 
-            $line = 2;
-            foreach ($rows as $row) {
-                $sheet->fromArray([[
-                    $row['id'] ?? '',
-                    $row['name'] ?? '',
-                    $row['client_name'] ?? '',
-                    $row['current_phase'] ?? '',
-                    $row['status'] ?? '',
-                    $row['total_hours'] ?? 0,
-                    implode('; ', $row['workers'] ?? []),
-                    $row['progress_percentage'] ?? 0,
-                    $row['visura_sync_status'] ?? 'idle',
-                ]], null, 'A'.$line);
-                $line++;
+                $sheet->fromArray([
+                    ['ID', 'Progetto', 'Cliente', 'Fase', 'Stato', 'Monte Ore', 'Chi Sta Lavorando', 'Avanzamento %', 'Sync Visura'],
+                ], null, 'A1');
+
+                $line = 2;
+                foreach ($rows as $row) {
+                    $sheet->fromArray([[
+                        $row['id'] ?? '',
+                        $row['name'] ?? '',
+                        $row['client_name'] ?? '',
+                        $row['current_phase'] ?? '',
+                        $row['status'] ?? '',
+                        $row['total_hours'] ?? 0,
+                        implode('; ', $row['workers'] ?? []),
+                        $row['progress_percentage'] ?? 0,
+                        $row['visura_sync_status'] ?? 'idle',
+                    ]], null, 'A'.$line);
+                    $line++;
+                }
+
+                $writer = new Xlsx($spreadsheet);
+                $writer->save('php://output');
+            } finally {
+                // Il binder è statico e globale: ripristinato comunque, anche
+                // se la scrittura lancia, per non lasciarlo attivo nel worker.
+                Cell::setValueBinder(new DefaultValueBinder);
             }
-
-            $writer = new Xlsx($spreadsheet);
-            $writer->save('php://output');
-            Cell::setValueBinder(new DefaultValueBinder);
         }, 'dashboard_progetti.xlsx');
     }
 

@@ -1027,23 +1027,29 @@ class ProjectController extends Controller
 
         if ($attachXlsx) {
             Cell::setValueBinder(new SafeFormulaValueBinder);
-            $spreadsheet = new Spreadsheet;
-            $sheet = $spreadsheet->getActiveSheet();
-            $sheet->fromArray([
-                ['Titolo', 'Responsabile', 'Ruolo', 'Stato', 'Priorita', 'Avanzamento %', 'Scadenza'],
-            ], null, 'A1');
 
-            $line = 2;
-            foreach ($rows as $row) {
-                $sheet->fromArray([$row], null, 'A'.$line);
-                $line++;
+            try {
+                $spreadsheet = new Spreadsheet;
+                $sheet = $spreadsheet->getActiveSheet();
+                $sheet->fromArray([
+                    ['Titolo', 'Responsabile', 'Ruolo', 'Stato', 'Priorita', 'Avanzamento %', 'Scadenza'],
+                ], null, 'A1');
+
+                $line = 2;
+                foreach ($rows as $row) {
+                    $sheet->fromArray([$row], null, 'A'.$line);
+                    $line++;
+                }
+
+                $writer = new Xlsx($spreadsheet);
+                ob_start();
+                $writer->save('php://output');
+                $content = (string) ob_get_clean();
+            } finally {
+                // Binder statico e globale: ripristinato comunque, anche se la
+                // scrittura lancia, per non lasciarlo attivo nel worker.
+                Cell::setValueBinder(new DefaultValueBinder);
             }
-
-            $writer = new Xlsx($spreadsheet);
-            ob_start();
-            $writer->save('php://output');
-            $content = (string) ob_get_clean();
-            Cell::setValueBinder(new DefaultValueBinder);
 
             $attachments['xlsx'] = [
                 'name' => 'report_progetto_'.$project->id.'.xlsx',

@@ -111,30 +111,34 @@ class RegionalSummarySheet
         // Protezione dalle formule: dati fornitore/fattura dagli XML caricati.
         Cell::setValueBinder(new SafeFormulaValueBinder);
 
-        $libro = new Spreadsheet;
+        try {
+            $libro = new Spreadsheet;
 
-        $libro->getProperties()
-            ->setTitle('Riepilogo per l\'ente — '.($pratica->code ?? ('#'.$pratica->id)))
-            ->setDescription(
-                'Entrano solo gli acquisti completi. Quelli non completi stanno nel foglio '
-                .'«Da completare», con il motivo: un riepilogo che contiene righe non '
-                .'rendicontabili è un riepilogo che l\'ente scarta.'
-            );
+            $libro->getProperties()
+                ->setTitle('Riepilogo per l\'ente — '.($pratica->code ?? ('#'.$pratica->id)))
+                ->setDescription(
+                    'Entrano solo gli acquisti completi. Quelli non completi stanno nel foglio '
+                    .'«Da completare», con il motivo: un riepilogo che contiene righe non '
+                    .'rendicontabili è un riepilogo che l\'ente scarta.'
+                );
 
-        $righeScritte = $this->foglioRiepilogo($libro->getActiveSheet(), $completi);
-        $this->foglioDaCompletare($libro->createSheet(), $daCompletare);
+            $righeScritte = $this->foglioRiepilogo($libro->getActiveSheet(), $completi);
+            $this->foglioDaCompletare($libro->createSheet(), $daCompletare);
 
-        $libro->setActiveSheetIndex(0);
+            $libro->setActiveSheetIndex(0);
 
-        $cartella = dirname($destinazione);
+            $cartella = dirname($destinazione);
 
-        if (! is_dir($cartella) && ! mkdir($cartella, 0775, true) && ! is_dir($cartella)) {
-            throw new RuntimeException("Non riesco a creare la cartella {$cartella}.");
+            if (! is_dir($cartella) && ! mkdir($cartella, 0775, true) && ! is_dir($cartella)) {
+                throw new RuntimeException("Non riesco a creare la cartella {$cartella}.");
+            }
+
+            (new Xlsx($libro))->save($destinazione);
+        } finally {
+            // Binder statico e globale: ripristinato comunque, anche in caso di
+            // eccezione, per non lasciarlo attivo nel worker della coda.
+            Cell::setValueBinder(new DefaultValueBinder);
         }
-
-        (new Xlsx($libro))->save($destinazione);
-
-        Cell::setValueBinder(new DefaultValueBinder);
 
         return [
             'path' => $destinazione,

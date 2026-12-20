@@ -18,13 +18,15 @@ use PhpOffice\PhpSpreadsheet\Cell\DefaultValueBinder;
  * Qui una stringa che inizia con un carattere pericoloso (`= + - @`, tab o
  * ritorno a capo) viene scritta come testo letterale, senza apostrofo
  * visibile. I numeri veri passano invariati al binder predefinito, così le
- * colonne di importo restano numeri.
+ * colonne di importo restano numeri — comprese le stringhe numeriche come
+ * «-120.50» (i cast `decimal` di Laravel danno una stringa), che altrimenti
+ * un «-» iniziale farebbe scambiare per testo e lascerebbe fuori dalle somme.
  */
 class SafeFormulaValueBinder extends DefaultValueBinder
 {
     public function bindValue(Cell $cell, mixed $value = null): bool
     {
-        if (is_string($value) && $value !== '' && preg_match('/^[=+\-@\t\r]/', $value) === 1) {
+        if ($this->isDangerous($value)) {
             $cell->setValueExplicit($value, DataType::TYPE_STRING);
 
             return true;
@@ -39,10 +41,28 @@ class SafeFormulaValueBinder extends DefaultValueBinder
      */
     public static function forCsv(mixed $value): mixed
     {
-        if (is_string($value) && $value !== '' && preg_match('/^[=+\-@\t\r]/', $value) === 1) {
+        if (self::isDangerousValue($value)) {
             return "'".$value;
         }
 
         return $value;
+    }
+
+    private function isDangerous(mixed $value): bool
+    {
+        return self::isDangerousValue($value);
+    }
+
+    /**
+     * Una stringa è pericolosa solo se inizia con un carattere da formula e
+     * non è un numero: `is_numeric` esclude importi come «-120.50» o «+3,14»
+     * numerici, che non possono contenere una formula.
+     */
+    private static function isDangerousValue(mixed $value): bool
+    {
+        return is_string($value)
+            && $value !== ''
+            && ! is_numeric($value)
+            && preg_match('/^[=+\-@\t\r]/', $value) === 1;
     }
 }
