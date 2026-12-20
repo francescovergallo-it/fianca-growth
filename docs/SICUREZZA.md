@@ -85,8 +85,8 @@ Dettagli e matrice completa: **`docs/RUOLI_E_PERMESSI.md`**.
 - `PiiRedactor`: codici fiscali, IBAN, email, telefoni, indirizzi, documenti
   e nomi indicati. Partita IVA e ragione sociale restano in chiaro per
   scelta.
-- `clients.ai_processing_consent` con data e autore, richiesto per i
-  documenti interi.
+- `clients.ai_processing_consent` con data e autore, richiesto per
+  ogni uso dell'AI sui dati di un'azienda.
 - Fatture elettroniche lette in locale, senza AI.
 - Retention schedulata di interazioni e file intermedi.
 

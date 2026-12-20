@@ -179,7 +179,7 @@ passaggio obbligato**, e un test che verifica che sia l'unico.
 
 | Operazione | Punto obbligato | Cosa garantisce |
 | --- | --- | --- |
-| Chiamata AI | `AiGateway` | Blocco del ruolo client, consenso per i documenti interi, redazione PII, rate limit, registrazione in `ai_interactions` |
+| Chiamata AI | `AiGateway` | Blocco del ruolo client, autorizzazione dell'azienda, redazione PII, rate limit, registrazione in `ai_interactions` |
 | Creazione utenti | `UserProvisioningService` | Nessun controller istanzia `User` o chiama `Hash::make()` |
 | Documenti del cliente | `ClientDocumentService` | MIME reale (non l'estensione), limite dimensione, hash, versioni, hook antivirus |
 | Ore lavorate | `TimeEntryService` | L'azione appartiene alla commessa |
@@ -273,8 +273,8 @@ numeri di documento prima che il prompt esca dal server; `ai_interactions`
 registra **il prompt già mascherato**, cioè quello che è davvero uscito.
 
 I documenti interi (visure, bilanci, fatture in PDF) non si possono
-mascherare: partono così come sono, quindi richiedono
-`clients.ai_processing_consent`. Il consenso prestato dal cliente nell'Area
+mascherare: partono così come sono. Per questi, e dal 20/12/2026 per ogni
+richiesta che riguarda un'azienda, serve `clients.ai_processing_consent`. Il consenso prestato dal cliente nell'Area
 Cliente registra l'**utente cliente** come autore, distinguendolo da quello
 registrato da un operatore. Vedi `AI_E_DATI_PERSONALI.md`.
 

@@ -8,6 +8,7 @@ use App\Models\ProcessMap;
 use App\Models\Project;
 use App\Services\Ai\AiGateway;
 use App\Services\Ai\AiRequest;
+use App\Services\Ai\Exceptions\AiGatewayException;
 use App\Services\Ai\RedactionProfile;
 use App\Services\Intervention\GenerationResult;
 use Illuminate\Support\Collection;
@@ -243,7 +244,10 @@ PROMPT;
         ));
 
         if ($response === null) {
-            $this->lastErrorMessage = 'Servizio AI non disponibile per la generazione interventi.';
+            $client = $this->currentProject?->client;
+            $this->lastErrorMessage = $client !== null && ! $client->ai_processing_consent
+                ? AiGatewayException::consentMissing($client->company_name)->userMessage()
+                : 'Servizio AI non disponibile per la generazione interventi.';
 
             return [];
         }

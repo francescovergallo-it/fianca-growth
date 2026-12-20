@@ -62,6 +62,10 @@ class AiGatewayTest extends TestCase
         $this->editor = User::factory()->editor()->create();
         $this->editor->assignedClients()->attach($this->client->id);
 
+        // Dal 20/12/2026 senza autorizzazione dell'azienda non parte niente:
+        // qui c'è, e i test che provano il rifiuto la tolgono.
+        $this->client->grantAiConsent($this->editor);
+
         RateLimiter::clear('ai:'.$this->editor->id);
     }
 
@@ -150,6 +154,7 @@ class AiGatewayTest extends TestCase
     public function test_un_documento_senza_consenso_non_parte(): void
     {
         $this->fakeGemini();
+        $this->client->revokeAiConsent($this->editor);
 
         $this->expectException(AiGatewayException::class);
 
@@ -165,6 +170,39 @@ class AiGatewayTest extends TestCase
             // Nessuna chiamata deve essere partita.
             Http::assertNothingSent();
         }
+    }
+
+    public function test_senza_autorizzazione_non_parte_nemmeno_un_testo(): void
+    {
+        $this->fakeGemini();
+        $this->client->revokeAiConsent($this->editor);
+
+        try {
+            app(AiGateway::class)->generate(new AiRequest(
+                purpose: 'pianificazione_contratto',
+                prompt: 'Riassumi il contratto.',
+                project: $this->project->fresh(),
+                actor: $this->editor,
+            ));
+            $this->fail('Atteso il rifiuto per consenso mancante.');
+        } catch (AiGatewayException $exception) {
+            $this->assertSame('consent_missing', $exception->reason());
+        }
+
+        Http::assertNothingSent();
+    }
+
+    public function test_una_richiesta_senza_azienda_non_chiede_autorizzazioni(): void
+    {
+        $this->fakeGemini('scheda');
+
+        $risposta = app(AiGateway::class)->generate(new AiRequest(
+            purpose: 'radar_scheda_bando',
+            prompt: 'Riassumi il bando.',
+            actor: $this->editor,
+        ));
+
+        $this->assertSame('scheda', $risposta->text);
     }
 
     public function test_un_documento_con_consenso_parte(): void

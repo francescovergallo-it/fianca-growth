@@ -81,8 +81,8 @@ class AiGatewayException extends RuntimeException
     {
         return new self(
             "Consenso AI mancante per il cliente '{$companyName}'.",
-            'Per inviare documenti interi all\'intelligenza artificiale serve il consenso '
-            ."dell'azienda ({$companyName}). Registralo nella scheda cliente.",
+            'Per usare l\'intelligenza artificiale serve l\'autorizzazione '
+            ."dell'azienda ({$companyName}). Registrala nella scheda cliente.",
             'consent_missing',
         );
     }

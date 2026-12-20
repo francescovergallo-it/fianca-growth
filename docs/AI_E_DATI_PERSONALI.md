@@ -11,8 +11,11 @@ Nessun service parla direttamente con un provider AI. Tutto passa da
 1. verifica che il provider sia configurato;
 2. **nega l'accesso al ruolo `client`** — i caricamenti del cliente finiscono
    in coda e li verifica un operatore;
-3. se la richiesta allega documenti interi — non mascherabili — **pretende il
-   consenso del cliente**;
+3. se la richiesta riguarda un'azienda, anche con solo testo mascherato, o
+   allega un documento, **pretende l'autorizzazione di quell'azienda** (dal
+   20/12/2026: chi non accetta il trattamento anche fuori dall'UE non usa l'AI).
+   Le domande dello staff all'assistente non sono legate a un'azienda e restano
+   fuori da questo controllo;
 4. applica il **limite di frequenza** per utente;
 5. **maschera i dati personali** nel prompt e nell'istruzione di sistema;
 6. chiama il provider;

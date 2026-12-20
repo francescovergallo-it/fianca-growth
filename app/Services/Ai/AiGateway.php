@@ -21,8 +21,8 @@ use Throwable;
  * 1. verifica che il provider sia configurato;
  * 2. nega l'accesso al ruolo `client` (i suoi caricamenti vanno in coda e
  *    li verifica un operatore);
- * 3. se la richiesta allega documenti interi — non mascherabili — pretende
- *    il consenso del cliente;
+ * 3. se la richiesta riguarda un'azienda, o allega un documento, pretende
+ *    l'autorizzazione di quell'azienda;
  * 4. applica il limite di frequenza per utente;
  * 5. maschera i dati personali nel prompt (PiiRedactor);
  * 6. chiama il provider;
@@ -49,7 +49,7 @@ class AiGateway
         }
 
         $this->assertActorMayUseAi($request);
-        $this->assertConsentWhenSendingDocuments($request);
+        $this->assertClientAuthorisedAi($request);
         $this->assertWithinRateLimit($request);
 
         // Prompt e istruzione di sistema condividono la stessa mappa: lo
@@ -177,17 +177,25 @@ class AiGateway
     }
 
     /**
-     * I documenti interi (visure, bilanci, fatture in PDF) non si possono
-     * mascherare: partono così come sono, quindi servono il consenso del
-     * cliente e la sua tracciabilità.
+     * Senza l'autorizzazione dell'azienda, niente AI sui suoi dati.
+     *
+     * Fino al 20/12/2026 il controllo valeva solo per i documenti interi, che
+     * non si possono mascherare. Ora vale anche per i testi mascherati: il
+     * fornitore elabora anche fuori dall'UE, e chi non lo accetta non usa
+     * l'AI (decisione del committente).
+     *
+     * Le richieste che non riguardano un'azienda — la scheda di un bando, le
+     * domande dello staff all'assistente — non hanno un consenso da
+     * controllare. Un documento invece lo richiede sempre, anche quando non
+     * si sa di chi è.
      */
-    private function assertConsentWhenSendingDocuments(AiRequest $request): void
+    private function assertClientAuthorisedAi(AiRequest $request): void
     {
-        if (! $request->hasDocuments()) {
+        $client = $request->resolveClient();
+
+        if ($client === null && ! $request->hasDocuments()) {
             return;
         }
-
-        $client = $request->resolveClient();
 
         if ($client === null || ! $client->ai_processing_consent) {
             throw AiGatewayException::consentMissing(

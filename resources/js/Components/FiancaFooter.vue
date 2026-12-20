@@ -71,7 +71,7 @@ const bare = (url) => (url || '').replace(/^https?:\/\//, '').replace(/\/$/, '')
                     </a>
 
                     <div class="mt-4 font-mono text-[10.5px] font-medium uppercase text-growth-600" style="letter-spacing: 0.12em">
-                        Responsabile del trattamento dei dati:
+                        Titolare del trattamento dei dati:
                     </div>
                     <div class="mt-1 font-semibold text-fianca-blu">
                         {{ licensee.data_controller || licensee.display_name }}

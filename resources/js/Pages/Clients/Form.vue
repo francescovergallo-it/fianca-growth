@@ -158,11 +158,10 @@ const submit = () => {
                             <span>
                                 <strong>Consenso al trattamento tramite intelligenza artificiale</strong>
                                 <span class="mt-1 block text-gray-600">
-                                    Serve per inviare documenti interi (visura, bilanci, fatture in PDF)
-                                    al servizio AI, perché un documento non si può mascherare. I testi
-                                    delle richieste vengono comunque privati dei dati personali prima
-                                    dell'invio, consenso o meno. Senza questo consenso l'estrazione
-                                    automatica dei dati dalla visura non viene eseguita.
+                                    Senza l'autorizzazione dell'azienda l'intelligenza artificiale non
+                                    lavora sulla sua pratica: né sui documenti (visura, bilanci, fatture
+                                    in PDF) né sui testi. I dati si scrivono a mano. Spunta solo se
+                                    l'azienda ha detto sì.
                                 </span>
                             </span>
                         </label>

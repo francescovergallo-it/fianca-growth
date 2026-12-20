@@ -55,6 +55,7 @@ class HubAiProviderTest extends TestCase
         $this->project = Project::query()->create(['tenant_id' => 'default', 'client_id' => $this->client->id, 'name' => 'Commessa AI']);
         $this->editor = User::factory()->editor()->create();
         $this->editor->assignedClients()->attach($this->client->id);
+        $this->client->grantAiConsent($this->editor);
         RateLimiter::clear('ai:'.$this->editor->id);
 
         Http::fake(function (HttpRequest $r) {
