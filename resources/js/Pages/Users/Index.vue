@@ -153,6 +153,13 @@ const statusClass = (status) => {
                                 </td>
                                 <td class="px-4 py-3 text-sm text-gray-900">
                                     {{ user.name }}
+                                    <span
+                                        v-if="user.emergency_access"
+                                        class="mt-1 block text-xs text-amber-700"
+                                        title="Creato in Growth prima del collegamento a FIANCA: si usa solo se Growth viene scollegato."
+                                    >
+                                        Accesso di emergenza
+                                    </span>
                                     <span v-if="user.must_change_password" class="ml-1 text-xs text-amber-700">
                                         (deve cambiare password)
                                     </span>
@@ -223,7 +230,8 @@ const statusClass = (status) => {
                                 </td>
                                 <td class="px-4 py-3 text-right text-sm">
                                     <Link :href="route('users.edit', user.id)" class="text-indigo-600 hover:underline">Modifica</Link>
-                                    <DangerButton class="ml-3" @click="removeUser(user.id)">Elimina</DangerButton>
+                                    <!-- Con l'hub le persone si tolgono dal cruscotto FIANCA: qui il server rifiuta. -->
+                                    <DangerButton v-if="!$page.props.hubAccesso" class="ml-3" @click="removeUser(user.id)">Elimina</DangerButton>
                                 </td>
                             </tr>
                             <tr v-if="users.data.length === 0">

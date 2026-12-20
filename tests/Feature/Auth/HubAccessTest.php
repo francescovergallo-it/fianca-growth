@@ -332,4 +332,21 @@ class HubAccessTest extends TestCase
         $this->post('/login', ['email' => 'staff@fianca.test', 'password' => 'x'])->assertRedirect();
         $this->assertTrue(User::withoutGlobalScopes()->where('hub_utente_id', 500)->firstOrFail()->isSuperadmin());
     }
+
+    public function test_l_elenco_utenti_segna_solo_l_accesso_di_emergenza(): void
+    {
+        $emergenza = User::factory()->create(['role' => UserRole::Superadmin, 'hub_utente_id' => null]);
+        $collega = User::factory()->create(['role' => UserRole::Admin, 'hub_utente_id' => null]);
+
+        $this->io = ['id' => 500, 'email' => 'staff@fianca.test', 'nome' => 'Staff', 'staff' => true, 'amministratore' => false, 'cliente_id' => null, 'cliente' => null];
+        $this->fingiHub();
+        $this->post('/login', ['email' => 'staff@fianca.test', 'password' => 'x'])->assertRedirect();
+        $staff = User::withoutGlobalScopes()->where('hub_utente_id', 500)->firstOrFail();
+
+        $elenco = collect($this->get('/users')->assertOk()->viewData('page')['props']['users']['data'])
+            ->pluck('emergency_access', 'id')->all();
+        $this->assertTrue($elenco[$emergenza->id]);
+        $this->assertFalse($elenco[$collega->id]);
+        $this->assertFalse($elenco[$staff->id]);
+    }
 }

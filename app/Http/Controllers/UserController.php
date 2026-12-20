@@ -41,6 +41,12 @@ class UserController extends Controller
                 'role' => $user->role?->value,
                 'role_label' => $user->role?->label() ?? 'Non abilitato',
 
+                // Il superadmin creato qui prima dell'hub: con l'hub acceso non
+                // entra, ma e' la via per rientrare se un giorno si scollega.
+                'emergency_access' => (bool) config('fianca.hub.accesso')
+                    && $user->hub_utente_id === null
+                    && $user->isSuperadmin(),
+
                 /*
                  * Che perimetro ha questo utente, deciso dal server.
                  *
