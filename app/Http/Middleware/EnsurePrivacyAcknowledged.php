@@ -40,6 +40,8 @@ class EnsurePrivacyAcknowledged
     public const ALWAYS_ALLOWED = [
         'client-area.privacy.show',
         'client-area.privacy.acknowledge',
+        // Chi segue più aziende deve poter tornare a un'altra.
+        'client-area.company.switch',
         'logout',
         'profile.edit',
         'profile.update',

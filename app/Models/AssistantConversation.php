@@ -21,6 +21,7 @@ use Illuminate\Support\Str;
  * @property int $id
  * @property string $tenant_id
  * @property int $user_id
+ * @property int|null $client_id L'azienda di cui si parla, se a chiedere è un cliente.
  * @property string $title
  * @property Carbon|null $last_message_at
  */
@@ -31,6 +32,7 @@ class AssistantConversation extends Model
     protected $fillable = [
         'tenant_id',
         'user_id',
+        'client_id',
         'title',
         'last_message_at',
     ];

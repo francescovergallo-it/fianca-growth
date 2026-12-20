@@ -34,11 +34,13 @@ class ClientDigestMail extends Mailable
 
     /**
      * @param  Collection<int, ClientNotification>  $notifications
+     * @param  array<int, string>  $companyNames  Per id; vuoto se ne segue una sola.
      */
     public function __construct(
         public readonly User $recipient,
         public readonly string $companyName,
         public readonly Collection $notifications,
+        public readonly array $companyNames = [],
     ) {}
 
     public function envelope(): Envelope
@@ -75,6 +77,7 @@ class ClientDigestMail extends Mailable
             with: [
                 'recipientName' => $this->recipient->name,
                 'companyName' => $this->companyName,
+                'companyNames' => $this->companyNames,
                 'azioni' => $this->notifications
                     ->filter(fn (ClientNotification $n): bool => $n->type->requiresAction())
                     ->values(),

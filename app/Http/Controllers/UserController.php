@@ -16,6 +16,7 @@ use App\Services\Users\UserProvisioningService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -30,6 +31,7 @@ class UserController extends Controller
                 'client:id,company_name',
                 'tenant:id,name',
                 'assignedClients:id,company_name',
+                'companies:id,company_name',
                 'telegramLink:id,user_id,chat_username,confirmed_until',
             ])
             ->latest('id')
@@ -95,6 +97,7 @@ class UserController extends Controller
                     'id' => $user->client->id,
                     'company_name' => $user->client->company_name,
                 ] : null,
+                'companies' => $user->companies->pluck('company_name')->all(),
                 'assigned_clients' => $user->assignedClients
                     ->map(fn (Client $client): array => [
                         'id' => $client->id,
@@ -190,7 +193,7 @@ class UserController extends Controller
                 'name' => $user->name,
                 'email' => $user->email,
                 'role' => $user->role?->value,
-                'client_id' => $user->client_id,
+                'client_ids' => $user->companyIds(),
                 'client_sub_role' => $user->client_sub_role?->value,
                 'assigned_client_ids' => $user->assignedClients()->pluck('clients.id')->all(),
                 'can_use_client_signatures' => (bool) $user->can_use_client_signatures,
@@ -288,7 +291,11 @@ class UserController extends Controller
                 'required',
                 Rule::in(UserRole::assignableValuesFor($request->user()?->role)),
             ],
-            'client_id' => ['nullable', 'integer', 'exists:clients,id'],
+            // `client_ids` le aziende di un utente cliente; `client_id` e' la
+            // forma con una sola azienda.
+            'client_id' => ['nullable', 'integer'],
+            'client_ids' => ['array'],
+            'client_ids.*' => ['integer'],
             'client_sub_role' => ['nullable', Rule::in(array_column(ClientSubRole::cases(), 'value'))],
             'assigned_client_ids' => ['array'],
             'assigned_client_ids.*' => ['integer', 'exists:clients,id'],
@@ -302,12 +309,8 @@ class UserController extends Controller
 
         // Un utente cliente deve essere legato a un'azienda, altrimenti
         // l'Area Cliente non avrebbe niente da mostrare.
-        if ($role === UserRole::Client && blank($validated['client_id'] ?? null)) {
-            $request->validate([
-                'client_id' => ['required'],
-            ], [
-                'client_id.required' => 'Per un utente cliente serve indicare l\'azienda.',
-            ]);
+        if ($role === UserRole::Client) {
+            $validated['client_ids'] = $this->companiesOf($validated);
         }
 
         // Le assegnazioni valgono solo per editor e viewer.
@@ -499,5 +502,37 @@ class UserController extends Controller
                 )
                 : sprintf('%s non ha un canale Telegram collegato.', $user->name)
         );
+    }
+
+    /**
+     * Le aziende di un utente cliente, controllate.
+     *
+     * Si leggono con il filtro di studio attivo: quella di un altro studio qui
+     * non esiste. E devono essere tutte dello stesso studio, anche quando
+     * assegna un superadmin che li vede tutti: l'utente appartiene a uno solo.
+     *
+     * @param  array<string, mixed>  $validated
+     * @return array<int, int>
+     */
+    private function companiesOf(array $validated): array
+    {
+        $ids = ($validated['client_ids'] ?? []) ?: array_filter([$validated['client_id'] ?? null]);
+        $ids = array_values(array_unique(array_map('intval', $ids)));
+
+        if ($ids === []) {
+            throw ValidationException::withMessages([
+                'client_id' => 'Per un utente cliente serve indicare l\'azienda.',
+            ]);
+        }
+
+        $tenants = Client::query()->whereKey($ids)->pluck('tenant_id', 'id');
+
+        if ($tenants->count() !== count($ids) || $tenants->unique()->count() > 1) {
+            throw ValidationException::withMessages([
+                'client_id' => 'Le aziende scelte non esistono o sono di studi diversi.',
+            ]);
+        }
+
+        return $ids;
     }
 }

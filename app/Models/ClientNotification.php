@@ -133,6 +133,21 @@ class ClientNotification extends Model
     }
 
     /**
+     * Le notifiche di un utente su tutte le aziende che segue.
+     *
+     * Per il riepilogo email e per l'apertura da un link: in pagina vale
+     * sempre `forUser`, un'azienda alla volta.
+     *
+     * @param  Builder<ClientNotification>  $query
+     */
+    #[Scope]
+    protected function forAllCompaniesOf(Builder $query, User $user): void
+    {
+        $query->where('user_id', $user->id)
+            ->whereIn('client_id', $user->companyIds());
+    }
+
+    /**
      * @param  Builder<ClientNotification>  $query
      */
     #[Scope]

@@ -91,6 +91,7 @@ class AssistantService
         $conversation ??= AssistantConversation::query()->create([
             'tenant_id' => 'default',
             'user_id' => $user->id,
+            'client_id' => $user->isClientUser() ? $user->client_id : null,
             'title' => AssistantConversation::titleFrom($question),
         ]);
 

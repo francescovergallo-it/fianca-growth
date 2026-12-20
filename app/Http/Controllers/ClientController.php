@@ -173,7 +173,10 @@ class ClientController extends Controller
                 'documents' => $client->clientDocuments()->count(),
                 'document_requests_pending' => $client->documentRequests()->pending()->count(),
                 'mandates' => $client->mandates()->count(),
-                'client_users' => User::query()->where('client_id', $client->id)->where('role', UserRole::Client->value)->count(),
+                'client_users' => User::query()
+                    ->whereHas('companies', fn ($query) => $query->whereKey($client->id))
+                    ->where('role', UserRole::Client->value)
+                    ->count(),
                 'invitations_pending' => UserInvitation::query()
                     ->where('client_id', $client->id)
                     ->whereNull('accepted_at')

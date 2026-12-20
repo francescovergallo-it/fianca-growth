@@ -19,7 +19,7 @@ const form = useForm({
     name: props.user?.name ?? '',
     email: props.user?.email ?? '',
     role: props.user?.role ?? 'editor',
-    client_id: props.user?.client_id ?? '',
+    client_ids: props.user?.client_ids ?? [],
     client_sub_role: props.user?.client_sub_role ?? '',
     assigned_client_ids: props.user?.assigned_client_ids ?? [],
 });
@@ -35,13 +35,13 @@ const needsAssignments = computed(
     () => props.roles.find((item) => item.value === form.role)?.needs_assignments ?? false,
 );
 
-const toggleAssignment = (clientId) => {
-    const index = form.assigned_client_ids.indexOf(clientId);
+const toggle = (list, clientId) => {
+    const index = list.indexOf(clientId);
     if (index === -1) {
-        form.assigned_client_ids.push(clientId);
+        list.push(clientId);
         return;
     }
-    form.assigned_client_ids.splice(index, 1);
+    list.splice(index, 1);
 };
 
 // Il link per la password: l'unico intervento dello studio su una password.
@@ -133,11 +133,29 @@ const toggleSignatures = () =>
                         <InputError class="mt-1" :message="form.errors.role" />
                     </div>
                     <div v-if="form.role === 'client'">
-                        <InputLabel for="client_id" value="Azienda del cliente" />
-                        <select id="client_id" v-model="form.client_id" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm">
-                            <option value="">Seleziona azienda</option>
-                            <option v-for="client in clients" :key="client.id" :value="client.id">{{ client.company_name }}</option>
-                        </select>
+                        <InputLabel value="Aziende del cliente" />
+                        <p class="mt-1 text-xs text-gray-500">
+                            Di solito una. Con più aziende, la persona sceglie in alto
+                            quale aprire: pratiche e documenti restano separati.
+                        </p>
+                        <div v-if="clients.length === 0" class="mt-2 text-sm text-gray-500">
+                            Nessun cliente presente in anagrafica.
+                        </div>
+                        <div v-else class="mt-2 max-h-64 space-y-1 overflow-y-auto rounded border border-gray-200 p-3">
+                            <label
+                                v-for="client in clients"
+                                :key="client.id"
+                                class="flex items-center gap-2 text-sm text-gray-700"
+                            >
+                                <input
+                                    type="checkbox"
+                                    class="rounded border-gray-300"
+                                    :checked="form.client_ids.includes(client.id)"
+                                    @change="toggle(form.client_ids, client.id)"
+                                />
+                                {{ client.company_name }}
+                            </label>
+                        </div>
                         <InputError class="mt-1" :message="form.errors.client_id" />
                     </div>
 
@@ -172,7 +190,7 @@ const toggleSignatures = () =>
                                     type="checkbox"
                                     class="rounded border-gray-300"
                                     :checked="form.assigned_client_ids.includes(client.id)"
-                                    @change="toggleAssignment(client.id)"
+                                    @change="toggle(form.assigned_client_ids, client.id)"
                                 />
                                 {{ client.company_name }}
                             </label>

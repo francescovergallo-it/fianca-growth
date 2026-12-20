@@ -291,6 +291,23 @@ class ClientNotifier
     }
 
     /**
+     * Quante non lette ha l'utente in ciascuna delle sue aziende.
+     *
+     * @return array<int, int> per id azienda; chi non compare ne ha zero
+     */
+    public function unreadCountsByCompany(User $user): array
+    {
+        return ClientNotification::query()
+            ->forAllCompaniesOf($user)
+            ->unread()
+            ->selectRaw('client_id, count(*) as totale')
+            ->groupBy('client_id')
+            ->pluck('totale', 'client_id')
+            ->map(fn ($totale): int => (int) $totale)
+            ->all();
+    }
+
+    /**
      * Gli utenti cliente abilitati di un'azienda.
      *
      * Solo chi ha un ruolo: un utente creato e non ancora abilitato non entra
@@ -301,7 +318,7 @@ class ClientNotifier
     private function recipients(Client $client): Collection
     {
         return User::query()
-            ->where('client_id', $client->id)
+            ->whereHas('companies', fn ($query) => $query->whereKey($client->id))
             ->where('role', UserRole::Client->value)
             ->get();
     }

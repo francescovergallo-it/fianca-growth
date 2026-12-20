@@ -12,7 +12,7 @@
  * nemmeno vederle nominate.
  */
 import { computed, ref } from 'vue';
-import { Link, usePage } from '@inertiajs/vue3';
+import { Link, router, usePage } from '@inertiajs/vue3';
 import ApplicationLogo from '@/Components/ApplicationLogo.vue';
 import FiancaFooter from '@/Components/FiancaFooter.vue';
 
@@ -29,6 +29,19 @@ const product = computed(() => page.props.product ?? {});
 const flash = computed(() => page.props.flash ?? {});
 const user = computed(() => page.props.auth?.user ?? null);
 const unread = computed(() => page.props.unreadNotifications ?? 0);
+
+// Chi segue piu' aziende ne vede una alla volta, e sceglie qui quale.
+const companies = computed(() => page.props.companies ?? []);
+const otherUnread = computed(() =>
+    companies.value.some((item) => item.id !== user.value?.client_id && item.unread > 0),
+);
+const switchCompany = (event) =>
+    router.post(
+        route('client-area.company.switch'),
+        { client_id: Number(event.target.value) },
+        // Rifiutato: la tendina torna a dire l'azienda vera.
+        { onError: () => (event.target.value = user.value.client_id) },
+    );
 
 const dismissed = ref({ success: false, error: false });
 
@@ -88,7 +101,23 @@ const isCurrent = (pattern) => route().current(pattern);
                 </Link>
 
                 <div class="min-w-0 flex-1 text-right">
-                    <p v-if="companyName" class="truncate text-sm font-semibold text-gray-900">
+                    <template v-if="companies.length">
+                        <label for="azienda" class="sr-only">Azienda su cui state lavorando</label>
+                        <select
+                            id="azienda"
+                            :value="user?.client_id"
+                            class="max-w-full truncate rounded-md border-gray-300 py-2 pl-3 pr-9 text-sm font-semibold text-gray-900 focus:border-indigo-600 focus:ring-indigo-600"
+                            @change="switchCompany"
+                        >
+                            <option v-for="item in companies" :key="item.id" :value="item.id">
+                                {{ item.name }}{{ item.id !== user?.client_id && item.unread ? ` (${item.unread} da leggere)` : '' }}
+                            </option>
+                        </select>
+                        <p v-if="otherUnread" class="text-xs font-medium text-amber-700">
+                            Novità in un'altra azienda
+                        </p>
+                    </template>
+                    <p v-else-if="companyName" class="truncate text-sm font-semibold text-gray-900">
                         {{ companyName }}
                     </p>
                     <p class="truncate text-xs text-gray-500">{{ user?.name }}</p>

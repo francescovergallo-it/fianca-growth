@@ -24,7 +24,7 @@ use Illuminate\Support\Carbon;
  * @property string $name
  * @property string $email
  * @property Carbon|null $email_verified_at
- * @property string|null $password  Null con l'identità dall'hub FIANCA.
+ * @property string|null $password Null con l'identità dall'hub FIANCA.
  * @property int|null $hub_utente_id
  * @property Carbon|null $sessioni_valide_da
  * @property UserRole|null $role
@@ -137,6 +137,44 @@ class User extends Authenticatable
     public function client(): BelongsTo
     {
         return $this->belongsTo(Client::class);
+    }
+
+    /**
+     * Le aziende che un utente cliente può aprire.
+     *
+     * `client_id` è quella attiva adesso, ed è sempre una di queste.
+     *
+     * @return BelongsToMany<Client, $this>
+     */
+    public function companies(): BelongsToMany
+    {
+        return $this->belongsToMany(Client::class, 'client_user_companies')
+            ->withTimestamps()
+            ->orderBy('company_name');
+    }
+
+    /** @return array<int, int> */
+    public function companyIds(): array
+    {
+        return $this->companies()->pluck('clients.id')->map(fn ($id): int => (int) $id)->all();
+    }
+
+    public function switchToCompany(int $clientId): void
+    {
+        $this->forceFill(['client_id' => $clientId])->save();
+        $this->unsetRelation('client');
+    }
+
+    protected static function booted(): void
+    {
+        // L'azienda attiva sta sempre nell'elenco, da qualunque strada arrivi
+        // (modulo utenti, invito accettato).
+        static::saved(function (User $user): void {
+            if ($user->isClientUser() && $user->client_id !== null
+                && ($user->wasRecentlyCreated || $user->wasChanged(['client_id', 'role']))) {
+                $user->companies()->syncWithoutDetaching([$user->client_id]);
+            }
+        });
     }
 
     /**

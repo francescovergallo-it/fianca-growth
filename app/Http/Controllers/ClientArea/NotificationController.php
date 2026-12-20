@@ -55,9 +55,15 @@ class NotificationController extends Controller
 
         // Filtro nella query: la notifica di un altro non esiste.
         $model = ClientNotification::query()
-            ->forUser($user)
+            ->forAllCompaniesOf($user)
             ->whereKey($notification)
             ->firstOrFail();
+
+        // È dell'altra azienda che segue: ci si sposta, o la pratica a cui
+        // porta risulterebbe inesistente.
+        if ((int) $model->client_id !== (int) $user->client_id) {
+            $user->switchToCompany((int) $model->client_id);
+        }
 
         $this->notifier->markRead($user, $model->id);
 

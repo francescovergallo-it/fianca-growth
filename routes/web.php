@@ -6,6 +6,7 @@ use App\Http\Controllers\AuditLogController;
 use App\Http\Controllers\BankStatementController;
 use App\Http\Controllers\ClientArea\ApplicationController as ClientAreaApplicationController;
 use App\Http\Controllers\ClientArea\AssistantController as ClientAreaAssistantController;
+use App\Http\Controllers\ClientArea\CompanyController as ClientAreaCompanyController;
 use App\Http\Controllers\ClientArea\DashboardController as ClientAreaDashboardController;
 use App\Http\Controllers\ClientArea\DocumentController as ClientAreaDocumentController;
 use App\Http\Controllers\ClientArea\ExpenseController as ClientAreaExpenseController;
@@ -37,7 +38,6 @@ use App\Http\Controllers\GoogleWorkspaceController;
 use App\Http\Controllers\GrantApplicationController;
 use App\Http\Controllers\GrantDashboardController;
 use App\Http\Controllers\GrantProgramController;
-use App\Http\Controllers\RadarController;
 use App\Http\Controllers\GrantReportController;
 use App\Http\Controllers\IntegrationsController;
 use App\Http\Controllers\InterventionController;
@@ -50,6 +50,7 @@ use App\Http\Controllers\OpportunityController;
 use App\Http\Controllers\ProcessController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\ProjectController;
+use App\Http\Controllers\RadarController;
 use App\Http\Controllers\ReportingDossierController;
 use App\Http\Controllers\SalesPerformanceController;
 use App\Http\Controllers\SettingsController;
@@ -191,11 +192,15 @@ Route::middleware('auth')->group(function () {
     | Ogni risposta passa da una API Resource con ALLOWLIST dei campi: una
     | colonna aggiunta domani non esce finche' qualcuno non la nomina.
     */
-    Route::middleware(['role:client', 'privacy.ack'])
+    Route::middleware(['role:client', 'company.active', 'privacy.ack'])
         ->prefix('area-cliente')
         ->name('client-area.')
         ->group(function () {
             Route::get('/', [ClientAreaDashboardController::class, 'index'])->name('index');
+
+            // Per chi segue più aziende: se ne vede una alla volta.
+            Route::post('/azienda', [ClientAreaCompanyController::class, 'switch'])
+                ->name('company.switch');
 
             Route::get('/pratiche/{application}', [ClientAreaApplicationController::class, 'show'])
                 ->whereNumber('application')

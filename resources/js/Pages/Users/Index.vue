@@ -169,7 +169,7 @@ const statusClass = (status) => {
                                     <span :class="user.role ? 'text-gray-700' : 'text-amber-700'">{{ user.role_label }}</span>
                                 </td>
                                 <td class="px-4 py-3 text-sm text-gray-700">
-                                    <span v-if="user.client">{{ user.client.company_name }}</span>
+                                    <span v-if="user.companies.length">{{ user.companies.join(', ') }}</span>
                                     <span v-else-if="user.assigned_clients.length">
                                         {{ user.assigned_clients.map((item) => item.company_name).join(', ') }}
                                     </span>

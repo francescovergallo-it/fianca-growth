@@ -15,7 +15,7 @@
 ## Serve qualcosa da voi
 
 @foreach($azioni as $notification)
-- **{{ $notification->title }}**
+- **{{ $notification->title }}**@isset($companyNames[$notification->client_id]) ({{ $companyNames[$notification->client_id] }})@endisset
 {{ $notification->body }}
 @endforeach
 
@@ -24,7 +24,7 @@
 ## Aggiornamenti
 
 @foreach($aggiornamenti as $notification)
-- **{{ $notification->title }}**
+- **{{ $notification->title }}**@isset($companyNames[$notification->client_id]) ({{ $companyNames[$notification->client_id] }})@endisset
 {{ $notification->body }}
 @endforeach
 

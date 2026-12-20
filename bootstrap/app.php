@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Middleware\EnsureActiveCompany;
 use App\Http\Middleware\EnsureHubSession;
 use App\Http\Middleware\EnsurePrivacyAcknowledged;
 use App\Http\Middleware\EnsureProjectAccess;
@@ -90,6 +91,9 @@ return Application::configure(basePath: dirname(__DIR__))
              * più diretto per chiudere fuori qualcuno senza accorgersene.
              */
             'privacy.ack' => EnsurePrivacyAcknowledged::class,
+
+            // L'azienda attiva, per chi ne segue più d'una.
+            'company.active' => EnsureActiveCompany::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

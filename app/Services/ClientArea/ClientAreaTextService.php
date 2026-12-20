@@ -219,6 +219,7 @@ class ClientAreaTextService
         $decided = ClientAreaTextAcceptance::query()
             ->where('client_area_text_id', $current->id)
             ->where('user_id', $user->id)
+            ->where('client_id', $user->client_id)
             ->exists();
 
         return $decided ? null : $current;
@@ -227,7 +228,7 @@ class ClientAreaTextService
     /**
      * Registra la decisione di una persona su un testo.
      *
-     * Idempotente sulla coppia (testo, utente): cambiare idea aggiorna la
+     * Idempotente su testo, utente e azienda: cambiare idea aggiorna la
      * riga. Una cronologia di ogni ripensamento sarebbe un registro del
      * comportamento di una persona fisica, e non ci serve.
      */
@@ -250,10 +251,10 @@ class ClientAreaTextService
             [
                 'client_area_text_id' => $text->id,
                 'user_id' => $user->id,
+                'client_id' => $user->client_id,
             ],
             [
                 'tenant_id' => $text->tenant_id,
-                'client_id' => $user->client_id,
                 'decision' => $accepted
                     ? ClientAreaTextAcceptance::ACCEPTED
                     : ClientAreaTextAcceptance::DECLINED,
@@ -286,6 +287,7 @@ class ClientAreaTextService
         return ClientAreaTextAcceptance::query()
             ->where('client_area_text_id', $text->id)
             ->where('user_id', $user->id)
+            ->where('client_id', $user->client_id)
             ->first();
     }
 

@@ -54,7 +54,8 @@ class UserProvisioningService
                 ? $data['role']
                 : UserRole::from((string) $data['role']);
 
-            $clientId = $role === UserRole::Client ? ($data['client_id'] ?? null) : null;
+            $companyIds = $this->companyIds($data, $role);
+            $clientId = $companyIds[0] ?? null;
 
             $user = User::create([
                 'name' => $data['name'],
@@ -70,6 +71,7 @@ class UserProvisioningService
                 'must_change_password' => false,
             ]);
 
+            $user->companies()->sync($companyIds);
             $this->syncAssignedClients($user, $clientIds, $actor);
 
             return $user;
@@ -139,13 +141,20 @@ class UserProvisioningService
     public function updateUser(User $user, array $data, User $actor, ?array $clientIds = null): User
     {
         $previousRole = $user->role;
+        $previousCompanies = $user->companyIds();
 
         $user = DB::transaction(function () use ($user, $data, $actor, $clientIds): User {
             $role = $data['role'] instanceof UserRole
                 ? $data['role']
                 : UserRole::from((string) $data['role']);
 
-            $clientId = $role === UserRole::Client ? ($data['client_id'] ?? null) : null;
+            $companyIds = $this->companyIds($data, $role);
+
+            // Chi sta lavorando su un'azienda che gli resta non se la vede
+            // cambiare sotto le mani.
+            $clientId = in_array((int) $user->client_id, $companyIds, true)
+                ? (int) $user->client_id
+                : ($companyIds[0] ?? null);
 
             $attributes = [
                 'name' => $data['name'],
@@ -157,6 +166,7 @@ class UserProvisioningService
             ];
 
             $user->update($attributes);
+            $user->companies()->sync($companyIds);
 
             // Solo editor e viewer hanno assegnazioni: cambiando ruolo le
             // vecchie vanno rimosse, altrimenti restano appese inutilmente.
@@ -189,6 +199,17 @@ class UserProvisioningService
             );
         }
 
+        // Dare a qualcuno i dati di un'altra azienda lascia traccia.
+        $companies = $user->companyIds();
+        if (array_diff($companies, $previousCompanies) || array_diff($previousCompanies, $companies)) {
+            $this->audit->log(
+                action: AuditAction::UserClientsAssigned,
+                subject: $user,
+                meta: ['client_ids' => $companies],
+                actor: $actor,
+            );
+        }
+
         if ($clientIds !== null && $user->role?->isScopedToAssignments()) {
             $this->audit->log(
                 action: AuditAction::UserClientsAssigned,
@@ -199,6 +220,23 @@ class UserProvisioningService
         }
 
         return $user;
+    }
+
+    /**
+     * Le aziende di un utente cliente; nessuna per lo staff.
+     *
+     * @param  array<string, mixed>  $data
+     * @return array<int, int>
+     */
+    private function companyIds(array $data, UserRole $role): array
+    {
+        if ($role !== UserRole::Client) {
+            return [];
+        }
+
+        $ids = ($data['client_ids'] ?? []) ?: array_filter([$data['client_id'] ?? null]);
+
+        return array_values(array_unique(array_map('intval', $ids)));
     }
 
     /**

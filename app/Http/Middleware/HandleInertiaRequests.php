@@ -2,6 +2,8 @@
 
 namespace App\Http\Middleware;
 
+use App\Models\Client;
+use App\Models\User;
 use App\Services\Hub\HubClient;
 use App\Services\Notifications\ClientNotifier;
 use Illuminate\Http\Request;
@@ -115,6 +117,9 @@ class HandleInertiaRequests extends Middleware
             'unreadNotifications' => fn (): int => $user === null
                 ? 0
                 : app(ClientNotifier::class)->unreadCountFor($user),
+            // Le aziende fra cui scegliere. Vuoto per chi ne segue una sola:
+            // il selettore non compare.
+            'companies' => fn (): array => $this->companies($user),
             /*
              * L'assistente dell'Area Cliente è attivo?
              *
@@ -165,5 +170,32 @@ class HandleInertiaRequests extends Middleware
                 'personal_website_url' => (string) config('owner_company.personal_website_url', ''),
             ],
         ];
+    }
+
+    /**
+     * @return array<int, array{id: int, name: string, unread: int}>
+     */
+    private function companies(?User $user): array
+    {
+        if ($user === null || ! $user->isClientUser()) {
+            return [];
+        }
+
+        $companies = $user->companies()->get(['clients.id', 'company_name']);
+
+        if ($companies->count() < 2) {
+            return [];
+        }
+
+        $unread = app(ClientNotifier::class)->unreadCountsByCompany($user);
+
+        return $companies
+            ->map(fn (Client $client): array => [
+                'id' => $client->id,
+                'name' => $client->company_name,
+                'unread' => $unread[$client->id] ?? 0,
+            ])
+            ->values()
+            ->all();
     }
 }

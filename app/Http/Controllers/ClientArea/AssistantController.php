@@ -53,6 +53,7 @@ class AssistantController extends Controller
 
             'conversations' => AssistantConversation::query()
                 ->where('user_id', $user->id)
+                ->where('client_id', $user->client_id)
                 ->orderByDesc('last_message_at')
                 ->limit(20)
                 ->get(['id', 'title', 'last_message_at'])
@@ -123,6 +124,7 @@ class AssistantController extends Controller
     {
         return AssistantConversation::query()
             ->where('user_id', $request->user()->id)
+            ->where('client_id', $request->user()->client_id)
             ->whereKey($id)
             ->first();
     }
