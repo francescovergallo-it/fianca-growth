@@ -12,6 +12,7 @@ use App\Services\Ai\AiResponse;
 use App\Services\Ai\Exceptions\AiGatewayException;
 use App\Services\Ai\Providers\HubAiProvider;
 use App\Services\Hub\HubAiDelegation;
+use App\Services\Hub\HubClient;
 use Illuminate\Contracts\Queue\ShouldBeEncrypted;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request as HttpRequest;
@@ -237,5 +238,15 @@ class HubAiProviderTest extends TestCase
         @unlink($file);
 
         return $binario;
+    }
+
+    public function test_ogni_chiamata_dice_per_quale_cliente_lavora_l_installazione(): void
+    {
+        config(['fianca.hub.cliente_id' => 3]);
+
+        app(HubClient::class)->aiStato('gettone');
+
+        Http::assertSent(fn (HttpRequest $r) => str_ends_with($r->url(), '/api/ai/stato')
+            && $r->header('X-Fianca-Cliente') === ['3']);
     }
 }

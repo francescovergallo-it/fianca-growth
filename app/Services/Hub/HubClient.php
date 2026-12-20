@@ -209,6 +209,15 @@ class HubClient
                 'X-Modulo-Api-Key' => (string) config('fianca.hub.modulo_chiave'),
             ]);
 
+        // Per chi lavora questa installazione: lo staff dell'hub che entra
+        // qui usa l'AI e il credito di questo cliente, non del suo (dal
+        // 20/12/2026). L'hub lo accetta solo dallo staff e solo verso un
+        // cliente con licenza del modulo.
+        $cliente = config('fianca.hub.cliente_id');
+        if ($cliente !== null) {
+            $request = $request->withHeaders(['X-Fianca-Cliente' => (string) $cliente]);
+        }
+
         return $token === null ? $request : $request->withToken($token);
     }
 }
