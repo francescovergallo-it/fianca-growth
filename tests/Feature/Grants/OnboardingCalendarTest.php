@@ -57,6 +57,11 @@ class OnboardingCalendarTest extends TestCase
         parent::setUp();
         $this->withoutVite();
 
+        // «Adesso» congelato a un istante prima delle date d'appuntamento usate
+        // qui: così il rifiuto di una data passata in proposeAppointment non
+        // dipende dall'orologio reale e i test non scadono col passare del tempo.
+        Carbon::setTestNow('2026-11-01 09:00:00');
+
         $this->credenziali = storage_path('framework/testing/calendar-finto.json');
 
         if (! is_dir(dirname($this->credenziali))) {
@@ -97,6 +102,8 @@ class OnboardingCalendarTest extends TestCase
 
     protected function tearDown(): void
     {
+        Carbon::setTestNow();
+
         if (file_exists($this->credenziali)) {
             unlink($this->credenziali);
         }
