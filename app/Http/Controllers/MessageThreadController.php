@@ -11,6 +11,7 @@ use App\Models\User;
 use App\Services\Messaging\MessageThreadService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -117,6 +118,11 @@ class MessageThreadController extends Controller
         ], [], ['body' => 'messaggio']);
 
         $client = Client::query()->findOrFail($validated['client_id']);
+
+        // L'operatore apre conversazioni solo sui clienti che gli sono
+        // assegnati: `exists` da solo lascerebbe scrivere, a nome dello
+        // studio, nell'area di un cliente non assegnato.
+        Gate::authorize('update', $client);
 
         // La pratica, se indicata, deve essere di quell'azienda: filtro nella
         // query, non controllo successivo.

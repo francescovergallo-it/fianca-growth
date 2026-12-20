@@ -5,10 +5,13 @@ namespace App\Http\Controllers;
 use App\Models\Project;
 use App\Services\Audit\AuditLogger;
 use App\Services\Onboarding\FirstStepsService;
+use App\Support\SafeFormulaValueBinder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Inertia\Inertia;
 use Inertia\Response;
+use PhpOffice\PhpSpreadsheet\Cell\Cell;
+use PhpOffice\PhpSpreadsheet\Cell\DefaultValueBinder;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -74,14 +77,16 @@ class DashboardController extends Controller
             fputcsv($output, ['ID', 'Progetto', 'Cliente', 'Fase', 'Stato', 'Monte Ore', 'Chi Sta Lavorando', 'Avanzamento %', 'Sync Visura']);
 
             foreach ($rows as $row) {
+                // forCsv: un nome progetto/cliente che inizia con «=» non deve
+                // essere letto come formula dal foglio di calcolo.
                 fputcsv($output, [
                     $row['id'] ?? '',
-                    $row['name'] ?? '',
-                    $row['client_name'] ?? '',
-                    $row['current_phase'] ?? '',
+                    SafeFormulaValueBinder::forCsv($row['name'] ?? ''),
+                    SafeFormulaValueBinder::forCsv($row['client_name'] ?? ''),
+                    SafeFormulaValueBinder::forCsv($row['current_phase'] ?? ''),
                     $row['status'] ?? '',
                     $row['total_hours'] ?? 0,
-                    implode('; ', $row['workers'] ?? []),
+                    SafeFormulaValueBinder::forCsv(implode('; ', $row['workers'] ?? [])),
                     $row['progress_percentage'] ?? 0,
                     $row['visura_sync_status'] ?? 'idle',
                 ]);
@@ -101,6 +106,7 @@ class DashboardController extends Controller
         $audit->logExport('dashboard', 'xlsx', ['rows' => $rows->count()], $request->user());
 
         return response()->streamDownload(function () use ($rows): void {
+            Cell::setValueBinder(new SafeFormulaValueBinder);
             $spreadsheet = new Spreadsheet;
             $sheet = $spreadsheet->getActiveSheet();
 
@@ -126,6 +132,7 @@ class DashboardController extends Controller
 
             $writer = new Xlsx($spreadsheet);
             $writer->save('php://output');
+            Cell::setValueBinder(new DefaultValueBinder);
         }, 'dashboard_progetti.xlsx');
     }
 

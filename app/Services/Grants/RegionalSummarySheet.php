@@ -8,8 +8,11 @@ use App\Models\Expense;
 use App\Models\ExpensePayment;
 use App\Models\GrantApplication;
 use App\Models\Procurement;
+use App\Support\SafeFormulaValueBinder;
 use Illuminate\Support\Collection;
+use PhpOffice\PhpSpreadsheet\Cell\Cell;
 use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
+use PhpOffice\PhpSpreadsheet\Cell\DefaultValueBinder;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Style\Alignment;
 use PhpOffice\PhpSpreadsheet\Style\Fill;
@@ -105,6 +108,9 @@ class RegionalSummarySheet
             fn (Procurement $a): bool => $a->status->isReportable()
         );
 
+        // Protezione dalle formule: dati fornitore/fattura dagli XML caricati.
+        Cell::setValueBinder(new SafeFormulaValueBinder);
+
         $libro = new Spreadsheet;
 
         $libro->getProperties()
@@ -127,6 +133,8 @@ class RegionalSummarySheet
         }
 
         (new Xlsx($libro))->save($destinazione);
+
+        Cell::setValueBinder(new DefaultValueBinder);
 
         return [
             'path' => $destinazione,

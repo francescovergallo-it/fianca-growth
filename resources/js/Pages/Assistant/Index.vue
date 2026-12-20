@@ -105,7 +105,11 @@ const render = (text) => {
     const escaped = String(text)
         .replace(/&/g, '&amp;')
         .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;');
+        .replace(/>/g, '&gt;')
+        // Anche le virgolette: senza, un link markdown con " nell'URL
+        // uscirebbe dall'attributo href e inietterebbe un gestore di evento.
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
 
     return escaped
         .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')

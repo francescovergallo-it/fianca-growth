@@ -10,11 +10,14 @@ use App\Models\GrantReport;
 use App\Models\GrantReportTemplate;
 use App\Models\User;
 use App\Services\Audit\AuditLogger;
+use App\Support\SafeFormulaValueBinder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use PhpOffice\PhpSpreadsheet\Cell\Cell;
+use PhpOffice\PhpSpreadsheet\Cell\DefaultValueBinder;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 use RuntimeException;
@@ -370,6 +373,11 @@ class GrantReportService
         $summary = $this->summary($report);
         $application = $report->application;
 
+        // Nomi fornitore e numeri fattura vengono dagli XML caricati: un
+        // valore che inizia con «=» diventerebbe una formula nel foglio
+        // mandato all'ente. Il binder li scrive come testo.
+        Cell::setValueBinder(new SafeFormulaValueBinder);
+
         $spreadsheet = new Spreadsheet;
 
         // --- Foglio 1: quadro per capitolo ---
@@ -468,6 +476,10 @@ class GrantReportService
 
         $writer = new Xlsx($spreadsheet);
         $writer->save($absolute);
+
+        // Il binder è statico e globale: ripristinato per non alterare altri
+        // fogli prodotti nella stessa richiesta o nello stesso worker.
+        Cell::setValueBinder(new DefaultValueBinder);
 
         return $directory.'/'.$filename;
     }

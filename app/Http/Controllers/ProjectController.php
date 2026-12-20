@@ -16,16 +16,20 @@ use App\Models\Project;
 use App\Models\ProjectContractUpload;
 use App\Models\ProjectEmailLog;
 use App\Models\ProjectGrantChecklist;
+use App\Models\User;
 use App\Services\Drive\GoogleDriveBrowser;
 use App\Services\Drive\GoogleDriveUploader;
 use App\Services\Gemini\GeminiContractPlannerService;
 use App\Services\Monitoring\PlanVarianceService;
+use App\Support\SafeFormulaValueBinder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Storage;
 use Inertia\Inertia;
 use Inertia\Response;
+use PhpOffice\PhpSpreadsheet\Cell\Cell;
+use PhpOffice\PhpSpreadsheet\Cell\DefaultValueBinder;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 
@@ -86,7 +90,7 @@ class ProjectController extends Controller
     public function store(StoreProjectRequest $request)
     {
         $payload = $request->validated();
-        $payload['grant_reference_id'] = $this->resolveGrantReferenceId($payload);
+        $payload['grant_reference_id'] = $this->resolveGrantReferenceId($payload, $request->user());
 
         $project = Project::create([
             ...$this->extractProjectPayload($payload),
@@ -738,7 +742,7 @@ class ProjectController extends Controller
     public function update(UpdateProjectRequest $request, Project $project)
     {
         $payload = $request->validated();
-        $payload['grant_reference_id'] = $this->resolveGrantReferenceId($payload);
+        $payload['grant_reference_id'] = $this->resolveGrantReferenceId($payload, $request->user());
 
         $project->update([
             ...$this->extractProjectPayload($payload),
@@ -889,16 +893,21 @@ class ProjectController extends Controller
         return $openActions;
     }
 
-    private function resolveGrantReferenceId(array $payload): ?int
+    private function resolveGrantReferenceId(array $payload, User $actor): ?int
     {
         $existingGrantReferenceId = isset($payload['grant_reference_id']) ? (int) $payload['grant_reference_id'] : null;
         $newName = trim((string) ($payload['new_grant_reference_name'] ?? ''));
 
+        // Il catalogo bandi lo scrive solo chi amministra (GrantProgramPolicy):
+        // il bando non ha studio, una modifica da qui varrebbe per tutti. Chi
+        // non è autorizzato collega il bando scelto senza toccarne i dati.
+        $puoScrivereCatalogo = $actor->can('create', GrantProgram::class);
+
         if ($newName === '') {
             // Se e' selezionato un bando esistente e sono stati compilati campi dettagli, aggiorna il bando.
-            if ($existingGrantReferenceId !== null && $existingGrantReferenceId > 0) {
+            if ($puoScrivereCatalogo && $existingGrantReferenceId !== null && $existingGrantReferenceId > 0) {
                 $grant = GrantProgram::query()->find($existingGrantReferenceId);
-                if ($grant) {
+                if ($grant && $actor->can('update', $grant)) {
                     $updates = array_filter([
                         'funding_entity' => $payload['new_grant_funding_entity'] ?? null,
                         'description' => $payload['new_grant_description'] ?? null,
@@ -913,6 +922,12 @@ class ProjectController extends Controller
                 }
             }
 
+            return $existingGrantReferenceId;
+        }
+
+        // Creare un bando nuovo è atto da amministratore: chi non lo è resta
+        // con il bando già selezionato (o nessuno).
+        if (! $puoScrivereCatalogo) {
             return $existingGrantReferenceId;
         }
 
@@ -999,7 +1014,8 @@ class ProjectController extends Controller
             $stream = fopen('php://temp', 'w+');
             fputcsv($stream, ['Titolo', 'Responsabile', 'Ruolo', 'Stato', 'Priorita', 'Avanzamento %', 'Scadenza']);
             foreach ($rows as $row) {
-                fputcsv($stream, $row);
+                // Titolo e responsabile sono testo inserito: niente formule nel CSV.
+                fputcsv($stream, array_map([SafeFormulaValueBinder::class, 'forCsv'], $row));
             }
             rewind($stream);
             $attachments['csv'] = [
@@ -1010,6 +1026,7 @@ class ProjectController extends Controller
         }
 
         if ($attachXlsx) {
+            Cell::setValueBinder(new SafeFormulaValueBinder);
             $spreadsheet = new Spreadsheet;
             $sheet = $spreadsheet->getActiveSheet();
             $sheet->fromArray([
@@ -1026,6 +1043,7 @@ class ProjectController extends Controller
             ob_start();
             $writer->save('php://output');
             $content = (string) ob_get_clean();
+            Cell::setValueBinder(new DefaultValueBinder);
 
             $attachments['xlsx'] = [
                 'name' => 'report_progetto_'.$project->id.'.xlsx',

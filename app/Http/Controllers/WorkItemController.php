@@ -180,6 +180,11 @@ class WorkItemController extends Controller
     {
         Gate::authorize('update', $grantApplication);
 
+        // La verifica è del supervisore (chi vede l'intero portafoglio):
+        // l'interfaccia mostra il bottone solo a lui, ma la rotta va chiusa
+        // lo stesso, altrimenti un operatore verifica il lavoro di un collega.
+        abort_unless((bool) $request->user()?->role?->seesFullPortfolio(), 403);
+
         $validated = $request->validate([
             'note' => ['nullable', 'string', 'max:1000'],
         ]);

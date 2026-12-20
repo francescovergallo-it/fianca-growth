@@ -23,6 +23,7 @@ use Inertia\Inertia;
 use Inertia\Response;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
+use Symfony\Component\HttpFoundation\HeaderUtils;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 use ZipArchive;
 
@@ -538,7 +539,12 @@ class ProcessController extends Controller
 
         return response($disk->get($orgChart->storage_path), 200, [
             'Content-Type' => $mime,
-            'Content-Disposition' => $disposition.'; filename="'.$orgChart->original_filename.'"',
+            // Nome file messo in sicurezza: un " nel nome caricato dal cliente
+            // altererebbe l'intestazione.
+            'Content-Disposition' => HeaderUtils::makeDisposition($disposition, (string) $orgChart->original_filename, 'organigramma'),
+            // L'originale può essere un SVG: stessa sandbox dell'anteprima
+            // ridisegnata, così un file caricato non esegue codice in linea.
+            'Content-Security-Policy' => "default-src 'none'; style-src 'unsafe-inline'; sandbox",
         ]);
     }
 
@@ -557,6 +563,11 @@ class ProcessController extends Controller
         return response($disk->get($orgChart->redrawn_storage_path), 200, [
             'Content-Type' => 'image/svg+xml; charset=UTF-8',
             'Content-Disposition' => 'inline; filename="organigramma-ridisegnato.svg"',
+            // Un SVG è servito in linea sull'origine dell'app: se contenesse
+            // uno script (il filtro a regex si aggira), `sandbox` senza
+            // `allow-scripts` ne impedisce l'esecuzione. Difesa che non
+            // dipende dalla bontà della pulizia.
+            'Content-Security-Policy' => "default-src 'none'; style-src 'unsafe-inline'; sandbox",
         ]);
     }
 

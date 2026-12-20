@@ -110,6 +110,13 @@ class SecurityHeaders
             return;
         }
 
+        // Una risposta che porta già la propria CSP la tiene: certe risposte
+        // (un SVG servito in linea) si proteggono con una policy più stretta
+        // di quella generale, e la policy di pagina la annullerebbe.
+        if ($response->headers->has('Content-Security-Policy')) {
+            return;
+        }
+
         $header = config('security.csp.report_only', true)
             ? 'Content-Security-Policy-Report-Only'
             : 'Content-Security-Policy';

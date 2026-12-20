@@ -116,7 +116,16 @@ class ExpenseController extends Controller
 
         $validated = $request->validate([
             'files' => ['required', 'array', 'max:20'],
-            'files.*' => ['required', 'file', 'max:'.$maxKb],
+            // Solo fatture: PDF o elettronica (XML/P7M). Senza allowlist un
+            // .exe/.hta/.html rifiutato dal lettore veniva comunque salvato,
+            // scaricato dallo staff e messo nello ZIP per l'ente col nome del
+            // cliente. La verifica tipo+antivirus condivisa non passa di qui.
+            'files.*' => ['required', 'file', 'max:'.$maxKb, function (string $attr, mixed $value, callable $fail): void {
+                $ext = strtolower((string) $value->getClientOriginalExtension());
+                if (! in_array($ext, ['pdf', 'xml', 'p7m', 'p7s'], true)) {
+                    $fail('Si caricano solo fatture in PDF o fatture elettroniche (XML, P7M).');
+                }
+            }],
             'note' => ['nullable', 'string', 'max:1000'],
 
             // La classificazione dell'impresa (§5.3): facoltativa, e solo a interruttore acceso.

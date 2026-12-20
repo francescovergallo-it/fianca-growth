@@ -203,6 +203,15 @@ class ClientStructureController extends Controller
             'ownership_percent' => 'quota',
         ]);
 
+        // La partecipata collegata deve essere un cliente visibile a chi
+        // agisce: `exists` da solo permetterebbe di collegare — e di leggere i
+        // bilanci aggregati e il de minimis di — un'azienda non assegnata. Se
+        // non è visibile si conserva la sola denominazione libera.
+        if (filled($validated['participated_client_id'] ?? null)
+            && Client::query()->visibleTo($request->user())->whereKey($validated['participated_client_id'])->doesntExist()) {
+            $validated['participated_client_id'] = null;
+        }
+
         try {
             $this->structure->storeParticipation($client, $validated, $request->user());
         } catch (RuntimeException $exception) {
