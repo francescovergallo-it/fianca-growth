@@ -139,6 +139,13 @@ enum AlertType: string
      */
     case ClientUploadToMatch = 'client_upload_to_match';
 
+    /*
+     * Il cliente ha aggiornato i dati della sua azienda.
+     *
+     * A evento: restano una proposta finché lo studio non li conferma.
+     */
+    case ClientProfileProposed = 'client_profile_proposed';
+
     public function label(): string
     {
         return match ($this) {
@@ -168,6 +175,7 @@ enum AlertType: string
             self::VariationQuestion => 'Domanda su una variazione',
             self::ClientReportedPec => 'PEC ricevuta dal cliente',
             self::ClientUploadToMatch => 'Fattura del cliente da abbinare',
+            self::ClientProfileProposed => 'Dati aziendali da confermare',
         };
     }
 
@@ -260,6 +268,7 @@ enum AlertType: string
             // risponderle, e un avviso informativo si scorre senza leggerlo.
             self::ClientRequest,
             self::VariationQuestion,
+            self::ClientProfileProposed,
             self::ClientUploadToMatch => RuleSeverity::Warning,
 
             // Una PEC con un termine che decorre già: non si scorre.

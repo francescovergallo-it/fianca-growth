@@ -36,6 +36,10 @@ enum AuditAction: string
     case DocumentDownloaded = 'document.downloaded';
     case DocumentDeleted = 'document.deleted';
 
+    // Dati aziendali: il cliente propone, lo studio conferma.
+    case ClientProfileProposed = 'client_profile.proposed';
+    case ClientProfileReviewed = 'client_profile.reviewed';
+
     // Catalogo bandi: una percentuale sbagliata qui si propaga su tutte
     // le pratiche collegate, quindi ogni modifica resta tracciata.
     case GrantProgramCreated = 'grant_program.created';
@@ -167,6 +171,8 @@ enum AuditAction: string
             self::SignatureAssetRevoked => 'Timbro o firma del cliente revocati',
             self::SignatureApplied => 'Timbro o firma applicati a un modulo',
             self::SignaturePermissionChanged => 'Permesso di uso di timbri e firme cambiato',
+            self::ClientProfileProposed => 'Dati aziendali proposti dal cliente',
+            self::ClientProfileReviewed => 'Dati aziendali valutati dallo studio',
         };
     }
 
@@ -218,6 +224,7 @@ enum AuditAction: string
             self::TelegramLinkRevoked, self::TelegramUnknownChat => 'Accessi',
             self::SignatureAssetStored, self::SignatureAssetViewed, self::SignatureAssetRevoked,
             self::SignatureApplied, self::SignaturePermissionChanged => 'Timbri e firme',
+            self::ClientProfileProposed, self::ClientProfileReviewed => 'Dati aziendali',
         };
     }
 

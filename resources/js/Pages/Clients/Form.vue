@@ -5,6 +5,7 @@ import PrimaryButton from '@/Components/PrimaryButton.vue';
 import TextInput from '@/Components/TextInput.vue';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import { Head, Link, useForm } from '@inertiajs/vue3';
+import { computed, ref } from 'vue';
 
 const props = defineProps({
     client: {
@@ -34,6 +35,15 @@ const form = useForm({
     vat_number: props.client?.vat_number ?? '',
     fiscal_code: props.client?.fiscal_code ?? '',
     legal_form: props.client?.legal_form ?? '',
+    rea_number: props.client?.rea_number ?? '',
+    share_capital: props.client?.share_capital ?? '',
+    ateco_code: props.client?.ateco_code ?? '',
+    ateco_description: props.client?.ateco_description ?? '',
+    registered_office_address: props.client?.registered_office_address ?? '',
+    registered_office_city: props.client?.registered_office_city ?? '',
+    registered_office_province: props.client?.registered_office_province ?? '',
+    pec: props.client?.pec ?? '',
+    visura: null,
     address: props.client?.address ?? '',
     city: props.client?.city ?? '',
     province: props.client?.province ?? '',
@@ -49,13 +59,79 @@ const form = useForm({
     ai_processing_consent: props.aiConsent?.granted ?? false,
 });
 
+/*
+ * La visura: si legge, riempie il modulo e si ferma lì. Salva la persona,
+ * dopo aver guardato. In modifica vale il consenso già registrato: la casella
+ * appena spuntata non lo è finché non si salva.
+ */
+const canRead = computed(() =>
+    props.mode === 'edit' ? props.aiConsent.granted : form.ai_processing_consent,
+);
+const reading = ref(false);
+const readError = ref('');
+const readDone = ref(null);
+
+const readVisura = async (event) => {
+    const file = event.target.files[0];
+    if (!file) return;
+
+    reading.value = true;
+    readError.value = '';
+    readDone.value = null;
+
+    const body = new FormData();
+    body.append('file', file);
+    if (props.client) {
+        body.append('client_id', props.client.id);
+    } else {
+        body.append('ai_processing_consent', '1');
+    }
+
+    try {
+        const { data } = await window.axios.post(route('clients.visura.read'), body);
+
+        // Quello che la visura cambia rispetto a ciò che c'era, si dice.
+        const replaced = Object.keys(data.fields).filter(
+            (field) => form[field] && form[field] !== data.fields[field],
+        );
+        Object.assign(form, data.fields);
+
+        // La sede operativa parte uguale alla legale, se non è già scritta.
+        if (!form.address && !form.city) {
+            form.address = data.fields.registered_office_address ?? '';
+            form.city = data.fields.registered_office_city ?? '';
+            form.province = data.fields.registered_office_province ?? '';
+        }
+
+        form.visura = file;
+        readDone.value = { count: Object.keys(data.fields).length, missing: data.missing, replaced: replaced.length };
+    } catch (error) {
+        const status = error.response?.status;
+        readError.value =
+            status === 413
+                ? 'Il file è troppo grande.'
+                : (Object.values(error.response?.data?.errors ?? {})[0]?.[0] ??
+                  (status && status < 500 ? error.response?.data?.message : null) ??
+                  'La lettura non è riuscita. Riprova, o compila a mano.');
+    } finally {
+        reading.value = false;
+        event.target.value = '';
+    }
+};
+
 const submit = () => {
-    if (props.mode === 'edit') {
-        form.put(route('clients.update', props.client.id));
+    if (props.mode !== 'edit') {
+        form.post(route('clients.store'));
         return;
     }
 
-    form.post(route('clients.store'));
+    // Con un file allegato serve un invio multipart, che PHP legge solo in POST.
+    if (form.visura) {
+        form.transform((data) => ({ ...data, _method: 'put' })).post(route('clients.update', props.client.id));
+        return;
+    }
+
+    form.transform((data) => data).put(route('clients.update', props.client.id));
 };
 </script>
 
@@ -72,6 +148,56 @@ const submit = () => {
         <div class="py-8">
             <div class="mx-auto max-w-4xl sm:px-6 lg:px-8">
                 <form @submit.prevent="submit" class="space-y-4 rounded bg-white p-6 shadow">
+                    <div class="rounded border border-gray-200 bg-gray-50 p-4">
+                        <label class="flex items-start gap-3 text-sm text-gray-800">
+                            <input
+                                v-model="form.ai_processing_consent"
+                                type="checkbox"
+                                class="mt-0.5 rounded border-gray-300"
+                            />
+                            <span>
+                                <strong>Consenso al trattamento tramite intelligenza artificiale</strong>
+                                <span class="mt-1 block text-gray-600">
+                                    Serve per inviare documenti interi (visura, bilanci, fatture in PDF)
+                                    al servizio AI, perché un documento non si può mascherare. I testi
+                                    delle richieste vengono comunque privati dei dati personali prima
+                                    dell'invio, consenso o meno. Senza questo consenso l'estrazione
+                                    automatica dei dati dalla visura non viene eseguita.
+                                </span>
+                            </span>
+                        </label>
+                        <p v-if="aiConsent.granted && aiConsent.at" class="mt-2 text-xs text-gray-500">
+                            Registrato il {{ aiConsent.at }}<span v-if="aiConsent.by"> da {{ aiConsent.by }}</span>.
+                        </p>
+                        <InputError class="mt-2" :message="form.errors.ai_processing_consent" />
+                    </div>
+
+                    <div class="rounded border border-gray-200 p-4">
+                        <p class="text-sm font-semibold text-gray-900">Compila dalla visura camerale</p>
+                        <p class="mt-1 text-sm text-gray-600">
+                            Carica il PDF: i dati si scrivono nel modulo, tu li controlli e salvi. Il file finisce fra i documenti del cliente.
+                        </p>
+                        <label
+                            class="mt-3 inline-flex items-center rounded border px-4 py-2 text-sm font-medium focus-within:ring-2 focus-within:ring-blue-600 focus-within:ring-offset-2"
+                            :class="canRead && !reading ? 'cursor-pointer border-blue-600 text-blue-700 hover:bg-blue-50' : 'cursor-not-allowed border-gray-300 text-gray-400'"
+                        >
+                            {{ reading ? 'Lettura in corso, può volerci un minuto…' : 'Scegli la visura (PDF o foto)' }}
+                            <input type="file" accept=".pdf,.jpg,.jpeg,.png" class="sr-only" :disabled="!canRead || reading" @change="readVisura" />
+                        </label>
+                        <p v-if="!canRead" class="mt-2 text-xs text-gray-500">
+                            {{ mode === 'edit' ? 'Prima registra il consenso qui sopra e salva.' : 'Prima serve il consenso dell\'azienda: la casella qui sopra.' }}
+                        </p>
+                        <div aria-live="polite">
+                            <p v-if="readDone" class="mt-3 rounded bg-green-50 p-3 text-sm text-green-900">
+                                {{ readDone.count }} dati letti da {{ form.visura?.name }}. Controllali prima di salvare.
+                                <span v-if="readDone.replaced" class="block">{{ readDone.replaced === 1 ? 'Un dato che c\'era è stato sostituito.' : `${readDone.replaced} dati che c'erano sono stati sostituiti.` }}</span>
+                                <span v-if="readDone.missing.length" class="block">Non trovati, da scrivere a mano: {{ readDone.missing.join(', ') }}.</span>
+                            </p>
+                            <p v-if="readError" class="mt-3 rounded bg-amber-50 p-3 text-sm text-amber-900">{{ readError }}</p>
+                        </div>
+                        <InputError class="mt-2" :message="form.errors.visura" />
+                    </div>
+
                     <div>
                         <InputLabel for="company_name" value="Ragione sociale" />
                         <TextInput id="company_name" v-model="form.company_name" class="mt-1 block w-full" required />
@@ -133,6 +259,67 @@ const submit = () => {
                         </div>
                     </div>
 
+                    <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
+                            <div>
+                                <InputLabel for="vat_number" value="Partita IVA" />
+                                <TextInput id="vat_number" v-model="form.vat_number" class="mt-1 block w-full" />
+                                <InputError class="mt-2" :message="form.errors.vat_number" />
+                            </div>
+                            <div>
+                                <InputLabel for="fiscal_code" value="Codice fiscale" />
+                                <TextInput id="fiscal_code" v-model="form.fiscal_code" class="mt-1 block w-full" />
+                                <InputError class="mt-2" :message="form.errors.fiscal_code" />
+                            </div>
+                            <div>
+                                <InputLabel for="legal_form" value="Forma giuridica" />
+                                <TextInput id="legal_form" v-model="form.legal_form" class="mt-1 block w-full" />
+                                <InputError class="mt-2" :message="form.errors.legal_form" />
+                            </div>
+                            <div>
+                                <InputLabel for="rea_number" value="Numero REA" />
+                                <TextInput id="rea_number" v-model="form.rea_number" class="mt-1 block w-full" />
+                                <InputError class="mt-2" :message="form.errors.rea_number" />
+                            </div>
+                            <div>
+                                <InputLabel for="share_capital" value="Capitale sociale" />
+                                <TextInput id="share_capital" v-model="form.share_capital" class="mt-1 block w-full" />
+                                <InputError class="mt-2" :message="form.errors.share_capital" />
+                            </div>
+                            <div>
+                                <InputLabel for="pec" value="PEC" />
+                                <TextInput id="pec" v-model="form.pec" class="mt-1 block w-full" type="email" />
+                                <InputError class="mt-2" :message="form.errors.pec" />
+                            </div>
+                            <div>
+                                <InputLabel for="ateco_code" value="Codice ATECO" />
+                                <TextInput id="ateco_code" v-model="form.ateco_code" class="mt-1 block w-full" />
+                                <InputError class="mt-2" :message="form.errors.ateco_code" />
+                            </div>
+                            <div>
+                                <InputLabel for="ateco_description" value="Descrizione attività" />
+                                <TextInput id="ateco_description" v-model="form.ateco_description" class="mt-1 block w-full" />
+                                <InputError class="mt-2" :message="form.errors.ateco_description" />
+                            </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 gap-4 md:grid-cols-3">
+                            <div>
+                                <InputLabel for="registered_office_address" value="Sede legale: indirizzo" />
+                                <TextInput id="registered_office_address" v-model="form.registered_office_address" class="mt-1 block w-full" />
+                                <InputError class="mt-2" :message="form.errors.registered_office_address" />
+                            </div>
+                            <div>
+                                <InputLabel for="registered_office_city" value="Città" />
+                                <TextInput id="registered_office_city" v-model="form.registered_office_city" class="mt-1 block w-full" />
+                                <InputError class="mt-2" :message="form.errors.registered_office_city" />
+                            </div>
+                            <div>
+                                <InputLabel for="registered_office_province" value="Provincia" />
+                                <TextInput id="registered_office_province" v-model="form.registered_office_province" class="mt-1 block w-full" maxlength="5" />
+                                <InputError class="mt-2" :message="form.errors.registered_office_province" />
+                            </div>
+                    </div>
+
                     <div>
                         <InputLabel for="google_drive_folder_id" value="ID cartella Google Drive visura" />
                         <TextInput
@@ -147,16 +334,21 @@ const submit = () => {
                         <InputError class="mt-2" :message="form.errors.google_drive_folder_id" />
                     </div>
 
-                    <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
+                    <div class="grid grid-cols-1 gap-4 md:grid-cols-3">
                         <div>
-                            <InputLabel for="address" value="Indirizzo" />
+                            <InputLabel for="address" value="Sede operativa: indirizzo" />
                             <TextInput id="address" v-model="form.address" class="mt-1 block w-full" />
                             <InputError class="mt-2" :message="form.errors.address" />
                         </div>
                         <div>
-                            <InputLabel for="city" value="Citta" />
+                            <InputLabel for="city" value="Città" />
                             <TextInput id="city" v-model="form.city" class="mt-1 block w-full" />
                             <InputError class="mt-2" :message="form.errors.city" />
+                        </div>
+                        <div>
+                            <InputLabel for="province" value="Provincia" />
+                            <TextInput id="province" v-model="form.province" maxlength="5" class="mt-1 block w-full" />
+                            <InputError class="mt-2" :message="form.errors.province" />
                         </div>
                     </div>
 
@@ -189,32 +381,9 @@ const submit = () => {
                         <InputError class="mt-2" :message="form.errors.sdi_code" />
                     </div>
 
-                    <div class="rounded border border-gray-200 bg-gray-50 p-4">
-                        <label class="flex items-start gap-3 text-sm text-gray-800">
-                            <input
-                                v-model="form.ai_processing_consent"
-                                type="checkbox"
-                                class="mt-0.5 rounded border-gray-300"
-                            />
-                            <span>
-                                <strong>Consenso al trattamento tramite intelligenza artificiale</strong>
-                                <span class="mt-1 block text-gray-600">
-                                    Serve per inviare documenti interi (visura, bilanci, fatture in PDF)
-                                    al servizio AI, perché un documento non si può mascherare. I testi
-                                    delle richieste vengono comunque privati dei dati personali prima
-                                    dell'invio, consenso o meno. Senza questo consenso l'estrazione
-                                    automatica dei dati dalla visura non viene eseguita.
-                                </span>
-                            </span>
-                        </label>
-                        <p v-if="aiConsent.granted && aiConsent.at" class="mt-2 text-xs text-gray-500">
-                            Registrato il {{ aiConsent.at }}<span v-if="aiConsent.by"> da {{ aiConsent.by }}</span>.
-                        </p>
-                        <InputError class="mt-2" :message="form.errors.ai_processing_consent" />
-                    </div>
 
                     <div class="flex items-center gap-3">
-                        <PrimaryButton :disabled="form.processing">
+                        <PrimaryButton :disabled="form.processing || reading">
                             {{ mode === 'edit' ? 'Salva modifiche' : 'Crea cliente' }}
                         </PrimaryButton>
                         <Link :href="route('clients.index')" class="text-sm text-gray-600 hover:underline">Annulla</Link>

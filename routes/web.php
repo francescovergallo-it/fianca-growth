@@ -14,6 +14,7 @@ use App\Http\Controllers\ClientArea\GuideController as ClientAreaGuideController
 use App\Http\Controllers\ClientArea\NotificationController as ClientAreaNotificationController;
 use App\Http\Controllers\ClientArea\OpportunityController as ClientAreaOpportunityController;
 use App\Http\Controllers\ClientArea\PrivacyController as ClientAreaPrivacyController;
+use App\Http\Controllers\ClientArea\ProfileController as ClientAreaProfileController;
 use App\Http\Controllers\ClientArea\ReportingController as ClientAreaReportingController;
 use App\Http\Controllers\ClientArea\RequestController as ClientAreaRequestController;
 use App\Http\Controllers\ClientArea\SignatureController as ClientAreaSignatureController;
@@ -23,6 +24,7 @@ use App\Http\Controllers\ClientController;
 use App\Http\Controllers\ClientDocumentController;
 use App\Http\Controllers\ClientSignatureController;
 use App\Http\Controllers\ClientStructureController;
+use App\Http\Controllers\ClientVisuraController;
 use App\Http\Controllers\CollectionController;
 use App\Http\Controllers\CompanyProfileController;
 use App\Http\Controllers\ComplianceController;
@@ -201,6 +203,17 @@ Route::middleware('auth')->group(function () {
             // Per chi segue più aziende: se ne vede una alla volta.
             Route::post('/azienda', [ClientAreaCompanyController::class, 'switch'])
                 ->name('company.switch');
+
+            /*
+            | «La mia azienda»: i dati aziendali, letti dalla visura o scritti a
+            | mano. Sono una proposta: li conferma lo studio.
+            */
+            Route::get('/la-mia-azienda', [ClientAreaProfileController::class, 'show'])
+                ->name('profile.show');
+            Route::post('/la-mia-azienda', [ClientAreaProfileController::class, 'update'])
+                ->name('profile.update');
+            Route::post('/la-mia-azienda/visura', [ClientAreaProfileController::class, 'readVisura'])
+                ->name('profile.visura');
 
             Route::get('/pratiche/{application}', [ClientAreaApplicationController::class, 'show'])
                 ->whereNumber('application')
@@ -752,6 +765,8 @@ Route::middleware('auth')->group(function () {
     */
     // Prima la scrittura: `clients/{client}` si prenderebbe `clients/create`.
     Route::middleware(['role:write', 'resource.access'])->group(function () {
+        Route::post('/clients/visura/leggi', [ClientVisuraController::class, 'read'])
+            ->name('clients.visura.read');
         Route::resource('clients', ClientController::class)->except(['index', 'show']);
     });
 
@@ -965,6 +980,10 @@ Route::middleware('auth')->group(function () {
             */
             Route::post('/clients/{client}/notion', [IntegrationsController::class, 'toggleClient'])
                 ->name('clients.notion.toggle');
+
+            // I dati aziendali proposti dal cliente: si confermano qui.
+            Route::post('/clients/{client}/dati-proposti/{profileProposal}', [ClientVisuraController::class, 'decide'])
+                ->name('clients.profile-proposal.decide');
 
             Route::post('/clients/{client}/bisogni', [OpportunityController::class, 'storeNeed'])
                 ->name('clients.needs.store');

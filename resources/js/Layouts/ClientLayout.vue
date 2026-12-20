@@ -58,6 +58,8 @@ const navigation = computed(() => {
         { label: 'Documenti', icon: 'documents', route: 'client-area.documents.index', pattern: 'client-area.documents.*' },
     ];
 
+    voci.push({ label: 'La mia azienda', short: 'Azienda', icon: 'building', route: 'client-area.profile.show', pattern: 'client-area.profile.*' });
+
     // «Scrivici» sta prima dell'assistente: e' la via per parlare con una
     // persona, e deve essere quella piu' facile da trovare.
     voci.push({
@@ -274,7 +276,7 @@ const isCurrent = (pattern) => route().current(pattern);
                     v-for="item in navigation"
                     :key="item.route"
                     :href="route(item.route)"
-                    class="flex flex-1 flex-col items-center gap-1 px-2 py-3 text-xs font-medium"
+                    class="flex min-w-0 flex-1 flex-col items-center gap-1 px-1 py-3 text-[11px] font-medium"
                     :class="isCurrent(item.pattern) ? 'text-indigo-700' : 'text-gray-500'"
                 >
                     <svg
@@ -298,6 +300,12 @@ const isCurrent = (pattern) => route().current(pattern);
                             d="M19.5 14.25v-2.625a3.375 3.375 0 00-3.375-3.375h-1.5A1.125 1.125 0 0113.5 7.125v-1.5A3.375 3.375 0 0010.125 2.25H8.25m2.25 0H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 00-9-9z"
                         />
                         <path
+                            v-else-if="item.icon === 'building'"
+                            stroke-linecap="round"
+                            stroke-linejoin="round"
+                            d="M3.75 21h16.5M5.25 21V4.5A1.5 1.5 0 016.75 3h10.5a1.5 1.5 0 011.5 1.5V21M9 7.5h1.5m3 0H15M9 11.25h1.5m3 0H15M10.5 21v-4.5h3V21"
+                        />
+                        <path
                             v-else-if="item.icon === 'sparkles'"
                             stroke-linecap="round"
                             stroke-linejoin="round"
@@ -317,7 +325,7 @@ const isCurrent = (pattern) => route().current(pattern);
                         />
                     </svg>
                     <span class="relative">
-                        {{ item.label }}
+                        {{ item.short ?? item.label }}
                         <span
                             v-if="item.badge && unread > 0"
                             class="absolute -right-4 -top-7 inline-flex min-w-5 justify-center rounded-full bg-indigo-600 px-1.5 py-0.5 text-xs font-semibold text-white"
@@ -329,7 +337,7 @@ const isCurrent = (pattern) => route().current(pattern);
 
                 <Link
                     :href="route('profile.edit')"
-                    class="flex flex-1 flex-col items-center gap-1 px-2 py-3 text-xs font-medium"
+                    class="flex min-w-0 flex-1 flex-col items-center gap-1 px-1 py-3 text-[11px] font-medium"
                     :class="isCurrent('profile.*') ? 'text-indigo-700' : 'text-gray-500'"
                 >
                     <svg

@@ -1,5 +1,6 @@
 <script setup>
 import ClientHub from '@/Components/ClientHub.vue';
+import ProfileProposalReview from '@/Components/ProfileProposalReview.vue';
 import DangerButton from '@/Components/DangerButton.vue';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import { Head, Link, router } from '@inertiajs/vue3';
@@ -8,6 +9,14 @@ const props = defineProps({
     client: {
         type: Object,
         required: true,
+    },
+    profile_proposal: {
+        type: Object,
+        default: null,
+    },
+    can_review_profile: {
+        type: Boolean,
+        default: false,
     },
     projects_count: {
         type: Number,
@@ -114,6 +123,17 @@ const formatCurrency = (value) => {
 
         <div class="py-8">
             <div class="mx-auto max-w-5xl space-y-4 sm:px-6 lg:px-8">
+                <p v-if="$page.props.flash?.success" role="status" class="rounded bg-emerald-50 px-4 py-3 text-sm text-emerald-800">{{ $page.props.flash.success }}</p>
+                <p v-if="$page.props.flash?.error" role="alert" class="rounded bg-red-50 px-4 py-3 text-sm text-red-800">{{ $page.props.flash.error }}</p>
+
+                <ProfileProposalReview
+                    v-if="profile_proposal"
+                    :key="`${profile_proposal.id}-${profile_proposal.revision}`"
+                    :client-id="client.id"
+                    :proposal="profile_proposal"
+                    :can-review="can_review_profile"
+                />
+
                 <ClientHub :client="client" :hub="hub" :projects-count="projects_count" />
 
                 <div class="rounded bg-white p-6 shadow">

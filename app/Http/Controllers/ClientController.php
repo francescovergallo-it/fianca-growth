@@ -9,13 +9,17 @@ use App\Jobs\ProvisionDriveFolders;
 use App\Models\Client;
 use App\Models\ClientNote;
 use App\Models\ClientUserAssignment;
+use App\Models\DocumentType;
 use App\Models\User;
 use App\Models\UserInvitation;
+use App\Services\Clients\ProfileProposalService;
+use App\Services\Documents\ClientDocumentService;
 use App\Services\Drive\GoogleDriveVisuraFetcher;
 use App\Services\Gemini\GeminiVisuraExtractor;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
+use RuntimeException;
 
 class ClientController extends Controller
 {
@@ -58,7 +62,7 @@ class ClientController extends Controller
     ) {
         $payload = $request->validated();
         $consent = (bool) ($payload['ai_processing_consent'] ?? false);
-        unset($payload['ai_processing_consent']);
+        unset($payload['ai_processing_consent'], $payload['visura']);
 
         // Il cliente nasce prima dell'estrazione AI: la visura è un documento
         // intero e non mascherabile, quindi il gateway pretende un cliente
@@ -97,6 +101,8 @@ class ClientController extends Controller
             $message .= ' Estrazione automatica della visura non eseguita: '
                 .'manca il consenso al trattamento tramite AI.';
         }
+
+        $message .= $this->archiveVisura($request, $client);
 
         return redirect()
             ->route('clients.show', $client)
@@ -150,6 +156,9 @@ class ClientController extends Controller
                 'google_drive_folder_id',
                 'notes',
             ]),
+            'profile_proposal' => app(ProfileProposalService::class)->reviewPayload($client),
+            'can_review_profile' => (bool) $request->user()?->can('update', $client),
+
             'projects_count' => $client->projects()->count(),
             'associated_projects' => $associatedProjects,
 
@@ -232,6 +241,14 @@ class ClientController extends Controller
                 'company_size',
                 'fiscal_year_end_month',
                 'fiscal_year_end_day',
+                'rea_number',
+                'ateco_code',
+                'ateco_description',
+                'share_capital',
+                'registered_office_address',
+                'registered_office_city',
+                'registered_office_province',
+                'pec',
                 'legal_form',
                 'address',
                 'city',
@@ -268,7 +285,7 @@ class ClientController extends Controller
         // del campo vale come consenso negato, non come "non toccare".
         $consent = $request->boolean('ai_processing_consent');
         $previousConsent = (bool) $client->ai_processing_consent;
-        unset($payload['ai_processing_consent']);
+        unset($payload['ai_processing_consent'], $payload['visura']);
 
         $client->update([
             ...$payload,
@@ -283,7 +300,7 @@ class ClientController extends Controller
 
         return redirect()
             ->route('clients.show', $client)
-            ->with('success', 'Cliente aggiornato con successo.');
+            ->with('success', 'Cliente aggiornato con successo.'.$this->archiveVisura($request, $client));
     }
 
     public function destroy(Client $client)
@@ -295,6 +312,35 @@ class ClientController extends Controller
         return redirect()
             ->route('clients.index')
             ->with('success', 'Cliente eliminato con successo.');
+    }
+
+    /**
+     * Mette fra i documenti la visura da cui si sono letti i dati.
+     *
+     * Un file che non si salva non deve far perdere la scheda: si dice.
+     */
+    private function archiveVisura(Request $request, Client $client): string
+    {
+        $file = $request->file('visura');
+        $type = $file === null ? null : DocumentType::query()->where('code', 'visura_camerale')->first();
+
+        if ($file === null || $type === null) {
+            return '';
+        }
+
+        try {
+            app(ClientDocumentService::class)->store(
+                client: $client,
+                type: $type,
+                file: $file,
+                data: [],
+                actor: $request->user(),
+            );
+        } catch (RuntimeException $exception) {
+            return ' La visura però non è stata archiviata: '.$exception->getMessage();
+        }
+
+        return ' La visura è fra i documenti, da verificare.';
     }
 
     /**

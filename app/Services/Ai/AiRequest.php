@@ -47,6 +47,14 @@ class AiRequest
          * silenziosamente il giorno in cui qualcuno riscrive quel testo.
          */
         public bool $clientFacing = false,
+
+        /**
+         * Il cliente chiede di leggere un SUO documento («La mia azienda»).
+         *
+         * Seconda e ultima porta per il ruolo `client`, separata dalla prima:
+         * accendere la lettura della visura non accende l'assistente.
+         */
+        public bool $clientOwnDocument = false,
     ) {}
 
     public function hasDocuments(): bool

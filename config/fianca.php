@@ -205,6 +205,15 @@ return [
         'ai_enabled' => (bool) env('FIANCA_STATEMENT_AI_ENABLED', true),
     ],
 
+    /*
+     * Lettura della visura caricata dal cliente in «La mia azienda».
+     * Serve sempre il consenso dell'azienda; spenta, il cliente compila a mano.
+     */
+    'client_visura' => [
+        'enabled' => (bool) env('FIANCA_CLIENT_VISURA_ENABLED', true),
+        'max_per_day' => (int) env('FIANCA_CLIENT_VISURA_MAX_PER_DAY', 5),
+    ],
+
     'client_assistant' => [
         'enabled' => (bool) env('FIANCA_CLIENT_ASSISTANT_ENABLED', false),
         'requires_consent' => (bool) env('FIANCA_CLIENT_ASSISTANT_REQUIRES_CONSENT', true),

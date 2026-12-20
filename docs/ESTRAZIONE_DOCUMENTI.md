@@ -23,6 +23,17 @@ più.
 
 L'AI entra solo dove l'alternativa è digitare a mano.
 
+La **visura** si legge in due posti, e in nessuno dei due si salva da sola:
+
+- **Nuovo cliente / Modifica**: riempie il modulo, salva chi lo ha controllato;
+- **«La mia azienda»** nell'Area Cliente: riempie il modulo del cliente, che
+  invia una **proposta**. Sulla scheda arriva quando lo studio la conferma,
+  campo per campo, dalla pagina dell'azienda.
+
+Un valore con la forma sbagliata (una partita IVA di dieci cifre) non si
+propone: si dice che manca. Interruttore e tetto per il cliente:
+`FIANCA_CLIENT_VISURA_ENABLED`, `FIANCA_CLIENT_VISURA_MAX_PER_DAY`.
+
 Il controllo non si fida dell'estensione: un `.xml` rinominato in `.pdf` viene
 riconosciuto dal contenuto e letto col parser. Fidarsi del nome manderebbe una
 fattura elettronica a un modello solo perché qualcuno l'ha salvata male.

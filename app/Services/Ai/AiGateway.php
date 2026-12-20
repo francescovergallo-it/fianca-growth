@@ -132,7 +132,7 @@ class AiGateway
     }
 
     /**
-     * Il ruolo `client` passa da una porta sola.
+     * Il ruolo `client` passa da due porte sole.
      *
      * Il blocco resta quello di prima — un utente cliente non lancia
      * elaborazioni AI — con **una** eccezione dichiarata: le domande che fa
@@ -147,12 +147,23 @@ class AiGateway
      * - l'interruttore di configurazione, spento per default. L'Area Cliente
      *   e' un perimetro chiuso di proposito: aprirlo e' una decisione del
      *   committente, non un effetto collaterale di un rilascio.
+     *
+     * La seconda porta (`clientOwnDocument`, dal 20/12/2026) è la lettura
+     * della propria visura in «La mia azienda»: vale solo per l'azienda su
+     * cui la persona sta lavorando, e ha il suo interruttore.
      */
     private function assertActorMayUseAi(AiRequest $request): void
     {
         $actor = $request->actor ?? auth()->user();
 
         if ($actor === null || ! $actor->isClientUser()) {
+            return;
+        }
+
+        if ($request->clientOwnDocument
+            && (bool) config('fianca.client_visura.enabled', false)
+            && $request->client !== null
+            && (int) $request->client->id === (int) $actor->client_id) {
             return;
         }
 

@@ -42,11 +42,13 @@ class EnsureActiveCompany
             && ! $request->isMethodSafe()
             && ! $request->routeIs(self::ALWAYS_ALLOWED)
             && (int) $request->header(self::HEADER) !== (int) $user->client_id) {
-            return redirect()->route('client-area.index')->with(
-                'error',
-                'Nel frattempo siete passati a '.($user->client->company_name ?? 'un\'altra azienda')
-                    .': non abbiamo salvato nulla. Controllate l\'azienda in alto e ripetete l\'operazione.'
-            );
+            $message = 'Nel frattempo siete passati a '.($user->client->company_name ?? 'un\'altra azienda')
+                .': non abbiamo salvato nulla. Controllate l\'azienda in alto e ripetete l\'operazione.';
+
+            // Una chiamata JSON non sa seguire un reindirizzamento.
+            return $request->expectsJson()
+                ? response()->json(['message' => $message], 409)
+                : redirect()->route('client-area.index')->with('error', $message);
         }
 
         return $next($request);

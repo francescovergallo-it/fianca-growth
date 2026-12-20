@@ -243,6 +243,17 @@ class Client extends Model
     }
 
     /**
+     * I dati aziendali proposti dal cliente. Plurale per scopeBindings(),
+     * come sopra: la rotta usa `{profileProposal}`.
+     *
+     * @return HasMany<ClientProfileProposal, $this>
+     */
+    public function profileProposals(): HasMany
+    {
+        return $this->hasMany(ClientProfileProposal::class);
+    }
+
+    /**
      * Codici ATECO secondari, dell'azienda o delle sue unita' locali.
      *
      * @return HasMany<ClientAtecoCode, $this>
