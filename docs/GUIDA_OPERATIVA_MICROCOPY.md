@@ -357,7 +357,7 @@ Emerse in riunione; da decidere prima della microcopy definitiva o del codice.
 6. **Anteprima abbinamento sul Radar/Catalogo.** Quante imprese compatibili e
    proiezione progetti finanziabili (il caso "Reti per Taranto").
 7. **Preferiti sul Radar**: attenzionare senza mettere a catalogo.
-8. **Indice di carico operatore ("Marco 28%")**: logica da chiarire e
+8. **Indice di carico operatore (es. 28%)**: logica da chiarire e
    documentare (vedi tooltip §4.5).
 9. **Riga tecnica regole in JSON** (Programs/Show): renderla leggibile o
    nasconderla.
@@ -414,7 +414,7 @@ l'**operatore**, una più semplice per il **cliente**.
 
 | Termine | Tooltip (operatore) | Nota per il cliente (dove compare lato cliente) |
 |---|---|---|
-| **CUP** | Codice Unico di Progetto: lo assegna l'ente al progetto finanziato; spesso va messo nella causale dei bonifici. | Codice del progetto, ve lo diamo noi. |
+| **CUP** | Codice Unico di Progetto: lo assegna l'ente al progetto finanziato; spesso va messo nella causale dei bonifici. | Codice del progetto, lo assegna l'ente: ve lo comunichiamo noi. |
 | **CIG** | Codice Identificativo di Gara: serve quando c'è una procedura di gara collegata. | — |
 | **SAL** | Stato Avanzamento Lavori: rendicontazione intermedia per chiedere un acconto a lavori in corso. | Richiesta di un acconto mentre i lavori sono in corso. |
 | **Protocollo** | Il numero con cui l'ente registra la domanda presentata sul portale. | Numero con cui l'ente ha registrato la vostra domanda. |
