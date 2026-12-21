@@ -2,6 +2,7 @@
 
 namespace App\Services\Work;
 
+use App\Models\Client;
 use App\Models\GrantApplication;
 use App\Models\User;
 use App\Models\WorkItem;
@@ -205,26 +206,9 @@ class WorkItemService
     {
         $precedente = $item->assigned_to;
 
-        if ($assignee !== null && ! $assignee->canWrite()) {
-            throw new RuntimeException(
-                'Si assegna solo a chi può lavorare sui dati dei clienti: un visualizzatore '
-                .'non potrebbe completare l\'attività.'
-            );
-        }
-
         $client = $item->application?->client;
 
-        /*
-         * Mai assegnare a una persona di un altro studio: l'avremmo accettata
-         * senza poterle dare l'accesso al cliente (grantClientAccess lo nega
-         * fra tenant diversi), lasciandola con un'attività che non può aprire.
-         * Meglio rifiutare qui che accettare a metà.
-         */
-        if ($assignee !== null && $client !== null && $assignee->tenant_id !== $client->tenant_id) {
-            throw new RuntimeException(
-                'Non si assegna un\'attività a una persona di un altro studio.'
-            );
-        }
+        $this->assertAssignable($assignee, $client);
 
         $accessGranted = false;
 
@@ -348,11 +332,56 @@ class WorkItemService
     }
 
     /**
+     * Chi può ricevere un'attività.
+     *
+     * Un solo punto per assign() e createManual(): si assegna solo a chi può
+     * scrivere, e mai a una persona di un altro studio — l'accesso al cliente
+     * non glielo potremmo dare (grantClientAccess lo nega fra tenant diversi) e
+     * resterebbe con un'attività che non può aprire. Meglio rifiutare che
+     * accettare a metà.
+     */
+    private function assertAssignable(?User $assignee, ?Client $client): void
+    {
+        if ($assignee === null) {
+            return;
+        }
+
+        if (! $assignee->canWrite()) {
+            throw new RuntimeException(
+                'Si assegna solo a chi può lavorare sui dati dei clienti: un visualizzatore '
+                .'non potrebbe completare l\'attività.'
+            );
+        }
+
+        if ($client !== null && $assignee->tenant_id !== $client->tenant_id) {
+            throw new RuntimeException(
+                'Non si assegna un\'attività a una persona di un altro studio.'
+            );
+        }
+    }
+
+    /**
      * @param  array<string, mixed>  $data
      */
     public function createManual(GrantApplication $application, array $data, User $actor): WorkItem
     {
         $scadenza = filled($data['due_at'] ?? null) ? Carbon::parse((string) $data['due_at']) : null;
+
+        // L'incaricato si risolve e si valida PRIMA di creare: un id di un
+        // altro studio (User è filtrato per studio, quindi find torna null)
+        // farebbe nascere l'attività assegnata e senza accesso. Stesso rifiuto
+        // di assign().
+        $assignee = null;
+
+        if (filled($data['assigned_to'] ?? null)) {
+            $assignee = User::query()->find($data['assigned_to']);
+
+            if ($assignee === null) {
+                throw new RuntimeException('La persona indicata non è valida.');
+            }
+
+            $this->assertAssignable($assignee, $application->client);
+        }
 
         $item = WorkItem::query()->create([
             'tenant_id' => $application->tenant_id ?? 'default',
@@ -368,9 +397,9 @@ class WorkItemService
             // Scritta a mano: la cascata non la tocca.
             'due_source' => $scadenza === null ? WorkItem::DUE_DERIVED : WorkItem::DUE_MANUAL,
 
-            'assigned_to' => $data['assigned_to'] ?? null,
-            'assigned_at' => filled($data['assigned_to'] ?? null) ? Carbon::now() : null,
-            'assigned_by' => filled($data['assigned_to'] ?? null) ? $actor->id : null,
+            'assigned_to' => $assignee?->id,
+            'assigned_at' => $assignee === null ? null : Carbon::now(),
+            'assigned_by' => $assignee === null ? null : $actor->id,
             'sort_order' => (int) ($data['sort_order'] ?? 99),
             'notes' => $data['notes'] ?? null,
             'created_by' => $actor->id,
@@ -378,14 +407,9 @@ class WorkItemService
 
         // Un'attività creata già con un incaricato è un'assegnazione come
         // un'altra: chi la riceve deve vedere il cliente (stesso motivo di
-        // assign()). grantClientAccess nega da sé i ruoli che vedono tutto e
-        // gli studi diversi.
-        if ($item->assigned_to !== null) {
-            $assignee = User::query()->find($item->assigned_to);
-
-            if ($assignee !== null && $application->client !== null) {
-                $this->provisioning->grantClientAccess($assignee, $application->client, $actor);
-            }
+        // assign()).
+        if ($assignee !== null && $application->client !== null) {
+            $this->provisioning->grantClientAccess($assignee, $application->client, $actor);
         }
 
         return $item;

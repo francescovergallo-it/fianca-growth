@@ -286,6 +286,23 @@ class WorkItemTest extends TestCase
         $service->assign(WorkItem::query()->firstOrFail(), $altroStudio, $this->admin);
     }
 
+    public function test_non_si_crea_un_attivita_assegnata_a_un_altro_studio(): void
+    {
+        $this->template();
+        $service = app(WorkItemService::class);
+
+        $altroStudio = User::factory()->editor()->create(['tenant_id' => 'altro-studio']);
+
+        // Come assign(): un'attività che nasce già con un incaricato di un
+        // altro studio sarebbe assegnata e senza accesso. Si rifiuta.
+        $this->expectException(\RuntimeException::class);
+
+        $service->createManual($this->application, [
+            'title' => 'Prepara gli allegati',
+            'assigned_to' => $altroStudio->id,
+        ], $this->admin);
+    }
+
     public function test_riassegnare_alla_stessa_persona_non_e_un_passaggio(): void
     {
         $this->template();

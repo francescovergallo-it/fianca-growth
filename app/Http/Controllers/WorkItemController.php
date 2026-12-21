@@ -107,7 +107,11 @@ class WorkItemController extends Controller
             'notes' => ['nullable', 'string', 'max:1000'],
         ], [], ['title' => 'attività', 'weight' => 'peso']);
 
-        $this->items->createManual($grantApplication, $validated, $request->user());
+        try {
+            $this->items->createManual($grantApplication, $validated, $request->user());
+        } catch (RuntimeException $exception) {
+            return back()->with('error', $exception->getMessage());
+        }
 
         return back()->with('success', 'Attività aggiunta.');
     }

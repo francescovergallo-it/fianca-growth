@@ -3,7 +3,9 @@
 namespace App\Http\Requests;
 
 use App\Http\Requests\Concerns\NormalizesItalianInput;
+use App\Models\Client;
 use App\Models\Project;
+use App\Models\User;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Validator;
 
@@ -104,6 +106,7 @@ class StoreGrantApplicationRequest extends FormRequest
             $this->validateDateOrder($validator);
             $this->validateAmountOrder($validator);
             $this->validateProjectBelongsToClient($validator);
+            $this->validateOwnerSameTenant($validator);
         });
     }
 
@@ -150,6 +153,33 @@ class StoreGrantApplicationRequest extends FormRequest
             $validator->errors()->add(
                 'disbursed_aid_amount',
                 'L\'importo erogato risulta superiore a quello concesso: verifica gli importi.'
+            );
+        }
+    }
+
+    /**
+     * Il responsabile dev'essere del vostro studio.
+     *
+     * Nominarne uno di un altro studio lo lascerebbe senza accesso al cliente
+     * (grantClientAccess lo nega fra studi diversi): una pratica con un
+     * responsabile che non la può aprire. Come per le lavorazioni, si rifiuta.
+     */
+    private function validateOwnerSameTenant(Validator $validator): void
+    {
+        $ownerId = $this->input('owner_user_id');
+        $clientId = $this->input('client_id');
+
+        if (! is_numeric($ownerId) || ! is_numeric($clientId)) {
+            return;
+        }
+
+        $clientTenant = Client::query()->withoutGlobalScopes()->whereKey((int) $clientId)->value('tenant_id');
+        $ownerTenant = User::query()->withoutGlobalScopes()->whereKey((int) $ownerId)->value('tenant_id');
+
+        if ($clientTenant !== null && $ownerTenant !== null && $ownerTenant !== $clientTenant) {
+            $validator->errors()->add(
+                'owner_user_id',
+                'Il responsabile dev\'essere una persona del vostro studio.'
             );
         }
     }

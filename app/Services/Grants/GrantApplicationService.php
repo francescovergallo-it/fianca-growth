@@ -39,6 +39,13 @@ use RuntimeException;
  */
 class GrantApplicationService
 {
+    /**
+     * Esito dell'ultima create/update: true se nominare il responsabile gli ha
+     * dato ADESSO l'accesso al cliente. Il controller lo legge subito dopo, per
+     * dire «Ora vede questo cliente» solo quando è vero.
+     */
+    public bool $lastOwnerAccessGranted = false;
+
     public function __construct(
         private readonly GrantApplicationStateMachine $stateMachine,
         private readonly AuditLogger $audit,
@@ -54,6 +61,8 @@ class GrantApplicationService
      */
     public function create(array $data, User $actor): GrantApplication
     {
+        $this->lastOwnerAccessGranted = false;
+
         $creata = DB::transaction(function () use ($data, $actor): GrantApplication {
             $application = new GrantApplication;
             $application->fill($this->attributes($data));
@@ -110,6 +119,8 @@ class GrantApplicationService
      */
     public function update(GrantApplication $application, array $data, User $actor): GrantApplication
     {
+        $this->lastOwnerAccessGranted = false;
+
         return DB::transaction(function () use ($application, $data, $actor): GrantApplication {
             $programChanged = array_key_exists('grant_program_id', $data)
                 && (int) $data['grant_program_id'] !== (int) $application->grant_program_id;
@@ -556,7 +567,7 @@ class GrantApplicationService
         $client = $application->client;
 
         if ($owner !== null && $client !== null) {
-            $this->provisioning->grantClientAccess($owner, $client, $actor);
+            $this->lastOwnerAccessGranted = $this->provisioning->grantClientAccess($owner, $client, $actor);
         }
     }
 

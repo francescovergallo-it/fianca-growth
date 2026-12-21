@@ -256,9 +256,17 @@ class GrantApplicationController extends Controller
 
         $application = $this->applications->create($request->validated(), $request->user());
 
+        $message = 'Pratica creata. I documenti richiesti dal bando sono già in elenco.';
+
+        // Come per le lavorazioni: lo diciamo solo se il responsabile ha
+        // ottenuto ADESSO l'accesso al cliente.
+        if ($this->applications->lastOwnerAccessGranted) {
+            $message .= ' Il responsabile ora vede questo cliente e la pratica.';
+        }
+
         return redirect()
             ->route('grant-applications.show', $application)
-            ->with('success', 'Pratica creata. I documenti richiesti dal bando sono già in elenco.');
+            ->with('success', $message);
     }
 
     public function show(Request $request, GrantApplication $grantApplication): Response
@@ -339,9 +347,15 @@ class GrantApplicationController extends Controller
 
         $this->applications->update($grantApplication, $request->validated(), $request->user());
 
+        $message = 'Pratica aggiornata.';
+
+        if ($this->applications->lastOwnerAccessGranted) {
+            $message .= ' Il responsabile ora vede questo cliente e la pratica.';
+        }
+
         return redirect()
             ->route('grant-applications.show', $grantApplication)
-            ->with('success', 'Pratica aggiornata.');
+            ->with('success', $message);
     }
 
     /**

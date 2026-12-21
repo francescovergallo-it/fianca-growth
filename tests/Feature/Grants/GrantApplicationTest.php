@@ -720,6 +720,37 @@ class GrantApplicationTest extends TestCase
             ->assertSessionHasErrors('investment_end_date');
     }
 
+    public function test_nominare_il_responsabile_dice_che_ora_vede_il_cliente(): void
+    {
+        $application = $this->makeApplication();
+        $operatore = User::factory()->editor()->create();
+
+        $this->actingAs($this->admin)
+            ->put(route('grant-applications.update', $application->id), [
+                'client_id' => $application->client_id,
+                'grant_program_id' => $application->grant_program_id,
+                'owner_user_id' => $operatore->id,
+            ])
+            ->assertSessionHas(
+                'success',
+                fn (string $message): bool => str_contains($message, 'ora vede questo cliente')
+            );
+    }
+
+    public function test_non_si_nomina_responsabile_una_persona_di_un_altro_studio(): void
+    {
+        $application = $this->makeApplication();
+        $altroStudio = User::factory()->editor()->create(['tenant_id' => 'altro-studio']);
+
+        $this->actingAs($this->admin)
+            ->put(route('grant-applications.update', $application->id), [
+                'client_id' => $application->client_id,
+                'grant_program_id' => $application->grant_program_id,
+                'owner_user_id' => $altroStudio->id,
+            ])
+            ->assertSessionHasErrors('owner_user_id');
+    }
+
     /**
      * CUP, CIG e protocollo li assegna l'ente alla presentazione: alla
      * creazione della pratica non possono essere obbligatori, o nessuna
