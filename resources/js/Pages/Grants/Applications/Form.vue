@@ -212,7 +212,7 @@ const submit = () => {
                     <h3 class="text-base font-semibold text-gray-800">
                         Riferimenti
                     </h3>
-                    <div class="grid grid-cols-1 gap-4 sm:grid-cols-4">
+                    <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
                         <div>
                             <InputLabel for="code" value="Codice pratica" />
                             <TextInput
@@ -221,32 +221,47 @@ const submit = () => {
                                 class="mt-1 block w-full"
                             />
                         </div>
-                        <div>
-                            <InputLabel for="cup" value="CUP" />
-                            <TextInput
-                                id="cup"
-                                v-model="form.cup"
-                                class="mt-1 block w-full font-mono"
-                            />
-                        </div>
-                        <div>
-                            <InputLabel for="cig" value="CIG" />
-                            <TextInput
-                                id="cig"
-                                v-model="form.cig"
-                                class="mt-1 block w-full font-mono"
-                            />
-                        </div>
-                        <div>
-                            <InputLabel
-                                for="protocol_number"
-                                value="Protocollo"
-                            />
-                            <TextInput
-                                id="protocol_number"
-                                v-model="form.protocol_number"
-                                class="mt-1 block w-full"
-                            />
+                    </div>
+
+                    <div class="rounded-md bg-gray-50 p-4">
+                        <p class="text-sm font-medium text-gray-700">
+                            Da compilare alla presentazione
+                        </p>
+                        <p class="mt-1 text-xs text-gray-500">
+                            CUP, CIG e protocollo li assegna l'ente quando la
+                            domanda viene presentata. Alla creazione si lasciano
+                            vuoti: si inseriscono alla presentazione.
+                        </p>
+                        <div
+                            class="mt-3 grid grid-cols-1 gap-4 sm:grid-cols-3"
+                        >
+                            <div>
+                                <InputLabel for="cup" value="CUP" />
+                                <TextInput
+                                    id="cup"
+                                    v-model="form.cup"
+                                    class="mt-1 block w-full font-mono"
+                                />
+                            </div>
+                            <div>
+                                <InputLabel for="cig" value="CIG" />
+                                <TextInput
+                                    id="cig"
+                                    v-model="form.cig"
+                                    class="mt-1 block w-full font-mono"
+                                />
+                            </div>
+                            <div>
+                                <InputLabel
+                                    for="protocol_number"
+                                    value="Protocollo"
+                                />
+                                <TextInput
+                                    id="protocol_number"
+                                    v-model="form.protocol_number"
+                                    class="mt-1 block w-full"
+                                />
+                            </div>
                         </div>
                     </div>
                 </div>

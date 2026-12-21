@@ -707,4 +707,25 @@ class GrantApplicationTest extends TestCase
             ])
             ->assertSessionHasErrors('investment_end_date');
     }
+
+    /**
+     * CUP, CIG e protocollo li assegna l'ente alla presentazione: alla
+     * creazione della pratica non possono essere obbligatori, o nessuna
+     * pratica nuova potrebbe nascere.
+     */
+    public function test_la_pratica_nasce_senza_cup_cig_protocollo(): void
+    {
+        $this->actingAs($this->admin)
+            ->post(route('grant-applications.store'), [
+                'client_id' => $this->client->id,
+                'grant_program_id' => $this->program->id,
+            ])
+            ->assertSessionHasNoErrors();
+
+        $application = GrantApplication::query()->latest('id')->firstOrFail();
+
+        $this->assertNull($application->cup);
+        $this->assertNull($application->cig);
+        $this->assertNull($application->protocol_number);
+    }
 }
