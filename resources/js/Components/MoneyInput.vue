@@ -5,7 +5,7 @@
 import InputError from '@/Components/InputError.vue';
 import TextInput from '@/Components/TextInput.vue';
 import { formatEuro } from '@/utils/number';
-import { computed } from 'vue';
+import { computed, ref, watch } from 'vue';
 
 defineProps({
     id: { type: String, default: undefined },
@@ -15,16 +15,57 @@ defineProps({
 
 const model = defineModel({ type: [String, Number], default: '' });
 
-// TextInput vuole una stringa; il form può arrivare con un numero.
-const text = computed({
-    get: () =>
-        model.value === null || model.value === undefined
-            ? ''
-            : String(model.value),
-    set: (value) => {
-        model.value = value;
-    },
+// Un numero che arriva dal server («180000.5») va mostrato all'italiana nel
+// campo, non grezzo: altrimenti riaprendo la scheda si leggerebbe «180000.5»
+// dove si era scritto «180.000,50».
+function toInputText(value) {
+    if (value === null || value === undefined || value === '') {
+        return '';
+    }
+
+    if (typeof value === 'number') {
+        return formatForInput(value);
+    }
+
+    const raw = String(value);
+
+    // Una stringa «da macchina» (punto decimale, nessuna separazione delle
+    // migliaia) è un valore salvato: si formatta. Una già all'italiana la
+    // lascio com'è.
+    if (/^-?\d+(\.\d+)?$/.test(raw)) {
+        return formatForInput(Number(raw));
+    }
+
+    return raw;
+}
+
+function formatForInput(n) {
+    if (!Number.isFinite(n)) {
+        return '';
+    }
+
+    return new Intl.NumberFormat('it-IT', {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2,
+    }).format(n);
+}
+
+const display = ref(toInputText(model.value));
+let lastTyped = model.value;
+
+// Il valore cambia da fuori (apertura della scheda, reset del form):
+// riformatto. Mentre si scrive, no — non si combatte con chi digita.
+watch(model, (value) => {
+    if (value !== lastTyped) {
+        display.value = toInputText(value);
+    }
 });
+
+function onInput(value) {
+    display.value = value;
+    lastTyped = value;
+    model.value = value;
+}
 
 const preview = computed(() => formatEuro(model.value));
 </script>
@@ -33,11 +74,12 @@ const preview = computed(() => formatEuro(model.value));
     <div>
         <TextInput
             :id="id"
-            v-model="text"
+            :model-value="display"
             type="text"
             inputmode="decimal"
             :placeholder="placeholder"
             class="mt-1 block w-full"
+            @update:model-value="onInput"
         />
         <p v-if="preview" class="mt-1 text-xs text-gray-500">{{ preview }}</p>
         <InputError v-if="error" class="mt-2" :message="error" />
