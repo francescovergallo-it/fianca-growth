@@ -104,7 +104,7 @@ class ClientiLocaliTest extends TestCase
             'email' => 'nuovo@azienda.it',
             'role' => 'client',
             'client_id' => $this->azienda->id,
-        ])->assertSessionHas('success');
+        ])->assertSessionHas('success', fn (string $m) => str_contains($m, 'Invito inviato'));
 
         $this->assertDatabaseHas('user_invitations', [
             'email' => 'nuovo@azienda.it',
@@ -355,11 +355,13 @@ class ClientiLocaliTest extends TestCase
         $cliente->companies()->sync([$this->azienda->id, $altra->id]);
         $aziendePrima = $cliente->companyIds();
 
+        // Re-invito a chi ha già un accesso: il messaggio dice che serve solo a
+        // rifare la password, non ad aggiungere un'azienda.
         $this->comeAdmin()->post(route('users.invitations.store'), [
             'email' => 'mario@azienda.it',
             'role' => 'client',
             'client_id' => $this->azienda->id,
-        ])->assertSessionHas('success');
+        ])->assertSessionHas('success', fn (string $m) => str_contains($m, 'rifargli la password'));
 
         $acceptUrl = null;
         Mail::assertSent(UserInvitationMail::class, function (UserInvitationMail $mail) use (&$acceptUrl) {

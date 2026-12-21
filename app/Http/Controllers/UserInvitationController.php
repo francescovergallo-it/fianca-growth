@@ -78,6 +78,7 @@ class UserInvitationController extends Controller
         // non c'è un reset locale, e questa è la sua strada di rientro. Lo
         // studio dev'essere lo stesso: non si tocca il cliente di un altro.
         $existing = User::withoutGlobalScopes()->where('email', $validated['email'])->first();
+        $recuperoCliente = false;
         if ($existing !== null && $existing->hasRole()) {
             $recuperoCliente = config('fianca.hub.accesso')
                 && $existing->isLocalClient()
@@ -107,6 +108,14 @@ class UserInvitationController extends Controller
                 ? ClientSubRole::from($validated['client_sub_role'])
                 : null,
         );
+
+        // Il re-invito a chi ha già un accesso serve SOLO a rifare la password:
+        // l'azienda eventualmente scelta qui non si aggiunge (l'accettazione
+        // conserva le aziende del cliente). Si dice, così nessuno crede di aver
+        // collegato un'azienda nuova con l'invito.
+        if ($recuperoCliente) {
+            return back()->with('success', 'Ha già un accesso: questo invito serve solo a rifargli la password. Per aggiungere un\'azienda, usa Modifica.');
+        }
 
         return back()->with('success', 'Invito inviato a '.$validated['email'].'.');
     }
