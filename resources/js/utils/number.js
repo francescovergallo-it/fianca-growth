@@ -67,3 +67,21 @@ export function formatEuro(value) {
         currency: 'EUR',
     }).format(n);
 }
+
+// La somma di importi scritti all'italiana. I totali in pagina (piano,
+// canoni) leggono i campi di MoneyInput, che contengono testo come
+// «180.000,50»: parseFloat/Number ci cascano (parseFloat → 180, Number →
+// NaN). Qui si passa dal parser condiviso, così la somma e la
+// normalizzazione del server coincidono. `field` è facoltativo: senza, somma
+// i valori stessi.
+export function sumMoney(rows, field) {
+    if (!Array.isArray(rows)) {
+        return 0;
+    }
+
+    return rows.reduce((total, row) => {
+        const raw = field === undefined ? row : row?.[field];
+
+        return total + (parseItalianNumber(raw) ?? 0);
+    }, 0);
+}

@@ -172,6 +172,33 @@ class WorkAssignmentAlertsTest extends TestCase
         $this->assertSame(1, $this->openThreads($this->operatore));
     }
 
+    public function test_su_pratica_terminale_il_filo_non_si_riapre(): void
+    {
+        // Filo aperto mentre la pratica è attiva.
+        $item = $this->items()->createManual($this->application, [
+            'title' => 'Qualcosa',
+            'assigned_to' => $this->operatore->id,
+        ], $this->admin);
+
+        $this->assertSame(1, $this->openThreads($this->operatore));
+
+        // La pratica si chiude e i fili con lei.
+        app(WorkAssignmentAlerts::class)->closeAll($this->application);
+        $this->application->update(['status' => 'chiusa']);
+        $this->assertSame(0, $this->openThreads($this->operatore));
+
+        // Un admin completa o riassegna l'attività a pratica chiusa: il filo
+        // NON deve riaprirsi, anche se l'operatore risulta ancora coinvolto.
+        $this->items()->complete($item->refresh(), $this->admin);
+        app(WorkAssignmentAlerts::class)->sync(
+            $this->application->refresh(),
+            $this->operatore,
+            $this->admin,
+        );
+
+        $this->assertSame(0, $this->openThreads($this->operatore));
+    }
+
     public function test_chiudere_la_pratica_chiude_i_fili(): void
     {
         $this->items()->createManual($this->application, [

@@ -41,6 +41,16 @@ class WorkAssignmentAlerts
             return;
         }
 
+        // Pratica in uno stato terminale (chiusa, archiviata, rinunciata, non
+        // ammessa): non c'è più lavoro da seguire. Anche se la persona risulta
+        // ancora coinvolta (responsabile, o un'attività completata a posteriori
+        // da un admin), il filo si chiude e non si riapre.
+        if ($application->status->isTerminal()) {
+            $this->close($application->id, (int) $person->id);
+
+            return;
+        }
+
         if ($this->isInvolved($application, $person)) {
             $selfAction = $actor !== null && (int) $actor->id === (int) $person->id;
 

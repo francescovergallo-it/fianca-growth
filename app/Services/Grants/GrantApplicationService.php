@@ -246,13 +246,9 @@ class GrantApplicationService
          */
         $this->notifier->applicationStatusChanged($updated);
 
-        // Pratica chiusa, archiviata o rinunciata: non c'è più lavoro da
-        // seguire, i fili di avvisi si chiudono con lei.
-        if (in_array($updated->status, [
-            GrantApplicationStatus::Chiusa,
-            GrantApplicationStatus::Archiviata,
-            GrantApplicationStatus::Rinunciata,
-        ], true)) {
+        // Stato terminale (chiusa, archiviata, rinunciata, non ammessa): non
+        // c'è più lavoro da seguire, i fili di avvisi si chiudono con lei.
+        if ($updated->status->isTerminal()) {
             $this->assignmentAlerts->closeAll($updated);
         }
 

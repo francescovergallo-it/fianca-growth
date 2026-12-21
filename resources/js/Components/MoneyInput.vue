@@ -54,11 +54,17 @@ const display = ref(toInputText(model.value));
 let lastTyped = model.value;
 
 // Il valore cambia da fuori (apertura della scheda, reset del form):
-// riformatto. Mentre si scrive, no — non si combatte con chi digita.
+// riformatto e aggiorno il riferimento. Se non aggiornassi lastTyped, dopo un
+// reset il campo e il modello resterebbero disallineati (campo vuoto, modello
+// col valore vecchio). Mentre si scrive, value === lastTyped e non tocco
+// nulla — non si combatte con chi digita.
 watch(model, (value) => {
-    if (value !== lastTyped) {
-        display.value = toInputText(value);
+    if (value === lastTyped) {
+        return;
     }
+
+    display.value = toInputText(value);
+    lastTyped = value;
 });
 
 function onInput(value) {

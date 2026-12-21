@@ -6,7 +6,7 @@
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseItalianNumber } from '../../resources/js/utils/number.js';
+import { parseItalianNumber, sumMoney } from '../../resources/js/utils/number.js';
 
 test('il decimale all italiana usa la virgola', () => {
     assert.equal(parseItalianNumber('1,8'), 1.8);
@@ -44,4 +44,21 @@ test('i valori non numerici tornano null', () => {
 test('gli interi e gli spazi e l euro', () => {
     assert.equal(parseItalianNumber('180000'), 180000);
     assert.equal(parseItalianNumber('  1.800 € '), 1800);
+});
+
+test('sumMoney somma importi scritti all italiana', () => {
+    // Il bug del giro: parseFloat('180.000,50') = 180, Number('1.800,25') = NaN.
+    const rows = [{ amount: '180.000,50' }, { amount: '1.800,25' }];
+    assert.equal(sumMoney(rows, 'amount'), 181800.75);
+});
+
+test('sumMoney ignora righe vuote o non numeriche', () => {
+    const rows = [{ amount: '1.800,25' }, { amount: '' }, { amount: null }, {}];
+    assert.equal(sumMoney(rows, 'amount'), 1800.25);
+    assert.equal(sumMoney([], 'amount'), 0);
+    assert.equal(sumMoney(null, 'amount'), 0);
+});
+
+test('sumMoney senza campo somma i valori stessi', () => {
+    assert.equal(sumMoney(['1.800,25', '180.000,50']), 181800.75);
 });

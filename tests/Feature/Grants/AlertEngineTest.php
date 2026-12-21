@@ -769,6 +769,29 @@ class AlertEngineTest extends TestCase
         );
     }
 
+    /**
+     * Gli avvisi di lavoro restano in-app: in questo giro niente email, e
+     * comunque andrebbero al solo incaricato, non a tutti quelli che vedono il
+     * cliente come fa il riepilogo.
+     */
+    public function test_gli_avvisi_di_lavoro_non_entrano_nel_riepilogo_email(): void
+    {
+        Mail::fake();
+
+        $this->engine()->raise(
+            AlertType::WorkAssigned,
+            'wa:1',
+            (int) $this->client->id,
+            'Hai una lavorazione da seguire.',
+            ['assigned_to' => $this->admin->id],
+        );
+
+        $this->artisan('fianca:send-alert-digest')->assertSuccessful();
+
+        // È l'unico avviso aperto: resta in-app, nessuna mail parte.
+        Mail::assertNothingSent();
+    }
+
     public function test_il_comando_di_ricalcolo_e_eseguibile(): void
     {
         $this->makeDocument(10);

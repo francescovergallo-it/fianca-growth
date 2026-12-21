@@ -3,6 +3,7 @@
 namespace App\Console\Commands;
 
 use App\Console\Commands\Concerns\RunsPerTenant;
+use App\Enums\AlertType;
 use App\Enums\UserRole;
 use App\Mail\AlertDigestMail;
 use App\Models\Alert;
@@ -51,6 +52,10 @@ class SendAlertDigest extends Command
             $alerts = Alert::query()
                 ->visibleTo($user)
                 ->open()
+                // Gli avvisi di lavoro restano in-app: in questo giro niente
+                // email. E comunque andrebbero al solo incaricato, non a tutti
+                // quelli che vedono il cliente, come fa il riepilogo.
+                ->where('type', '!=', AlertType::WorkAssigned->value)
                 ->with(['client:id,company_name', 'application:id,code'])
                 ->orderByDesc('severity')
                 ->orderBy('due_date')

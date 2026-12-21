@@ -7,6 +7,7 @@ import PrimaryButton from '@/Components/PrimaryButton.vue';
 import SecondaryButton from '@/Components/SecondaryButton.vue';
 import TextInput from '@/Components/TextInput.vue';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
+import { sumMoney } from '@/utils/number';
 import { Head, Link, router, useForm, usePage } from '@inertiajs/vue3';
 import { computed, ref } from 'vue';
 
@@ -157,9 +158,9 @@ const submitRejectRelease = () =>
 // --- Piano canoni del leasing ---
 const generator = ref({ count: '', first: '', amount: '', every: 1 });
 const leaseForm = useForm({ rows: [], source_document_id: '' });
-const leaseTotal = computed(() =>
-    leaseForm.rows.reduce((t, r) => t + Number(r.amount || 0), 0),
-);
+// Gli importi dei canoni sono testo all'italiana: Number(«1.800,25») è NaN.
+// Il totale passa dal parser condiviso.
+const leaseTotal = computed(() => sumMoney(leaseForm.rows, 'amount'));
 const leaseErrors = computed(() => Object.values(leaseForm.errors).join(' '));
 
 const generateRows = () => {

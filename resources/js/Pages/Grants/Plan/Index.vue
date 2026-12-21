@@ -7,6 +7,7 @@ import PrimaryButton from '@/Components/PrimaryButton.vue';
 import SecondaryButton from '@/Components/SecondaryButton.vue';
 import TextInput from '@/Components/TextInput.vue';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
+import { parseItalianNumber, sumMoney } from '@/utils/number';
 import { Head, Link, router, useForm, usePage } from '@inertiajs/vue3';
 import { computed, ref } from 'vue';
 
@@ -103,12 +104,9 @@ const copyFromCurrent = () => {
 
 const addItem = () => form.items.push(emptyItem());
 
-const formTotal = computed(() =>
-    form.items.reduce(
-        (sum, item) => sum + (parseFloat(item.planned_amount) || 0),
-        0,
-    ),
-);
+// Gli importi sono testo all'italiana («180.000,50»): parseFloat li
+// leggerebbe 180. Il totale passa dal parser condiviso.
+const formTotal = computed(() => sumMoney(form.items, 'planned_amount'));
 
 // Le quote per capitolo si mostrano mentre si compila: scoprire in
 // rendicontazione che innovazione è al 4% invece del 10% è troppo tardi.
@@ -118,7 +116,10 @@ const formTotalsByCategory = computed(() => {
     form.items.forEach((item) => {
         const id = Number(item.grant_expense_category_id);
         if (!id) return;
-        totals.set(id, (totals.get(id) || 0) + (parseFloat(item.planned_amount) || 0));
+        totals.set(
+            id,
+            (totals.get(id) || 0) + (parseItalianNumber(item.planned_amount) ?? 0),
+        );
     });
 
     return props.categories
