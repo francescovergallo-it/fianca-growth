@@ -94,6 +94,8 @@ const access = computed(() => {
                 <a
                     v-if="hub.can_invite && !hub.client_users && $page.props.hubAccesso"
                     :href="$page.props.hubAccesso.persone"
+                    target="_blank"
+                    rel="noopener"
                     class="rounded-md bg-fianca-blu px-3 py-1.5 font-semibold text-white hover:bg-[#0E1C30]"
                 >
                     Invita dal cruscotto FIANCA

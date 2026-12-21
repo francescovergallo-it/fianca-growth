@@ -110,6 +110,8 @@ const statusClass = (status) => {
                 <a
                     v-if="$page.props.hubAccesso"
                     :href="$page.props.hubAccesso.persone"
+                    target="_blank"
+                    rel="noopener"
                     class="rounded bg-indigo-600 px-4 py-2 text-sm font-medium text-white"
                 >
                     Le persone su FIANCA
@@ -249,7 +251,7 @@ const statusClass = (status) => {
                             cruscotto FIANCA: lì ricevono l'invito e scelgono la password. Al primo accesso
                             compaiono in questo elenco, e da qui assegni il ruolo e, per i clienti, l'azienda.
                         </p>
-                        <a :href="$page.props.hubAccesso.persone" class="inline-block font-semibold text-growth-700 underline">
+                        <a :href="$page.props.hubAccesso.persone" target="_blank" rel="noopener" class="inline-block font-semibold text-growth-700 underline">
                             Apri le persone su FIANCA
                         </a>
                     </div>

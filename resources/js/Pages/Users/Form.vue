@@ -99,7 +99,7 @@ const toggleSignatures = () =>
                                 Se ha dimenticato la password la rimette da sola dalla pagina di accesso; per
                                 togliere l'accesso si usa il cruscotto FIANCA. Qui decidi ruolo e azienda.
                             </p>
-                            <a :href="$page.props.hubAccesso.persone" class="mt-2 inline-block font-semibold underline">Le persone su FIANCA</a>
+                            <a :href="$page.props.hubAccesso.persone" target="_blank" rel="noopener" class="mt-2 inline-block font-semibold underline">Le persone su FIANCA</a>
                         </template>
                         <template v-else-if="mode === 'create'">
                             <p class="font-medium text-fianca-blu">Password</p>
