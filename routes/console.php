@@ -63,6 +63,10 @@ Schedule::command('fianca:prune-ai-data')
  */
 Schedule::command('fianca:radar-collect --without-ai')
     ->dailyAt('06:40')
+    // Ora italiana: il timezone dell'app è UTC, e senza questo il giro
+    // partirebbe alle 06:40 UTC, cioè alle 07:40 a Roma/Berlino — un'ora dopo
+    // quella annunciata nella pagina Radar. Roma e Berlino sono lo stesso fuso.
+    ->timezone('Europe/Rome')
     ->withoutOverlapping()
     ->runInBackground();
 

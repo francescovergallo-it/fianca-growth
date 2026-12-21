@@ -300,7 +300,7 @@ const noticeClass = (value) => {
                         <template v-if="filters.view === 'coda' && !lastRun && !runningSince">
                             Il radar non ha ancora fatto un giro.
                             <template v-if="can.promote">Premi «Fai il giro adesso» in alto per cercare gli avvisi sulle fonti.</template>
-                            <template v-else>Il primo giro automatico è alle 06:40.</template>
+                            <template v-else>Il primo giro automatico è alle 06:40 (ora italiana).</template>
                         </template>
                         <template v-else-if="runningSince">Giro in corso: gli avvisi compaiono qui quando ha finito.</template>
                         <template v-else>Nessun avviso in questa vista.</template>
