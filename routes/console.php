@@ -9,6 +9,18 @@ Artisan::command('inspire', function () {
 })->purpose('Display an inspiring quote');
 
 /*
+ * Tutti gli orari sono ora italiana.
+ *
+ * Il timezone dell'app è UTC (config/app.php) — e resta UTC, perché i
+ * timestamp a database devono essere stabili. Ma gli orari qui sotto sono
+ * quelli che una persona si aspetta: «le 08:30» è l'ora dello studio, non
+ * UTC. Per questo ogni job con un orario fisso dichiara ->timezone('Europe/Rome')
+ * (Roma e Berlino sono lo stesso fuso). Senza, partirebbero un'ora dopo in
+ * inverno e due in estate. `hub-revoche` gira ogni minuto: il fuso non lo
+ * riguarda.
+ */
+
+/*
  * Identità dall'hub FIANCA, come in Contract: le revoche ogni minuto (chi è
  * stato spento esce entro un minuto, la riverifica a 5 resta comunque),
  * l'anagrafica del cliente una volta per notte. Senza accesso dall'hub o
@@ -20,6 +32,7 @@ Schedule::command('fianca:hub-revoche')
 
 Schedule::command('fianca:hub-sincronizza')
     ->dailyAt('03:20')
+    ->timezone('Europe/Rome')
     ->withoutOverlapping();
 
 /*
@@ -35,16 +48,19 @@ Schedule::command('fianca:hub-sincronizza')
 
 Schedule::command('app:send-action-reminders')
     ->dailyAt('08:30')
+    ->timezone('Europe/Rome')
     ->withoutOverlapping();
 
 Schedule::command('app:verify-platform-storage-integrity')
     ->dailyAt('07:45')
+    ->timezone('Europe/Rome')
     ->withoutOverlapping();
 
 // Retention dei dati AI (baseline §3): interazioni oltre 12 mesi e file
 // intermedi oltre 90 giorni, entrambi configurabili.
 Schedule::command('fianca:prune-ai-data')
     ->dailyAt('03:15')
+    ->timezone('Europe/Rome')
     ->withoutOverlapping();
 
 /*
@@ -63,9 +79,6 @@ Schedule::command('fianca:prune-ai-data')
  */
 Schedule::command('fianca:radar-collect --without-ai')
     ->dailyAt('06:40')
-    // Ora italiana: il timezone dell'app è UTC, e senza questo il giro
-    // partirebbe alle 06:40 UTC, cioè alle 07:40 a Roma/Berlino — un'ora dopo
-    // quella annunciata nella pagina Radar. Roma e Berlino sono lo stesso fuso.
     ->timezone('Europe/Rome')
     ->withoutOverlapping()
     ->runInBackground();
@@ -79,10 +92,12 @@ Schedule::command('fianca:radar-collect --without-ai')
  */
 Schedule::command('fianca:refresh-grant-alerts')
     ->dailyAt('07:00')
+    ->timezone('Europe/Rome')
     ->withoutOverlapping();
 
 Schedule::command('fianca:send-alert-digest')
     ->dailyAt('08:00')
+    ->timezone('Europe/Rome')
     ->weekdays()
     ->withoutOverlapping();
 
@@ -99,6 +114,7 @@ Schedule::command('fianca:send-alert-digest')
  */
 Schedule::command('fianca:send-document-reminders')
     ->dailyAt('07:30')
+    ->timezone('Europe/Rome')
     ->weekdays()
     ->withoutOverlapping();
 
@@ -115,6 +131,7 @@ Schedule::command('fianca:send-document-reminders')
  */
 Schedule::command('fianca:send-client-digest')
     ->dailyAt('08:45')
+    ->timezone('Europe/Rome')
     ->weekdays()
     ->withoutOverlapping();
 
@@ -132,6 +149,7 @@ Schedule::command('fianca:send-client-digest')
  */
 Schedule::command('fianca:send-plan-variance-digest')
     ->weeklyOn(1, '07:30')
+    ->timezone('Europe/Rome')
     ->withoutOverlapping();
 
 /*
@@ -148,6 +166,7 @@ Schedule::command('fianca:send-plan-variance-digest')
  */
 Schedule::command('fianca:sync-notion')
     ->dailyAt('02:30')
+    ->timezone('Europe/Rome')
     ->withoutOverlapping();
 
 /*
@@ -162,6 +181,7 @@ Schedule::command('fianca:sync-notion')
  */
 Schedule::command('fianca:import-notion')
     ->dailyAt('02:50')
+    ->timezone('Europe/Rome')
     ->withoutOverlapping();
 
 /*
@@ -173,4 +193,5 @@ Schedule::command('fianca:import-notion')
  */
 Schedule::command('fianca:match-opportunities')
     ->weeklyOn(1, '06:30')
+    ->timezone('Europe/Rome')
     ->withoutOverlapping();
