@@ -232,8 +232,9 @@ const statusClass = (status) => {
                                 </td>
                                 <td class="px-4 py-3 text-right text-sm">
                                     <Link :href="route('users.edit', user.id)" class="text-indigo-600 hover:underline">Modifica</Link>
-                                    <!-- Con l'hub le persone si tolgono dal cruscotto FIANCA: qui il server rifiuta. -->
-                                    <DangerButton v-if="!$page.props.hubAccesso" class="ml-3" @click="removeUser(user.id)">Elimina</DangerButton>
+                                    <!-- Con l'hub lo staff si toglie dal cruscotto FIANCA (il server rifiuta qui);
+                                         il cliente locale invece vive solo in Growth e si elimina da qui. -->
+                                    <DangerButton v-if="!$page.props.hubAccesso || user.local_client" class="ml-3" @click="removeUser(user.id)">Elimina</DangerButton>
                                 </td>
                             </tr>
                             <tr v-if="users.data.length === 0">

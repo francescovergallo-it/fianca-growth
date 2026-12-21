@@ -352,7 +352,13 @@ class UserProvisioningService
         );
 
         $user = DB::transaction(function () use ($invitation, $password): User {
-            $user = User::query()->where('email', $invitation->email)->first();
+            // Senza lo scope di studio: l'accettazione è una richiesta guest
+            // (nessun tenant in contesto), e con lo scope la riga esistente non
+            // si troverebbe — si creerebbe un duplicato della stessa email
+            // invece di riattivarla. Lo studio giusto lo dà l'invito
+            // (`tenantForInvitation`), e il controllo `$esistente` qui sopra
+            // tiene già fuori le identità hub e lo staff.
+            $user = User::withoutGlobalScopes()->where('email', $invitation->email)->first();
 
             $tenantId = $this->tenantForInvitation($invitation);
 
@@ -367,15 +373,31 @@ class UserProvisioningService
                     'client_sub_role' => $invitation->client_sub_role,
                     'must_change_password' => false,
                 ]);
+            } elseif ($this->viaHub() && $user->isLocalClient()) {
+                // Recupero password di un cliente locale già attivo: si
+                // reimposta SOLO la password e si chiudono le sessioni aperte
+                // (`sessioni_valide_da`). Azienda, collegamenti (FBA/DBR),
+                // ruolo e studio restano: un re-invito per la password non deve
+                // riprovvigionare l'utenza né fargli perdere le aziende seguite.
+                // `sessioni_valide_da` è guarded: forceFill, come altrove.
+                $user->forceFill([
+                    'password' => Hash::make($password),
+                    'must_change_password' => false,
+                    'sessioni_valide_da' => now(),
+                ])->save();
             } else {
-                $user->update([
+                // Riga esistente che si (ri)attiva: le sessioni aperte prima
+                // cadono (`sessioni_valide_da`, guarded → forceFill), così un
+                // vecchio accesso non sopravvive al cambio.
+                $user->forceFill([
                     'password' => Hash::make($password),
                     'role' => $invitation->role,
                     'tenant_id' => $tenantId,
                     'client_id' => $invitation->client_id,
                     'client_sub_role' => $invitation->client_sub_role,
                     'must_change_password' => false,
-                ]);
+                    'sessioni_valide_da' => now(),
+                ])->save();
             }
 
             $invitation->update([

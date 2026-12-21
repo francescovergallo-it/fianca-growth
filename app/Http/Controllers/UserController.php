@@ -49,6 +49,10 @@ class UserController extends Controller
                     && $user->hub_utente_id === null
                     && $user->isSuperadmin(),
 
+                // Cliente locale: vive solo dentro Growth, quindi da qui si può
+                // anche eliminare (lo staff no: si gestisce sul cruscotto).
+                'local_client' => $user->isLocalClient(),
+
                 /*
                  * Che perimetro ha questo utente, deciso dal server.
                  *
@@ -197,6 +201,9 @@ class UserController extends Controller
                 'client_sub_role' => $user->client_sub_role?->value,
                 'assigned_client_ids' => $user->assignedClients()->pluck('clients.id')->all(),
                 'can_use_client_signatures' => (bool) $user->can_use_client_signatures,
+                // Un cliente locale non è sull'hub: la scheda non deve
+                // rimandarlo al cruscotto FIANCA per nome, email e password.
+                'local_client' => $user->isLocalClient(),
             ],
             'clients' => $this->clientOptions(),
             'roles' => $this->roleOptions(),
@@ -243,9 +250,11 @@ class UserController extends Controller
             return back()->with('error', 'Non puoi eliminare il tuo utente.');
         }
 
-        // Con l'hub chi entra lo decide FIANCA: eliminare la riga qui non
-        // toglierebbe l'accesso, la persona ricomparirebbe al login dopo.
-        if (config('fianca.hub.accesso')) {
+        // Con l'hub chi entra lo decide FIANCA: eliminare la riga dello staff
+        // qui non toglierebbe l'accesso, la persona ricomparirebbe al login
+        // dopo. Il cliente locale invece vive solo qui: lo studio deve poterlo
+        // togliere da Growth.
+        if (config('fianca.hub.accesso') && ! $user->isLocalClient()) {
             return $this->personeSuFianca();
         }
 
@@ -256,9 +265,17 @@ class UserController extends Controller
             meta: [
                 'email' => $user->email,
                 'role' => $user->role?->value,
+                'local_client' => $user->isLocalClient(),
             ],
             actor: $request->user(),
         );
+
+        // Un utente eliminato non deve poter rientrare da un invito ancora
+        // pendente: si revocano quelli per la sua email.
+        UserInvitation::query()
+            ->pending()
+            ->where('email', $user->email)
+            ->update(['revoked_at' => now()]);
 
         $user->delete();
 

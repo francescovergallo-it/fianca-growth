@@ -91,6 +91,10 @@ const submit = () => {
                 Entri con le credenziali del tuo profilo FIANCA, le stesse degli altri programmi FIANCA.
             </p>
 
+            <p v-if="hub" class="mt-2 text-xs text-gray-500">
+                Sei un cliente dello studio? La password la scegli dall'invito. Se l'hai dimenticata, chiedi allo studio un nuovo invito.
+            </p>
+
             <div v-if="!hub" class="mt-4 block">
                 <label class="flex items-center">
                     <Checkbox name="remember" v-model:checked="form.remember" />

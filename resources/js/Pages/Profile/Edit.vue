@@ -13,9 +13,15 @@ defineProps({
     status: {
         type: String,
     },
+    // Il cliente locale vive dentro Growth, non sull'hub: cambia la password qui.
+    clienteLocale: {
+        type: Boolean,
+        default: false,
+    },
 });
 
-// Con l'accesso dall'hub password, secondo fattore e utenza stanno su FIANCA.
+// Con l'accesso dall'hub password, secondo fattore e utenza stanno su FIANCA —
+// ma non per il cliente locale, che non è sull'hub.
 const hub = computed(() => usePage().props.hubAccesso);
 </script>
 
@@ -43,7 +49,7 @@ const hub = computed(() => usePage().props.hubAccesso);
                     />
                 </div>
 
-                <div v-if="hub" class="bg-white p-4 shadow sm:rounded-lg sm:p-8">
+                <div v-if="hub && !clienteLocale" class="bg-white p-4 shadow sm:rounded-lg sm:p-8">
                     <section class="max-w-xl">
                         <h2 class="text-lg font-medium text-gray-900">Password e secondo fattore</h2>
                         <p class="mt-1 text-sm text-gray-600">
@@ -64,7 +70,10 @@ const hub = computed(() => usePage().props.hubAccesso);
                         <UpdatePasswordForm class="max-w-xl" />
                     </div>
 
+                    <!-- L'autoeliminazione resta fuori dall'hub: con l'hub acceso
+                         il cliente locale lo toglie lo studio dalla pagina Utenti. -->
                     <div
+                        v-if="!hub"
                         class="bg-white p-4 shadow sm:rounded-lg sm:p-8"
                     >
                         <DeleteUserForm class="max-w-xl" />

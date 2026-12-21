@@ -21,6 +21,10 @@ class ProfileController extends Controller
         return Inertia::render('Profile/Edit', [
             'mustVerifyEmail' => $request->user() instanceof MustVerifyEmail,
             'status' => session('status'),
+            // Il cliente locale NON è sull'hub: cambia la password qui, non su
+            // FIANCA. Senza questo flag la pagina gli mostrerebbe i rimandi al
+            // cruscotto, che non lo riguardano.
+            'clienteLocale' => (bool) $request->user()?->isLocalClient(),
         ]);
     }
 

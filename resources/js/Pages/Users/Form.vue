@@ -92,7 +92,7 @@ const toggleSignatures = () =>
                         massimo gli rimanda il link.
                     -->
                     <div class="rounded-md border border-fianca-bordo bg-fianca-carta px-4 py-3 text-sm text-gray-700">
-                        <template v-if="$page.props.hubAccesso">
+                        <template v-if="$page.props.hubAccesso && !user?.local_client">
                             <p class="font-medium text-fianca-blu">Password e accesso</p>
                             <p class="mt-1">
                                 Nome, email, password e secondo fattore stanno sul profilo FIANCA della persona.
@@ -100,6 +100,14 @@ const toggleSignatures = () =>
                                 togliere l'accesso si usa il cruscotto FIANCA. Qui decidi ruolo e azienda.
                             </p>
                             <a :href="$page.props.hubAccesso.persone" target="_blank" rel="noopener" class="mt-2 inline-block font-semibold underline">Le persone su FIANCA</a>
+                        </template>
+                        <template v-else-if="$page.props.hubAccesso && user?.local_client">
+                            <p class="font-medium text-fianca-blu">Password e accesso</p>
+                            <p class="mt-1">
+                                È un cliente locale: accede con una password sua, scelta dall'invito, non dal
+                                profilo FIANCA. Se l'ha dimenticata, invitalo di nuovo dall'elenco Utenti; per
+                                togliergli l'accesso, eliminalo da lì.
+                            </p>
                         </template>
                         <template v-else-if="mode === 'create'">
                             <p class="font-medium text-fianca-blu">Password</p>

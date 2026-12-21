@@ -300,12 +300,14 @@ class User extends Authenticatable
      * (invito, accesso, cambio password), e per questo serve TUTTE e tre le
      * condizioni insieme, non la sola assenza di `hub_utente_id`:
      *
-     * - `role === Client`: lo staff non entra mai da questa porta;
+     * - `role === Client`: lo staff non entra mai da questa porta. È QUESTA la
+     *   condizione che tiene fuori l'accesso d'emergenza (l'utente id 1, un
+     *   superadmin locale con `hub_utente_id` nullo e una password locale): lo
+     *   esclude il ruolo, non la password, che l'id 1 ce l'ha;
      * - `hub_utente_id === null`: chi arriva dall'hub passa dall'hub;
-     * - `password !== null`: esclude l'accesso d'emergenza (l'utente id 1 è un
-     *   superadmin locale con `hub_utente_id` nullo — senza il vincolo sul
-     *   ruolo sarebbe già escluso, ma il metodo resta vero anche se un domani
-     *   nascesse un altro ruolo locale privilegiato).
+     * - `password !== null`: dev'esserci una credenziale locale con cui
+     *   accedere. Esclude una riga `client` senza password locale (per esempio
+     *   una in corso d'aggancio all'hub), che non ha una porta locale da aprire.
      *
      * Rivalutato a ogni richiesta: appena un cliente locale viene agganciato
      * all'hub (`hub_utente_id` valorizzato) smette di esserlo.

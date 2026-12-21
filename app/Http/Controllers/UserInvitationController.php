@@ -73,11 +73,29 @@ class UserInvitationController extends Controller
         }
 
         // Un utente già attivo non si invita: si modifica dalla scheda utente.
-        $existing = User::query()->where('email', $validated['email'])->first();
+        // Unica eccezione: un cliente locale dello stesso studio può ricevere un
+        // nuovo invito per rimettere la password dimenticata — con l'hub acceso
+        // non c'è un reset locale, e questa è la sua strada di rientro. Lo
+        // studio dev'essere lo stesso: non si tocca il cliente di un altro.
+        $existing = User::withoutGlobalScopes()->where('email', $validated['email'])->first();
         if ($existing !== null && $existing->hasRole()) {
-            return back()->withErrors([
-                'email' => 'Esiste già un utente attivo con questa email.',
-            ]);
+            $recuperoCliente = config('fianca.hub.accesso')
+                && $existing->isLocalClient()
+                && $existing->tenant_id === $request->user()?->tenant_id;
+
+            if (! $recuperoCliente) {
+                return back()->withErrors([
+                    'email' => 'Esiste già un utente attivo con questa email.',
+                ]);
+            }
+        }
+
+        // Un invito vive di email: in modalità "solo log" il link finirebbe nel
+        // file di log e non arriverebbe al cliente. Meglio fermarsi prima di
+        // creare la riga, con un messaggio chiaro, che far credere di aver
+        // spedito. (SettingsController fa lo stesso sulla prova d'invio.)
+        if (config('mail.default') === 'log') {
+            return back()->with('error', 'Configura prima l\'invio email in Configurazioni: ora i messaggi restano nel log e l\'invito non arriverebbe al cliente.');
         }
 
         $provisioning->invite(
@@ -105,6 +123,10 @@ class UserInvitationController extends Controller
 
         if ($invitation->isAccepted()) {
             return back()->with('error', 'Invito già accettato: non va rinviato.');
+        }
+
+        if (config('mail.default') === 'log') {
+            return back()->with('error', 'Configura prima l\'invio email in Configurazioni: ora i messaggi restano nel log e l\'invito non arriverebbe al cliente.');
         }
 
         // `invite` revoca i pendenti per la stessa email e ne crea uno nuovo:

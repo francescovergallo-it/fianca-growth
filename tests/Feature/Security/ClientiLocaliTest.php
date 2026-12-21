@@ -335,4 +335,230 @@ class ClientiLocaliTest extends TestCase
         $this->assertNull($agganciato->password);
         $this->assertNotNull($agganciato->sessioni_valide_da);
     }
+
+    // ------------------------------------------------------------------
+    // Recupero password (nuovo invito)
+    // ------------------------------------------------------------------
+
+    public function test_il_cliente_recupera_la_password_con_un_nuovo_invito(): void
+    {
+        $cliente = $this->clienteLocale('mario@azienda.it', 'vecchia-password');
+
+        // Una seconda azienda seguita (p.es. FBA/DBR): il recupero password non
+        // deve farla sparire.
+        $altra = Client::query()->create([
+            'tenant_id' => 'default',
+            'company_name' => 'Seconda Srl',
+            'company_size' => 'micro',
+            'province' => 'LE',
+        ]);
+        $cliente->companies()->sync([$this->azienda->id, $altra->id]);
+        $aziendePrima = $cliente->companyIds();
+
+        $this->comeAdmin()->post(route('users.invitations.store'), [
+            'email' => 'mario@azienda.it',
+            'role' => 'client',
+            'client_id' => $this->azienda->id,
+        ])->assertSessionHas('success');
+
+        $acceptUrl = null;
+        Mail::assertSent(UserInvitationMail::class, function (UserInvitationMail $mail) use (&$acceptUrl) {
+            $acceptUrl = $mail->acceptUrl;
+
+            return true;
+        });
+
+        // L'accettazione è una richiesta guest (il cliente arriva dal link via
+        // email, non da admin): si azzera l'autenticazione lasciata da comeAdmin.
+        Auth::logout();
+        $this->app['auth']->forgetGuards();
+
+        $this->post($acceptUrl, [
+            'password' => 'Nuova-Password-1',
+            'password_confirmation' => 'Nuova-Password-1',
+        ])->assertRedirect();
+        $this->assertAuthenticatedAs($cliente->fresh());
+
+        // Nessun duplicato della stessa email: la riga esistente è stata
+        // riattivata, non ne è nata una nuova.
+        $this->assertSame(1, User::withoutGlobalScopes()->where('email', 'mario@azienda.it')->count());
+
+        $cliente->refresh();
+        // Sessioni vecchie chiuse, aziende conservate, azienda principale ferma.
+        $this->assertNotNull($cliente->sessioni_valide_da);
+        $this->assertEqualsCanonicalizing($aziendePrima, $cliente->companyIds());
+        $this->assertSame($this->azienda->id, (int) $cliente->client_id);
+
+        // La nuova password entra, la vecchia no.
+        Auth::logout();
+        $this->post('/login', ['email' => 'mario@azienda.it', 'password' => 'vecchia-password'])
+            ->assertSessionHasErrors('email');
+        Auth::logout();
+        $this->post('/login', ['email' => 'mario@azienda.it', 'password' => 'Nuova-Password-1'])
+            ->assertRedirect(route('client-area.index', absolute: false));
+    }
+
+    public function test_con_la_posta_in_solo_log_l_invito_si_rifiuta(): void
+    {
+        config(['mail.default' => 'log']);
+
+        $this->comeAdmin()->post(route('users.invitations.store'), [
+            'email' => 'nuovo@azienda.it',
+            'role' => 'client',
+            'client_id' => $this->azienda->id,
+        ])->assertSessionHas('error');
+
+        $this->assertDatabaseMissing('user_invitations', ['email' => 'nuovo@azienda.it']);
+        Mail::assertNothingSent();
+    }
+
+    // ------------------------------------------------------------------
+    // Eliminazione
+    // ------------------------------------------------------------------
+
+    public function test_l_admin_elimina_un_cliente_locale_ma_non_un_utente_hub(): void
+    {
+        $cliente = $this->clienteLocale('c@azienda.it');
+        $invito = UserInvitation::query()->create([
+            'email' => 'c@azienda.it',
+            'role' => UserRole::Client,
+            'client_id' => $this->azienda->id,
+            'token_hash' => hash('sha256', 'z'),
+            'expires_at' => now()->addDay(),
+            'invited_by' => $this->admin->id,
+        ]);
+
+        $this->comeAdmin()->delete(route('users.destroy', $cliente))
+            ->assertRedirect(route('users.index'))
+            ->assertSessionHas('success');
+
+        $this->assertDatabaseMissing('users', ['id' => $cliente->id]);
+        // L'invito pendente per la sua email è revocato: niente rientro.
+        $this->assertNotNull($invito->refresh()->revoked_at);
+
+        // Un utente dell'hub non si elimina da Growth.
+        $hub = User::factory()->create([
+            'role' => UserRole::Client,
+            'hub_utente_id' => 9,
+            'password' => null,
+            'client_id' => $this->azienda->id,
+        ]);
+        $this->comeAdmin()->delete(route('users.destroy', $hub))->assertSessionHas('error');
+        $this->assertDatabaseHas('users', ['id' => $hub->id]);
+    }
+
+    // ------------------------------------------------------------------
+    // Cambio password locale
+    // ------------------------------------------------------------------
+
+    public function test_il_cliente_locale_cambia_la_password_e_chiude_le_altre_sessioni(): void
+    {
+        $cliente = $this->clienteLocale('p@azienda.it', 'vecchia-password');
+
+        $this->actingAs($cliente)
+            ->withSession([EnsureHubSession::ACCESSO_LOCALE_AT => now()->subHour()->getTimestamp()])
+            ->put(route('password.update'), [
+                'current_password' => 'vecchia-password',
+                'password' => 'Nuova-Password-1',
+                'password_confirmation' => 'Nuova-Password-1',
+            ])->assertSessionHasNoErrors();
+
+        // Le altre sessioni cadono: sessioni_valide_da è stata mossa.
+        $this->assertNotNull($cliente->refresh()->sessioni_valide_da);
+    }
+
+    public function test_un_utente_hub_non_cambia_la_password_in_locale(): void
+    {
+        // Utente dell'hub (ruolo client, così il 2FA non interferisce) con una
+        // sessione hub valida: supera EnsureHubSession ma la rotta locale di
+        // cambio password lo respinge con 403.
+        $hub = User::factory()->create([
+            'role' => UserRole::Client,
+            'hub_utente_id' => 5,
+            'password' => null,
+            'client_id' => $this->azienda->id,
+        ]);
+
+        $this->actingAs($hub)->withSession(['hub' => [
+            'access_token' => 'g',
+            'scade_at' => now()->addHour()->getTimestamp(),
+            'verificato_at' => now()->getTimestamp(),
+            'acceso_at' => now()->getTimestamp(),
+        ]])->put(route('password.update'), [
+            'current_password' => 'x',
+            'password' => 'Nuova-Password-1',
+            'password_confirmation' => 'Nuova-Password-1',
+        ])->assertForbidden();
+    }
+
+    public function test_l_accesso_di_emergenza_non_cambia_la_password_in_locale(): void
+    {
+        // Il superadmin locale non supera nemmeno EnsureHubSession (niente
+        // gettone): torna al login, non raggiunge la rotta. In nessun caso
+        // cambia la password da questa porta.
+        $sa = User::factory()->create([
+            'role' => UserRole::Superadmin,
+            'hub_utente_id' => null,
+            'password' => Hash::make('vecchia'),
+        ]);
+
+        $this->actingAs($sa)->put(route('password.update'), [
+            'current_password' => 'vecchia',
+            'password' => 'Nuova-Password-1',
+            'password_confirmation' => 'Nuova-Password-1',
+        ])->assertRedirect(route('login'));
+    }
+
+    // ------------------------------------------------------------------
+    // Accesso d'emergenza e login
+    // ------------------------------------------------------------------
+
+    public function test_il_login_dell_accesso_di_emergenza_va_all_hub_e_non_entra(): void
+    {
+        // L'id 1 (superadmin locale) NON è un cliente: il login non lo manda
+        // alla porta locale ma all'hub, che qui lo respinge. Non entra.
+        User::factory()->create([
+            'email' => 'emergenza@studio.it',
+            'role' => UserRole::Superadmin,
+            'hub_utente_id' => null,
+            'password' => Hash::make('la-sua-password'),
+        ]);
+
+        Http::fake(fn () => Http::response(['messaggio' => 'no'], 401));
+
+        $this->post('/login', ['email' => 'emergenza@studio.it', 'password' => 'la-sua-password'])
+            ->assertSessionHasErrors('email');
+        $this->assertGuest();
+        // È passato dall'hub, non dalla porta locale.
+        Http::assertSent(fn (HttpRequest $r) => str_ends_with($r->url(), '/api/auth/login'));
+    }
+
+    public function test_la_password_sbagliata_in_locale_ha_lo_stesso_testo_dell_hub(): void
+    {
+        $this->clienteLocale('x@azienda.it', 'giusta');
+
+        $this->post('/login', ['email' => 'x@azienda.it', 'password' => 'sbagliata'])
+            ->assertSessionHasErrors(['email' => 'Email o password non corrette.']);
+        $this->assertGuest();
+    }
+
+    public function test_la_via_locale_si_blocca_dopo_cinque_tentativi(): void
+    {
+        $this->clienteLocale('y@azienda.it', 'giusta');
+
+        for ($i = 0; $i < 5; $i++) {
+            $this->post('/login', ['email' => 'y@azienda.it', 'password' => 'no'])
+                ->assertSessionHasErrors(['email' => 'Email o password non corrette.']);
+        }
+
+        // Bloccato: ora anche la password giusta è respinta, con il messaggio
+        // del troppi-tentativi, non quello delle credenziali.
+        $this->post('/login', ['email' => 'y@azienda.it', 'password' => 'giusta'])
+            ->assertSessionHasErrors('email');
+        $this->assertGuest();
+
+        $errori = session('errors');
+        $messaggio = is_object($errori) ? $errori->first('email') : ($errori['email'][0] ?? '');
+        $this->assertStringContainsString('Troppi tentativi', $messaggio);
+    }
 }
