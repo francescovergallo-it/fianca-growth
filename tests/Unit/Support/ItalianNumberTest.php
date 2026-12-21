@@ -1,0 +1,48 @@
+<?php
+
+namespace Tests\Unit\Support;
+
+use App\Support\ItalianNumber;
+use PHPUnit\Framework\TestCase;
+
+class ItalianNumberTest extends TestCase
+{
+    public function test_il_decimale_all_italiana_usa_la_virgola(): void
+    {
+        $this->assertSame('1.8', ItalianNumber::toDecimalString('1,8'));
+        $this->assertSame('180000.50', ItalianNumber::toDecimalString('180.000,50'));
+    }
+
+    public function test_il_punto_da_solo_a_gruppi_di_tre_e_migliaia(): void
+    {
+        // Il caso che non deve sbagliare: 1.800 è milleottocento, non 1,8.
+        $this->assertSame('1800', ItalianNumber::toDecimalString('1.800'));
+        $this->assertSame('180000', ItalianNumber::toDecimalString('180.000'));
+        $this->assertSame('1000000', ItalianNumber::toDecimalString('1.000.000'));
+    }
+
+    public function test_il_punto_decimale_all_inglese_resta(): void
+    {
+        // Senza virgola e non a gruppi di tre: è un decimale, il punto resta.
+        $this->assertSame('180000.50', ItalianNumber::toDecimalString('180000.50'));
+        $this->assertSame('12.5', ItalianNumber::toDecimalString('12.5'));
+    }
+
+    public function test_gli_interi_e_gli_spazi_e_l_euro(): void
+    {
+        $this->assertSame('180000', ItalianNumber::toDecimalString('180000'));
+        $this->assertSame('1800', ItalianNumber::toDecimalString('  1.800 € '));
+    }
+
+    public function test_il_vuoto_torna_null(): void
+    {
+        $this->assertNull(ItalianNumber::toDecimalString(null));
+        $this->assertNull(ItalianNumber::toDecimalString('   '));
+    }
+
+    public function test_i_numeri_veri_passano_intatti(): void
+    {
+        $this->assertSame('1800', ItalianNumber::toDecimalString(1800));
+        $this->assertSame('1.8', ItalianNumber::toDecimalString(1.8));
+    }
+}

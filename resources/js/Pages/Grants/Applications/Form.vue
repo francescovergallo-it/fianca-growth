@@ -5,6 +5,7 @@ import PrimaryButton from '@/Components/PrimaryButton.vue';
 import SecondaryButton from '@/Components/SecondaryButton.vue';
 import TextInput from '@/Components/TextInput.vue';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
+import { formatEuro } from '@/utils/number';
 import { Head, Link, useForm } from '@inertiajs/vue3';
 import { computed } from 'vue';
 
@@ -259,6 +260,8 @@ const submit = () => {
                                 id="requested_at"
                                 v-model="form.requested_at"
                                 type="date"
+                                min="1900-01-01"
+                                max="9999-12-31"
                                 class="mt-1 block w-full"
                             />
                         </div>
@@ -271,6 +274,8 @@ const submit = () => {
                                 id="submitted_at"
                                 v-model="form.submitted_at"
                                 type="date"
+                                min="1900-01-01"
+                                max="9999-12-31"
                                 class="mt-1 block w-full"
                             />
                             <InputError
@@ -284,6 +289,8 @@ const submit = () => {
                                 id="granted_at"
                                 v-model="form.granted_at"
                                 type="date"
+                                min="1900-01-01"
+                                max="9999-12-31"
                                 class="mt-1 block w-full"
                             />
                             <InputError
@@ -300,6 +307,8 @@ const submit = () => {
                                 id="investment_start_date"
                                 v-model="form.investment_start_date"
                                 type="date"
+                                min="1900-01-01"
+                                max="9999-12-31"
                                 class="mt-1 block w-full"
                             />
                         </div>
@@ -312,6 +321,8 @@ const submit = () => {
                                 id="investment_end_date"
                                 v-model="form.investment_end_date"
                                 type="date"
+                                min="1900-01-01"
+                                max="9999-12-31"
                                 class="mt-1 block w-full"
                             />
                             <InputError
@@ -328,6 +339,8 @@ const submit = () => {
                                 id="interim_report_due_date"
                                 v-model="form.interim_report_due_date"
                                 type="date"
+                                min="1900-01-01"
+                                max="9999-12-31"
                                 class="mt-1 block w-full"
                             />
                         </div>
@@ -340,6 +353,8 @@ const submit = () => {
                                 id="final_reporting_due_date"
                                 v-model="form.final_reporting_due_date"
                                 type="date"
+                                min="1900-01-01"
+                                max="9999-12-31"
                                 class="mt-1 block w-full"
                             />
                         </div>
@@ -364,9 +379,20 @@ const submit = () => {
                             <TextInput
                                 id="planned_investment_amount"
                                 v-model="form.planned_investment_amount"
-                                type="number"
-                                step="0.01"
+                                type="text"
+                                inputmode="decimal"
+                                placeholder="180.000,50"
                                 class="mt-1 block w-full"
+                            />
+                            <p
+                                v-if="formatEuro(form.planned_investment_amount)"
+                                class="mt-1 text-xs text-gray-500"
+                            >
+                                {{ formatEuro(form.planned_investment_amount) }}
+                            </p>
+                            <InputError
+                                class="mt-2"
+                                :message="form.errors.planned_investment_amount"
                             />
                         </div>
                         <div>
@@ -377,9 +403,20 @@ const submit = () => {
                             <TextInput
                                 id="admitted_investment_amount"
                                 v-model="form.admitted_investment_amount"
-                                type="number"
-                                step="0.01"
+                                type="text"
+                                inputmode="decimal"
+                                placeholder="180.000,50"
                                 class="mt-1 block w-full"
+                            />
+                            <p
+                                v-if="formatEuro(form.admitted_investment_amount)"
+                                class="mt-1 text-xs text-gray-500"
+                            >
+                                {{ formatEuro(form.admitted_investment_amount) }}
+                            </p>
+                            <InputError
+                                class="mt-2"
+                                :message="form.errors.admitted_investment_amount"
                             />
                         </div>
                         <div>
@@ -390,9 +427,20 @@ const submit = () => {
                             <TextInput
                                 id="requested_aid_amount"
                                 v-model="form.requested_aid_amount"
-                                type="number"
-                                step="0.01"
+                                type="text"
+                                inputmode="decimal"
+                                placeholder="180.000,50"
                                 class="mt-1 block w-full"
+                            />
+                            <p
+                                v-if="formatEuro(form.requested_aid_amount)"
+                                class="mt-1 text-xs text-gray-500"
+                            >
+                                {{ formatEuro(form.requested_aid_amount) }}
+                            </p>
+                            <InputError
+                                class="mt-2"
+                                :message="form.errors.requested_aid_amount"
                             />
                         </div>
                         <div>
@@ -403,10 +451,17 @@ const submit = () => {
                             <TextInput
                                 id="granted_aid_amount"
                                 v-model="form.granted_aid_amount"
-                                type="number"
-                                step="0.01"
+                                type="text"
+                                inputmode="decimal"
+                                placeholder="180.000,50"
                                 class="mt-1 block w-full"
                             />
+                            <p
+                                v-if="formatEuro(form.granted_aid_amount)"
+                                class="mt-1 text-xs text-gray-500"
+                            >
+                                {{ formatEuro(form.granted_aid_amount) }}
+                            </p>
                             <InputError
                                 class="mt-2"
                                 :message="form.errors.granted_aid_amount"

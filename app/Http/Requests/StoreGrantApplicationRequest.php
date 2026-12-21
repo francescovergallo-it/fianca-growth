@@ -3,6 +3,7 @@
 namespace App\Http\Requests;
 
 use App\Models\Project;
+use App\Support\ItalianNumber;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Validator;
 
@@ -20,6 +21,34 @@ class StoreGrantApplicationRequest extends FormRequest
     {
         // L'autorizzazione vera è sulla rotta (policy GrantApplication).
         return true;
+    }
+
+    /**
+     * I cinque importi arrivano come li ha scritti l'operatore: all'italiana
+     * («180.000,50»), con l'euro, con gli spazi. Si normalizzano qui, prima
+     * della regola `numeric`, con la stessa logica dell'anteprima nel form.
+     */
+    protected function prepareForValidation(): void
+    {
+        $amounts = [
+            'planned_investment_amount',
+            'admitted_investment_amount',
+            'requested_aid_amount',
+            'granted_aid_amount',
+            'disbursed_aid_amount',
+        ];
+
+        $merge = [];
+
+        foreach ($amounts as $field) {
+            if ($this->has($field)) {
+                $merge[$field] = ItalianNumber::toDecimalString($this->input($field));
+            }
+        }
+
+        if ($merge !== []) {
+            $this->merge($merge);
+        }
     }
 
     /**
@@ -59,10 +88,40 @@ class StoreGrantApplicationRequest extends FormRequest
     public function withValidator(Validator $validator): void
     {
         $validator->after(function (Validator $validator): void {
+            $this->validateYearIsFourDigits($validator);
             $this->validateDateOrder($validator);
             $this->validateAmountOrder($validator);
             $this->validateProjectBelongsToClient($validator);
         });
+    }
+
+    /**
+     * L'anno deve avere quattro cifre. Un campo data lasciato libero accetta
+     * «20300» al posto di «2030»: una data così manda le scadenze nel 20300 e
+     * ogni calcolo a ritroso ne esce senza senso.
+     */
+    private function validateYearIsFourDigits(Validator $validator): void
+    {
+        $dates = [
+            'requested_at',
+            'submitted_at',
+            'granted_at',
+            'investment_start_date',
+            'investment_end_date',
+            'interim_report_due_date',
+            'final_reporting_due_date',
+        ];
+
+        foreach ($dates as $field) {
+            $value = $this->input($field);
+
+            // Solo le date in forma ISO dal selettore (AAAA-MM-GG): se l'anno
+            // non ha quattro cifre, lo segnaliamo.
+            if (is_string($value) && preg_match('/^(\d+)-\d{1,2}-\d{1,2}$/', $value, $m) === 1
+                && strlen($m[1]) !== 4) {
+                $validator->errors()->add($field, 'L\'anno deve avere quattro cifre.');
+            }
+        }
     }
 
     /**

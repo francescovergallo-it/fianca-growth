@@ -674,4 +674,37 @@ class GrantApplicationTest extends TestCase
             Client::query()->visibleTo($operatore->refresh())->pluck('id')->all()
         );
     }
+
+    /**
+     * Gli importi si scrivono all'italiana. «1.800» è milleottocento, non 1,8.
+     */
+    public function test_gli_importi_all_italiana_si_salvano_giusti(): void
+    {
+        $this->actingAs($this->admin)
+            ->post(route('grant-applications.store'), [
+                'client_id' => $this->client->id,
+                'grant_program_id' => $this->program->id,
+                'planned_investment_amount' => '1.800.000,50',
+                'admitted_investment_amount' => '1.800',
+                'requested_aid_amount' => '1,8',
+            ])
+            ->assertSessionHasNoErrors();
+
+        $application = GrantApplication::query()->latest('id')->firstOrFail();
+
+        $this->assertEqualsWithDelta(1800000.50, (float) $application->planned_investment_amount, 0.001);
+        $this->assertEqualsWithDelta(1800.0, (float) $application->admitted_investment_amount, 0.001);
+        $this->assertEqualsWithDelta(1.8, (float) $application->requested_aid_amount, 0.001);
+    }
+
+    public function test_un_anno_a_cinque_cifre_nelle_date_viene_rifiutato(): void
+    {
+        $this->actingAs($this->admin)
+            ->post(route('grant-applications.store'), [
+                'client_id' => $this->client->id,
+                'grant_program_id' => $this->program->id,
+                'investment_end_date' => '20300-12-01',
+            ])
+            ->assertSessionHasErrors('investment_end_date');
+    }
 }
