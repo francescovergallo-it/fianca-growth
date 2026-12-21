@@ -22,12 +22,6 @@ class UserInvitationController extends Controller
     {
         $this->authorize('create', User::class);
 
-        // Con l'identità dall'hub gli inviti li manda il cruscotto FIANCA.
-        if (config('fianca.hub.accesso')) {
-            return back()->with('error', 'Le persone si invitano dal cruscotto FIANCA ('
-                .HubClient::pagina('cruscotto/persone').'): al primo accesso compaiono qui.');
-        }
-
         $validated = $request->validate([
             'email' => ['required', 'email', 'max:255'],
             // Stesso limite della creazione diretta: l'invito non è una
@@ -41,6 +35,16 @@ class UserInvitationController extends Controller
         ]);
 
         $role = UserRole::from($validated['role']);
+
+        // Con l'accesso dall'hub FIANCA lo staff (l'organizzazione) vive
+        // sull'hub e si crea dal cruscotto FIANCA; da Growth si invitano solo i
+        // clienti finali, che nell'hub non ci stanno. La porta locale (invito,
+        // accettazione, login) resta aperta per il solo ruolo client: vedi
+        // routes/auth.php e EnsureHubSession.
+        if (config('fianca.hub.accesso') && $role !== UserRole::Client) {
+            return back()->with('error', 'Con l\'accesso FIANCA lo staff si invita dal cruscotto ('
+                .HubClient::pagina('cruscotto/persone').'): al primo accesso compare qui. Da Growth inviti i clienti finali.');
+        }
 
         if ($role === UserRole::Client && blank($validated['client_id'] ?? null)) {
             return back()->withErrors([
