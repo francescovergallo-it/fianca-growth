@@ -10,6 +10,7 @@ use App\Models\WorkItemTemplate;
 use App\Services\Grants\GrantProgramDates;
 use App\Services\Mandates\CollectionService;
 use App\Services\Mandates\MandateService;
+use App\Services\Users\UserProvisioningService;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -41,6 +42,7 @@ class WorkItemService
         private readonly GrantProgramDates $dates,
         private readonly MandateService $mandates,
         private readonly CollectionService $collections,
+        private readonly UserProvisioningService $provisioning,
     ) {}
 
     /**
@@ -232,6 +234,24 @@ class WorkItemService
                     'performed_by' => $actor->id,
                     'reason' => $reason,
                 ]);
+            }
+
+            /*
+             * Chi riceve il lavoro deve vederlo. Un operatore vede solo i
+             * clienti assegnati: senza questo, l'attività finirebbe nelle sue
+             * mani su un cliente e una pratica che non può aprire.
+             *
+             * Al passaggio di consegna NON si toglie l'accesso a chi l'aveva:
+             * potrebbe averne altre ragioni (altre pratiche, un'assegnazione
+             * messa a mano), e toglierlo di nascosto è peggio del lasciarlo.
+             * Lo revoca l'amministratore quando decide.
+             */
+            if ($assignee !== null) {
+                $client = $item->application?->client;
+
+                if ($client !== null) {
+                    $this->provisioning->grantClientAccess($assignee, $client, $actor);
+                }
             }
         });
 

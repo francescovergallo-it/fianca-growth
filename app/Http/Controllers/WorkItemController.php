@@ -131,9 +131,19 @@ class WorkItemController extends Controller
             return back()->with('error', $exception->getMessage());
         }
 
-        return back()->with('success', $assignee === null
-            ? 'Attività tolta dalle mani di chi la aveva.'
-            : sprintf('Attività assegnata a %s.', $assignee->name));
+        if ($assignee === null) {
+            return back()->with('success', 'Attività tolta dalle mani di chi la aveva.');
+        }
+
+        $message = sprintf('Attività assegnata a %s.', $assignee->name);
+
+        // Chi assegna deve sapere che ha anche allargato la visibilità: un
+        // operatore ora vede questo cliente e la sua pratica.
+        if ($assignee->role?->isScopedToAssignments()) {
+            $message .= ' Ora vede questo cliente e la pratica.';
+        }
+
+        return back()->with('success', $message);
     }
 
     /**

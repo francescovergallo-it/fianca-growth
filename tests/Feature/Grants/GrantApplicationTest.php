@@ -618,4 +618,29 @@ class GrantApplicationTest extends TestCase
             );
         }
     }
+
+    /**
+     * Nominare un operatore responsabile di una pratica gli dà accesso al
+     * cliente: senza, resterebbe responsabile di qualcosa che non può aprire.
+     */
+    public function test_nominare_un_operatore_responsabile_gli_da_accesso_al_cliente(): void
+    {
+        $application = $this->makeApplication();
+        $operatore = User::factory()->editor()->create();
+
+        // Parte senza vedere la pratica.
+        $this->assertFalse(
+            GrantApplication::query()->visibleTo($operatore)->whereKey($application->id)->exists()
+        );
+
+        $this->service()->update($application, ['owner_user_id' => $operatore->id], $this->admin);
+
+        $this->assertTrue(
+            GrantApplication::query()->visibleTo($operatore->refresh())->whereKey($application->id)->exists()
+        );
+        $this->assertContains(
+            $this->client->id,
+            Client::query()->visibleTo($operatore)->pluck('id')->all()
+        );
+    }
 }

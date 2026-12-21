@@ -525,6 +525,57 @@ class UserProvisioningService
         }
     }
 
+    /**
+     * Dà a un utente l'accesso a un cliente, se il suo ruolo lo richiede.
+     *
+     * Un editor (o un viewer) vede solo i clienti elencati in
+     * client_user_assignments: senza questa riga, assegnargli una lavorazione
+     * o una pratica non gli farebbe vedere né il cliente né le pratiche, i
+     * progetti e i documenti che ne dipendono — il difetto per cui
+     * un'operatrice appena assegnata «non vede niente».
+     *
+     * I ruoli che vedono tutto il portafoglio (admin, supervisore) non ne
+     * hanno bisogno, e non si attraversano mai gli studi: un'assegnazione
+     * verso un utente di un altro tenant non si crea.
+     *
+     * Ritorna true se l'accesso è stato creato adesso (non c'era già): serve
+     * a chi assegna per sapere se ha appena allargato la visibilità.
+     */
+    public function grantClientAccess(User $user, Client $client, User $actor): bool
+    {
+        if (! $user->role?->isScopedToAssignments()) {
+            return false;
+        }
+
+        // Mai fra studi diversi.
+        if ($user->tenant_id !== $client->tenant_id) {
+            return false;
+        }
+
+        $assignment = ClientUserAssignment::query()->firstOrCreate([
+            'user_id' => $user->id,
+            'client_id' => $client->id,
+        ], [
+            'assigned_by' => $actor->id,
+        ]);
+
+        // L'audit solo quando l'accesso è nuovo: un firstOrCreate che non
+        // crea niente non è un'azione da registrare.
+        if ($assignment->wasRecentlyCreated) {
+            $this->audit->log(
+                action: AuditAction::UserClientsAssigned,
+                subject: $user,
+                meta: [
+                    'client_ids' => [$client->id],
+                    'reason' => 'assegnazione del lavoro',
+                ],
+                actor: $actor,
+            );
+        }
+
+        return $assignment->wasRecentlyCreated;
+    }
+
     private function buildAcceptUrl(UserInvitation $invitation, string $plainToken): string
     {
         // Il link è firmato e scade: anche se il token finisse in un log,

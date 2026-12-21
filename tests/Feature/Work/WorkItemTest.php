@@ -209,6 +209,68 @@ class WorkItemTest extends TestCase
         $this->assertSame('Ferie', $passaggi[1]->reason);
     }
 
+    public function test_assegnare_una_lavorazione_da_accesso_al_cliente_e_non_agli_altri(): void
+    {
+        $service = app(WorkItemService::class);
+        $item = $service->createManual($this->application, ['title' => 'Da fare'], $this->admin);
+
+        // Operatore nuovo, senza nessun cliente assegnato.
+        $nuovo = User::factory()->editor()->create(['name' => 'Nuovo operatore']);
+
+        // Un altro cliente che non deve finire sotto i suoi occhi.
+        $altro = Client::query()->create([
+            'tenant_id' => 'default',
+            'company_name' => 'Beta S.r.l.',
+            'company_size' => 'micro',
+        ]);
+
+        // Parte senza vedere nulla.
+        $this->assertSame([], Client::query()->visibleTo($nuovo)->pluck('id')->all());
+
+        $service->assign($item->refresh(), $nuovo, $this->admin);
+        $nuovo->refresh();
+
+        // Ora vede il cliente della pratica, e solo quello.
+        $visibili = Client::query()->visibleTo($nuovo)->pluck('id')->all();
+        $this->assertContains($this->application->client_id, $visibili);
+        $this->assertNotContains($altro->id, $visibili);
+
+        // Vede la pratica.
+        $this->assertTrue(
+            GrantApplication::query()->visibleTo($nuovo)->whereKey($this->application->id)->exists()
+        );
+
+        // E vede la lavorazione nel proprio lavoro.
+        $titoli = collect(app(WorkloadService::class)->dayFor($nuovo)['next'])
+            ->pluck('title')->all();
+        $this->assertContains('Da fare', $titoli);
+    }
+
+    public function test_riassegnare_non_toglie_in_silenzio_l_accesso_di_chi_aveva_la_lavorazione(): void
+    {
+        $service = app(WorkItemService::class);
+        $item = $service->createManual($this->application, ['title' => 'Da fare'], $this->admin);
+
+        $primo = User::factory()->editor()->create(['name' => 'Primo']);
+        $secondo = User::factory()->editor()->create(['name' => 'Secondo']);
+
+        $service->assign($item->refresh(), $primo, $this->admin);
+        $service->assign($item->refresh(), $secondo, $this->admin, 'Passaggio di consegna');
+
+        // Il nuovo incaricato vede il cliente.
+        $this->assertContains(
+            $this->application->client_id,
+            Client::query()->visibleTo($secondo->refresh())->pluck('id')->all()
+        );
+
+        // A chi l'aveva prima l'accesso non viene tolto di nascosto: lo toglie
+        // l'amministratore quando decide, non il passaggio di consegna.
+        $this->assertContains(
+            $this->application->client_id,
+            Client::query()->visibleTo($primo->refresh())->pluck('id')->all()
+        );
+    }
+
     public function test_riassegnare_alla_stessa_persona_non_e_un_passaggio(): void
     {
         $this->template();

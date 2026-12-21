@@ -18,6 +18,7 @@ use App\Services\Audit\AuditLogger;
 use App\Services\Mandates\BillingLedger;
 use App\Services\Mandates\MandateService;
 use App\Services\Notifications\ClientNotifier;
+use App\Services\Users\UserProvisioningService;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use RuntimeException;
@@ -45,6 +46,7 @@ class GrantApplicationService
         private readonly StateAidLedger $aidLedger,
         private readonly MandateService $mandates,
         private readonly BillingLedger $billing,
+        private readonly UserProvisioningService $provisioning,
     ) {}
 
     /**
@@ -73,6 +75,7 @@ class GrantApplicationService
             );
 
             $this->syncRequiredDocuments($application, $actor);
+            $this->grantOwnerAccess($application, $actor);
 
             $this->audit->log(
                 action: AuditAction::GrantApplicationCreated,
@@ -122,6 +125,8 @@ class GrantApplicationService
             if ($programChanged) {
                 $this->syncRequiredDocuments($application, $actor);
             }
+
+            $this->grantOwnerAccess($application, $actor);
 
             $this->audit->log(
                 action: AuditAction::GrantApplicationUpdated,
@@ -522,6 +527,28 @@ class GrantApplicationService
             'grant_program_id' => $program->id,
             'owner_user_id' => $actor->id,
         ], $extra), $actor);
+    }
+
+    /**
+     * Il responsabile di una pratica deve vederla.
+     *
+     * Come per le lavorazioni: un operatore vede solo i clienti assegnati, e
+     * nominarlo responsabile senza dargli il cliente lo lascerebbe con una
+     * pratica che non può aprire. L'helper non fa nulla per i ruoli che
+     * vedono già tutto, né fra studi diversi.
+     */
+    private function grantOwnerAccess(GrantApplication $application, User $actor): void
+    {
+        if ($application->owner_user_id === null) {
+            return;
+        }
+
+        $owner = $application->owner;
+        $client = $application->client;
+
+        if ($owner !== null && $client !== null) {
+            $this->provisioning->grantClientAccess($owner, $client, $actor);
+        }
     }
 
     private function recordStatusChange(
