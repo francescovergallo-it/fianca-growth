@@ -17,7 +17,12 @@ export function parseItalianNumber(raw) {
         return Number.isFinite(raw) ? raw : null;
     }
 
-    let s = String(raw)
+    // Non scalare (un array, per esempio): non è un numero.
+    if (typeof raw !== 'string') {
+        return null;
+    }
+
+    let s = raw
         .replace(/\u00A0/g, '')
         .replace(/[\s€]/g, '')
         .trim();
@@ -30,12 +35,17 @@ export function parseItalianNumber(raw) {
     const hasDot = s.includes('.');
 
     if (hasComma && hasDot) {
-        // Italiano pieno: punto migliaia, virgola decimali.
-        s = s.replace(/\./g, '').replace(',', '.');
+        // Solo la forma italiana valida: migliaia a gruppi di tre col punto,
+        // poi la virgola decimale. «1,234.56» non è italiano: lo lasciamo
+        // com'è e Number() lo scarta, invece di leggerlo 1,23456.
+        if (/^[1-9]\d{0,2}(\.\d{3})+,\d+$/.test(s)) {
+            s = s.replace(/\./g, '').replace(',', '.');
+        }
     } else if (hasComma) {
         s = s.replace(',', '.');
     } else if (hasDot) {
-        if (/^\d{1,3}(\.\d{3})+$/.test(s)) {
+        // Migliaia solo a gruppi di tre e senza zero iniziale: «0.500» è 0,5.
+        if (/^[1-9]\d{0,2}(\.\d{3})+$/.test(s)) {
             s = s.replace(/\./g, '');
         }
     }

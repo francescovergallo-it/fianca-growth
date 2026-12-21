@@ -25,7 +25,7 @@ class ItalianNumber
      * Se l'input non è un numero riconoscibile lo restituisce com'è, così la
      * regola `numeric` lo segnala invece di nasconderlo.
      */
-    public static function toDecimalString(int|float|string|null $value): ?string
+    public static function toDecimalString(mixed $value): mixed
     {
         if ($value === null) {
             return null;
@@ -33,6 +33,13 @@ class ItalianNumber
 
         if (is_int($value) || is_float($value)) {
             return (string) $value;
+        }
+
+        // Valori non scalari (un array da un campo manomesso, per esempio): non
+        // li tocchiamo. Normalizzarli li farebbe diventare un numero a caso;
+        // lasciandoli com'è, la regola `numeric` li boccia.
+        if (! is_string($value)) {
+            return $value;
         }
 
         // Via spazi (anche lo spazio unificatore) e simbolo di valuta.
@@ -46,18 +53,24 @@ class ItalianNumber
         $hasDot = str_contains($s, '.');
 
         if ($hasComma && $hasDot) {
-            // Italiano pieno: il punto raggruppa le migliaia, la virgola
-            // separa i decimali. "180.000,50" -> "180000.50".
-            $s = str_replace('.', '', $s);
-            $s = str_replace(',', '.', $s);
+            // Con entrambi i separatori accettiamo SOLO la forma italiana
+            // valida: migliaia a gruppi di tre col punto, poi la virgola
+            // decimale. Una forma all'inglese come «1,234.56» non è italiana:
+            // la lasciamo com'è e la fa bocciare `numeric`, invece di leggerla
+            // 1,23456.
+            if (preg_match('/^[1-9]\d{0,2}(\.\d{3})+,\d+$/', $s) === 1) {
+                $s = str_replace('.', '', $s);
+                $s = str_replace(',', '.', $s);
+            }
         } elseif ($hasComma) {
             // Solo virgola: è il decimale. "1,8" -> "1.8".
             $s = str_replace(',', '.', $s);
         } elseif ($hasDot) {
-            // Solo punto: migliaia solo se il numero è a gruppi di tre cifre
-            // (1.800, 180.000, 1.000.000). Altrimenti è un decimale scritto
+            // Un punto solo è separatore di migliaia solo a gruppi di tre e
+            // senza zero iniziale: «1.800» è milleottocento, ma «0.500» è zero
+            // virgola cinque, non cinquecento. Altrimenti è un decimale scritto
             // all'inglese (180000.50) e il punto resta.
-            if (preg_match('/^\d{1,3}(\.\d{3})+$/', $s) === 1) {
+            if (preg_match('/^[1-9]\d{0,2}(\.\d{3})+$/', $s) === 1) {
                 $s = str_replace('.', '', $s);
             }
         }

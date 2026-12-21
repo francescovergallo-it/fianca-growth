@@ -28,6 +28,28 @@ class ItalianNumberTest extends TestCase
         $this->assertSame('12.5', ItalianNumber::toDecimalString('12.5'));
     }
 
+    public function test_con_entrambi_i_separatori_solo_la_forma_italiana(): void
+    {
+        $this->assertSame('1800.5', ItalianNumber::toDecimalString('1.800,5'));
+
+        // Forma all'inglese: lasciata com'è, la boccerà `numeric` invece di
+        // diventare 1,23456.
+        $this->assertSame('1,234.56', ItalianNumber::toDecimalString('1,234.56'));
+    }
+
+    public function test_un_gruppo_con_zero_iniziale_non_e_migliaia(): void
+    {
+        // «0.500» è zero virgola cinque, non cinquecento.
+        $this->assertSame('0.500', ItalianNumber::toDecimalString('0.500'));
+    }
+
+    public function test_un_valore_non_scalare_passa_oltre_intatto(): void
+    {
+        // Un array da un campo manomesso: non diventa un numero, lo boccia
+        // la convalida.
+        $this->assertSame(['x'], ItalianNumber::toDecimalString(['x']));
+    }
+
     public function test_gli_interi_e_gli_spazi_e_l_euro(): void
     {
         $this->assertSame('180000', ItalianNumber::toDecimalString('180000'));

@@ -708,6 +708,18 @@ class GrantApplicationTest extends TestCase
             ->assertSessionHasErrors('investment_end_date');
     }
 
+    public function test_un_anno_prima_del_1900_viene_rifiutato(): void
+    {
+        // «0026» ha quattro cifre ma è l'anno 26: lo prendiamo per un errore.
+        $this->actingAs($this->admin)
+            ->post(route('grant-applications.store'), [
+                'client_id' => $this->client->id,
+                'grant_program_id' => $this->program->id,
+                'investment_end_date' => '0026-12-01',
+            ])
+            ->assertSessionHasErrors('investment_end_date');
+    }
+
     /**
      * CUP, CIG e protocollo li assegna l'ente alla presentazione: alla
      * creazione della pratica non possono essere obbligatori, o nessuna

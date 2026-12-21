@@ -1,11 +1,11 @@
 <script setup>
 import InputError from '@/Components/InputError.vue';
 import InputLabel from '@/Components/InputLabel.vue';
+import MoneyInput from '@/Components/MoneyInput.vue';
 import PrimaryButton from '@/Components/PrimaryButton.vue';
 import SecondaryButton from '@/Components/SecondaryButton.vue';
 import TextInput from '@/Components/TextInput.vue';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
-import { formatEuro } from '@/utils/number';
 import { Head, Link, useForm } from '@inertiajs/vue3';
 import { computed } from 'vue';
 
@@ -391,23 +391,10 @@ const submit = () => {
                                 for="planned_investment_amount"
                                 value="Investimento previsto (EUR)"
                             />
-                            <TextInput
+                            <MoneyInput
                                 id="planned_investment_amount"
                                 v-model="form.planned_investment_amount"
-                                type="text"
-                                inputmode="decimal"
-                                placeholder="180.000,50"
-                                class="mt-1 block w-full"
-                            />
-                            <p
-                                v-if="formatEuro(form.planned_investment_amount)"
-                                class="mt-1 text-xs text-gray-500"
-                            >
-                                {{ formatEuro(form.planned_investment_amount) }}
-                            </p>
-                            <InputError
-                                class="mt-2"
-                                :message="form.errors.planned_investment_amount"
+                                :error="form.errors.planned_investment_amount"
                             />
                         </div>
                         <div>
@@ -415,23 +402,10 @@ const submit = () => {
                                 for="admitted_investment_amount"
                                 value="Investimento ammesso (EUR)"
                             />
-                            <TextInput
+                            <MoneyInput
                                 id="admitted_investment_amount"
                                 v-model="form.admitted_investment_amount"
-                                type="text"
-                                inputmode="decimal"
-                                placeholder="180.000,50"
-                                class="mt-1 block w-full"
-                            />
-                            <p
-                                v-if="formatEuro(form.admitted_investment_amount)"
-                                class="mt-1 text-xs text-gray-500"
-                            >
-                                {{ formatEuro(form.admitted_investment_amount) }}
-                            </p>
-                            <InputError
-                                class="mt-2"
-                                :message="form.errors.admitted_investment_amount"
+                                :error="form.errors.admitted_investment_amount"
                             />
                         </div>
                         <div>
@@ -439,23 +413,10 @@ const submit = () => {
                                 for="requested_aid_amount"
                                 value="Agevolazione richiesta (EUR)"
                             />
-                            <TextInput
+                            <MoneyInput
                                 id="requested_aid_amount"
                                 v-model="form.requested_aid_amount"
-                                type="text"
-                                inputmode="decimal"
-                                placeholder="180.000,50"
-                                class="mt-1 block w-full"
-                            />
-                            <p
-                                v-if="formatEuro(form.requested_aid_amount)"
-                                class="mt-1 text-xs text-gray-500"
-                            >
-                                {{ formatEuro(form.requested_aid_amount) }}
-                            </p>
-                            <InputError
-                                class="mt-2"
-                                :message="form.errors.requested_aid_amount"
+                                :error="form.errors.requested_aid_amount"
                             />
                         </div>
                         <div>
@@ -463,23 +424,10 @@ const submit = () => {
                                 for="granted_aid_amount"
                                 value="Agevolazione concessa (EUR)"
                             />
-                            <TextInput
+                            <MoneyInput
                                 id="granted_aid_amount"
                                 v-model="form.granted_aid_amount"
-                                type="text"
-                                inputmode="decimal"
-                                placeholder="180.000,50"
-                                class="mt-1 block w-full"
-                            />
-                            <p
-                                v-if="formatEuro(form.granted_aid_amount)"
-                                class="mt-1 text-xs text-gray-500"
-                            >
-                                {{ formatEuro(form.granted_aid_amount) }}
-                            </p>
-                            <InputError
-                                class="mt-2"
-                                :message="form.errors.granted_aid_amount"
+                                :error="form.errors.granted_aid_amount"
                             />
                         </div>
                         <div>
@@ -487,16 +435,10 @@ const submit = () => {
                                 for="disbursed_aid_amount"
                                 value="Importo erogato (EUR)"
                             />
-                            <TextInput
+                            <MoneyInput
                                 id="disbursed_aid_amount"
                                 v-model="form.disbursed_aid_amount"
-                                type="number"
-                                step="0.01"
-                                class="mt-1 block w-full"
-                            />
-                            <InputError
-                                class="mt-2"
-                                :message="form.errors.disbursed_aid_amount"
+                                :error="form.errors.disbursed_aid_amount"
                             />
                         </div>
                     </div>
