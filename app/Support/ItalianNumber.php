@@ -77,4 +77,59 @@ class ItalianNumber
 
         return $s;
     }
+
+    /**
+     * Normalizza in blocco i campi importo dentro un array di input,
+     * seguendo percorsi anche annidati con la wildcard «*»
+     * (es. «items.*.planned_amount», «expense_categories.*.max_amount»).
+     *
+     * Torna una copia con i soli campi indicati normalizzati; serve ai
+     * controller che validano in linea, dove non c'è un FormRequest.
+     *
+     * @param  array<string, mixed>  $input
+     * @param  array<int, string>  $paths
+     * @return array<string, mixed>
+     */
+    public static function normalizeMoneyIn(array $input, array $paths): array
+    {
+        foreach ($paths as $path) {
+            $input = self::applyAtPath($input, explode('.', $path));
+        }
+
+        return $input;
+    }
+
+    /**
+     * @param  array<string, mixed>  $input
+     * @param  array<int, string>  $segments
+     * @return array<string, mixed>
+     */
+    private static function applyAtPath(array $input, array $segments): array
+    {
+        $segment = array_shift($segments);
+
+        if ($segment === '*') {
+            foreach ($input as $key => $value) {
+                if (is_array($value)) {
+                    $input[$key] = self::applyAtPath($value, $segments);
+                }
+            }
+
+            return $input;
+        }
+
+        if ($segments === []) {
+            if (array_key_exists($segment, $input)) {
+                $input[$segment] = self::toDecimalString($input[$segment]);
+            }
+
+            return $input;
+        }
+
+        if (isset($input[$segment]) && is_array($input[$segment])) {
+            $input[$segment] = self::applyAtPath($input[$segment], $segments);
+        }
+
+        return $input;
+    }
 }

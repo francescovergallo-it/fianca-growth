@@ -2,6 +2,7 @@
 import DangerButton from '@/Components/DangerButton.vue';
 import InputError from '@/Components/InputError.vue';
 import InputLabel from '@/Components/InputLabel.vue';
+import MoneyInput from '@/Components/MoneyInput.vue';
 import PrimaryButton from '@/Components/PrimaryButton.vue';
 import SecondaryButton from '@/Components/SecondaryButton.vue';
 import TextInput from '@/Components/TextInput.vue';
@@ -763,10 +764,10 @@ const setEligibility = (r, value) => {
                                 <TextInput v-model="generator.count" type="number" min="1" class="mt-1 block w-20" />
                             </label>
                             <label>Prima scadenza
-                                <TextInput v-model="generator.first" type="date" class="mt-1 block" />
+                                <TextInput v-model="generator.first" type="date" min="1900-01-01" max="9999-12-31" class="mt-1 block" />
                             </label>
                             <label>Importo
-                                <TextInput v-model="generator.amount" type="number" step="0.01" class="mt-1 block w-28" />
+                                <MoneyInput v-model="generator.amount" />
                             </label>
                             <label>Ogni (mesi)
                                 <TextInput v-model="generator.every" type="number" min="1" class="mt-1 block w-20" />
@@ -785,8 +786,8 @@ const setEligibility = (r, value) => {
                                 class="flex flex-wrap items-center gap-2 text-xs"
                             >
                                 <TextInput v-model="row.number" type="number" class="w-16 py-0.5" />
-                                <TextInput v-model="row.due_date" type="date" class="py-0.5" />
-                                <TextInput v-model="row.amount" type="number" step="0.01" class="w-28 py-0.5" />
+                                <TextInput v-model="row.due_date" type="date" min="1900-01-01" max="9999-12-31" class="py-0.5" />
+                                <MoneyInput v-model="row.amount" />
                                 <button type="button" class="text-red-700" @click="leaseForm.rows.splice(i, 1)">
                                     togli
                                 </button>

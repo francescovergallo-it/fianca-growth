@@ -3,6 +3,7 @@ import Checkbox from '@/Components/Checkbox.vue';
 import DangerButton from '@/Components/DangerButton.vue';
 import InputError from '@/Components/InputError.vue';
 import InputLabel from '@/Components/InputLabel.vue';
+import MoneyInput from '@/Components/MoneyInput.vue';
 import PrimaryButton from '@/Components/PrimaryButton.vue';
 import SecondaryButton from '@/Components/SecondaryButton.vue';
 import TextInput from '@/Components/TextInput.vue';
@@ -369,6 +370,8 @@ const submit = () => {
                                 id="window_opens_at"
                                 v-model="form.window_opens_at"
                                 type="date"
+                                min="1900-01-01"
+                                max="9999-12-31"
                                 class="mt-1 block w-full"
                             />
                         </div>
@@ -381,6 +384,8 @@ const submit = () => {
                                 id="window_closes_at"
                                 v-model="form.window_closes_at"
                                 type="date"
+                                min="1900-01-01"
+                                max="9999-12-31"
                                 class="mt-1 block w-full"
                             />
                             <InputError
@@ -631,6 +636,8 @@ const submit = () => {
                                 v-if="form.incentive_reference_event === 'data_fissa'"
                                 v-model="form.incentive_reference_date"
                                 type="date"
+                                min="1900-01-01"
+                                max="9999-12-31"
                                 class="mt-2 block"
                             />
                             <InputError class="mt-1" :message="form.errors.incentive_reference_date" />
@@ -742,12 +749,9 @@ const submit = () => {
                                     :for="`cat_amount_${index}`"
                                     value="Massimale EUR"
                                 />
-                                <TextInput
+                                <MoneyInput
                                     :id="`cat_amount_${index}`"
                                     v-model="category.max_amount"
-                                    type="number"
-                                    step="0.01"
-                                    class="mt-1 block w-full"
                                 />
                             </div>
                         </div>
@@ -869,12 +873,9 @@ const submit = () => {
                                 :for="`int_amount_${index}`"
                                 value="Massimale EUR"
                             />
-                            <TextInput
+                            <MoneyInput
                                 :id="`int_amount_${index}`"
                                 v-model="intensity.max_amount"
-                                type="number"
-                                step="0.01"
-                                class="mt-1 block w-full"
                             />
                         </div>
                         <div class="sm:col-span-2">
@@ -1016,16 +1017,10 @@ const submit = () => {
                                     :for="`rule_amt_${index}`"
                                     value="Importo EUR"
                                 />
-                                <TextInput
+                                <MoneyInput
                                     :id="`rule_amt_${index}`"
                                     v-model="rule.param_amount"
-                                    type="number"
-                                    step="0.01"
-                                    class="mt-1 block w-full"
-                                />
-                                <InputError
-                                    class="mt-1"
-                                    :message="
+                                    :error="
                                         form.errors[
                                             `rules.${index}.params.amount`
                                         ]
@@ -1269,13 +1264,9 @@ const submit = () => {
                                 :for="`req_threshold_${index}`"
                                 value="Richiesto solo sopra un investimento di (€)"
                             />
-                            <TextInput
+                            <MoneyInput
                                 :id="`req_threshold_${index}`"
                                 v-model="requirement.min_investment_amount"
-                                type="number"
-                                min="0"
-                                step="0.01"
-                                class="mt-1 block w-48"
                             />
                             <p class="mt-1 text-xs text-gray-500">
                                 Vuoto = sempre richiesto. Con la soglia, sotto non si chiede e

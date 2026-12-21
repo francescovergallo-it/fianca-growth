@@ -7,10 +7,12 @@ use App\Models\Expense;
 use App\Models\ExpensePayment;
 use App\Models\GrantApplication;
 use App\Models\Supplier;
+use App\Rules\FourDigitYear;
 use App\Services\Grants\CompassService;
 use App\Services\Grants\ExpenseCategorySuggester;
 use App\Services\Grants\ExpenseService;
 use App\Services\Grants\InvoiceImporter;
+use App\Support\ItalianNumber;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -295,8 +297,10 @@ class ExpenseController extends Controller
     ): RedirectResponse {
         Gate::authorize('update', $grantApplication);
 
+        $request->merge(ItalianNumber::normalizeMoneyIn($request->all(), ['amount']));
+
         $validated = $request->validate([
-            'paid_at' => ['required', 'date'],
+            'paid_at' => ['required', 'date', new FourDigitYear],
             'amount' => ['required', 'numeric', 'min:0.01'],
             'method' => ['nullable', Rule::in(array_keys(ExpensePayment::methodOptions()))],
             'bank_reference' => ['nullable', 'string', 'max:255'],
@@ -356,6 +360,13 @@ class ExpenseController extends Controller
             ->where('is_draft', false)
             ->first()?->items()->pluck('id')->all() ?? [];
 
+        $request->merge(ItalianNumber::normalizeMoneyIn($request->all(), [
+            'taxable_amount',
+            'vat_amount',
+            'total_amount',
+            'eligible_amount',
+        ]));
+
         return $request->validate([
             // Il capitolo resta nullable anche qui: diventa obbligatorio alla
             // CONFERMA, non alla registrazione. Pretenderlo subito
@@ -365,7 +376,7 @@ class ExpenseController extends Controller
             'supplier_id' => ['nullable', 'integer', Rule::in($supplierIds)],
 
             'invoice_number' => ['nullable', 'string', 'max:255'],
-            'invoice_date' => [$required ? 'required' : 'nullable', 'date'],
+            'invoice_date' => [$required ? 'required' : 'nullable', 'date', new FourDigitYear],
 
             'taxable_amount' => [$required ? 'required' : 'nullable', 'numeric', 'min:0'],
             'vat_amount' => ['nullable', 'numeric', 'min:0'],

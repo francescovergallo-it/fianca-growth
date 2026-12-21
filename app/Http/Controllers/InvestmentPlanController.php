@@ -5,9 +5,11 @@ namespace App\Http\Controllers;
 use App\Models\GrantApplication;
 use App\Models\InvestmentPlanVersion;
 use App\Models\Supplier;
+use App\Rules\FourDigitYear;
 use App\Services\Grants\InvestmentPlanExporter;
 use App\Services\Grants\InvestmentPlanImporter;
 use App\Services\Grants\InvestmentPlanService;
+use App\Support\ItalianNumber;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\File;
@@ -339,6 +341,10 @@ class InvestmentPlanController extends Controller
             ->pluck('id')
             ->all();
 
+        $request->merge(ItalianNumber::normalizeMoneyIn($request->all(), [
+            'items.*.planned_amount',
+        ]));
+
         return $request->validate([
             'kind' => [
                 $requireKind ? 'required' : 'nullable',
@@ -357,7 +363,7 @@ class InvestmentPlanController extends Controller
             // comparire sul piano di questo.
             'items.*.supplier_id' => ['nullable', 'integer', Rule::in($supplierIds)],
             'items.*.quote_reference' => ['nullable', 'string', 'max:255'],
-            'items.*.expected_invoice_date' => ['nullable', 'date'],
+            'items.*.expected_invoice_date' => ['nullable', 'date', new FourDigitYear],
             'items.*.notes' => ['nullable', 'string', 'max:1000'],
             'items.*.sort_order' => ['nullable', 'integer', 'min:0'],
         ], [

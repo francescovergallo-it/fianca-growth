@@ -6,7 +6,9 @@ use App\Models\ClientDocument;
 use App\Models\GrantApplication;
 use App\Models\LeaseInstalment;
 use App\Models\Procurement;
+use App\Rules\FourDigitYear;
 use App\Services\Grants\PaymentProofService;
+use App\Support\ItalianNumber;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -33,10 +35,12 @@ class LeasePlanController extends Controller
         Gate::authorize('update', $grantApplication);
         abort_unless((int) $procurement->grant_application_id === (int) $grantApplication->id, 404);
 
+        $request->merge(ItalianNumber::normalizeMoneyIn($request->all(), ['rows.*.amount']));
+
         $dati = $request->validate([
             'rows' => ['required', 'array', 'min:1', 'max:240'],
             'rows.*.number' => ['required', 'integer', 'min:1', 'distinct'],
-            'rows.*.due_date' => ['required', 'date'],
+            'rows.*.due_date' => ['required', 'date', new FourDigitYear],
             'rows.*.amount' => ['required', 'numeric', 'gt:0'],
             'source_document_id' => ['nullable', 'integer'],
         ], [

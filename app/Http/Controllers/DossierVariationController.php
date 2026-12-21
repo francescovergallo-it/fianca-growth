@@ -10,6 +10,7 @@ use App\Models\InvestmentPlanItem;
 use App\Models\VariationRequest;
 use App\Services\Grants\VariationRequestService;
 use App\Services\Grants\VariationSimulator;
+use App\Support\ItalianNumber;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -35,6 +36,8 @@ class DossierVariationController extends Controller
     public function simulate(Request $request, GrantApplication $grantApplication): JsonResponse
     {
         Gate::authorize('view', $grantApplication);
+
+        $request->merge(ItalianNumber::normalizeMoneyIn($request->all(), ['amount']));
 
         $dati = $request->validate([
             'from_investment_plan_item_id' => ['required', 'integer'],
@@ -71,6 +74,8 @@ class DossierVariationController extends Controller
     public function store(Request $request, GrantApplication $grantApplication): RedirectResponse
     {
         Gate::authorize('update', $grantApplication);
+
+        $request->merge(ItalianNumber::normalizeMoneyIn($request->all(), ['amount']));
 
         $dati = $request->validate([
             'type' => ['required', Rule::in(array_keys(VariationRequest::TYPES))],

@@ -10,8 +10,10 @@ use App\Enums\GrantProgramStatus;
 use App\Enums\GrantRuleType;
 use App\Enums\RuleSeverity;
 use App\Enums\SpendingConstraint;
+use App\Http\Requests\Concerns\NormalizesItalianInput;
 use App\Models\GrantDocumentRequirement;
 use App\Models\GrantProgram;
+use App\Rules\FourDigitYear;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
@@ -28,10 +30,33 @@ use Illuminate\Validation\Validator;
  */
 class StoreGrantProgramRequest extends FormRequest
 {
+    use NormalizesItalianInput;
+
+    /**
+     * Gli importi in euro del bando, anche nelle righe figlie.
+     *
+     * @var array<int, string>
+     */
+    private const MONEY_FIELDS = [
+        'expense_categories.*.max_amount',
+        'aid_intensities.*.max_amount',
+        'document_requirements.*.min_investment_amount',
+        'rules.*.params.amount',
+    ];
+
     public function authorize(): bool
     {
         // L'autorizzazione vera è sulla rotta (policy GrantProgram).
         return true;
+    }
+
+    /**
+     * Gli importi si scrivono all'italiana anche qui: si normalizzano prima
+     * di `numeric`, con la stessa logica del form.
+     */
+    protected function prepareForValidation(): void
+    {
+        $this->normalizeMoneyInput(self::MONEY_FIELDS);
     }
 
     /**
@@ -82,12 +107,12 @@ class StoreGrantProgramRequest extends FormRequest
             'requires_sworn_appraisal_related' => ['nullable', 'boolean'],
             'incentive_reference_event' => ['nullable', Rule::in(array_keys(GrantProgram::INCENTIVE_EVENTS))],
             'incentive_reference_date' => [
-                'nullable', 'date',
+                'nullable', 'date', new FourDigitYear,
                 'required_if:incentive_reference_event,'.GrantProgram::INCENTIVE_FROM_FIXED_DATE,
             ],
 
-            'window_opens_at' => ['nullable', 'date'],
-            'window_closes_at' => ['nullable', 'date'],
+            'window_opens_at' => ['nullable', 'date', new FourDigitYear],
+            'window_closes_at' => ['nullable', 'date', new FourDigitYear],
             'status' => ['required', Rule::enum(GrantProgramStatus::class)],
 
             'eligible_company_sizes' => ['nullable', 'array'],

@@ -2,6 +2,7 @@
 import DangerButton from '@/Components/DangerButton.vue';
 import InputError from '@/Components/InputError.vue';
 import InputLabel from '@/Components/InputLabel.vue';
+import MoneyInput from '@/Components/MoneyInput.vue';
 import PrimaryButton from '@/Components/PrimaryButton.vue';
 import SecondaryButton from '@/Components/SecondaryButton.vue';
 import TextInput from '@/Components/TextInput.vue';
@@ -566,16 +567,10 @@ const submitSupplier = () => {
                                         :for="`amount_${index}`"
                                         value="Importo (imponibile)"
                                     />
-                                    <TextInput
+                                    <MoneyInput
                                         :id="`amount_${index}`"
                                         v-model="item.planned_amount"
-                                        type="number"
-                                        step="0.01"
-                                        class="mt-1 block w-full"
-                                    />
-                                    <InputError
-                                        class="mt-1"
-                                        :message="
+                                        :error="
                                             form.errors[
                                                 `items.${index}.planned_amount`
                                             ]
@@ -611,6 +606,8 @@ const submitSupplier = () => {
                                         :id="`exp_${index}`"
                                         v-model="item.expected_invoice_date"
                                         type="date"
+                                        min="1900-01-01"
+                                        max="9999-12-31"
                                         class="mt-1 block w-full"
                                     />
                                 </div>

@@ -3,6 +3,7 @@ import Checkbox from '@/Components/Checkbox.vue';
 import DangerButton from '@/Components/DangerButton.vue';
 import InputError from '@/Components/InputError.vue';
 import InputLabel from '@/Components/InputLabel.vue';
+import MoneyInput from '@/Components/MoneyInput.vue';
 import PrimaryButton from '@/Components/PrimaryButton.vue';
 import SecondaryButton from '@/Components/SecondaryButton.vue';
 import TextInput from '@/Components/TextInput.vue';
@@ -785,6 +786,8 @@ const applyFilter = () => {
                                     id="m_date"
                                     v-model="manualForm.invoice_date"
                                     type="date"
+                                    min="1900-01-01"
+                                    max="9999-12-31"
                                     class="mt-1 block w-full"
                                 />
                                 <InputError
@@ -796,25 +799,17 @@ const applyFilter = () => {
                                     for="m_taxable"
                                     value="Imponibile"
                                 />
-                                <TextInput
+                                <MoneyInput
                                     id="m_taxable"
                                     v-model="manualForm.taxable_amount"
-                                    type="number"
-                                    step="0.01"
-                                    class="mt-1 block w-full"
-                                />
-                                <InputError
-                                    :message="manualForm.errors.taxable_amount"
+                                    :error="manualForm.errors.taxable_amount"
                                 />
                             </div>
                             <div>
                                 <InputLabel for="m_vat" value="IVA" />
-                                <TextInput
+                                <MoneyInput
                                     id="m_vat"
                                     v-model="manualForm.vat_amount"
-                                    type="number"
-                                    step="0.01"
-                                    class="mt-1 block w-full"
                                 />
                             </div>
                             <div>
@@ -822,12 +817,9 @@ const applyFilter = () => {
                                     for="m_total"
                                     value="Totale documento"
                                 />
-                                <TextInput
+                                <MoneyInput
                                     id="m_total"
                                     v-model="manualForm.total_amount"
-                                    type="number"
-                                    step="0.01"
-                                    class="mt-1 block w-full"
                                 />
                             </div>
                             <div class="sm:col-span-2">
@@ -1185,15 +1177,9 @@ const applyFilter = () => {
                                         :for="`e_elig_${expense.id}`"
                                         value="Importo ammissibile"
                                     />
-                                    <TextInput
+                                    <MoneyInput
                                         :id="`e_elig_${expense.id}`"
                                         v-model="editForm.eligible_amount"
-                                        type="number"
-                                        step="0.01"
-                                        class="mt-1 block w-full"
-                                        :placeholder="
-                                            String(expense.taxable_amount)
-                                        "
                                     />
                                     <p class="mt-1 text-xs text-gray-500">
                                         Lascia vuoto se coincide con
@@ -1244,6 +1230,8 @@ const applyFilter = () => {
                                         :id="`p_date_${expense.id}`"
                                         v-model="paymentForm.paid_at"
                                         type="date"
+                                        min="1900-01-01"
+                                        max="9999-12-31"
                                         class="mt-1 block w-full"
                                     />
                                     <InputError
@@ -1255,15 +1243,10 @@ const applyFilter = () => {
                                         :for="`p_amount_${expense.id}`"
                                         value="Importo"
                                     />
-                                    <TextInput
+                                    <MoneyInput
                                         :id="`p_amount_${expense.id}`"
                                         v-model="paymentForm.amount"
-                                        type="number"
-                                        step="0.01"
-                                        class="mt-1 block w-full"
-                                    />
-                                    <InputError
-                                        :message="paymentForm.errors.amount"
+                                        :error="paymentForm.errors.amount"
                                     />
                                 </div>
                                 <div>

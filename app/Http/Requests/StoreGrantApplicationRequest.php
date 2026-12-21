@@ -6,6 +6,7 @@ use App\Http\Requests\Concerns\NormalizesItalianInput;
 use App\Models\Client;
 use App\Models\Project;
 use App\Models\User;
+use App\Rules\FourDigitYear;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Validator;
 
@@ -32,21 +33,6 @@ class StoreGrantApplicationRequest extends FormRequest
         'requested_aid_amount',
         'granted_aid_amount',
         'disbursed_aid_amount',
-    ];
-
-    /**
-     * Le sette date di una pratica.
-     *
-     * @var array<int, string>
-     */
-    private const DATE_FIELDS = [
-        'requested_at',
-        'submitted_at',
-        'granted_at',
-        'investment_start_date',
-        'investment_end_date',
-        'interim_report_due_date',
-        'final_reporting_due_date',
     ];
 
     public function authorize(): bool
@@ -81,13 +67,13 @@ class StoreGrantApplicationRequest extends FormRequest
             'protocol_number' => ['nullable', 'string', 'max:255'],
             'owner_user_id' => ['nullable', 'integer', 'exists:users,id'],
 
-            'requested_at' => ['nullable', 'date'],
-            'submitted_at' => ['nullable', 'date'],
-            'granted_at' => ['nullable', 'date'],
-            'investment_start_date' => ['nullable', 'date'],
-            'investment_end_date' => ['nullable', 'date'],
-            'interim_report_due_date' => ['nullable', 'date'],
-            'final_reporting_due_date' => ['nullable', 'date'],
+            'requested_at' => ['nullable', 'date', new FourDigitYear],
+            'submitted_at' => ['nullable', 'date', new FourDigitYear],
+            'granted_at' => ['nullable', 'date', new FourDigitYear],
+            'investment_start_date' => ['nullable', 'date', new FourDigitYear],
+            'investment_end_date' => ['nullable', 'date', new FourDigitYear],
+            'interim_report_due_date' => ['nullable', 'date', new FourDigitYear],
+            'final_reporting_due_date' => ['nullable', 'date', new FourDigitYear],
 
             'planned_investment_amount' => ['nullable', 'numeric', 'min:0'],
             'admitted_investment_amount' => ['nullable', 'numeric', 'min:0'],
@@ -102,7 +88,6 @@ class StoreGrantApplicationRequest extends FormRequest
     public function withValidator(Validator $validator): void
     {
         $validator->after(function (Validator $validator): void {
-            $this->validateYears($validator, self::DATE_FIELDS);
             $this->validateDateOrder($validator);
             $this->validateAmountOrder($validator);
             $this->validateProjectBelongsToClient($validator);

@@ -20,6 +20,7 @@ use App\Models\Procurement;
 use App\Models\ProcurementDocument;
 use App\Models\SupplierRelease;
 use App\Models\VariationRequest;
+use App\Rules\FourDigitYear;
 use App\Services\Documents\Import\PracticeImportProgress;
 use App\Services\Documents\ImportBatchService;
 use App\Services\Grants\IntegrationRequestService;
@@ -30,6 +31,7 @@ use App\Services\Grants\RegionalSummarySheet;
 use App\Services\Grants\SupplierReleaseService;
 use App\Services\Grants\TechnicalRequirementService;
 use App\Services\Grants\VariationRequestService;
+use App\Support\ItalianNumber;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -256,6 +258,8 @@ class ReportingDossierController extends Controller
     {
         Gate::authorize('update', $grantApplication);
 
+        $request->merge(ItalianNumber::normalizeMoneyIn($request->all(), ['contract_amount']));
+
         $dati = $request->validate([
             'description' => ['required', 'string', 'max:500'],
             'investment_plan_item_id' => [
@@ -366,6 +370,8 @@ class ReportingDossierController extends Controller
             (int) $expenseLine->expense?->grant_application_id === (int) $grantApplication->id
         );
 
+        $request->merge(ItalianNumber::normalizeMoneyIn($request->all(), ['amount']));
+
         $dati = $request->validate([
             'amount' => ['required', 'numeric', 'gt:0'],
             'investment_plan_item_id' => ['nullable', 'integer', Rule::exists('investment_plan_items', 'id')],
@@ -466,7 +472,7 @@ class ReportingDossierController extends Controller
             'status' => ['required', Rule::enum(TechnicalRequirementStatus::class)],
             'not_needed_reason' => ['nullable', 'string', 'max:2000'],
             'protocol_reference' => ['nullable', 'string', 'max:255'],
-            'actual_date' => ['nullable', 'date'],
+            'actual_date' => ['nullable', 'date', new FourDigitYear],
         ]);
 
         try {
@@ -551,8 +557,8 @@ class ReportingDossierController extends Controller
         Gate::authorize('update', $grantApplication);
 
         $dati = $request->validate([
-            'received_at' => ['required', 'date', 'before_or_equal:today'],
-            'due_date' => ['nullable', 'date', 'after_or_equal:received_at'],
+            'received_at' => ['required', 'date', 'before_or_equal:today', new FourDigitYear],
+            'due_date' => ['nullable', 'date', 'after_or_equal:received_at', new FourDigitYear],
             'subject' => ['nullable', 'string', 'max:255'],
             'portal_reference' => ['nullable', 'string', 'max:255'],
         ], [

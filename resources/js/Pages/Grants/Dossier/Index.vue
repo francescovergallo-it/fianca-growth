@@ -2,6 +2,7 @@
 import DangerButton from '@/Components/DangerButton.vue';
 import InputError from '@/Components/InputError.vue';
 import InputLabel from '@/Components/InputLabel.vue';
+import MoneyInput from '@/Components/MoneyInput.vue';
 import PrimaryButton from '@/Components/PrimaryButton.vue';
 import SecondaryButton from '@/Components/SecondaryButton.vue';
 import TextInput from '@/Components/TextInput.vue';
@@ -499,13 +500,10 @@ const cancelImport = (id) =>
                         </div>
                         <div>
                             <InputLabel value="Importo del contratto (€)" />
-                            <TextInput
+                            <MoneyInput
                                 v-model="newForm.contract_amount"
-                                type="number"
-                                step="0.01"
-                                class="mt-1 block w-full"
+                                :error="newForm.errors.contract_amount"
                             />
-                            <InputError :message="newForm.errors.contract_amount" />
                         </div>
                         <div>
                             <InputLabel value="Natura" />
@@ -714,13 +712,10 @@ const cancelImport = (id) =>
                             >
                                 <div>
                                     <InputLabel value="Importo (€)" />
-                                    <TextInput
+                                    <MoneyInput
                                         v-model="allocateForm.amount"
-                                        type="number"
-                                        step="0.01"
-                                        class="mt-1 block w-full"
+                                        :error="allocateForm.errors.amount"
                                     />
-                                    <InputError :message="allocateForm.errors.amount" />
                                 </div>
                                 <div>
                                     <InputLabel value="Voce del piano" />
@@ -794,11 +789,8 @@ const cancelImport = (id) =>
                             </div>
                             <div>
                                 <InputLabel value="Importo (€)" />
-                                <TextInput
+                                <MoneyInput
                                     v-model="simForm.amount"
-                                    type="number"
-                                    step="0.01"
-                                    class="mt-1 block w-full"
                                 />
                             </div>
                             <div>
@@ -1142,6 +1134,8 @@ const cancelImport = (id) =>
                                 <TextInput
                                     v-model="technicalForm.actual_date"
                                     type="date"
+                                    min="1900-01-01"
+                                    max="9999-12-31"
                                     class="mt-1 block w-full"
                                 />
                             </div>
@@ -1187,6 +1181,8 @@ const cancelImport = (id) =>
                             <TextInput
                                 v-model="pecForm.received_at"
                                 type="date"
+                                min="1900-01-01"
+                                max="9999-12-31"
                                 class="mt-1 block w-full"
                             />
                             <InputError :message="pecForm.errors.received_at" />
@@ -1196,6 +1192,8 @@ const cancelImport = (id) =>
                             <TextInput
                                 v-model="pecForm.due_date"
                                 type="date"
+                                min="1900-01-01"
+                                max="9999-12-31"
                                 class="mt-1 block w-full"
                             />
                             <InputError :message="pecForm.errors.due_date" />
