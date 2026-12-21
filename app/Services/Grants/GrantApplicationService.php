@@ -19,6 +19,7 @@ use App\Services\Mandates\BillingLedger;
 use App\Services\Mandates\MandateService;
 use App\Services\Notifications\ClientNotifier;
 use App\Services\Users\UserProvisioningService;
+use App\Services\Work\WorkAssignmentAlerts;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use RuntimeException;
@@ -54,6 +55,7 @@ class GrantApplicationService
         private readonly MandateService $mandates,
         private readonly BillingLedger $billing,
         private readonly UserProvisioningService $provisioning,
+        private readonly WorkAssignmentAlerts $assignmentAlerts,
     ) {}
 
     /**
@@ -111,6 +113,12 @@ class GrantApplicationService
             $creata->id
         );
 
+        // Se nasce già con un responsabile, apre il suo filo di avvisi (fuori
+        // dalla transazione, come le altre notifiche).
+        if ($creata->owner_user_id !== null) {
+            $this->assignmentAlerts->sync($creata, $creata->owner, $actor);
+        }
+
         return $creata;
     }
 
@@ -121,16 +129,18 @@ class GrantApplicationService
     {
         $this->lastOwnerAccessGranted = false;
 
-        return DB::transaction(function () use ($application, $data, $actor): GrantApplication {
+        // Si guardano PRIMA di riempire: l'accesso e il filo di avvisi vanno
+        // mossi solo quando il responsabile cambia davvero. Altrimenti una
+        // modifica qualsiasi della pratica ridarebbe l'accesso a chi l'admin
+        // aveva appena tolto a mano.
+        $ownerChanged = array_key_exists('owner_user_id', $data)
+            && (int) $data['owner_user_id'] !== (int) $application->owner_user_id;
+
+        $previousOwnerId = $application->owner_user_id;
+
+        $updated = DB::transaction(function () use ($application, $data, $actor, $ownerChanged): GrantApplication {
             $programChanged = array_key_exists('grant_program_id', $data)
                 && (int) $data['grant_program_id'] !== (int) $application->grant_program_id;
-
-            // Si guarda PRIMA di riempire: l'accesso al cliente va dato solo
-            // quando il responsabile cambia davvero. Altrimenti una modifica
-            // qualsiasi della pratica ridarebbe l'accesso a chi l'admin aveva
-            // appena tolto a mano.
-            $ownerChanged = array_key_exists('owner_user_id', $data)
-                && (int) $data['owner_user_id'] !== (int) $application->owner_user_id;
 
             $application->fill($this->attributes($data));
             $application->updated_by = $actor->id;
@@ -158,6 +168,19 @@ class GrantApplicationService
 
             return $application->fresh() ?? $application;
         });
+
+        // Cambiato il responsabile: il nuovo prende il suo filo di avvisi, il
+        // vecchio lo perde se non gli resta nulla da seguire. Fuori dalla
+        // transazione, come le altre notifiche.
+        if ($ownerChanged) {
+            $this->assignmentAlerts->sync($updated, $updated->owner, $actor);
+
+            if ($previousOwnerId !== null && (int) $previousOwnerId !== (int) $updated->owner_user_id) {
+                $this->assignmentAlerts->sync($updated, User::query()->find($previousOwnerId), $actor);
+            }
+        }
+
+        return $updated;
     }
 
     /**
@@ -222,6 +245,16 @@ class GrantApplicationService
          * disfarlo. Il notifier non solleva, ma non deve nemmeno poterlo.
          */
         $this->notifier->applicationStatusChanged($updated);
+
+        // Pratica chiusa, archiviata o rinunciata: non c'è più lavoro da
+        // seguire, i fili di avvisi si chiudono con lei.
+        if (in_array($updated->status, [
+            GrantApplicationStatus::Chiusa,
+            GrantApplicationStatus::Archiviata,
+            GrantApplicationStatus::Rinunciata,
+        ], true)) {
+            $this->assignmentAlerts->closeAll($updated);
+        }
 
         /*
          * Il registro degli aiuti si allinea allo stato.

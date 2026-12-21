@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Models\Alert;
 use App\Models\Client;
 use App\Models\User;
 use App\Services\Hub\HubClient;
@@ -117,6 +118,14 @@ class HandleInertiaRequests extends Middleware
             'unreadNotifications' => fn (): int => $user === null
                 ? 0
                 : app(ClientNotifier::class)->unreadCountFor($user),
+            /*
+             * Gli avvisi assegnati a me e ancora aperti, per il numero
+             * accanto alla voce «Avvisi». In una closure, e zero per i clienti
+             * (che non hanno gli Avvisi): la query non parte dove non serve.
+             */
+            'myOpenAlerts' => fn (): int => $user === null || $user->isClientUser()
+                ? 0
+                : Alert::query()->where('assigned_to', $user->id)->open()->count(),
             // Le aziende fra cui scegliere. Vuoto per chi ne segue una sola:
             // il selettore non compare.
             'companies' => fn (): array => $this->companies($user),

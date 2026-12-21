@@ -16,6 +16,7 @@ use App\Models\User;
 use App\Services\Grants\GrantApplicationService;
 use App\Services\Grants\GrantApplicationStateMachine;
 use App\Services\Grants\GrantProgramDates;
+use App\Services\Work\WorkAssignmentAlerts;
 use App\Services\Work\WorkItemService;
 use App\Services\Work\WorkloadService;
 use Illuminate\Http\RedirectResponse;
@@ -384,9 +385,17 @@ class GrantApplicationController extends Controller
         return back()->with('success', 'Stato della pratica aggiornato.');
     }
 
-    public function destroy(Request $request, GrantApplication $grantApplication): RedirectResponse
-    {
+    public function destroy(
+        Request $request,
+        GrantApplication $grantApplication,
+        WorkAssignmentAlerts $assignmentAlerts
+    ): RedirectResponse {
         Gate::authorize('delete', $grantApplication);
+
+        // Prima di eliminarla, chiudo i fili di avvisi: altrimenti resterebbero
+        // aperti (e contati fra i «miei») puntando a una pratica che non c'è
+        // più.
+        $assignmentAlerts->closeAll($grantApplication);
 
         $grantApplication->delete();
 

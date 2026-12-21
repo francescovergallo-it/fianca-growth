@@ -103,6 +103,19 @@ enum AlertType: string
     case PlanVariantCreated = 'plan_variant_created';
 
     /*
+     * Una lavorazione (o la responsabilità di una pratica) affidata a una
+     * persona dello studio.
+     *
+     * A evento, e mai schedulato: nasce dall'assegnazione, non da un ricalcolo,
+     * e il comando giornaliero chiude gli avvisi schedulati che non rigenera.
+     * Un filo solo per persona+pratica (stessa dedupe_key): più lavorazioni
+     * della stessa pratica alla stessa persona aggiornano l'avviso, non lo
+     * moltiplicano. Lo chiudiamo a mano quando quella persona non ha più nulla
+     * da seguire sulla pratica (vedi WorkAssignmentAlerts).
+     */
+    case WorkAssigned = 'work_assigned';
+
+    /*
      * Richiesta scritta dal cliente dall'Area Cliente.
      *
      * A evento, e non deve mai diventare schedulato: il comando giornaliero
@@ -176,6 +189,7 @@ enum AlertType: string
             self::ClientReportedPec => 'PEC ricevuta dal cliente',
             self::ClientUploadToMatch => 'Fattura del cliente da abbinare',
             self::ClientProfileProposed => 'Dati aziendali da confermare',
+            self::WorkAssigned => 'Lavorazione assegnata',
         };
     }
 
@@ -276,7 +290,10 @@ enum AlertType: string
 
             self::PaymentWithoutGrantReference,
             self::ExpenseWithoutCategory,
-            self::PlanVariantCreated => RuleSeverity::Info,
+            self::PlanVariantCreated,
+            // Un'assegnazione è un'informazione: «questo è tuo». Non blocca
+            // niente e non ha una scadenza propria.
+            self::WorkAssigned => RuleSeverity::Info,
         };
     }
 

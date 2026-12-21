@@ -25,6 +25,8 @@ const showingNavigationDropdown = ref(false);
 const page = usePage();
 const role = computed(() => page.props.auth.user.role);
 const can = computed(() => page.props.auth.can ?? {});
+// Gli avvisi assegnati a me e ancora aperti, per il numero accanto a «Avvisi».
+const myOpenAlerts = computed(() => page.props.myOpenAlerts ?? 0);
 const isStaff = computed(() => role.value !== 'client');
 // Il superamministratore può tutto ciò che può l'amministratore di studio: il
 // menu deve dirlo, o chi gestisce la piattaforma non trova Utenti.
@@ -113,6 +115,13 @@ const adminMenu = computed(() =>
                                 <NavGroup v-if="workMenu.length" label="Lavoro" :items="workMenu" />
                                 <NavLink :href="route('alerts.index')" :active="route().current('alerts.*')">
                                     Avvisi
+                                    <span
+                                        v-if="myOpenAlerts > 0"
+                                        class="ml-1 inline-flex items-center rounded-full bg-fianca-ottone px-2 py-0.5 text-xs font-semibold text-white"
+                                        :title="myOpenAlerts + ' avvisi tuoi da seguire'"
+                                    >
+                                        {{ myOpenAlerts }}
+                                    </span>
                                 </NavLink>
                                 <NavLink
                                     v-if="role === 'client'"
@@ -253,6 +262,12 @@ const adminMenu = computed(() =>
                             :active="route().current('alerts.*')"
                         >
                             Avvisi
+                            <span
+                                v-if="myOpenAlerts > 0"
+                                class="ml-1 inline-flex items-center rounded-full bg-fianca-ottone px-2 py-0.5 text-xs font-semibold text-white"
+                            >
+                                {{ myOpenAlerts }}
+                            </span>
                         </ResponsiveNavLink>
                         <ResponsiveNavLink
                             v-if="$page.props.auth.user.role !== 'client'"

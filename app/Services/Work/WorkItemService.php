@@ -44,6 +44,7 @@ class WorkItemService
         private readonly MandateService $mandates,
         private readonly CollectionService $collections,
         private readonly UserProvisioningService $provisioning,
+        private readonly WorkAssignmentAlerts $assignmentAlerts,
     ) {}
 
     /**
@@ -251,6 +252,22 @@ class WorkItemService
             }
         });
 
+        /*
+         * Gli avvisi di lavoro si allineano FUORI dalla transazione: un
+         * problema nello scrivere un avviso non deve disfare l'assegnazione.
+         * Chi riceve l'attività ottiene (o aggiorna) il suo filo; chi la
+         * aveva, se non gli resta nulla sulla pratica, lo perde.
+         */
+        $application = $item->application;
+
+        if ($application !== null) {
+            $this->assignmentAlerts->sync($application, $assignee, $actor);
+
+            if ((int) $precedente !== ($assignee === null ? 0 : (int) $assignee->id) && $precedente !== null) {
+                $this->assignmentAlerts->sync($application, User::query()->find($precedente), $actor);
+            }
+        }
+
         return new WorkItemAssignmentResult($item->refresh(), $accessGranted);
     }
 
@@ -298,6 +315,14 @@ class WorkItemService
             'completed_by' => $actor->id,
             'blocked_reason' => null,
         ]);
+
+        // Finita questa, a chi la seguiva potrebbe non restare più nulla sulla
+        // pratica: il filo si chiude da sé.
+        $application = $item->application;
+
+        if ($application !== null && $item->assigned_to !== null) {
+            $this->assignmentAlerts->sync($application, User::query()->find($item->assigned_to), $actor);
+        }
 
         return $item->refresh();
     }
@@ -407,9 +432,10 @@ class WorkItemService
 
         // Un'attività creata già con un incaricato è un'assegnazione come
         // un'altra: chi la riceve deve vedere il cliente (stesso motivo di
-        // assign()).
+        // assign()) e ricevere il suo filo di avvisi.
         if ($assignee !== null && $application->client !== null) {
             $this->provisioning->grantClientAccess($assignee, $application->client, $actor);
+            $this->assignmentAlerts->sync($application, $assignee, $actor);
         }
 
         return $item;
