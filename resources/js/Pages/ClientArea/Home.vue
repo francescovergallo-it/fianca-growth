@@ -16,7 +16,10 @@ import ClientGuide from '@/Components/ClientArea/ClientGuide.vue';
 
 const props = defineProps({
     companyName: { type: String, default: null },
-    todo: { type: Object, required: true },
+    // Vero quando lo studio non ha ancora collegato la persona a un'azienda:
+    // l'Area Cliente mostra solo un messaggio, non una pagina vuota.
+    notLinked: { type: Boolean, default: false },
+    todo: { type: Object, default: () => ({}) },
     alerts: { type: Array, default: () => [] },
     applications: { type: Array, default: () => [] },
     opportunities: { type: Array, default: () => [] },
@@ -109,6 +112,25 @@ const goToDocuments = () => router.visit(route('client-area.documents.index'));
 
     <ClientLayout :company-name="companyName">
         <div class="space-y-6">
+            <!--
+                Persona collegata all'accesso ma non ancora a un'azienda: con
+                l'identità dall'hub entra prima che lo studio le spunti
+                l'azienda. Un messaggio chiaro, non una pagina vuota.
+            -->
+            <section
+                v-if="notLinked"
+                class="rounded-xl border border-fianca-bordo border-t-[3px] border-t-growth-700 bg-white p-5 sm:p-6"
+            >
+                <p class="font-mono text-[11px] font-medium uppercase tracking-widest text-growth-700">Area Cliente</p>
+                <h1 class="mt-2 text-lg font-semibold text-fianca-blu">Il tuo studio deve ancora collegarti alla tua azienda</h1>
+                <p class="mt-2 text-sm text-gray-600">
+                    L'accesso è andato a buon fine. Appena lo studio FIANCA ti collega alla tua
+                    azienda, qui troverai pratiche, documenti, scadenze e avvisi. Di solito è
+                    questione di poco; se dopo un po' vedi ancora questo messaggio, scrivi al tuo referente.
+                </p>
+            </section>
+
+            <template v-else>
             <!-- Cosa fare qui: aperta al primo accesso, poi si chiude. -->
             <ClientGuide
                 :is-new="archive.is_new"
@@ -444,6 +466,7 @@ const goToDocuments = () => router.visit(route('client-area.documents.index'));
                     </div>
                 </div>
             </details>
+            </template>
         </div>
     </ClientLayout>
 </template>

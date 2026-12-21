@@ -35,6 +35,19 @@ class DashboardController extends Controller
     public function index(Request $request): Response
     {
         $user = $request->user();
+
+        // Persona del cliente che ha fatto l'accesso ma che lo studio non ha
+        // ancora collegato a un'azienda. Con l'identità dall'hub entra prima
+        // che un admin le spunti l'azienda in Utenti: invece di un'area vuota
+        // (o di un errore), un messaggio chiaro che dice di aspettare.
+        if (blank($user->client_id)) {
+            return Inertia::render('ClientArea/Home', [
+                'notLinked' => true,
+                'companyName' => null,
+                'todo' => ['documents' => [], 'expiring_documents' => [], 'requests' => []],
+            ]);
+        }
+
         $clientId = (int) $user->client_id;
 
         $applications = GrantApplication::query()
