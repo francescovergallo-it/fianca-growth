@@ -271,6 +271,21 @@ class WorkItemTest extends TestCase
         );
     }
 
+    public function test_non_si_assegna_a_una_persona_di_un_altro_studio(): void
+    {
+        $this->template();
+        $service = app(WorkItemService::class);
+        $service->generate($this->application, $this->admin);
+
+        $altroStudio = User::factory()->editor()->create(['tenant_id' => 'altro-studio']);
+
+        // Accettarla senza poterle dare l'accesso la lascerebbe con
+        // un'attività che non può aprire: meglio rifiutare.
+        $this->expectExceptionMessageMatches('/altro studio/');
+
+        $service->assign(WorkItem::query()->firstOrFail(), $altroStudio, $this->admin);
+    }
+
     public function test_riassegnare_alla_stessa_persona_non_e_un_passaggio(): void
     {
         $this->template();

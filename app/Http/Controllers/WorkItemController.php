@@ -121,12 +121,21 @@ class WorkItemController extends Controller
             'reason' => ['nullable', 'string', 'max:500'],
         ], [], ['assigned_to' => 'incaricato']);
 
-        $assignee = filled($validated['assigned_to'] ?? null)
+        $vuoleAssegnare = filled($validated['assigned_to'] ?? null);
+
+        // `exists:users,id` non filtra per studio (gira sul DB, salta lo scope):
+        // User::query() sì. Se l'id non si risolve a una persona del proprio
+        // studio, è un'assegnazione da rifiutare, non un «togli assegnazione».
+        $assignee = $vuoleAssegnare
             ? User::query()->find($validated['assigned_to'])
             : null;
 
+        if ($vuoleAssegnare && $assignee === null) {
+            return back()->with('error', 'La persona indicata non è valida.');
+        }
+
         try {
-            $this->items->assign($workItem, $assignee, $request->user(), $validated['reason'] ?? null);
+            $result = $this->items->assign($workItem, $assignee, $request->user(), $validated['reason'] ?? null);
         } catch (RuntimeException $exception) {
             return back()->with('error', $exception->getMessage());
         }
@@ -137,9 +146,9 @@ class WorkItemController extends Controller
 
         $message = sprintf('Attività assegnata a %s.', $assignee->name);
 
-        // Chi assegna deve sapere che ha anche allargato la visibilità: un
-        // operatore ora vede questo cliente e la sua pratica.
-        if ($assignee->role?->isScopedToAssignments()) {
+        // «Ora vede» solo se l'accesso è stato creato adesso: se l'aveva già,
+        // dirlo sarebbe falso.
+        if ($result->accessGranted) {
             $message .= ' Ora vede questo cliente e la pratica.';
         }
 

@@ -201,7 +201,7 @@ class WorkItemService
     /**
      * Assegna un'attività, registrando il passaggio di consegna.
      */
-    public function assign(WorkItem $item, ?User $assignee, User $actor, ?string $reason = null): WorkItem
+    public function assign(WorkItem $item, ?User $assignee, User $actor, ?string $reason = null): WorkItemAssignmentResult
     {
         $precedente = $item->assigned_to;
 
@@ -212,7 +212,23 @@ class WorkItemService
             );
         }
 
-        DB::transaction(function () use ($item, $assignee, $actor, $reason, $precedente): void {
+        $client = $item->application?->client;
+
+        /*
+         * Mai assegnare a una persona di un altro studio: l'avremmo accettata
+         * senza poterle dare l'accesso al cliente (grantClientAccess lo nega
+         * fra tenant diversi), lasciandola con un'attività che non può aprire.
+         * Meglio rifiutare qui che accettare a metà.
+         */
+        if ($assignee !== null && $client !== null && $assignee->tenant_id !== $client->tenant_id) {
+            throw new RuntimeException(
+                'Non si assegna un\'attività a una persona di un altro studio.'
+            );
+        }
+
+        $accessGranted = false;
+
+        DB::transaction(function () use ($item, $assignee, $actor, $reason, $precedente, $client, &$accessGranted): void {
             $item->update([
                 'assigned_to' => $assignee?->id,
                 'assigned_at' => $assignee === null ? null : Carbon::now(),
@@ -246,16 +262,12 @@ class WorkItemService
              * messa a mano), e toglierlo di nascosto è peggio del lasciarlo.
              * Lo revoca l'amministratore quando decide.
              */
-            if ($assignee !== null) {
-                $client = $item->application?->client;
-
-                if ($client !== null) {
-                    $this->provisioning->grantClientAccess($assignee, $client, $actor);
-                }
+            if ($assignee !== null && $client !== null) {
+                $accessGranted = $this->provisioning->grantClientAccess($assignee, $client, $actor);
             }
         });
 
-        return $item->refresh();
+        return new WorkItemAssignmentResult($item->refresh(), $accessGranted);
     }
 
     // ------------------------------------------------------------------
@@ -342,7 +354,7 @@ class WorkItemService
     {
         $scadenza = filled($data['due_at'] ?? null) ? Carbon::parse((string) $data['due_at']) : null;
 
-        return WorkItem::query()->create([
+        $item = WorkItem::query()->create([
             'tenant_id' => $application->tenant_id ?? 'default',
             'client_id' => $application->client_id,
             'grant_application_id' => $application->id,
@@ -363,6 +375,20 @@ class WorkItemService
             'notes' => $data['notes'] ?? null,
             'created_by' => $actor->id,
         ]);
+
+        // Un'attività creata già con un incaricato è un'assegnazione come
+        // un'altra: chi la riceve deve vedere il cliente (stesso motivo di
+        // assign()). grantClientAccess nega da sé i ruoli che vedono tutto e
+        // gli studi diversi.
+        if ($item->assigned_to !== null) {
+            $assignee = User::query()->find($item->assigned_to);
+
+            if ($assignee !== null && $application->client !== null) {
+                $this->provisioning->grantClientAccess($assignee, $application->client, $actor);
+            }
+        }
+
+        return $item;
     }
 
     /**

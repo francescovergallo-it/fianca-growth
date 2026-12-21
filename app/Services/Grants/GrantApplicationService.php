@@ -114,6 +114,13 @@ class GrantApplicationService
             $programChanged = array_key_exists('grant_program_id', $data)
                 && (int) $data['grant_program_id'] !== (int) $application->grant_program_id;
 
+            // Si guarda PRIMA di riempire: l'accesso al cliente va dato solo
+            // quando il responsabile cambia davvero. Altrimenti una modifica
+            // qualsiasi della pratica ridarebbe l'accesso a chi l'admin aveva
+            // appena tolto a mano.
+            $ownerChanged = array_key_exists('owner_user_id', $data)
+                && (int) $data['owner_user_id'] !== (int) $application->owner_user_id;
+
             $application->fill($this->attributes($data));
             $application->updated_by = $actor->id;
             $application->save();
@@ -126,7 +133,9 @@ class GrantApplicationService
                 $this->syncRequiredDocuments($application, $actor);
             }
 
-            $this->grantOwnerAccess($application, $actor);
+            if ($ownerChanged) {
+                $this->grantOwnerAccess($application, $actor);
+            }
 
             $this->audit->log(
                 action: AuditAction::GrantApplicationUpdated,

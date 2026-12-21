@@ -643,4 +643,35 @@ class GrantApplicationTest extends TestCase
             Client::query()->visibleTo($operatore)->pluck('id')->all()
         );
     }
+
+    /**
+     * L'accesso dato col responsabile si crea solo quando il responsabile
+     * cambia. Se l'admin lo toglie a mano, una modifica qualsiasi della
+     * pratica non deve ridarlo.
+     */
+    public function test_una_modifica_qualsiasi_non_ridà_un_accesso_tolto_a_mano(): void
+    {
+        $application = $this->makeApplication();
+        $operatore = User::factory()->editor()->create();
+
+        $this->service()->update($application, ['owner_user_id' => $operatore->id], $this->admin);
+        $this->assertContains(
+            $this->client->id,
+            Client::query()->visibleTo($operatore->refresh())->pluck('id')->all()
+        );
+
+        // L'amministratore gli toglie il cliente a mano.
+        ClientUserAssignment::query()
+            ->where('user_id', $operatore->id)
+            ->where('client_id', $this->client->id)
+            ->delete();
+
+        // Una modifica che non tocca il responsabile non deve ridarglielo.
+        $this->service()->update($application->refresh(), ['code' => 'PRA-999'], $this->admin);
+
+        $this->assertNotContains(
+            $this->client->id,
+            Client::query()->visibleTo($operatore->refresh())->pluck('id')->all()
+        );
+    }
 }
