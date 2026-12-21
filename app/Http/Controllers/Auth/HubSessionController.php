@@ -2,7 +2,10 @@
 
 namespace App\Http\Controllers\Auth;
 
+use App\Enums\UserRole;
 use App\Http\Controllers\Controller;
+use App\Http\Middleware\EnsureHubSession;
+use App\Models\User;
 use App\Services\Hub\HubAuthenticator;
 use App\Services\Hub\HubClient;
 use App\Services\Hub\HubLoginResult;
@@ -34,6 +37,15 @@ class HubSessionController extends Controller
             'email' => ['required', 'string', 'email'],
             'password' => ['required', 'string'],
         ]);
+
+        // Smistamento, senza ripieghi fra le due vie: un cliente locale entra
+        // con la password locale di Growth e non tocca mai l'hub; chiunque
+        // altro passa dall'hub. Un'email dell'hub non si autentica in locale
+        // (password nulla), una locale non va all'hub (darebbe «non abilitato»).
+        $riga = User::withoutGlobalScopes()->where('email', $dati['email'])->first();
+        if ($riga?->isLocalClient()) {
+            return $this->accessoLocaleCliente($request, $dati);
+        }
 
         $chiave = 'accesso-hub:'.Str::lower($dati['email']).'|'.$request->ip();
         if (RateLimiter::tooManyAttempts($chiave, 5)) {
@@ -110,6 +122,49 @@ class HubSessionController extends Controller
         $request->session()->regenerateToken();
 
         return redirect('/');
+    }
+
+    /**
+     * Accesso di un cliente locale: password di Growth, mai l'hub.
+     *
+     * Le condizioni (ruolo client, nessuna identità hub) stanno nel `where`
+     * dell'attempt, non in un controllo dopo l'accesso: così solo un cliente
+     * locale può entrare da qui, qualunque riga combaci con l'email. Limite di
+     * tentativi per sola email (l'hub conta email+IP; qui la via è un'altra) e
+     * stesso testo d'errore della via hub, per non rivelare quali email siano
+     * locali.
+     */
+    private function accessoLocaleCliente(Request $request, array $dati): RedirectResponse
+    {
+        $chiave = 'accesso-locale:'.Str::lower($dati['email']);
+        if (RateLimiter::tooManyAttempts($chiave, 5)) {
+            throw ValidationException::withMessages([
+                'email' => 'Troppi tentativi. Riprova fra '.RateLimiter::availableIn($chiave).' secondi.',
+            ]);
+        }
+
+        $riuscito = Auth::guard('web')->attempt([
+            'email' => $dati['email'],
+            'password' => $dati['password'],
+            'role' => UserRole::Client->value,
+            'hub_utente_id' => null,
+        ]);
+
+        if (! $riuscito) {
+            RateLimiter::hit($chiave, 60);
+
+            return redirect()->route('login')
+                ->withErrors(['email' => 'Email o password non corrette.'])
+                ->withInput($request->only('email'));
+        }
+
+        RateLimiter::clear($chiave);
+        $request->session()->regenerate();
+        // L'ora d'accesso: EnsureHubSession ci confronta `sessioni_valide_da`
+        // per chiudere le sessioni locali già aperte dopo una revoca.
+        $request->session()->put(EnsureHubSession::ACCESSO_LOCALE_AT, now()->getTimestamp());
+
+        return redirect()->intended($request->user()->homeUrl());
     }
 
     private function entra(Request $request, HubLoginResult $esito): RedirectResponse

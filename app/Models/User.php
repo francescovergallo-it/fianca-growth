@@ -294,6 +294,30 @@ class User extends Authenticatable
     }
 
     /**
+     * Cliente «locale»: vive dentro Growth, non nell'hub FIANCA.
+     *
+     * È l'unico confine su cui si regge la porta locale quando l'hub è acceso
+     * (invito, accesso, cambio password), e per questo serve TUTTE e tre le
+     * condizioni insieme, non la sola assenza di `hub_utente_id`:
+     *
+     * - `role === Client`: lo staff non entra mai da questa porta;
+     * - `hub_utente_id === null`: chi arriva dall'hub passa dall'hub;
+     * - `password !== null`: esclude l'accesso d'emergenza (l'utente id 1 è un
+     *   superadmin locale con `hub_utente_id` nullo — senza il vincolo sul
+     *   ruolo sarebbe già escluso, ma il metodo resta vero anche se un domani
+     *   nascesse un altro ruolo locale privilegiato).
+     *
+     * Rivalutato a ogni richiesta: appena un cliente locale viene agganciato
+     * all'hub (`hub_utente_id` valorizzato) smette di esserlo.
+     */
+    public function isLocalClient(): bool
+    {
+        return $this->role === UserRole::Client
+            && $this->hub_utente_id === null
+            && $this->password !== null;
+    }
+
+    /**
      * La pagina da cui l'utente parte dopo l'accesso.
      *
      * Fino al 29/11/2026 tutti finivano su /dashboard, che è dello staff: un

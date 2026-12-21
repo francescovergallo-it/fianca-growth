@@ -28,8 +28,14 @@ class ForcePasswordChange
     {
         $user = $request->user();
 
-        // Con l'accesso dall'hub Growth non ha password da far cambiare.
-        if ($user === null || config('fianca.hub.accesso') || ! $user->must_change_password) {
+        if ($user === null || ! $user->must_change_password) {
+            return $next($request);
+        }
+
+        // Con l'accesso dall'hub lo staff cambia la password sull'hub, non qui;
+        // i clienti locali, che vivono dentro Growth, restano soggetti al
+        // cambio obbligatorio come con l'hub spento.
+        if (config('fianca.hub.accesso') && ! $user->isLocalClient()) {
             return $next($request);
         }
 

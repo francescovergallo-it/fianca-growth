@@ -66,19 +66,36 @@ non si salva e non si registra.
 - hub irraggiungibile → si lascia lavorare chi è già dentro e si riprova
   (un guasto dell'hub non deve diventare un guasto di Growth);
 - una sessione aperta con la password locale prima dell'accensione si chiude
-  subito.
+  subito;
+- un **cliente locale** (`User::isLocalClient()`: ruolo `client`, senza
+  identità hub, con password) non passa di qui — non ha un gettone da
+  verificare — ma resta soggetto a `sessioni_valide_da`, confrontata con l'ora
+  d'accesso tenuta in sessione. L'eccezione è sul confine stretto, non sulla
+  sola assenza del gettone: l'accesso d'emergenza (superadmin locale, id 1) ha
+  gettone nullo ma NON è un cliente, e lasciarlo passare salterebbe anche il
+  secondo fattore.
 
 All'uscita il gettone torna all'hub (`/api/auth/logout`).
 
 ## Le persone
 
-Come in Contract, con l'interruttore acceso **Growth non crea nessuno**:
-«Nuovo utente», gli inviti e l'eliminazione rimandano al cruscotto FIANCA
+Con l'interruttore acceso lo **staff** vive sull'hub: «Nuovo utente», gli
+inviti di staff e l'eliminazione rimandano al cruscotto FIANCA
 (`/cruscotto/persone`), dove la persona riceve l'invito e sceglie la password.
-Al primo accesso compare nella pagina Utenti: se l'abilitazione sull'hub porta
-un ruolo di Growth lo prende, altrimenti resta «in attesa di abilitazione»
-finché lo studio non le assegna ruolo e, per i clienti, l'azienda. Assegnare
+Al primo accesso compare nella pagina Utenti e prende il ruolo di Growth
+dall'abilitazione (altrimenti resta «in attesa di abilitazione»). Assegnare
 ruolo e azienda non chiama l'hub.
+
+I **clienti finali** non stanno sull'hub: non fanno parte dell'organizzazione.
+Si invitano **da Growth** (modulo Utenti o scheda azienda), scelgono la
+password accettando l'invito e accedono con quella — restano utenti **locali**
+(`User::isLocalClient()`: ruolo `client`, `hub_utente_id` nullo, password).
+Decisione del 21/12/2026. Con l'hub acceso da Growth si può invitare solo il
+ruolo `client`; lo staff no, nemmeno rispedendo un vecchio invito. L'azienda
+dell'invito dev'essere dello studio di chi invita. Un cliente locale non
+diventa staff da Utenti finché non è agganciato all'hub. Conseguenza: i clienti
+locali **non hanno l'AI** nella loro area (serve il gettone di una persona
+dell'hub) — vedi «L'AI dall'hub».
 
 ## L'installazione e le revoche
 
@@ -101,10 +118,17 @@ generata dal cliente su `/cruscotto/anagrafica`) nel `.env`:
 
 ## Cosa sparisce con l'interruttore acceso
 
-Le rotte di registrazione, password dimenticata, reimpostazione, accettazione
-inviti, conferma e cambio password non vengono registrate (`routes/auth.php`).
-Il 2FA locale e il cambio password obbligatorio non intervengono. Dal profilo
-spariscono cambio password ed eliminazione dell'account, sostituiti dai
+Le rotte di registrazione, password dimenticata e reimpostazione non vengono
+registrate (`routes/auth.php`): lo staff rimette la password sull'hub, e una
+seconda strada verso la stessa password sarebbe la prima a divergere. Niente
+reset via broker nemmeno per i clienti locali — chi dimentica la password si fa
+rispedire l'invito dallo studio.
+
+Restano invece l'**accettazione dell'invito** e il **cambio password**: sono
+la porta dei clienti locali, dove scelgono la loro password di Growth. Il 2FA
+locale e il cambio password obbligatorio non intervengono sullo staff, ma
+tornano attivi per i clienti locali (`isLocalClient()`). Dal profilo dello
+staff spariscono cambio password ed eliminazione dell'account, sostituiti dai
 collegamenti all'hub.
 
 ## Configurazione

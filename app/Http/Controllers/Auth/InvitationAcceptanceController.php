@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
+use App\Http\Middleware\EnsureHubSession;
 use App\Models\UserInvitation;
 use App\Services\Users\UserProvisioningService;
 use Illuminate\Http\RedirectResponse;
@@ -50,6 +51,13 @@ class InvitationAcceptanceController extends Controller
 
         Auth::login($user);
         $request->session()->regenerate();
+
+        // Cliente locale: EnsureHubSession non ha un gettone hub da cui leggere
+        // l'ora d'accesso, quindi gliela diamo qui (per il confronto con
+        // un'eventuale revoca).
+        if ($user->isLocalClient()) {
+            $request->session()->put(EnsureHubSession::ACCESSO_LOCALE_AT, now()->getTimestamp());
+        }
 
         return redirect()->intended(
             $user->isClientUser() ? route('client-area.index') : route('dashboard')

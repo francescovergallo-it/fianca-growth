@@ -55,10 +55,16 @@ class EnsureTwoFactor
     {
         $user = $request->user();
 
+        if ($user === null || $request->routeIs(self::ALWAYS_ALLOWED)) {
+            return $next($request);
+        }
+
         // Con l'accesso dall'hub il secondo fattore è dell'hub: un secondo
         // fattore anche qui sarebbe un'altra app autenticatrice e un altro
         // elenco di codici di recupero (contratto, «Cosa NON fa il modulo»).
-        if ($user === null || config('fianca.hub.accesso') || $request->routeIs(self::ALWAYS_ALLOWED)) {
+        // I clienti locali fanno eccezione: vivono dentro Growth, quindi il
+        // loro secondo fattore (facoltativo per il ruolo) è quello di Growth.
+        if (config('fianca.hub.accesso') && ! $user->isLocalClient()) {
             return $next($request);
         }
 

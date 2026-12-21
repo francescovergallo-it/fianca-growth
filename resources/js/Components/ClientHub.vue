@@ -90,18 +90,13 @@ const access = computed(() => {
             <h3 class="font-display text-sm font-extrabold uppercase tracking-wide text-fianca-blu">Lavoro su questa azienda</h3>
             <div class="flex flex-wrap items-center gap-3 text-sm">
                 <span class="text-gray-600">{{ access }}</span>
-                <!-- Con l'identità dall'hub l'invito parte dal cruscotto FIANCA. -->
-                <a
-                    v-if="hub.can_invite && !hub.client_users && $page.props.hubAccesso"
-                    :href="$page.props.hubAccesso.persone"
-                    target="_blank"
-                    rel="noopener"
-                    class="rounded-md bg-fianca-blu px-3 py-1.5 font-semibold text-white hover:bg-[#0E1C30]"
-                >
-                    Invita dal cruscotto FIANCA
-                </a>
+                <!--
+                    Il cliente finale si invita da Growth, non dal cruscotto FIANCA
+                    (resta un utente locale): il link porta al modulo Utenti con
+                    l'azienda già scelta. Vale sia con l'hub acceso sia spento.
+                -->
                 <Link
-                    v-else-if="hub.can_invite && !hub.client_users"
+                    v-if="hub.can_invite && !hub.client_users"
                     :href="`${route('users.index')}?invita=${client.id}#invito`"
                     class="rounded-md bg-fianca-blu px-3 py-1.5 font-semibold text-white hover:bg-[#0E1C30]"
                 >

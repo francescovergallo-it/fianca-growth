@@ -78,8 +78,11 @@ class HubInstallationTest extends TestCase
     // Le persone si creano sul cruscotto FIANCA
     // ------------------------------------------------------------------
 
-    public function test_non_si_crea_nessuno_da_growth(): void
+    public function test_lo_staff_non_si_crea_da_growth(): void
     {
+        // Lo staff vive sull'hub: creazione diretta e invito con un ruolo di
+        // staff restano bloccati da Growth, anche con l'hub acceso. (I clienti
+        // finali invece ora si invitano da Growth: vedi ClientiLocaliTest.)
         $this->comeAdmin()->get(route('users.create'))
             ->assertRedirect(route('users.index'))
             ->assertSessionHas('error');
@@ -89,11 +92,11 @@ class HubInstallationTest extends TestCase
         ])->assertRedirect(route('users.index'));
 
         $this->comeAdmin()->post(route('users.invitations.store'), [
-            'email' => 'cliente@rossi.it', 'role' => 'client',
+            'email' => 'mario@studio.it', 'role' => 'editor',
         ])->assertSessionHas('error');
 
         $this->assertDatabaseMissing('users', ['email' => 'mario@studio.it']);
-        $this->assertDatabaseMissing('user_invitations', ['email' => 'cliente@rossi.it']);
+        $this->assertDatabaseMissing('user_invitations', ['email' => 'mario@studio.it']);
         Http::assertNothingSent();
         Mail::assertNothingSent();
     }

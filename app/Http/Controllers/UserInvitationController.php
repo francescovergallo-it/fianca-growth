@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Enums\ClientSubRole;
 use App\Enums\UserRole;
+use App\Models\Client;
 use App\Models\User;
 use App\Models\UserInvitation;
 use App\Services\Hub\HubClient;
@@ -52,6 +53,25 @@ class UserInvitationController extends Controller
             ]);
         }
 
+        // L'azienda dev'essere dello studio di chi invita: `exists:clients,id`
+        // da solo non lo garantisce (gira senza il filtro di studio). Si
+        // confrontano i tenant in modo esplicito, così il controllo tiene
+        // anche dove il filtro di studio non è attivo; il superadmin, che vede
+        // tutti gli studi, fa eccezione.
+        if ($role === UserRole::Client && filled($validated['client_id'] ?? null)) {
+            $actor = $request->user();
+            $azienda = Client::withoutGlobalScopes()->whereKey($validated['client_id'])->first();
+
+            $ammessa = $azienda !== null
+                && ($actor?->isSuperadmin() || $azienda->tenant_id === $actor?->tenant_id);
+
+            if (! $ammessa) {
+                return back()->withErrors([
+                    'client_id' => 'L\'azienda scelta non esiste o è di un altro studio.',
+                ]);
+            }
+        }
+
         // Un utente già attivo non si invita: si modifica dalla scheda utente.
         $existing = User::query()->where('email', $validated['email'])->first();
         if ($existing !== null && $existing->hasRole()) {
@@ -76,6 +96,12 @@ class UserInvitationController extends Controller
     public function resend(Request $request, UserInvitation $invitation, UserProvisioningService $provisioning)
     {
         $this->authorize('create', User::class);
+
+        // Con l'accesso dall'hub non si rispedisce un vecchio invito dello
+        // staff: quelle persone si gestiscono dal cruscotto FIANCA.
+        if (config('fianca.hub.accesso') && $invitation->role !== UserRole::Client) {
+            return back()->with('error', 'Con l\'accesso FIANCA lo staff si gestisce dal cruscotto FIANCA.');
+        }
 
         if ($invitation->isAccepted()) {
             return back()->with('error', 'Invito già accettato: non va rinviato.');

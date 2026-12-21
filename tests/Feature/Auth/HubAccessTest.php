@@ -263,8 +263,13 @@ class HubAccessTest extends TestCase
         $this->assertSame('gettone-2', session('hub.access_token'));
     }
 
-    public function test_con_l_hub_acceso_non_esiste_nessuna_strada_locale_per_la_password(): void
+    public function test_con_l_hub_acceso_lo_staff_non_ha_strada_locale_per_la_password(): void
     {
+        // Reset, password dimenticata e registrazione restano chiusi con l'hub
+        // acceso: lo staff rimette la password sull'hub, e una seconda strada
+        // verso la stessa password sarebbe la prima a divergere. Resta aperta
+        // la sola accettazione dell'invito — la porta dei clienti locali, dove
+        // scelgono la loro password di Growth.
         $this->get('/forgot-password')->assertNotFound();
         $this->get('/reset-password/qualcosa')->assertNotFound();
         $this->get('/register')->assertNotFound();
@@ -272,7 +277,7 @@ class HubAccessTest extends TestCase
         $nomi = collect($this->app['router']->getRoutes()->getRoutesByName())->keys();
         $this->assertFalse($nomi->contains('password.request'));
         $this->assertFalse($nomi->contains('password.reset'));
-        $this->assertFalse($nomi->contains('invitations.accept'));
+        $this->assertTrue($nomi->contains('invitations.accept'));
     }
 
     public function test_una_sessione_locale_senza_gettone_dell_hub_si_chiude(): void

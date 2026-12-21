@@ -326,6 +326,16 @@ class HubAuthenticator
 
             if ($nuovo) {
                 $user->forceFill(['password' => null, 'must_change_password' => false]);
+            } elseif ($agganciato) {
+                // Chi c'era come cliente locale ed entra ora dall'hub non usa
+                // più la password locale: la si azzera e si chiudono le sue
+                // sessioni locali già aperte (`sessioni_valide_da`), così la
+                // vecchia porta locale si chiude nello stesso istante.
+                $user->forceFill([
+                    'password' => null,
+                    'must_change_password' => false,
+                    'sessioni_valide_da' => now(),
+                ]);
             }
 
             $user->save();

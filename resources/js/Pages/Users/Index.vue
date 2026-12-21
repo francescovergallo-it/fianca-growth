@@ -247,12 +247,12 @@ const statusClass = (status) => {
                     <h3 class="text-base font-semibold text-gray-900">Inviti</h3>
                     <div v-if="$page.props.hubAccesso" class="mt-1 space-y-2 text-sm text-gray-600">
                         <p>
-                            Le persone, compresi i clienti per la loro area, si aggiungono e si tolgono sul
-                            cruscotto FIANCA: lì ricevono l'invito e scelgono la password. Al primo accesso
-                            compaiono in questo elenco, e da qui assegni il ruolo e, per i clienti, l'azienda.
+                            Lo staff dello studio si aggiunge e si toglie sul cruscotto FIANCA: lì riceve
+                            l'invito e sceglie la password, e al primo accesso compare in questo elenco.
+                            I clienti finali, invece, li inviti qui sotto: restano dentro Growth.
                         </p>
                         <a :href="$page.props.hubAccesso.persone" target="_blank" rel="noopener" class="inline-block font-semibold text-growth-700 underline">
-                            Apri le persone su FIANCA
+                            Apri le persone su FIANCA (staff)
                         </a>
                     </div>
                     <p v-else class="mt-1 text-sm text-gray-600">
@@ -261,18 +261,27 @@ const statusClass = (status) => {
                         password al primo accesso.
                     </p>
 
-                    <form v-if="!$page.props.hubAccesso" id="invito" class="mt-4 grid gap-3 sm:grid-cols-4 sm:items-end" @submit.prevent="sendInvite">
+                    <form id="invito" class="mt-4 grid gap-3 sm:grid-cols-4 sm:items-end" @submit.prevent="sendInvite">
                         <div class="sm:col-span-2">
                             <InputLabel for="invite_email" value="Email" />
                             <TextInput id="invite_email" v-model="inviteForm.email" type="email" class="mt-1 block w-full" required />
                             <InputError class="mt-1" :message="inviteForm.errors.email" />
                         </div>
-                        <div>
+                        <!--
+                            Con l'hub acceso da Growth si invitano solo i clienti: il
+                            ruolo è fisso su Cliente (lo staff passa dal cruscotto). Con
+                            l'hub spento si sceglie come prima.
+                        -->
+                        <div v-if="!$page.props.hubAccesso">
                             <InputLabel for="invite_role" value="Ruolo" />
                             <select id="invite_role" v-model="inviteForm.role" class="mt-1 block w-full rounded-md border-gray-300 text-sm shadow-sm">
                                 <option v-for="item in roles" :key="item.value" :value="item.value">{{ item.label }}</option>
                             </select>
                             <InputError class="mt-1" :message="inviteForm.errors.role" />
+                        </div>
+                        <div v-else>
+                            <InputLabel value="Ruolo" />
+                            <p class="mt-1 rounded-md border border-gray-200 bg-gray-50 px-3 py-2 text-sm text-gray-700">Cliente</p>
                         </div>
                         <div v-if="inviteForm.role === 'client'">
                             <InputLabel for="invite_client" value="Azienda" />

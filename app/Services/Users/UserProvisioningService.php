@@ -148,6 +148,16 @@ class UserProvisioningService
                 ? $data['role']
                 : UserRole::from((string) $data['role']);
 
+            // Un cliente locale non diventa staff da qui: il suo ruolo resta
+            // client finché non è agganciato all'hub. Promuoverlo darebbe
+            // l'accesso dello staff a un'utenza con password locale, fuori
+            // dall'hub.
+            if ($this->viaHub() && $user->isLocalClient() && $role !== UserRole::Client) {
+                throw ValidationException::withMessages([
+                    'role' => 'Un cliente locale non può diventare staff: lo staff si gestisce dal cruscotto FIANCA.',
+                ]);
+            }
+
             $companyIds = $this->companyIds($data, $role);
 
             // Chi sta lavorando su un'azienda che gli resta non se la vede
@@ -252,6 +262,26 @@ class UserProvisioningService
         ?int $clientId = null,
         ?ClientSubRole $clientSubRole = null,
     ): UserInvitation {
+        // Con l'accesso dall'hub da Growth si invitano solo i clienti finali;
+        // lo staff vive sull'hub. Ridondante con il controller, di proposito:
+        // è l'unico punto di creazione, e un invito staff non deve poter nascere
+        // da nessuna strada.
+        if ($this->viaHub() && $role !== UserRole::Client) {
+            throw ValidationException::withMessages([
+                'role' => 'Con l\'accesso FIANCA lo staff si crea sul cruscotto FIANCA: da Growth si invitano i clienti.',
+            ]);
+        }
+
+        // Mai sovrascrivere con un invito locale un'identità dell'hub o un
+        // utente dello staff già attivo.
+        $esistente = User::withoutGlobalScopes()->where('email', $email)->first();
+        if ($esistente !== null && ($esistente->hub_utente_id !== null
+            || ($esistente->hasRole() && ! $esistente->isClientUser()))) {
+            throw ValidationException::withMessages([
+                'email' => 'Questa email è già una persona FIANCA o dello staff: si gestisce dal cruscotto FIANCA.',
+            ]);
+        }
+
         $plainToken = Str::random(64);
         $hours = (int) config('fianca.invitations.expires_hours', 72);
 
@@ -301,6 +331,25 @@ class UserProvisioningService
     public function acceptInvitation(UserInvitation $invitation, string $plainToken, string $password): User
     {
         abort_unless($invitation->isUsableWith($plainToken), 403, 'Invito non più valido.');
+
+        // Con l'hub acceso un invito può valere solo per un cliente: lo staff
+        // non entra da questa porta.
+        abort_if(
+            $this->viaHub() && $invitation->role !== UserRole::Client,
+            403,
+            'Questo invito non è valido con l\'accesso FIANCA.'
+        );
+
+        // Mai sovrascrivere password e ruolo di un'identità dell'hub o di un
+        // utente dello staff: l'invito vale solo per creare o riattivare un
+        // cliente locale.
+        $esistente = User::withoutGlobalScopes()->where('email', $invitation->email)->first();
+        abort_if(
+            $esistente !== null && ($esistente->hub_utente_id !== null
+                || ($esistente->hasRole() && ! $esistente->isClientUser())),
+            403,
+            'Questa email è già una persona FIANCA: l\'invito non può sovrascriverla.'
+        );
 
         $user = DB::transaction(function () use ($invitation, $password): User {
             $user = User::query()->where('email', $invitation->email)->first();
