@@ -450,6 +450,52 @@ class ClientReportingTest extends TestCase
         );
     }
 
+    public function test_l_importo_stimato_all_italiana_si_legge_giusto(): void
+    {
+        $versione = app(InvestmentPlanService::class)->createVersion(
+            $this->pratica,
+            InvestmentPlanVersion::KIND_SUBMITTED,
+            [[
+                'grant_expense_category_id' => $this->pratica->program->expenseCategories()->first()->id,
+                'description' => 'Tornio',
+                'planned_amount' => 10000,
+            ]],
+            $this->admin
+        );
+
+        $acquisto = $this->acquisto($this->pratica, 'Tornio CNC', $versione->items()->first()->id);
+
+        $this->actingAs($this->cliente)
+            ->post(route('client-area.applications.variation.ask', [$this->pratica->id, $acquisto->id]), [
+                'change' => 'Vorrei una fresatrice al posto del tornio, costa un po\' meno.',
+                'estimated_amount' => '1.800,25',
+            ])
+            ->assertSessionHasNoErrors();
+
+        $avviso = Alert::query()->where('type', AlertType::VariationQuestion->value)->firstOrFail();
+
+        /*
+         * «1.800,25» è milleottocento e venticinque, non 1,8: se lo leggesse
+         * 1,8 scriverebbe «1,80 €» e il simulatore girerebbe su 1,8.
+         */
+        $this->assertStringContainsString('Importo stimato: 1.800,25 €', $avviso->staff_message);
+
+        // La voce di piano vale 10.000, quindi il min() non taglia l'importo.
+        $this->assertEqualsWithDelta(1800.25, (float) $avviso->context['simulation']['amount'], 0.001);
+    }
+
+    public function test_un_importo_stimato_non_numerico_viene_rifiutato(): void
+    {
+        $acquisto = $this->acquisto($this->pratica);
+
+        $this->actingAs($this->cliente)
+            ->post(route('client-area.applications.variation.ask', [$this->pratica->id, $acquisto->id]), [
+                'change' => 'Vorrei una fresatrice al posto del tornio.',
+                'estimated_amount' => 'tanti soldi',
+            ])
+            ->assertSessionHasErrors('estimated_amount');
+    }
+
     public function test_la_domanda_vuole_qualche_parola(): void
     {
         $acquisto = $this->acquisto($this->pratica);

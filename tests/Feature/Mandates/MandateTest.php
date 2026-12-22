@@ -492,6 +492,45 @@ class MandateTest extends TestCase
     }
 
     // ------------------------------------------------------------------
+    // Importi all'italiana
+    // ------------------------------------------------------------------
+
+    /**
+     * Le condizioni economiche si scrivono all'italiana. «1.800» è
+     * milleottocento, non 1,8.
+     */
+    public function test_le_condizioni_all_italiana_si_salvano_giuste(): void
+    {
+        $this->makeSchedule([['from_amount' => 0, 'to_amount' => null, 'percent' => 5]]);
+
+        $this->actingAs($this->admin)
+            ->post(route('clients.mandates.store', $this->client), [
+                'scope' => Mandate::SCOPE_FRAMEWORK,
+                'setup_fee' => '1.800,25',
+                'success_fee_minimum' => '1.800',
+                'valid_from' => '2024-01-01',
+            ])
+            ->assertSessionHasNoErrors();
+
+        $mandate = Mandate::query()->latest('id')->firstOrFail();
+
+        $this->assertEqualsWithDelta(1800.25, (float) $mandate->setup_fee, 0.001);
+        $this->assertEqualsWithDelta(1800.0, (float) $mandate->success_fee_minimum, 0.001);
+    }
+
+    public function test_un_anno_a_cinque_cifre_nella_validita_viene_rifiutato(): void
+    {
+        $this->makeSchedule([['from_amount' => 0, 'to_amount' => null, 'percent' => 5]]);
+
+        $this->actingAs($this->admin)
+            ->post(route('clients.mandates.store', $this->client), [
+                'scope' => Mandate::SCOPE_FRAMEWORK,
+                'valid_from' => '20300-01-01',
+            ])
+            ->assertSessionHasErrors('valid_from');
+    }
+
+    // ------------------------------------------------------------------
     // Supporto
     // ------------------------------------------------------------------
 

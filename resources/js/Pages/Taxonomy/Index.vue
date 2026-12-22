@@ -1,6 +1,7 @@
 <script setup>
 import InputError from '@/Components/InputError.vue';
 import InputLabel from '@/Components/InputLabel.vue';
+import MoneyInput from '@/Components/MoneyInput.vue';
 import PrimaryButton from '@/Components/PrimaryButton.vue';
 import TextInput from '@/Components/TextInput.vue';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
@@ -542,11 +543,10 @@ const valida = (tipo, id) =>
                                             for="sub_tol_amount"
                                             value="Tolleranza (€)"
                                         />
-                                        <TextInput
+                                        <MoneyInput
                                             id="sub_tol_amount"
                                             v-model="sottoForm.default_tolerance_amount"
-                                            class="mt-1 block w-full"
-                                            inputmode="decimal"
+                                            :error="sottoForm.errors.default_tolerance_amount"
                                         />
                                     </div>
                                     <div>

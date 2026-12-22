@@ -4,8 +4,10 @@ namespace App\Http\Controllers;
 
 use App\Models\BillableItem;
 use App\Models\BillablePayment;
+use App\Rules\FourDigitYear;
 use App\Services\Mandates\CollectionService;
 use App\Services\Work\WorkloadService;
+use App\Support\ItalianNumber;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -58,6 +60,9 @@ class CollectionController extends Controller
     {
         $this->authorizeSupervision($request);
 
+        // L'importo dell'incasso si scrive all'italiana, come gli altri.
+        $request->merge(ItalianNumber::normalizeMoneyIn($request->all(), ['amount']));
+
         $validated = $request->validate([
             'amount' => ['required', 'numeric', 'min:0.01'],
 
@@ -68,9 +73,9 @@ class CollectionController extends Controller
              * sollecitare oggi e cosa fra un mese, e si finisce per non
              * sollecitare niente.
              */
-            'due_at' => ['nullable', 'date'],
+            'due_at' => ['nullable', 'date', new FourDigitYear],
 
-            'received_at' => ['nullable', 'date'],
+            'received_at' => ['nullable', 'date', new FourDigitYear],
             'method' => ['nullable', Rule::in(array_keys(BillablePayment::METHODS))],
             'reference' => ['nullable', 'string', 'max:255'],
             'notes' => ['nullable', 'string', 'max:1000'],
@@ -97,7 +102,7 @@ class CollectionController extends Controller
         $this->authorizeSupervision($request);
 
         $validated = $request->validate([
-            'received_at' => ['nullable', 'date'],
+            'received_at' => ['nullable', 'date', new FourDigitYear],
         ], [], ['received_at' => 'data di incasso']);
 
         try {

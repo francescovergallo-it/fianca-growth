@@ -3,11 +3,18 @@
 namespace App\Http\Requests;
 
 use App\Http\Requests\Concerns\AuthorizesProjectWrite;
+use App\Http\Requests\Concerns\NormalizesItalianInput;
 use Illuminate\Foundation\Http\FormRequest;
 
 class StoreTechCensusRequest extends FormRequest
 {
     use AuthorizesProjectWrite;
+    use NormalizesItalianInput;
+
+    protected function prepareForValidation(): void
+    {
+        $this->normalizeMoneyInput(['startup_cost', 'maintenance_cost']);
+    }
 
     public function rules(): array
     {

@@ -600,6 +600,73 @@ class CompanyProfileTest extends TestCase
         $this->assertNotNull(ClientStateAid::query()->find($aiutoAltrui->id));
     }
 
+    // ------------------------------------------------------------------
+    // Importi all'italiana
+    // ------------------------------------------------------------------
+
+    /**
+     * Gli importi di bilancio si scrivono all'italiana. «1.800» è
+     * milleottocento, e un utile in perdita tiene il segno meno.
+     */
+    public function test_gli_importi_di_bilancio_all_italiana_si_salvano_giusti(): void
+    {
+        $this->actingAs($this->admin)
+            ->post(route('clients.profile.financials.store', $this->client), [
+                'year' => 2023,
+                'revenue' => '1.800,25',
+                'balance_sheet_total' => '1.800',
+                'net_profit' => '-1.800,25',
+            ])
+            ->assertSessionHasNoErrors();
+
+        $financial = ClientFinancial::query()
+            ->where('client_id', $this->client->id)
+            ->where('year', 2023)
+            ->firstOrFail();
+
+        $this->assertEqualsWithDelta(1800.25, (float) $financial->revenue, 0.001);
+        $this->assertEqualsWithDelta(1800.0, (float) $financial->balance_sheet_total, 0.001);
+        // L'utile in perdita tiene il segno meno.
+        $this->assertEqualsWithDelta(-1800.25, (float) $financial->net_profit, 0.001);
+    }
+
+    public function test_l_importo_di_un_aiuto_all_italiana_si_salva_giusto(): void
+    {
+        $this->actingAs($this->admin)
+            ->post(route('clients.profile.aids.store', $this->client), [
+                'authority' => 'Regione',
+                'measure_name' => 'Misura di prova',
+                'aid_scheme' => AidScheme::DeMinimis->value,
+                'de_minimis_sector' => 'general',
+                'granted_at' => '2023-05-01',
+                'amount' => '1.800,25',
+                'source' => ClientStateAid::SOURCE_MANUAL,
+            ])
+            ->assertSessionHasNoErrors();
+
+        $aid = ClientStateAid::query()
+            ->where('client_id', $this->client->id)
+            ->latest('id')
+            ->firstOrFail();
+
+        $this->assertEqualsWithDelta(1800.25, (float) $aid->amount, 0.001);
+    }
+
+    public function test_un_anno_a_cinque_cifre_nella_data_dell_aiuto_viene_rifiutato(): void
+    {
+        $this->actingAs($this->admin)
+            ->post(route('clients.profile.aids.store', $this->client), [
+                'authority' => 'Regione',
+                'measure_name' => 'Misura di prova',
+                'aid_scheme' => AidScheme::DeMinimis->value,
+                'de_minimis_sector' => 'general',
+                'granted_at' => '20300-12-01',
+                'amount' => '1.800,25',
+                'source' => ClientStateAid::SOURCE_MANUAL,
+            ])
+            ->assertSessionHasErrors('granted_at');
+    }
+
     public function test_il_viewer_non_modifica_la_scheda(): void
     {
         $viewer = User::factory()->viewer()->create(['must_change_password' => false]);

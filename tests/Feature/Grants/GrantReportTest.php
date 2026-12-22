@@ -712,6 +712,52 @@ class GrantReportTest extends TestCase
             );
     }
 
+    /**
+     * L'importo chiesto si scrive all'italiana: «1.800,25» è
+     * milleottocentovirgolaventicinque.
+     */
+    public function test_l_importo_chiesto_all_italiana_si_salva_giusto(): void
+    {
+        $this->makeExpense(10000);
+
+        $report = $this->reports()->createDraft(
+            $this->application,
+            GrantReport::KIND_INTERIM,
+            $this->admin
+        );
+
+        $this->reports()->generateFiles($report, $this->admin);
+
+        $this->actingAs($this->admin)
+            ->post(route('grant-applications.reports.submit', [$this->application, $report]), [
+                'requested_amount' => '1.800,25',
+                'submitted_at' => now()->toDateString(),
+            ])
+            ->assertSessionHasNoErrors();
+
+        $this->assertEqualsWithDelta(1800.25, (float) $report->refresh()->requested_amount, 0.001);
+    }
+
+    public function test_un_anno_a_cinque_cifre_nella_data_di_invio_viene_rifiutato(): void
+    {
+        $this->makeExpense(10000);
+
+        $report = $this->reports()->createDraft(
+            $this->application,
+            GrantReport::KIND_INTERIM,
+            $this->admin
+        );
+
+        $this->reports()->generateFiles($report, $this->admin);
+
+        $this->actingAs($this->admin)
+            ->post(route('grant-applications.reports.submit', [$this->application, $report]), [
+                'requested_amount' => '1.800,25',
+                'submitted_at' => '20300-12-01',
+            ])
+            ->assertSessionHasErrors('submitted_at');
+    }
+
     public function test_un_operatore_non_vede_le_rendicontazioni_di_un_altro_cliente(): void
     {
         $editor = User::factory()->editor()->create(['must_change_password' => false]);

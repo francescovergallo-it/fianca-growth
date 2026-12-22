@@ -8,6 +8,7 @@
  * traduce stati, perché una traduzione fatta in due posti finisce per dire
  * due cose diverse.
  */
+import MoneyInput from '@/Components/MoneyInput.vue';
 import { ref } from 'vue';
 import { useForm } from '@inertiajs/vue3';
 
@@ -245,12 +246,10 @@ const submitVariation = () =>
                 <p v-if="variationForm.errors.change" class="text-xs text-red-700">
                     {{ variationForm.errors.change }}
                 </p>
-                <input
+                <MoneyInput
                     v-model="variationForm.estimated_amount"
-                    type="number"
-                    step="0.01"
                     placeholder="Importo stimato (facoltativo)"
-                    class="block w-full rounded-md border-gray-300 text-sm"
+                    :error="variationForm.errors.estimated_amount"
                 />
                 <div class="flex gap-2">
                     <button

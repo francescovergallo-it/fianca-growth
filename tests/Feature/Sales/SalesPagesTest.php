@@ -183,6 +183,28 @@ class SalesPagesTest extends TestCase
         $this->assertNull($obiettivo->q3_amount);
     }
 
+    /**
+     * Gli obiettivi si scrivono all'italiana. «1.800,25» è
+     * milleottocentovirgolaventicinque, «1.800» è milleottocento.
+     */
+    public function test_gli_importi_di_un_obiettivo_all_italiana_si_salvano_giusti(): void
+    {
+        $this->actingAs($this->supervisore)
+            ->post(route('sales.targets.store'), [
+                'user_id' => $this->serena->id,
+                'year' => 2026,
+                'measure' => SalesTarget::MEASURE_ACCRUED,
+                'amount' => '1.800,25',
+                'q1_amount' => '1.800',
+            ])
+            ->assertSessionHasNoErrors();
+
+        $obiettivo = SalesTarget::query()->firstOrFail();
+
+        $this->assertEqualsWithDelta(1800.25, (float) $obiettivo->amount, 0.001);
+        $this->assertEqualsWithDelta(1800.0, (float) $obiettivo->q1_amount, 0.001);
+    }
+
     public function test_un_operatore_non_fissa_obiettivi(): void
     {
         $this->actingAs($this->operatore)

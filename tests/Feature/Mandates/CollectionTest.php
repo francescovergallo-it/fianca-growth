@@ -193,6 +193,40 @@ class CollectionTest extends TestCase
         $this->assertSame(BillableItem::STATUS_PAID, $this->setupItem()->refresh()->status);
     }
 
+    public function test_l_importo_all_italiana_si_registra_giusto(): void
+    {
+        // Una voce capiente: l'incasso non può superare il residuo della voce.
+        $voce = BillableItem::query()->create([
+            'tenant_id' => 'default',
+            'client_id' => $this->client->id,
+            'mandate_id' => $this->mandate->id,
+            'kind' => BillableItem::KIND_SUCCESS,
+            'description' => 'Compenso di successo',
+            'amount' => 5000,
+            'status' => BillableItem::STATUS_PENDING,
+        ]);
+
+        $this->actingAs($this->supervisore)
+            ->post(route('collections.store', $voce), [
+                'amount' => '1.800,25',
+                'due_at' => '2024-01-01',
+            ])
+            ->assertRedirect();
+
+        $pagamento = BillablePayment::query()->latest('id')->firstOrFail();
+
+        // «1.800,25» è milleottocento e venticinque, non 1,8.
+        $this->assertEqualsWithDelta(1800.25, (float) $pagamento->amount, 0.001);
+
+        // Un anno a cinque cifre nella scadenza viene rifiutato.
+        $this->actingAs($this->supervisore)
+            ->post(route('collections.store', $voce), [
+                'amount' => '1.800,25',
+                'due_at' => '20300-01-01',
+            ])
+            ->assertSessionHasErrors('due_at');
+    }
+
     // ------------------------------------------------------------------
     // Il lavoro parte a pagamento ricevuto
     // ------------------------------------------------------------------

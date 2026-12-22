@@ -13,6 +13,7 @@ use App\Services\Alerts\AlertEngine;
 use App\Services\Documents\ClientDocumentService;
 use App\Services\Grants\IntegrationRequestService;
 use App\Services\Grants\VariationSimulator;
+use App\Support\ItalianNumber;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -140,6 +141,9 @@ class ReportingController extends Controller
             ->whereKey($procurement)
             ->with('planItem.version')
             ->firstOrFail();
+
+        // L'importo stimato si scrive all'italiana, come gli altri.
+        $request->merge(ItalianNumber::normalizeMoneyIn($request->all(), ['estimated_amount']));
 
         $dati = $request->validate([
             'change' => ['required', 'string', 'min:10', 'max:2000'],

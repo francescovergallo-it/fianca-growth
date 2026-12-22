@@ -6,6 +6,7 @@ use App\Models\BillableItem;
 use App\Models\BillablePayment;
 use App\Models\Mandate;
 use App\Models\User;
+use App\Support\ItalianNumber;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use RuntimeException;
@@ -295,19 +296,12 @@ class CollectionService
 
     private function toAmount(mixed $value): ?float
     {
-        if ($value === null || $value === '') {
-            return null;
-        }
+        // La lettura è quella condivisa di ItalianNumber: «1.800» è
+        // milleottocento, non uno e otto. Il vecchio taglio dei punti leggeva
+        // is_numeric("1.800") come 1,8.
+        $canonico = ItalianNumber::toDecimalString($value);
 
-        if (is_numeric($value)) {
-            return round((float) $value, 2);
-        }
-
-        $pulito = str_replace([' ', '€'], '', (string) $value);
-        $pulito = str_replace('.', '', $pulito);
-        $pulito = str_replace(',', '.', $pulito);
-
-        return is_numeric($pulito) ? round((float) $pulito, 2) : null;
+        return is_numeric($canonico) ? round((float) $canonico, 2) : null;
     }
 
     private function toDate(mixed $value): ?Carbon
