@@ -366,6 +366,10 @@ class InvestmentPlanController extends Controller
             'items.*.expected_invoice_date' => ['nullable', 'date', new FourDigitYear],
             'items.*.notes' => ['nullable', 'string', 'max:1000'],
             'items.*.sort_order' => ['nullable', 'integer', 'min:0'],
+            // Da quale riga del piano è stata copiata: serve a portarsi dietro
+            // le fatture anche se la descrizione cambia. Un id estraneo non ha
+            // effetto: si cercano solo voci di questa pratica.
+            'items.*.previous_item_id' => ['nullable', 'integer'],
         ], [
             'items.*.grant_expense_category_id.in' => 'Il capitolo di spesa non appartiene al bando di questa pratica.',
             'items.*.supplier_id.in' => "Il fornitore non è in anagrafica per quest'azienda.",

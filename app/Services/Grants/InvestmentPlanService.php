@@ -2,13 +2,19 @@
 
 namespace App\Services\Grants;
 
+use App\Enums\VariationRequestStatus;
+use App\Models\Expense;
+use App\Models\ExpenseLineAllocation;
 use App\Models\GrantApplication;
 use App\Models\GrantExpenseCategory;
 use App\Models\InvestmentPlanItem;
 use App\Models\InvestmentPlanVersion;
+use App\Models\Procurement;
 use App\Models\Supplier;
 use App\Models\User;
+use App\Models\VariationRequest;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use RuntimeException;
 
@@ -65,10 +71,11 @@ class InvestmentPlanService
                 'created_by' => $actor->id,
             ]);
 
-            $this->replaceItems($version, $items);
+            $origini = $this->replaceItems($version, $items);
 
             if (! $isDraft) {
                 $this->makeCurrent($version);
+                $this->relinkFromOtherVersions($version, $origini);
             }
 
             return $version->fresh() ?? $version;
@@ -128,6 +135,7 @@ class InvestmentPlanService
             ]);
 
             $this->makeCurrent($version);
+            $this->relinkFromOtherVersions($version);
 
             return $version->fresh() ?? $version;
         });
@@ -285,11 +293,17 @@ class InvestmentPlanService
      * Qui la cancellazione è lecita: le voci appartengono alla versione, e la
      * versione precedente — con le sue voci — resta intatta.
      *
+     * Le voci vecchie si cancellano per ultime: prima, ciò che era collegato a
+     * loro passa alle nuove. Al contrario, il database scollegherebbe le spese
+     * da solo e nessuno saprebbe più a quale voce appartenevano.
+     *
      * @param  array<int, array<string, mixed>>  $items
+     * @return array<int, int> voce nuova => voce da cui è stata copiata
      */
-    private function replaceItems(InvestmentPlanVersion $version, array $items): void
+    private function replaceItems(InvestmentPlanVersion $version, array $items): array
     {
-        $version->items()->delete();
+        $vecchie = $version->items()->get();
+        $origini = [];
 
         foreach (array_values($items) as $index => $row) {
             $categoryId = isset($row['grant_expense_category_id'])
@@ -302,7 +316,7 @@ class InvestmentPlanService
                 continue;
             }
 
-            InvestmentPlanItem::query()->create([
+            $voce = InvestmentPlanItem::query()->create([
                 'investment_plan_version_id' => $version->id,
                 'grant_expense_category_id' => $categoryId,
                 'description' => $description,
@@ -320,7 +334,116 @@ class InvestmentPlanService
                 'notes' => $this->nullableString($row['notes'] ?? null),
                 'sort_order' => (int) ($row['sort_order'] ?? $index),
             ]);
+
+            if (is_numeric($row['previous_item_id'] ?? null)) {
+                $origini[(int) $voce->id] = (int) $row['previous_item_id'];
+            }
         }
+
+        if ($vecchie->isNotEmpty()) {
+            $nuove = $version->items()->whereKeyNot($vecchie->modelKeys())->get();
+
+            $this->relink($vecchie, $nuove, $origini);
+            InvestmentPlanItem::query()->whereKey($vecchie->modelKeys())->delete();
+        }
+
+        return $origini;
+    }
+
+    /**
+     * Porta sulla versione vigente ciò che era collegato alle precedenti.
+     *
+     * Una versione nuova ha voci nuove. Senza questo passaggio le fatture
+     * restano appese al piano vecchio: la bussola mostra le voci vigenti come
+     * mai fatturate e chiede documenti che ci sono già.
+     *
+     * Si guardano tutte le versioni e non solo l'ultima, così si recuperano
+     * anche i collegamenti rimasti indietro.
+     *
+     * @param  array<int, int>  $origini
+     */
+    private function relinkFromOtherVersions(InvestmentPlanVersion $version, array $origini = []): void
+    {
+        $vecchie = InvestmentPlanItem::query()
+            ->whereHas('version', fn ($query) => $query
+                ->where('grant_application_id', $version->grant_application_id)
+                ->where('is_draft', false)
+                ->whereKeyNot($version->id))
+            ->get();
+
+        $this->relink($vecchie, $version->items()->get(), $origini);
+    }
+
+    /**
+     * Sposta i collegamenti dalle voci vecchie alle nuove corrispondenti.
+     *
+     * Corrisponde la voce copiata da quella riga oppure, se non si sa da dove
+     * viene, l'unica con lo stesso capitolo e la stessa descrizione. Nel
+     * dubbio non si sposta niente: una fattura imputata alla voce sbagliata è
+     * peggio di una da ricollegare a mano, perché sembra a posto.
+     *
+     * @param  Collection<int, InvestmentPlanItem>  $vecchie
+     * @param  Collection<int, InvestmentPlanItem>  $nuove
+     * @param  array<int, int>  $origini  voce nuova => voce di origine
+     */
+    private function relink(Collection $vecchie, Collection $nuove, array $origini): void
+    {
+        $chiave = fn (InvestmentPlanItem $voce): string => $voce->grant_expense_category_id
+            .'|'.mb_strtolower(trim((string) preg_replace('/\s+/u', ' ', $voce->description)));
+
+        $nuovePerChiave = $nuove->groupBy($chiave);
+        $vecchiePerChiave = $vecchie->groupBy(
+            fn (InvestmentPlanItem $voce): string => $voce->investment_plan_version_id.'|'.$chiave($voce)
+        );
+
+        foreach ($vecchie as $vecchia) {
+            $copie = $nuove->filter(fn (InvestmentPlanItem $voce): bool => ($origini[$voce->id] ?? null) === (int) $vecchia->id);
+
+            if ($copie->isNotEmpty()) {
+                $candidate = $copie->where('grant_expense_category_id', $vecchia->grant_expense_category_id);
+            } elseif ($vecchiePerChiave[$vecchia->investment_plan_version_id.'|'.$chiave($vecchia)]->count() === 1) {
+                $candidate = $nuovePerChiave->get($chiave($vecchia), collect());
+            } else {
+                continue;
+            }
+
+            if ($candidate->count() === 1) {
+                $this->moveLinks((int) $vecchia->id, (int) $candidate->first()->id);
+            }
+        }
+    }
+
+    private function moveLinks(int $da, int $a): void
+    {
+        foreach ([Expense::class, Procurement::class, ExpenseLineAllocation::class] as $modello) {
+            $modello::query()
+                ->where('investment_plan_item_id', $da)
+                ->update(['investment_plan_item_id' => $a]);
+        }
+
+        // Solo le richieste ancora aperte: una già decisa racconta com'era il
+        // piano quel giorno.
+        VariationRequest::query()
+            ->where('from_investment_plan_item_id', $da)
+            ->whereNotIn('status', [
+                VariationRequestStatus::Approvata->value,
+                VariationRequestStatus::Respinta->value,
+            ])
+            ->update(['from_investment_plan_item_id' => $a]);
+
+        // La coppia titolo-voce è unica: se quella nuova c'è già non si ripete.
+        $titoli = DB::table('technical_requirement_items')->where('investment_plan_item_id', $da);
+
+        foreach ((clone $titoli)->pluck('grant_application_technical_requirement_id') as $titolo) {
+            DB::table('technical_requirement_items')->insertOrIgnore([
+                'grant_application_technical_requirement_id' => $titolo,
+                'investment_plan_item_id' => $a,
+                'created_at' => Carbon::now(),
+                'updated_at' => Carbon::now(),
+            ]);
+        }
+
+        $titoli->delete();
     }
 
     private function nullableString(mixed $value): ?string

@@ -689,4 +689,108 @@ class CompassTest extends TestCase
                 ->has('expenses', 1)
             );
     }
+
+    // ------------------------------------------------------------------
+    // Le spese seguono il piano quando cambia versione
+    // ------------------------------------------------------------------
+
+    /**
+     * @param  array<int, array<string, mixed>>  $items
+     */
+    private function variante(array $items): InvestmentPlanVersion
+    {
+        return app(InvestmentPlanService::class)->createVersion(
+            application: $this->application,
+            kind: InvestmentPlanVersion::KIND_VARIANT,
+            items: $items,
+            actor: $this->admin,
+            reason: 'Prova',
+        );
+    }
+
+    public function test_una_nuova_versione_non_azzera_il_fatturato_delle_voci(): void
+    {
+        $piano = $this->makePlan([[$this->prod, 90000, 'Tornio'], [$this->inn, 10000, 'Software']]);
+        $spesa = $this->makeExpense($this->prod, 30000, planItemId: $piano->items->firstWhere('description', 'Tornio')->id);
+
+        $nuova = $this->variante([
+            ['grant_expense_category_id' => $this->prod->id, 'description' => 'Tornio', 'planned_amount' => 85000],
+            ['grant_expense_category_id' => $this->inn->id, 'description' => 'Software', 'planned_amount' => 15000],
+        ]);
+
+        $voci = collect($this->compass()->forApplication($this->application->refresh())['plan_items']);
+
+        $this->assertSame(30000.0, (float) $voci->firstWhere('description', 'Tornio')['invoiced_amount']);
+        $this->assertSame(
+            $nuova->items()->where('description', 'Tornio')->value('id'),
+            $spesa->refresh()->investment_plan_item_id
+        );
+    }
+
+    public function test_la_voce_rinominata_si_riconosce_dalla_riga_di_origine(): void
+    {
+        $piano = $this->makePlan([[$this->prod, 90000, 'Tornio']]);
+        $origine = $piano->items->first();
+        $spesa = $this->makeExpense($this->prod, 30000, planItemId: $origine->id);
+
+        $nuova = $this->variante([[
+            'grant_expense_category_id' => $this->prod->id,
+            'description' => 'Tornio a controllo numerico',
+            'planned_amount' => 90000,
+            'previous_item_id' => $origine->id,
+        ]]);
+
+        $this->assertSame($nuova->items()->value('id'), $spesa->refresh()->investment_plan_item_id);
+    }
+
+    public function test_due_voci_uguali_non_si_abbinano_a_caso(): void
+    {
+        $piano = $this->makePlan([[$this->prod, 50000, 'Macchina'], [$this->prod, 40000, 'Macchina']]);
+        $origine = $piano->items->first();
+        $spesa = $this->makeExpense($this->prod, 30000, planItemId: $origine->id);
+
+        $this->variante([
+            ['grant_expense_category_id' => $this->prod->id, 'description' => 'Macchina', 'planned_amount' => 60000],
+            ['grant_expense_category_id' => $this->prod->id, 'description' => 'Macchina', 'planned_amount' => 30000],
+        ]);
+
+        // Nel dubbio il collegamento resta dov'era: lo sceglie una persona.
+        $this->assertSame($origine->id, $spesa->refresh()->investment_plan_item_id);
+    }
+
+    public function test_una_bozza_non_sposta_le_spese_finche_non_si_conferma(): void
+    {
+        $piano = $this->makePlan([[$this->prod, 90000, 'Tornio']]);
+        $origine = $piano->items->first();
+        $spesa = $this->makeExpense($this->prod, 30000, planItemId: $origine->id);
+        $servizio = app(InvestmentPlanService::class);
+
+        $bozza = $servizio->createVersion(
+            application: $this->application,
+            kind: InvestmentPlanVersion::KIND_VARIANT,
+            items: [['grant_expense_category_id' => $this->prod->id, 'description' => 'Tornio', 'planned_amount' => 80000]],
+            actor: $this->admin,
+            reason: 'Prova',
+            isDraft: true,
+        );
+
+        $this->assertSame($origine->id, $spesa->refresh()->investment_plan_item_id);
+
+        $servizio->confirmDraft($bozza, $this->admin);
+
+        $this->assertSame($bozza->items()->value('id'), $spesa->refresh()->investment_plan_item_id);
+    }
+
+    public function test_correggere_il_piano_non_scollega_le_spese(): void
+    {
+        $piano = $this->makePlan([[$this->prod, 90000, 'Tornio']]);
+        $spesa = $this->makeExpense($this->prod, 30000, planItemId: $piano->items->first()->id);
+
+        app(InvestmentPlanService::class)->updateItems($piano, [
+            ['grant_expense_category_id' => $this->prod->id, 'description' => 'Tornio', 'planned_amount' => 95000],
+        ], $this->admin);
+
+        $this->assertSame(1, $piano->items()->count());
+        $this->assertSame($piano->items()->value('id'), $spesa->refresh()->investment_plan_item_id);
+    }
 }

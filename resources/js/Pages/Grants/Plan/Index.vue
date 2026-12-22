@@ -99,6 +99,9 @@ const copyFromCurrent = () => {
         quote_reference: item.quote_reference ?? '',
         expected_invoice_date: item.expected_invoice_date ?? '',
         notes: item.notes ?? '',
+        // Le fatture della riga seguono la nuova versione anche se la
+        // descrizione viene riscritta.
+        previous_item_id: item.id,
     }));
 };
 

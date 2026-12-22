@@ -8,6 +8,7 @@ use App\Enums\RuleSeverity;
 use App\Enums\SpendingConstraint;
 use App\Enums\VariationRequestStatus;
 use App\Models\Client;
+use App\Models\Expense;
 use App\Models\ExpenseTaxonomySubcategory;
 use App\Models\GrantApplication;
 use App\Models\GrantExpenseCategory;
@@ -18,11 +19,13 @@ use App\Models\InvestmentPlanVersion;
 use App\Models\ToleranceRule;
 use App\Models\User;
 use App\Models\VariationRequest;
+use App\Services\Grants\ExpenseService;
 use App\Services\Grants\ExpenseTaxonomyService;
 use App\Services\Grants\InvestmentPlanService;
 use App\Services\Grants\VariationRequestService;
 use App\Services\Grants\VariationSimulator;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use RuntimeException;
 use Tests\TestCase;
 
 /**
@@ -657,5 +660,112 @@ class VariationTest extends TestCase
 
         $this->assertSame('corrispondente', $esito['status']);
         $this->assertSame(0.0, $esito['delta']);
+    }
+
+    // ------------------------------------------------------------------
+    // Il totale non cambia da solo, e le spese seguono il piano
+    // ------------------------------------------------------------------
+
+    private function approva(VariationRequest $richiesta): VariationRequest
+    {
+        $servizio = app(VariationRequestService::class);
+
+        foreach ([
+            VariationRequestStatus::InValutazioneInterna,
+            VariationRequestStatus::Inviata,
+            VariationRequestStatus::Approvata,
+        ] as $stato) {
+            $richiesta = $servizio->transition($richiesta, $stato, $this->admin);
+        }
+
+        return $richiesta;
+    }
+
+    private function spesaSu(InvestmentPlanItem $voce, float $importo = 50000): Expense
+    {
+        return app(ExpenseService::class)->create(
+            application: $this->pratica,
+            data: [
+                'grant_expense_category_id' => $voce->grant_expense_category_id,
+                'investment_plan_item_id' => $voce->id,
+                'invoice_number' => 'F-1',
+                'invoice_date' => now()->subDays(5)->toDateString(),
+                'taxable_amount' => $importo,
+                'vat_amount' => 0,
+                'total_amount' => $importo,
+            ],
+            actor: $this->admin,
+        );
+    }
+
+    public function test_senza_capitolo_di_arrivo_l_importo_resta_nello_stesso_capitolo(): void
+    {
+        $richiesta = $this->approva(app(VariationRequestService::class)->create($this->pratica, [
+            'type' => VariationRequest::TYPE_CAMBIO_BENE,
+            'description' => 'Soppalco al posto di parte delle scaffalature',
+            'from_investment_plan_item_id' => $this->scaffalature()->id,
+            'amount' => 10000,
+        ], $this->admin));
+
+        $nuova = $richiesta->resultingVersion;
+
+        // «Lo stesso capitolo» non vuol dire «da nessuna parte».
+        $this->assertSame(200000.0, (float) $nuova->items()->sum('planned_amount'));
+        $this->assertSame(180000.0, (float) $nuova->items()
+            ->where('grant_expense_category_id', $this->macchinari->id)->sum('planned_amount'));
+        $this->assertSame(170000.0, (float) $nuova->items()
+            ->where('description', 'Scaffalature')->value('planned_amount'));
+    }
+
+    public function test_dopo_la_variante_la_spesa_segue_la_voce_nel_piano_nuovo(): void
+    {
+        $spesa = $this->spesaSu($this->scaffalature());
+
+        $nuova = $this->approva($this->richiesta())->resultingVersion;
+        $voce = $nuova->items()->where('description', 'Scaffalature')->firstOrFail();
+
+        $this->assertSame($voce->id, $spesa->refresh()->investment_plan_item_id);
+        $this->assertSame(120000.0, $voce->remainingToInvoice());
+    }
+
+    public function test_una_richiesta_aperta_segue_la_voce_se_il_piano_cambia_prima(): void
+    {
+        $prima = $this->richiesta();
+        $seconda = $this->richiesta();
+
+        $this->approva($prima);
+        $nuova = $this->approva($seconda->refresh())->resultingVersion;
+
+        // Due variazioni da 10.000 approvate: ne devono risultare due.
+        $this->assertSame(160000.0, (float) $nuova->items()
+            ->where('description', 'Scaffalature')->value('planned_amount'));
+        $this->assertSame(200000.0, (float) $nuova->items()->sum('planned_amount'));
+    }
+
+    public function test_se_la_voce_non_c_e_piu_l_approvazione_si_ferma(): void
+    {
+        $richiesta = $this->richiesta();
+
+        app(InvestmentPlanService::class)->createVersion(
+            $this->pratica,
+            InvestmentPlanVersion::KIND_VARIANT,
+            [[
+                'grant_expense_category_id' => $this->arredi->id,
+                'description' => 'Scrivanie',
+                'planned_amount' => 200000,
+            ]],
+            $this->admin,
+            'Piano rifatto'
+        );
+
+        try {
+            $this->approva($richiesta->refresh());
+            $this->fail('Una variazione che non cambia niente non si può dichiarare approvata.');
+        } catch (RuntimeException $e) {
+            $this->assertStringContainsString('non c\'è più', $e->getMessage());
+        }
+
+        $this->assertSame(VariationRequestStatus::Inviata, $richiesta->refresh()->status);
+        $this->assertSame(2, $this->pratica->planVersions()->count());
     }
 }

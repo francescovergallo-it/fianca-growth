@@ -209,10 +209,14 @@ class VariationRequestService
          * destinazione non esiste ancora nel piano, si aggiunge: una
          * variazione approvata che non si potesse applicare perché «manca la
          * riga» sarebbe un'autorizzazione inutilizzabile.
+         *
+         * Senza un capitolo di arrivo l'importo resta in quello di partenza:
+         * una variazione sposta soldi, non li fa sparire dal totale.
          */
         $voci = [];
         $importo = (float) ($richiesta->amount ?? 0);
         $applicato = false;
+        $capitoloArrivo = $richiesta->to_grant_expense_category_id;
 
         foreach ($corrente->items()->with('category')->get() as $voce) {
             $riga = [
@@ -224,23 +228,39 @@ class VariationRequestService
                 'quote_document_id' => $voce->quote_document_id,
                 'expected_invoice_date' => $voce->expected_invoice_date,
                 'notes' => $voce->notes,
+                'previous_item_id' => $voce->id,
             ];
 
             if ((int) $voce->id === (int) $richiesta->from_investment_plan_item_id && $importo > 0) {
+                if ($importo > $riga['planned_amount'] + 0.009) {
+                    throw new RuntimeException(
+                        'L\'importo della variazione supera quello previsto sulla voce: '
+                        .'approvandola, la voce andrebbe sotto zero.'
+                    );
+                }
+
                 $riga['planned_amount'] = round($riga['planned_amount'] - $importo, 2);
                 $riga['notes'] = trim(
                     (string) $riga['notes']
                     .sprintf("\nVariazione #%d: -%s €.", $richiesta->id, number_format($importo, 2, ',', '.'))
                 );
                 $applicato = true;
+                $capitoloArrivo ??= $voce->grant_expense_category_id;
             }
 
             $voci[] = $riga;
         }
 
-        if ($applicato && $richiesta->to_grant_expense_category_id !== null) {
+        if (! $applicato && $importo > 0 && $richiesta->from_investment_plan_item_id !== null) {
+            throw new RuntimeException(
+                'La voce da cui spostare l\'importo non c\'è più nel piano vigente: '
+                .'prepara una nuova richiesta partendo dal piano di oggi.'
+            );
+        }
+
+        if ($applicato) {
             $voci[] = [
-                'grant_expense_category_id' => $richiesta->to_grant_expense_category_id,
+                'grant_expense_category_id' => $capitoloArrivo,
                 'description' => $richiesta->toSubcategory === null
                     ? $richiesta->description
                     : $richiesta->toSubcategory->name,
