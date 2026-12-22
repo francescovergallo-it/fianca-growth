@@ -235,6 +235,10 @@ class RadarFetcher
             $deadlineNode = $one($node, $sel['deadline'] ?? null);
             $deadline = $deadlineNode === null ? null : ItalianDates::normalize($this->clean($deadlineNode->textContent));
 
+            if ($deadline !== null && ItalianDates::isPlaceholder($deadline)) {
+                $deadline = null;
+            }
+
             $out[] = [
                 'title' => $title,
                 'url' => $href ? $this->absolute($base, $href) : $source['url'],

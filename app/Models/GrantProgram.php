@@ -315,6 +315,9 @@ class GrantProgram extends Model
 
     /**
      * Bandi che accettano domande, o che le accetteranno.
+     *
+     * Lo stato lo scrive una persona e nessuno lo cambia il giorno dopo la
+     * scadenza: se la data di chiusura è passata, comanda la data.
      */
     #[Scope]
     protected function openOrUpcoming(Builder $query): void
@@ -322,7 +325,9 @@ class GrantProgram extends Model
         $query->where('is_active', true)->whereIn('status', [
             GrantProgramStatus::Open->value,
             GrantProgramStatus::Upcoming->value,
-        ]);
+        ])->where(fn (Builder $query) => $query
+            ->whereNull('window_closes_at')
+            ->orWhereDate('window_closes_at', '>=', Carbon::today()));
     }
 
     #[Scope]

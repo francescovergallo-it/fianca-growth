@@ -33,6 +33,21 @@ class ItalianDates
         .'fino\s+al|non\s+oltre\s+il|al\s+massimo\s+entro)/iu';
 
     /**
+     * «Dal 1° dicembre al 1° marzo», quando si parla di domande, e «prorogato
+     * al 1° marzo»: la data che segue è la scadenza. Senza quelle parole potrebbe essere la durata del
+     * programma o degli investimenti.
+     */
+    private const WINDOW = '/(*UCP)\b(?:finestra|sportello|domand\w+|istanz\w+|candidatur\w+|present\w+|partecip\w+)\b[^.;\n]{0,80}?\bdal\b[^;\n]{4,40}?\bal\b|\bprorog\w+\b[^.;\n]{0,60}?\bal\b/iu';
+
+    /** Date che riguardano il progetto finanziato, non la domanda. */
+    private const PROJECT_WORDS = '/(*UCP)\b(dura|durata|sostenut\w+|sostener\w+|quietanz\w+|realizzat\w+|ultimat\w+|ultimazion\w+|conclu\w+|complet\w+|rendicont\w+|eseguit\w+|validità)\b/iu';
+
+    private const APPLICATION_WORDS = '/(*UCP)\b(domand\w+|istanz\w+|candidatur\w+|present\w+|partecip\w+|sportello|invi(?:o|at\w+|are)|trasmess\w+)\b/iu';
+
+    /** Da qui in poi è un segnaposto: i portali scrivono 31/12/2099 per «senza scadenza». */
+    private const PLACEHOLDER_FROM = '2090-01-01';
+
+    /**
      * Tutte le date del testo, come [posizione in byte, iso], in ordine.
      *
      * @return array<int, array{0: int, 1: string}>
@@ -120,8 +135,10 @@ class ItalianDates
     /**
      * La scadenza: la data futura più vicina dopo una parola-spia.
      *
-     * Senza spie si prende la data futura più lontana: nei bandi la scadenza
-     * è quasi sempre l'ultima data citata.
+     * Senza spie non c'è scadenza: resta vuota e la si cerca a mano. Prendere
+     * l'ultima data citata trasformava la fine del programma in un termine per
+     * le domande, e una scadenza sbagliata fa perdere un bando più di una che
+     * manca, perché nessuno la ricontrolla.
      */
     public static function extractDeadline(?string $text, ?CarbonImmutable $today = null): ?string
     {
@@ -135,7 +152,7 @@ class ItalianDates
 
         $future = array_values(array_filter(
             self::find($text),
-            fn (array $pair): bool => $pair[1] >= $todayIso
+            fn (array $pair): bool => $pair[1] >= $todayIso && ! self::isPlaceholder($pair[1])
         ));
 
         if ($future === []) {
@@ -152,23 +169,58 @@ class ItalianDates
                     $distance = $pos - $end;
 
                     // La data segue la spia, e non troppo lontano.
-                    if ($distance >= 0 && $distance <= 120) {
+                    if ($distance >= 0 && $distance <= 120 && ! self::isAboutTheProject($text, $cue, $offset, $pos)) {
                         $candidates[] = [$distance, $iso];
                     }
                 }
             }
         }
 
-        if ($candidates !== []) {
-            usort($candidates, fn (array $a, array $b): int => [$a[0], $a[1]] <=> [$b[0], $b[1]]);
+        if (preg_match_all(self::WINDOW, $text, $m, PREG_OFFSET_CAPTURE)) {
+            foreach ($m[0] as [$window, $offset]) {
+                $end = $offset + strlen($window);
 
-            return $candidates[0][1];
+                foreach ($future as [$pos, $iso]) {
+                    if ($pos >= $end && $pos - $end <= 5 && ! self::isAboutTheProject($text, $window, $offset, $pos)) {
+                        $candidates[] = [$pos - $end, $iso];
+                    }
+                }
+            }
         }
 
-        $latest = array_map(fn (array $pair): string => $pair[1], $future);
-        rsort($latest);
+        if ($candidates === []) {
+            return null;
+        }
 
-        return $latest[0];
+        usort($candidates, fn (array $a, array $b): int => [$a[0], $a[1]] <=> [$b[0], $b[1]]);
+
+        return $candidates[0][1];
+    }
+
+    public static function isPlaceholder(string $iso): bool
+    {
+        return $iso >= self::PLACEHOLDER_FROM;
+    }
+
+    /**
+     * «Entro il» vale anche per le spese e la fine lavori: conta di cosa parla
+     * la frase. «Scadenza» parla da sola, e si guarda solo ciò che la segue.
+     */
+    private static function isAboutTheProject(string $text, string $cue, int $offset, int $datePos): bool
+    {
+        $start = $offset;
+
+        if (preg_match('/^scadenz/iu', $cue) !== 1) {
+            $before = substr($text, 0, $offset);
+            $start = preg_match_all('/[.;]\s|\n/', $before, $m, PREG_OFFSET_CAPTURE) > 0
+                ? end($m[0])[1] + 1
+                : 0;
+        }
+
+        $clause = substr($text, $start, $datePos - $start);
+
+        return preg_match(self::PROJECT_WORDS, $clause) === 1
+            && preg_match(self::APPLICATION_WORDS, $clause) !== 1;
     }
 
     private static function compose(int $day, int $month, int $year): ?string

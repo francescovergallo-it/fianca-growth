@@ -819,4 +819,25 @@ class OpportunityTest extends TestCase
             GrantOpportunity::query()->visibleToClient()->count()
         );
     }
+
+    public function test_un_bando_con_lo_sportello_gia_chiuso_non_si_propone(): void
+    {
+        $this->makeNeed();
+        $this->makeProgram([
+            'status' => GrantProgramStatus::Open->value,
+            'window_closes_at' => now()->subDay()->toDateString(),
+        ]);
+
+        // Lo stato dice ancora «aperto»: comanda la data.
+        $this->assertSame(0, $this->matcher()->matchForClient($this->client)['created']);
+    }
+
+    public function test_un_bando_che_chiude_oggi_o_senza_data_si_propone_ancora(): void
+    {
+        $this->makeNeed();
+        $this->makeProgram(['name' => 'Chiude oggi', 'window_closes_at' => now()->toDateString()]);
+        $this->makeProgram(['name' => 'Senza data', 'window_closes_at' => null]);
+
+        $this->assertSame(2, $this->matcher()->matchForClient($this->client)['created']);
+    }
 }

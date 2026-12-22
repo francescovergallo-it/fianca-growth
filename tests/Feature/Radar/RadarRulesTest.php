@@ -50,7 +50,7 @@ class RadarRulesTest extends TestCase
         $this->assertSame('2027-01-30', ItalianDates::extractDeadline($testo, $this->oggi));
     }
 
-    public function test_senza_spie_la_scadenza_e_l_ultima_data_futura(): void
+    public function test_in_una_finestra_la_scadenza_e_la_seconda_data(): void
     {
         $this->assertSame(
             '2027-03-01',
@@ -164,5 +164,63 @@ class RadarRulesTest extends TestCase
         $this->assertSame(['e_un_bando' => true], RadarEnricher::parseJson("```json\n{\"e_un_bando\": true}\n```"));
         $this->assertSame(['oggetto' => 'x'], RadarEnricher::parseJson('Ecco la scheda: {"oggetto": "x"} spero vada bene'));
         $this->assertSame('risposta non interpretabile', RadarEnricher::parseJson('niente json')['errore']);
+    }
+
+    // ------------------------------------------------------------------
+    // Meglio nessuna scadenza che una inventata
+    // ------------------------------------------------------------------
+
+    public function test_una_data_che_non_e_una_scadenza_non_lo_diventa(): void
+    {
+        foreach ([
+            'Il programma dura fino al 31/12/2029.',
+            'Programma regionale 2021-2027, risorse disponibili al 31/12/2029.',
+            'Le spese devono essere sostenute entro il 31/12/2028.',
+            'I progetti devono essere completati entro e non oltre il 30 giugno 2029.',
+            'Graduatoria prevista il 15 marzo 2027.',
+            'La fiera è in programma a Düsseldorf dal 23 al 31 gennaio 2027.',
+            'Proroga dei termini per la conclusione dei lavori al 31/12/2028',
+        ] as $testo) {
+            $this->assertNull(ItalianDates::extractDeadline($testo, $this->oggi), $testo);
+        }
+    }
+
+    public function test_la_scadenza_vera_si_trova_anche_accanto_ad_altre_date(): void
+    {
+        foreach ([
+            'Le spese vanno sostenute entro il 31/12/2028. Domande entro il 15/02/2027.',
+            'Domande entro il 15/02/2027 e spese sostenute entro il 31/12/2028.',
+            'Contributi per spese di digitalizzazione, scadenza 15/02/2027',
+            'Termini prorogati fino al 15/02/2027',
+            'Le domande si presentano dal 10/12/2026 al 15/02/2027.',
+            'Quando partecipare dal 26 giugno 2026 al 15 febbraio 2027',
+            'Determina di proroga dell\'Avviso al 15 febbraio 2027',
+        ] as $testo) {
+            $this->assertSame('2027-02-15', ItalianDates::extractDeadline($testo, $this->oggi), $testo);
+        }
+    }
+
+    public function test_il_31_dicembre_2099_vuol_dire_senza_scadenza(): void
+    {
+        $this->assertNull(ItalianDates::extractDeadline('Scadenza: 31/12/2099', $this->oggi));
+    }
+
+    public function test_fino_a_esaurimento_delle_risorse_non_vuol_dire_chiuso(): void
+    {
+        foreach ([
+            'Sportello aperto fino a esaurimento delle risorse finanziarie',
+            'Sportello aperto fino ad esaurimento risorse finanziarie',
+            'Sportello aperto sino all\'esaurimento delle risorse finanziarie disponibili',
+            'Sportello aperto, salvo chiusura anticipata per esaurimento delle risorse finanziarie',
+        ] as $testo) {
+            $this->assertSame('aperto', RadarScoring::noticeStatus('Avviso', $testo), $testo);
+        }
+
+        $this->assertNull(RadarScoring::noticeStatus('Avviso', 'Domande a sportello fino a esaurimento delle risorse finanziarie'));
+
+        // Quando le risorse sono finite davvero, resta chiuso.
+        $this->assertSame('chiuso', RadarScoring::noticeStatus('Avviso', 'Avviso chiuso per esaurimento delle risorse finanziarie'));
+        $this->assertSame('chiuso', RadarScoring::noticeStatus('Avviso', 'Comunicato: esaurimento delle risorse finanziarie'));
+        $this->assertSame('sospeso', RadarScoring::noticeStatus('Avviso', 'Sospeso per esaurimento delle risorse'));
     }
 }
