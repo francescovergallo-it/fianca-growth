@@ -1,4 +1,5 @@
 <script setup>
+import InputError from '@/Components/InputError.vue';
 import PrimaryButton from '@/Components/PrimaryButton.vue';
 import TextInput from '@/Components/TextInput.vue';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
@@ -165,8 +166,11 @@ const removePayment = (row) =>
                                         <TextInput
                                             v-model="receivedForm.received_at"
                                             type="date"
+                                            min="1900-01-01"
+                                            max="9999-12-31"
                                             class="text-xs"
                                         />
+                                        <InputError class="mt-2" :message="receivedForm.errors.received_at" />
                                         <PrimaryButton :disabled="receivedForm.processing">
                                             Conferma
                                         </PrimaryButton>

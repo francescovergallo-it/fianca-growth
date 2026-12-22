@@ -427,10 +427,11 @@ const priorityClass = (priority) => {
                             <option value="completed">Completata</option>
                             <option value="cancelled">Bloccata</option>
                         </select>
-                        <input v-model="newActionForm.due_date" type="date" class="rounded-md border-gray-300 text-sm" />
+                        <input v-model="newActionForm.due_date" type="date" min="1900-01-01" max="9999-12-31" class="rounded-md border-gray-300 text-sm" />
                         <textarea v-model="newActionForm.description" rows="2" class="md:col-span-3 rounded-md border-gray-300 text-sm" placeholder="Descrizione/step operativo" />
                     </div>
                     <InputError class="mt-2" :message="newActionForm.errors.title" />
+                    <InputError class="mt-2" :message="newActionForm.errors.due_date" />
                     <button type="submit" class="mt-3 rounded bg-indigo-600 px-4 py-2 text-sm font-medium text-white" :disabled="newActionForm.processing">
                         Aggiungi azione
                     </button>
@@ -463,8 +464,8 @@ const priorityClass = (priority) => {
                             <option value="high">Alta</option>
                             <option value="critical">Critica</option>
                         </select>
-                        <input v-model="filters.due_from" type="date" class="rounded-md border-gray-300 text-sm" />
-                        <input v-model="filters.due_to" type="date" class="rounded-md border-gray-300 text-sm" />
+                        <input v-model="filters.due_from" type="date" min="1900-01-01" max="9999-12-31" class="rounded-md border-gray-300 text-sm" />
+                        <input v-model="filters.due_to" type="date" min="1900-01-01" max="9999-12-31" class="rounded-md border-gray-300 text-sm" />
                     </div>
                     <p v-if="hasActiveFilters" class="mt-2 text-xs text-indigo-700">
                         Visualizzate {{ filteredKpi.total }} azioni su {{ actions.length }} totali.
@@ -499,8 +500,9 @@ const priorityClass = (priority) => {
                         </select>
                         <input v-model="bulkForm.responsible" list="project-operators-list" type="text" placeholder="Assegnatario" class="rounded-md border-gray-300 text-sm" />
                         <input v-model="bulkForm.role" list="project-roles-list" type="text" placeholder="Ruolo" class="rounded-md border-gray-300 text-sm" />
-                        <input v-model="bulkForm.due_date" type="date" class="rounded-md border-gray-300 text-sm" />
+                        <input v-model="bulkForm.due_date" type="date" min="1900-01-01" max="9999-12-31" class="rounded-md border-gray-300 text-sm" />
                     </div>
+                    <InputError class="mt-2" :message="bulkForm.errors.due_date" />
                     <button type="button" class="mt-3 rounded bg-indigo-600 px-4 py-2 text-sm text-white" :disabled="bulkForm.processing || selectedActionIds.length === 0" @click="applyBulkUpdate">
                         Applica a {{ selectedActionIds.length }} azione/i
                     </button>
@@ -584,6 +586,8 @@ const priorityClass = (priority) => {
                                     <input
                                         class="rounded-md border-gray-300 text-xs"
                                         type="date"
+                                        min="1900-01-01"
+                                        max="9999-12-31"
                                         title="Scadenza prevista del task"
                                         :value="action.due_date || ''"
                                         @change="updateField(action, 'due_date', $event.target.value || null)"
@@ -642,11 +646,13 @@ const priorityClass = (priority) => {
                                     <option value="cancelled">Bloccata</option>
                                 </select>
                                 <input v-model="editActionForm.progress_percentage" type="number" min="0" max="100" class="rounded-md border-gray-300 text-sm" placeholder="Avanzamento %" />
-                                <input v-model="editActionForm.due_date" type="date" class="rounded-md border-gray-300 text-sm" />
-                                <input v-model="editActionForm.completed_date" type="date" class="rounded-md border-gray-300 text-sm" />
+                                <input v-model="editActionForm.due_date" type="date" min="1900-01-01" max="9999-12-31" class="rounded-md border-gray-300 text-sm" />
+                                <input v-model="editActionForm.completed_date" type="date" min="1900-01-01" max="9999-12-31" class="rounded-md border-gray-300 text-sm" />
                                 <textarea v-model="editActionForm.description" rows="3" class="md:col-span-2 rounded-md border-gray-300 text-sm" placeholder="Descrizione" />
                             </div>
                             <InputError :message="editActionForm.errors.title" />
+                            <InputError :message="editActionForm.errors.due_date" />
+                            <InputError :message="editActionForm.errors.completed_date" />
                             <div class="flex justify-end gap-2">
                                 <button type="button" class="rounded border border-gray-300 px-3 py-2 text-sm" @click="closeEditAction">Annulla</button>
                                 <button type="submit" class="rounded bg-indigo-600 px-3 py-2 text-sm text-white" :disabled="editActionForm.processing">Salva</button>

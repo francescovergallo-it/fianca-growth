@@ -268,9 +268,9 @@ class VariationTest extends TestCase
          * Nel caso della riunione: se le opere murarie non ci stanno, gli
          * arredi sì - e nel piano erano vuoti.
          */
-        $this->assertContains('Arredi', $categorie);
+        $this->assertContains('arredi — Arredi', $categorie);
 
-        $arredi = collect($esito['alternatives'])->firstWhere('category', 'Arredi');
+        $arredi = collect($esito['alternatives'])->firstWhere('category', 'arredi — Arredi');
         $this->assertTrue($arredi['empty_in_plan']);
     }
 

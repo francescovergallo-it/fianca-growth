@@ -6,6 +6,7 @@ use App\Jobs\ReadBankStatement;
 use App\Models\BankStatement;
 use App\Models\BankStatementLine;
 use App\Models\BillableItem;
+use App\Rules\FourDigitYear;
 use App\Services\Sales\StatementReconciliationService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -100,8 +101,8 @@ class BankStatementController extends Controller
 
         $validated = $request->validate([
             'file' => ['required', 'file', 'mimes:pdf', 'max:20480'],
-            'period_from' => ['nullable', 'date'],
-            'period_to' => ['nullable', 'date', 'after_or_equal:period_from'],
+            'period_from' => ['nullable', 'date', new FourDigitYear],
+            'period_to' => ['nullable', 'date', new FourDigitYear, 'after_or_equal:period_from'],
         ], [], ['file' => 'estratto conto']);
 
         $file = $request->file('file');

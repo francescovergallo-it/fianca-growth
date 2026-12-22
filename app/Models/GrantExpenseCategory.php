@@ -70,6 +70,18 @@ class GrantExpenseCategory extends Model
         ];
     }
 
+    /**
+     * Codice e nome insieme: il codice da solo lo capisce chi ha scritto il
+     * bando, il nome da solo non si ritrova nella modulistica.
+     */
+    public function label(): string
+    {
+        return implode(' — ', array_unique(array_filter([
+            trim((string) $this->code),
+            trim((string) $this->name),
+        ])));
+    }
+
     /** @return BelongsTo<GrantProgram, $this> */
     public function program(): BelongsTo
     {

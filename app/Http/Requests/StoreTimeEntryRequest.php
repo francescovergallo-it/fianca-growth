@@ -3,6 +3,7 @@
 namespace App\Http\Requests;
 
 use App\Http\Requests\Concerns\AuthorizesProjectWrite;
+use App\Rules\FourDigitYear;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -25,7 +26,7 @@ class StoreTimeEntryRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'activity_date' => ['required', 'date', 'before_or_equal:today'],
+            'activity_date' => ['required', 'date', new FourDigitYear, 'before_or_equal:today'],
             // 4,2 sulla colonna: oltre 99,99 ore non entra, e un valore
             // simile su una singola giornata è comunque un errore di
             // battitura.

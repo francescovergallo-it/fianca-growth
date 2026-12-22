@@ -117,7 +117,7 @@ class ExpenseTaxonomyController extends Controller
                 'id' => $m->id,
                 'program' => $m->grantCategory?->program?->name,
                 'program_id' => $m->grantCategory?->grant_program_id,
-                'grant_category' => $m->grantCategory?->name,
+                'grant_category' => $m->grantCategory?->label(),
                 'taxonomy_category' => $m->taxonomyCategory?->name,
                 'taxonomy_subcategory' => $m->taxonomySubcategory?->name,
                 'is_specific' => $m->isSpecific(),

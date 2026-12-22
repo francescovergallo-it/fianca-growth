@@ -584,6 +584,9 @@ const applyFilter = () => {
                                         <span class="font-mono text-xs">{{
                                             item.category_code
                                         }}</span>
+                                        <p class="text-xs text-gray-500">
+                                            {{ item.category_name }}
+                                        </p>
                                         <p>{{ item.description }}</p>
                                     </td>
                                     <td class="px-4 py-2 text-right">

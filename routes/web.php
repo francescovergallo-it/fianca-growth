@@ -1378,6 +1378,8 @@ Route::middleware('auth')->group(function () {
                 ->name('grant-applications.work-items.store');
             Route::post('/pratiche/{grantApplication}/attivita/{workItem}/incarico', [WorkItemController::class, 'assign'])
                 ->name('grant-applications.work-items.assign');
+            Route::post('/pratiche/{grantApplication}/attivita/{workItem}/scadenza', [WorkItemController::class, 'reschedule'])
+                ->name('grant-applications.work-items.reschedule');
             Route::post('/pratiche/{grantApplication}/attivita/{workItem}/stato', [WorkItemController::class, 'transition'])
                 ->name('grant-applications.work-items.transition');
             Route::post('/pratiche/{grantApplication}/attivita/{workItem}/verifica', [WorkItemController::class, 'verify'])

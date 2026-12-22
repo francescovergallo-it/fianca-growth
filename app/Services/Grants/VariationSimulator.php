@@ -137,14 +137,14 @@ class VariationSimulator
             'source' => [
                 'item_id' => $origine->id,
                 'description' => $origine->description,
-                'category' => $origine->category?->name,
+                'category' => $origine->category?->label(),
                 'planned_amount' => (float) $origine->planned_amount,
                 'available' => round($disponibile, 2),
             ],
             'destination' => [
                 'category' => $capitoloDestinazione === null
-                    ? $origine->category?->name
-                    : $capitoloDestinazione->name,
+                    ? $origine->category?->label()
+                    : $capitoloDestinazione->label(),
                 'category_id' => $capitoloArrivo,
                 'subcategory' => $sottoDestinazione?->name,
                 'eligibility' => $ammissibilita,
@@ -278,7 +278,7 @@ class VariationSimulator
 
             $righe[] = [
                 'category_id' => (int) $id,
-                'category' => (string) ($capitoli->get($id)?->name ?: '—'),
+                'category' => (string) ($capitoli->get($id)?->label() ?: '—'),
                 'before' => round($importoPrima, 2),
                 'after' => round($importoDopo, 2),
                 'delta' => round($importoDopo - $importoPrima, 2),
@@ -378,7 +378,7 @@ class VariationSimulator
 
             $alternative[] = [
                 'category_id' => (int) $capitolo->id,
-                'category' => $capitolo->name,
+                'category' => $capitolo->label(),
                 'current_amount' => round((float) ($dopo[(int) $capitolo->id] ?? 0), 2),
 
                 /*

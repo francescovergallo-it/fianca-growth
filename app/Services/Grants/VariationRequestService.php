@@ -317,7 +317,7 @@ class VariationRequestService
                 'status_label' => $r->status->label(),
                 'from' => $r->fromItem?->description,
                 'from_category' => $r->fromItem?->category?->name,
-                'to_category' => $r->toCategory?->name,
+                'to_category' => $r->toCategory?->label(),
                 'to_subcategory' => $r->toSubcategory?->name,
                 'moves_between_categories' => $r->movesBetweenCategories(),
                 'origin' => $r->origin,

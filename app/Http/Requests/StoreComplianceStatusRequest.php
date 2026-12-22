@@ -3,6 +3,7 @@
 namespace App\Http\Requests;
 
 use App\Http\Requests\Concerns\AuthorizesProjectWrite;
+use App\Rules\FourDigitYear;
 use Illuminate\Foundation\Http\FormRequest;
 
 class StoreComplianceStatusRequest extends FormRequest
@@ -26,7 +27,7 @@ class StoreComplianceStatusRequest extends FormRequest
             'priority' => ['nullable', 'in:low,medium,high,critical'],
             'phase_detected' => ['nullable', 'in:ascolto,analisi,azioni,assistenza'],
             'owner' => ['nullable', 'string', 'max:255'],
-            'due_date' => ['nullable', 'date'],
+            'due_date' => ['nullable', 'date', new FourDigitYear],
         ];
     }
 }

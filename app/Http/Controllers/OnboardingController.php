@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Enums\OnboardingStatus;
 use App\Models\Client;
 use App\Models\ClientOnboarding;
+use App\Rules\FourDigitYear;
 use App\Services\Grants\OnboardingService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -112,7 +113,7 @@ class OnboardingController extends Controller
         abort_unless((int) $onboarding->client_id === (int) $client->id, 404);
 
         $validated = $request->validate([
-            'appointment_at' => ['nullable', 'date'],
+            'appointment_at' => ['nullable', 'date', new FourDigitYear],
         ]);
 
         try {

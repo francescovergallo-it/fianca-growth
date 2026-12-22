@@ -1,4 +1,5 @@
 <script setup>
+import InputError from '@/Components/InputError.vue';
 import PrimaryButton from '@/Components/PrimaryButton.vue';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import { Head, Link, useForm, usePage } from '@inertiajs/vue3';
@@ -84,16 +85,22 @@ const carica = () => {
                             <input
                                 v-model="form.period_from"
                                 type="date"
+                                min="1900-01-01"
+                                max="9999-12-31"
                                 class="mt-1 block w-full rounded-md border-gray-300 text-sm shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
                             />
+                            <InputError class="mt-2" :message="form.errors.period_from" />
                         </label>
                         <label class="block text-xs text-gray-600">
                             Al
                             <input
                                 v-model="form.period_to"
                                 type="date"
+                                min="1900-01-01"
+                                max="9999-12-31"
                                 class="mt-1 block w-full rounded-md border-gray-300 text-sm shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
                             />
+                            <InputError class="mt-2" :message="form.errors.period_to" />
                         </label>
                     </div>
 

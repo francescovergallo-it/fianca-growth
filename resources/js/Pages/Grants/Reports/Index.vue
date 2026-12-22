@@ -1,4 +1,5 @@
 <script setup>
+import InputError from '@/Components/InputError.vue';
 import Checkbox from '@/Components/Checkbox.vue';
 import InputLabel from '@/Components/InputLabel.vue';
 import PrimaryButton from '@/Components/PrimaryButton.vue';
@@ -296,8 +297,11 @@ const submit = () => {
                                         id="reference_date"
                                         v-model="form.reference_date"
                                         type="date"
+                                        min="1900-01-01"
+                                        max="9999-12-31"
                                         class="mt-1 block w-full"
                                     />
+                                    <InputError class="mt-2" :message="form.errors.reference_date" />
                                 </div>
                                 <div>
                                     <InputLabel
@@ -383,10 +387,13 @@ const submit = () => {
                                                     :value="row.expense_id"
                                                 />
                                             </td>
-                                            <td
-                                                class="px-3 py-2 font-mono text-xs"
-                                            >
-                                                {{ row.category_code }}
+                                            <td class="px-3 py-2">
+                                                <span class="font-mono text-xs">{{
+                                                    row.category_code || '—'
+                                                }}</span>
+                                                <p class="text-xs text-gray-500">
+                                                    {{ row.category_name }}
+                                                </p>
                                             </td>
                                             <td class="px-3 py-2">
                                                 {{ row.supplier_name || '—' }}

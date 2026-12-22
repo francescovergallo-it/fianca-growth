@@ -612,11 +612,13 @@ onUnmounted(() => {
                             </div>
                             <div>
                                 <label class="text-sm text-gray-700">Scadenza</label>
-                                <input v-model="checklistForm.due_date" type="date" class="mt-1 block w-full rounded-md border-gray-300 text-sm" />
+                                <input v-model="checklistForm.due_date" type="date" min="1900-01-01" max="9999-12-31" class="mt-1 block w-full rounded-md border-gray-300 text-sm" />
+                                <InputError class="mt-2" :message="checklistForm.errors.due_date" />
                             </div>
                             <div>
                                 <label class="text-sm text-gray-700">Data consegna</label>
-                                <input v-model="checklistForm.delivered_at" type="date" class="mt-1 block w-full rounded-md border-gray-300 text-sm" />
+                                <input v-model="checklistForm.delivered_at" type="date" min="1900-01-01" max="9999-12-31" class="mt-1 block w-full rounded-md border-gray-300 text-sm" />
+                                <InputError class="mt-2" :message="checklistForm.errors.delivered_at" />
                             </div>
                             <div>
                                 <label class="text-sm text-gray-700">Google Drive file ID</label>

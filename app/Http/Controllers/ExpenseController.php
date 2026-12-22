@@ -92,7 +92,7 @@ class ExpenseController extends Controller
                 'id' => $item->id,
                 'label' => sprintf(
                     '%s — %s (%s)',
-                    $item->category->code ?? '?',
+                    $item->category?->label() ?? '?',
                     $item->description,
                     number_format((float) $item->planned_amount, 2, ',', '.')
                 ),

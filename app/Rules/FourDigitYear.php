@@ -20,9 +20,9 @@ class FourDigitYear implements ValidationRule
             return;
         }
 
-        // Solo le date in forma ISO (AAAA-MM-GG): se non lo è, se ne occupa la
-        // regola `date`.
-        if (preg_match('/^(\d+)-\d{1,2}-\d{1,2}$/', $value, $m) !== 1) {
+        // Solo le date in forma ISO (AAAA-MM-GG, anche seguite dall'ora): se non
+        // lo è, se ne occupa la regola `date`.
+        if (preg_match('/^(\d+)-\d{1,2}-\d{1,2}(?:[T ].*)?$/', $value, $m) !== 1) {
             return;
         }
 

@@ -251,7 +251,8 @@ onUnmounted(() => {
 
                     <div>
                         <InputLabel for="due_date" value="Scadenza adeguamento" />
-                        <input id="due_date" v-model="form.due_date" type="date" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm" />
+                        <input id="due_date" v-model="form.due_date" type="date" min="1900-01-01" max="9999-12-31" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm" />
+                        <InputError class="mt-2" :message="form.errors.due_date" />
                     </div>
 
                     <div class="rounded border border-slate-200 bg-slate-50 p-3 text-xs text-slate-700">

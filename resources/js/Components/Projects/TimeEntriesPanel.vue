@@ -211,6 +211,8 @@ const signed = (value) => {
                             id="te_date"
                             v-model="form.activity_date"
                             type="date"
+                            min="1900-01-01"
+                            max="9999-12-31"
                             class="mt-1 block w-full rounded border-gray-300 shadow-sm"
                             required
                         />

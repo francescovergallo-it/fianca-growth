@@ -2,6 +2,7 @@
 import DangerButton from '@/Components/DangerButton.vue';
 import PrimaryButton from '@/Components/PrimaryButton.vue';
 import SecondaryButton from '@/Components/SecondaryButton.vue';
+import InputError from '@/Components/InputError.vue';
 import TextInput from '@/Components/TextInput.vue';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import { Head, Link, router, useForm, usePage } from '@inertiajs/vue3';
@@ -35,6 +36,26 @@ const generateWork = () =>
 
 const assignForm = useForm({ assigned_to: '', reason: '' });
 const assigningId = ref(null);
+
+const dueForm = useForm({ due_at: '' });
+const reschedulingId = ref(null);
+
+const toggleReschedule = (item) => {
+    dueForm.clearErrors();
+    dueForm.due_at = item.due_at || '';
+    reschedulingId.value = reschedulingId.value === item.id ? null : item.id;
+};
+
+const reschedule = (item) =>
+    dueForm.post(
+        route('grant-applications.work-items.reschedule', [props.application.id, item.id]),
+        {
+            preserveScroll: true,
+            onSuccess: () => {
+                reschedulingId.value = null;
+            },
+        },
+    );
 
 const assign = (item) => {
     assignForm.post(
@@ -568,7 +589,9 @@ const destroy = () => {
                                 Il lavoro spacchettato in attività con un peso.
                                 <template v-if="referenceLabel">
                                     Le scadenze sono calcolate a ritroso dalla
-                                    <strong>{{ referenceLabel }}</strong>.
+                                    <strong>{{ referenceLabel }}</strong>;
+                                    se il giorno calcolato è già passato,
+                                    l'attività nasce senza scadenza.
                                 </template>
                                 <template v-else>
                                     Nessuna data di riferimento: senza
@@ -679,7 +702,7 @@ const destroy = () => {
                                     </td>
                                     <td class="py-2 pr-3">
                                         <span :class="item.is_late ? 'font-semibold text-rose-700' : 'text-gray-700'">
-                                            {{ formatDate(item.due_at) }}
+                                            {{ item.due_at ? formatDate(item.due_at) : 'Senza scadenza' }}
                                         </span>
                                         <div
                                             v-if="item.due_source === 'manual'"
@@ -737,6 +760,14 @@ const destroy = () => {
                                                 assegna
                                             </button>
                                             <button
+                                                v-if="['todo', 'in_progress', 'blocked'].includes(item.status)"
+                                                type="button"
+                                                class="text-gray-700 underline"
+                                                @click="toggleReschedule(item)"
+                                            >
+                                                scadenza
+                                            </button>
+                                            <button
                                                 v-if="item.awaits_verification && can.verify_work"
                                                 type="button"
                                                 class="text-emerald-800 underline"
@@ -762,6 +793,30 @@ const destroy = () => {
                                                 class="mt-1 text-xs text-indigo-700 underline"
                                             >
                                                 conferma
+                                            </button>
+                                        </form>
+
+                                        <!-- Scadenza: vuota la toglie -->
+                                        <form
+                                            v-if="reschedulingId === item.id"
+                                            class="mt-2 text-left"
+                                            novalidate
+                                            @submit.prevent="reschedule(item)"
+                                        >
+                                            <TextInput
+                                                v-model="dueForm.due_at"
+                                                type="date"
+                                                min="1900-01-01"
+                                                max="9999-12-31"
+                                                aria-label="Nuova scadenza"
+                                                class="block w-full text-xs"
+                                            />
+                                            <InputError class="mt-1" :message="dueForm.errors.due_at" />
+                                            <button
+                                                type="submit"
+                                                class="mt-1 text-xs text-indigo-700 underline"
+                                            >
+                                                salva scadenza
                                             </button>
                                         </form>
 
@@ -992,10 +1047,13 @@ const destroy = () => {
                 </div>
 
                 <!-- Storico -->
-                <div class="rounded-lg bg-white p-6 shadow-sm">
-                    <h3 class="text-base font-semibold text-gray-800">
+                <details class="rounded-lg bg-white p-6 shadow-sm">
+                    <summary class="cursor-pointer text-base font-semibold text-gray-800">
                         Storico dei passaggi
-                    </h3>
+                        <span class="text-sm font-normal text-gray-500">
+                            ({{ application.status_history.length }})
+                        </span>
+                    </summary>
                     <ol class="mt-4 space-y-3">
                         <li
                             v-for="change in application.status_history"
@@ -1024,7 +1082,7 @@ const destroy = () => {
                             </p>
                         </li>
                     </ol>
-                </div>
+                </details>
 
                 <div
                     v-if="can.delete"

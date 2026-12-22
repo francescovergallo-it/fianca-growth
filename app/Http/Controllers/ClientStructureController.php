@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Client;
 use App\Models\ClientParticipation;
 use App\Models\ClientPerson;
+use App\Rules\FourDigitYear;
 use App\Services\Grants\CompanyStructureService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -95,20 +96,20 @@ class ClientStructureController extends Controller
         return $request->validate([
             'full_name' => ['required', 'string', 'max:255'],
             'fiscal_code' => ['nullable', 'string', 'max:16'],
-            'birth_date' => ['nullable', 'date'],
+            'birth_date' => ['nullable', 'date', new FourDigitYear],
             'birth_place' => ['nullable', 'string', 'max:255'],
             'is_legal_representative' => ['nullable', 'boolean'],
             'is_administrator' => ['nullable', 'boolean'],
             'is_shareholder' => ['nullable', 'boolean'],
             'role_title' => ['nullable', 'string', 'max:255'],
-            'appointed_at' => ['nullable', 'date'],
+            'appointed_at' => ['nullable', 'date', new FourDigitYear],
             'ownership_percent' => ['nullable', 'numeric', 'min:0', 'max:100'],
             'identity_document_type' => [
                 'nullable',
                 Rule::in(array_keys(ClientPerson::DOCUMENT_TYPES)),
             ],
             'identity_document_number' => ['nullable', 'string', 'max:64'],
-            'identity_document_expires_at' => ['nullable', 'date'],
+            'identity_document_expires_at' => ['nullable', 'date', new FourDigitYear],
 
             /*
              * Il documento in archivio deve essere DI QUESTA azienda.

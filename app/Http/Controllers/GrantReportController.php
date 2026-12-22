@@ -55,6 +55,7 @@ class GrantReportController extends Controller
             ->map(fn (array $row): array => [
                 'expense_id' => $row['expense']->id,
                 'category_code' => $row['expense']->category?->code,
+                'category_name' => $row['expense']->category?->name,
                 'supplier_name' => $row['expense']->supplier?->name,
                 'invoice_number' => $row['expense']->invoice_number,
                 'invoice_date' => $row['expense']->invoice_date?->toDateString(),
@@ -117,7 +118,7 @@ class GrantReportController extends Controller
 
         $validated = $request->validate([
             'kind' => ['required', Rule::in(array_keys(GrantReport::kindOptions()))],
-            'reference_date' => ['nullable', 'date'],
+            'reference_date' => ['nullable', 'date', new FourDigitYear],
             'grant_report_template_id' => [
                 'nullable',
                 'integer',

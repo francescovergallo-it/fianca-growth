@@ -171,11 +171,12 @@ const submitApply = () =>
                         </div>
                         <div>
                             <InputLabel value="Dal" />
-                            <TextInput v-model="delegationForm.valid_from" type="date" class="mt-1 block w-full" />
+                            <TextInput v-model="delegationForm.valid_from" type="date" min="1900-01-01" max="9999-12-31" class="mt-1 block w-full" />
+                            <InputError class="mt-2" :message="delegationForm.errors.valid_from" />
                         </div>
                         <div>
                             <InputLabel value="Al" />
-                            <TextInput v-model="delegationForm.valid_to" type="date" class="mt-1 block w-full" />
+                            <TextInput v-model="delegationForm.valid_to" type="date" min="1900-01-01" max="9999-12-31" class="mt-1 block w-full" />
                             <InputError :message="delegationForm.errors.valid_to" />
                         </div>
                         <div class="sm:col-span-2">

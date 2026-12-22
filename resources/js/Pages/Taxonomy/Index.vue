@@ -689,7 +689,7 @@ const valida = (tipo, id) =>
                             >
                                 <option value="">Seleziona</option>
                                 <option v-for="c in capitoliDelProgramma" :key="c.id" :value="c.id">
-                                    {{ c.name }}
+                                    {{ c.code }} — {{ c.name }}
                                 </option>
                             </select>
                             <InputError

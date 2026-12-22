@@ -279,6 +279,7 @@ const submit = () => {
                                 max="9999-12-31"
                                 class="mt-1 block w-full"
                             />
+                            <InputError class="mt-2" :message="form.errors.requested_at" />
                         </div>
                         <div>
                             <InputLabel
@@ -326,6 +327,7 @@ const submit = () => {
                                 max="9999-12-31"
                                 class="mt-1 block w-full"
                             />
+                            <InputError class="mt-2" :message="form.errors.investment_start_date" />
                         </div>
                         <div>
                             <InputLabel
@@ -358,6 +360,7 @@ const submit = () => {
                                 max="9999-12-31"
                                 class="mt-1 block w-full"
                             />
+                            <InputError class="mt-2" :message="form.errors.interim_report_due_date" />
                         </div>
                         <div>
                             <InputLabel
@@ -372,6 +375,7 @@ const submit = () => {
                                 max="9999-12-31"
                                 class="mt-1 block w-full"
                             />
+                            <InputError class="mt-2" :message="form.errors.final_reporting_due_date" />
                         </div>
                     </div>
                 </div>

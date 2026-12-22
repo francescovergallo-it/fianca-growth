@@ -279,6 +279,8 @@ const previousVersions = computed(() =>
                                     id="document_date"
                                     v-model="form.document_date"
                                     type="date"
+                                    min="1900-01-01"
+                                    max="9999-12-31"
                                     class="mt-1 block w-full"
                                 />
                                 <InputError
@@ -295,6 +297,8 @@ const previousVersions = computed(() =>
                                     id="expires_at"
                                     v-model="form.expires_at"
                                     type="date"
+                                    min="1900-01-01"
+                                    max="9999-12-31"
                                     class="mt-1 block w-full"
                                     :disabled="form.has_no_expiry"
                                 />

@@ -128,8 +128,8 @@ class ReportingDossierController extends Controller
                 ? $grantApplication->program->expenseCategories()
                     ->where('is_active', true)
                     ->orderBy('sort_order')
-                    ->get(['id', 'name'])
-                    ->map(fn ($c): array => ['id' => $c->id, 'name' => $c->name])
+                    ->get(['id', 'code', 'name'])
+                    ->map(fn ($c): array => ['id' => $c->id, 'name' => $c->label()])
                     ->values()
                     ->all()
                 : [],

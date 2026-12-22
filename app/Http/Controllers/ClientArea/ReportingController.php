@@ -9,6 +9,7 @@ use App\Models\DocumentType;
 use App\Models\GrantApplication;
 use App\Models\IntegrationRequest;
 use App\Models\Procurement;
+use App\Rules\FourDigitYear;
 use App\Services\Alerts\AlertEngine;
 use App\Services\Documents\ClientDocumentService;
 use App\Services\Grants\IntegrationRequestService;
@@ -55,7 +56,7 @@ class ReportingController extends Controller
         $maxKb = (int) config('finanza.documents.max_file_size_kb', 20480);
 
         $dati = $request->validate([
-            'received_at' => ['required', 'date', 'before_or_equal:today'],
+            'received_at' => ['required', 'date', new FourDigitYear, 'before_or_equal:today'],
             'subject' => ['nullable', 'string', 'max:255'],
             'file' => ['nullable', 'file', 'max:'.$maxKb],
         ], [

@@ -17,6 +17,7 @@ use App\Models\ProjectContractUpload;
 use App\Models\ProjectEmailLog;
 use App\Models\ProjectGrantChecklist;
 use App\Models\User;
+use App\Rules\FourDigitYear;
 use App\Services\Drive\GoogleDriveBrowser;
 use App\Services\Drive\GoogleDriveUploader;
 use App\Services\Gemini\GeminiContractPlannerService;
@@ -560,7 +561,7 @@ class ProjectController extends Controller
             'priority' => ['required', 'in:low,medium,high,critical'],
             'status' => ['required', 'in:planned,in_progress,completed,cancelled'],
             'progress_percentage' => ['nullable', 'integer', 'min:0', 'max:100'],
-            'due_date' => ['nullable', 'date'],
+            'due_date' => ['nullable', 'date', new FourDigitYear],
         ]);
 
         if ($validated['status'] === 'completed') {
@@ -587,8 +588,8 @@ class ProjectController extends Controller
             'priority' => ['required', 'in:low,medium,high,critical'],
             'status' => ['required', 'in:planned,in_progress,completed,cancelled'],
             'progress_percentage' => ['required', 'integer', 'min:0', 'max:100'],
-            'due_date' => ['nullable', 'date'],
-            'completed_date' => ['nullable', 'date'],
+            'due_date' => ['nullable', 'date', new FourDigitYear],
+            'completed_date' => ['nullable', 'date', new FourDigitYear],
         ]);
 
         if ($validated['status'] === 'completed' && empty($validated['completed_date'])) {
@@ -626,7 +627,7 @@ class ProjectController extends Controller
             'priority' => ['nullable', 'in:low,medium,high,critical'],
             'responsible' => ['nullable', 'string', 'max:255'],
             'role' => ['nullable', 'string', 'max:255'],
-            'due_date' => ['nullable', 'date'],
+            'due_date' => ['nullable', 'date', new FourDigitYear],
         ]);
 
         $updates = collect($validated)
@@ -658,8 +659,8 @@ class ProjectController extends Controller
             'responsible' => ['nullable', 'string', 'max:255'],
             'role' => ['nullable', 'string', 'max:255'],
             'priority' => ['nullable', 'in:low,medium,high,critical'],
-            'due_from' => ['nullable', 'date'],
-            'due_to' => ['nullable', 'date'],
+            'due_from' => ['nullable', 'date', new FourDigitYear],
+            'due_to' => ['nullable', 'date', new FourDigitYear],
             'process_prefix' => ['nullable', 'string', 'max:10'],
             'process_code' => ['nullable', 'string', 'max:30'],
             'horizon' => ['nullable', 'in:immediate,short,medium,structural'],
@@ -774,8 +775,8 @@ class ProjectController extends Controller
             'document_name' => ['required', 'string', 'max:255'],
             'description' => ['nullable', 'string'],
             'status' => ['nullable', 'in:todo,in_progress,done'],
-            'due_date' => ['nullable', 'date'],
-            'delivered_at' => ['nullable', 'date'],
+            'due_date' => ['nullable', 'date', new FourDigitYear],
+            'delivered_at' => ['nullable', 'date', new FourDigitYear],
             'google_drive_file_id' => ['nullable', 'string', 'max:255'],
             'google_drive_file_url' => ['nullable', 'url', 'max:2048'],
             'notes' => ['nullable', 'string'],
@@ -796,8 +797,8 @@ class ProjectController extends Controller
             'document_name' => ['required', 'string', 'max:255'],
             'description' => ['nullable', 'string'],
             'status' => ['required', 'in:todo,in_progress,done'],
-            'due_date' => ['nullable', 'date'],
-            'delivered_at' => ['nullable', 'date'],
+            'due_date' => ['nullable', 'date', new FourDigitYear],
+            'delivered_at' => ['nullable', 'date', new FourDigitYear],
             'google_drive_file_id' => ['nullable', 'string', 'max:255'],
             'google_drive_file_url' => ['nullable', 'url', 'max:2048'],
             'notes' => ['nullable', 'string'],

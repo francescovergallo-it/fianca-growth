@@ -6,6 +6,7 @@ use App\Models\Intervention;
 use App\Models\InterventionReport;
 use App\Models\ProcessMap;
 use App\Models\Project;
+use App\Rules\FourDigitYear;
 use App\Services\Intervention\MasterInterventionsImporter;
 use App\Services\InterventionGeneratorService;
 use Barryvdh\DomPDF\Facade\Pdf;
@@ -266,7 +267,7 @@ class InterventionController extends Controller
             'title' => ['required', 'string', 'max:200'],
             'body' => ['required', 'string', 'max:2000'],
             'rationale' => ['nullable', 'string', 'max:500'],
-            'deadline_date' => ['nullable', 'date'],
+            'deadline_date' => ['nullable', 'date', new FourDigitYear],
             'status' => ['required', 'string', 'in:proposed,confirmed,in_progress,done,skipped'],
         ]);
     }

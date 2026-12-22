@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Client;
 use App\Models\DocumentRequest;
 use App\Models\GrantApplication;
+use App\Rules\FourDigitYear;
 use App\Services\Documents\DocumentRequestService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -40,7 +41,7 @@ class DocumentRequestController extends Controller
                 Rule::exists('grant_applications', 'id')->where('client_id', $client->id),
             ],
             'instructions' => ['nullable', 'string', 'max:2000'],
-            'due_at' => ['nullable', 'date'],
+            'due_at' => ['nullable', 'date', new FourDigitYear],
         ], [], [
             'title' => 'documento richiesto',
             'due_at' => 'scadenza',
@@ -75,7 +76,7 @@ class DocumentRequestController extends Controller
         Gate::authorize('update', $grantApplication);
 
         $validated = $request->validate([
-            'due_at' => ['nullable', 'date'],
+            'due_at' => ['nullable', 'date', new FourDigitYear],
         ], [], ['due_at' => 'scadenza']);
 
         $create = $this->requests->requestMissingFor(

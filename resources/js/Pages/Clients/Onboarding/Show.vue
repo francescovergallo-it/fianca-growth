@@ -1,4 +1,5 @@
 <script setup>
+import InputError from '@/Components/InputError.vue';
 import InputLabel from '@/Components/InputLabel.vue';
 import PrimaryButton from '@/Components/PrimaryButton.vue';
 import SecondaryButton from '@/Components/SecondaryButton.vue';
@@ -316,6 +317,7 @@ const selectedClientText = computed(
                                     type="datetime-local"
                                     class="block"
                                 />
+                                <InputError class="mt-2" :message="$page.props.errors.appointment_at" />
                                 <PrimaryButton
                                     type="button"
                                     @click="confirmAppointment"

@@ -173,6 +173,18 @@ const splitList = (value) =>
         .map((item) => item.trim())
         .filter((item) => item !== '');
 
+// Accanto ai codici scritti a mano, i nomi: un codice sbagliato si vede subito.
+const chapterNames = (codes) =>
+    splitList(codes)
+        .map((code) => {
+            const chapter = form.expense_categories.find((c) => c.code === code);
+
+            return chapter
+                ? `${code} — ${chapter.name}`
+                : `${code}: capitolo non trovato`;
+        })
+        .join(', ');
+
 const nullIfBlank = (value) => (value === '' || value === null ? null : value);
 
 // La trasformazione avviene qui e non nel controller: il payload inviato al
@@ -831,7 +843,7 @@ const submit = () => {
                                     :key="category.code"
                                     :value="category.code"
                                 >
-                                    {{ category.code }}
+                                    {{ category.code }} — {{ category.name }}
                                 </option>
                             </select>
                         </div>
@@ -1111,6 +1123,12 @@ const submit = () => {
                                     class="mt-1 block w-full"
                                     placeholder="INN, MKT"
                                 />
+                                <p
+                                    v-if="chapterNames(rule.scope_category_codes)"
+                                    class="mt-1 text-xs text-gray-500"
+                                >
+                                    {{ chapterNames(rule.scope_category_codes) }}
+                                </p>
                             </div>
                             <div>
                                 <InputLabel

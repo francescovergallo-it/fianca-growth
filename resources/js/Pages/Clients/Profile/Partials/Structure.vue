@@ -469,6 +469,8 @@ const hasIdentityProblem = computed(
                             id="identity_document_expires_at"
                             v-model="personForm.identity_document_expires_at"
                             type="date"
+                            min="1900-01-01"
+                            max="9999-12-31"
                             class="mt-1 block w-full"
                         />
                         <InputError

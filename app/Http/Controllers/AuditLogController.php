@@ -6,6 +6,7 @@ use App\Enums\AuditAction;
 use App\Models\AuditLog;
 use App\Models\Client;
 use App\Models\User;
+use App\Rules\FourDigitYear;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
@@ -27,8 +28,8 @@ class AuditLogController extends Controller
             'action' => ['nullable', Rule::in(AuditAction::values())],
             'user_id' => ['nullable', 'integer', 'exists:users,id'],
             'client_id' => ['nullable', 'integer', 'exists:clients,id'],
-            'from' => ['nullable', 'date'],
-            'to' => ['nullable', 'date', 'after_or_equal:from'],
+            'from' => ['nullable', 'date', new FourDigitYear],
+            'to' => ['nullable', 'date', new FourDigitYear, 'after_or_equal:from'],
             'search' => ['nullable', 'string', 'max:100'],
         ]);
 

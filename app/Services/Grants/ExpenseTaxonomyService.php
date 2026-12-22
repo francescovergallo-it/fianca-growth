@@ -367,12 +367,12 @@ class ExpenseTaxonomyService
         return [
             'status' => $scelta->is_eligible ? 'eligible' : 'not_eligible',
             'message' => $scelta->is_eligible
-                ? sprintf('Ammissibile sul capitolo «%s».', (string) $scelta->grantCategory?->name)
+                ? sprintf('Ammissibile sul capitolo «%s».', (string) $scelta->grantCategory?->label())
                 : sprintf(
                     'NON ammissibile su questo bando%s.',
                     filled($scelta->eligibility_note) ? ': '.$scelta->eligibility_note : ''
                 ),
-            'category' => $scelta->grantCategory?->name,
+            'category' => $scelta->grantCategory?->label(),
             'grant_expense_category_id' => $scelta->grant_expense_category_id,
             'specific' => $scelta->isSpecific(),
             'note' => $scelta->eligibility_note,

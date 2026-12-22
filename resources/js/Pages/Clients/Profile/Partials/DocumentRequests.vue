@@ -1,4 +1,5 @@
 <script setup>
+import InputError from '@/Components/InputError.vue';
 import InputLabel from '@/Components/InputLabel.vue';
 import PrimaryButton from '@/Components/PrimaryButton.vue';
 import SecondaryButton from '@/Components/SecondaryButton.vue';
@@ -161,8 +162,11 @@ const closed = computed(() =>
                         id="request_due"
                         v-model="form.due_at"
                         type="date"
+                        min="1900-01-01"
+                        max="9999-12-31"
                         class="mt-1 block w-full"
                     />
+                    <InputError class="mt-2" :message="form.errors.due_at" />
                     <p class="mt-1 text-xs text-gray-500">
                         Vuoto = 15 giorni. La scadenza è ciò che fa partire il
                         sollecito.

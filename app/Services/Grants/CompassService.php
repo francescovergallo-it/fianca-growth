@@ -411,6 +411,7 @@ class CompassService
             $rows[] = [
                 'id' => $item->id,
                 'category_code' => $item->category?->code,
+                'category_name' => $item->category?->name,
                 'description' => $item->description,
                 'planned_amount' => round((float) $item->planned_amount, 2),
                 'invoiced_amount' => round($invoiced, 2),

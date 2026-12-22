@@ -106,6 +106,8 @@ const submitVariation = () =>
                 <input
                     v-model="pecForm.received_at"
                     type="date"
+                    min="1900-01-01"
+                    max="9999-12-31"
                     class="mt-1 block w-full rounded-md border-gray-300 text-sm"
                 />
                 <p v-if="pecForm.errors.received_at" class="mt-1 text-xs text-red-700">

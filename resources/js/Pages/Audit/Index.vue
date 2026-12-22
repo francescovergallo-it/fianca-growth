@@ -1,4 +1,5 @@
 <script setup>
+import InputError from '@/Components/InputError.vue';
 import InputLabel from '@/Components/InputLabel.vue';
 import PrimaryButton from '@/Components/PrimaryButton.vue';
 import SecondaryButton from '@/Components/SecondaryButton.vue';
@@ -95,11 +96,13 @@ const metaSummary = (meta) => {
                         </div>
                         <div>
                             <InputLabel for="from" value="Dal" />
-                            <TextInput id="from" v-model="form.from" type="date" class="mt-1 block w-full" />
+                            <TextInput id="from" v-model="form.from" type="date" min="1900-01-01" max="9999-12-31" class="mt-1 block w-full" />
+                            <InputError class="mt-2" :message="$page.props.errors.from" />
                         </div>
                         <div>
                             <InputLabel for="to" value="Al" />
-                            <TextInput id="to" v-model="form.to" type="date" class="mt-1 block w-full" />
+                            <TextInput id="to" v-model="form.to" type="date" min="1900-01-01" max="9999-12-31" class="mt-1 block w-full" />
+                            <InputError class="mt-2" :message="$page.props.errors.to" />
                         </div>
                         <div class="sm:col-span-2 lg:col-span-4">
                             <InputLabel for="search" value="Cerca (email, IP)" />

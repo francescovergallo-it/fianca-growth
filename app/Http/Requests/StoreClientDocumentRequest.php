@@ -3,6 +3,7 @@
 namespace App\Http\Requests;
 
 use App\Models\DocumentType;
+use App\Rules\FourDigitYear;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Validator;
 
@@ -49,7 +50,7 @@ class StoreClientDocumentRequest extends FormRequest
             'file' => ['required', 'file', 'max:'.$maxKb],
             'title' => ['nullable', 'string', 'max:255'],
             'reference_year' => ['nullable', 'integer', 'min:1900', 'max:2100'],
-            'document_date' => ['nullable', 'date'],
+            'document_date' => ['nullable', 'date', new FourDigitYear],
 
             /*
              * La scadenza trascritta dal documento.
@@ -58,7 +59,7 @@ class StoreClientDocumentRequest extends FormRequest
              * altri la calcola il tipo, e lasciarla scrivere a mano
              * permetterebbe di allungare la validità di una visura a piacere.
              */
-            'expires_at' => ['nullable', 'date'],
+            'expires_at' => ['nullable', 'date', new FourDigitYear],
 
             /*
              * «Questo documento non ha scadenza», dichiarato.

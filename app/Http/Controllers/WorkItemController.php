@@ -5,10 +5,12 @@ namespace App\Http\Controllers;
 use App\Models\GrantApplication;
 use App\Models\User;
 use App\Models\WorkItem;
+use App\Rules\FourDigitYear;
 use App\Services\Work\WorkItemService;
 use App\Services\Work\WorkloadService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
@@ -87,9 +89,14 @@ class WorkItemController extends Controller
             return back()->with('success', 'Le attività c\'erano già: non ne è stata aggiunta nessuna.');
         }
 
+        $senzaScadenza = $create->whereNull('due_at')->count();
+
         return back()->with('success', sprintf(
-            '%d attività create. Le scadenze sono calcolate a ritroso dalla data di riferimento.',
-            $create->count()
+            '%d attività create. Le scadenze sono calcolate a ritroso dalla data di riferimento.%s',
+            $create->count(),
+            $senzaScadenza > 0
+                ? sprintf(' Senza scadenza: %d, perché il giorno è già passato o manca la data di riferimento.', $senzaScadenza)
+                : ''
         ));
     }
 
@@ -102,7 +109,7 @@ class WorkItemController extends Controller
             'description' => ['nullable', 'string', 'max:2000'],
             'category' => ['nullable', 'string', 'max:32'],
             'weight' => ['nullable', 'integer', 'min:1', 'max:999'],
-            'due_at' => ['nullable', 'date'],
+            'due_at' => ['nullable', 'date', new FourDigitYear],
             'assigned_to' => ['nullable', 'integer', 'exists:users,id'],
             'notes' => ['nullable', 'string', 'max:1000'],
         ], [], ['title' => 'attività', 'weight' => 'peso']);
@@ -157,6 +164,25 @@ class WorkItemController extends Controller
         }
 
         return back()->with('success', $message);
+    }
+
+    /**
+     * Dà, sposta o toglie la scadenza a mano.
+     */
+    public function reschedule(Request $request, GrantApplication $grantApplication, WorkItem $workItem): RedirectResponse
+    {
+        Gate::authorize('update', $grantApplication);
+        abort_unless((int) $workItem->grant_application_id === (int) $grantApplication->id, 404);
+
+        $validated = $request->validate([
+            'due_at' => ['nullable', 'date', new FourDigitYear, 'after_or_equal:today'],
+        ], ['due_at.after_or_equal' => 'La scadenza non può essere già passata.'], ['due_at' => 'scadenza']);
+
+        $scadenza = filled($validated['due_at'] ?? null) ? Carbon::parse((string) $validated['due_at']) : null;
+
+        $this->items->reschedule($workItem, $scadenza);
+
+        return back()->with('success', $scadenza === null ? 'Scadenza tolta.' : 'Scadenza aggiornata.');
     }
 
     /**

@@ -49,6 +49,19 @@ const requirementsByPhase = computed(() => {
     return [...groups.values()];
 });
 
+const chapterLabel = (category) => `${category.code} — ${category.name}`;
+
+const ruleChapters = (rule) =>
+    (rule.scope?.category_codes ?? [])
+        .map((code) => {
+            const category = props.program.expense_categories.find(
+                (c) => c.code === code,
+            );
+
+            return category ? chapterLabel(category) : code;
+        })
+        .join(', ');
+
 const thresholdGroups = computed(() => {
     const groups = new Map();
 
@@ -58,7 +71,7 @@ const thresholdGroups = computed(() => {
             if (!groups.has(category.threshold_group)) {
                 groups.set(category.threshold_group, []);
             }
-            groups.get(category.threshold_group).push(category.code);
+            groups.get(category.threshold_group).push(chapterLabel(category));
         });
 
     return [...groups.entries()].map(([name, codes]) => ({ name, codes }));
@@ -369,8 +382,9 @@ const destroy = () => {
                                 >
                                     <td class="px-3 py-2">
                                         {{
-                                            intensity.category_name ||
-                                            'Tutti i capitoli'
+                                            intensity.category_code
+                                                ? `${intensity.category_code} — ${intensity.category_name}`
+                                                : 'Tutti i capitoli'
                                         }}
                                     </td>
                                     <td class="px-3 py-2">
@@ -449,6 +463,12 @@ const destroy = () => {
                             </div>
                             <p class="mt-2 text-sm text-gray-800">
                                 {{ rule.message }}
+                            </p>
+                            <p
+                                v-if="ruleChapters(rule)"
+                                class="mt-1 text-xs text-gray-600"
+                            >
+                                Capitoli: {{ ruleChapters(rule) }}
                             </p>
                             <p class="mt-1 font-mono text-xs text-gray-500">
                                 params: {{ JSON.stringify(rule.params) }} ·

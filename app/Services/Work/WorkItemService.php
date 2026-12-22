@@ -132,6 +132,8 @@ class WorkItemService
                     continue;
                 }
 
+                $scadenza = $this->dueFrom($riferimento, $modello->days_before_reference);
+
                 $create->push(WorkItem::query()->create([
                     'tenant_id' => $application->tenant_id ?? 'default',
                     'client_id' => $application->client_id,
@@ -142,7 +144,9 @@ class WorkItemService
                     'category' => $modello->category,
                     'weight' => $modello->weight,
                     'status' => WorkItem::STATUS_TODO,
-                    'due_at' => $this->dueFrom($riferimento, $modello->days_before_reference),
+                    // Un'attività non nasce già in ritardo: se il giorno
+                    // calcolato è passato, la data la decide chi la segue.
+                    'due_at' => $this->isPast($scadenza) ? null : $scadenza,
                     'due_source' => WorkItem::DUE_DERIVED,
                     'sort_order' => $modello->sort_order,
                     'created_by' => $actor->id,
@@ -187,6 +191,12 @@ class WorkItemService
 
             $nuova = $this->dueFrom($riferimento, $giorni);
 
+            // Nata senza scadenza perché il giorno era passato: resta così
+            // finché il calcolo non dà una data ancora utile.
+            if ($item->due_at === null && $this->isPast($nuova)) {
+                continue;
+            }
+
             if ($nuova !== null && (string) $item->due_at?->toDateString() !== $nuova->toDateString()) {
                 $item->update(['due_at' => $nuova]);
                 $spostate++;
@@ -194,6 +204,15 @@ class WorkItemService
         }
 
         return $spostate;
+    }
+
+    /**
+     * Scadenza decisa a mano: da qui in poi il ricalcolo non la tocca, nemmeno
+     * quando la si toglie.
+     */
+    public function reschedule(WorkItem $item, ?Carbon $dueAt): void
+    {
+        $item->update(['due_at' => $dueAt, 'due_source' => WorkItem::DUE_MANUAL]);
     }
 
     // ------------------------------------------------------------------
@@ -463,6 +482,11 @@ class WorkItemService
             ->whereNull('grant_program_id')
             ->orderBy('sort_order')
             ->get();
+    }
+
+    private function isPast(?Carbon $date): bool
+    {
+        return $date !== null && $date->lt(Carbon::today());
     }
 
     private function dueFrom(?Carbon $reference, int $daysBefore): ?Carbon

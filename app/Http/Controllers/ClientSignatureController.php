@@ -9,6 +9,7 @@ use App\Models\GrantApplication;
 use App\Models\SignatureAsset;
 use App\Models\SignatureUsage;
 use App\Models\User;
+use App\Rules\FourDigitYear;
 use App\Services\Signatures\SignatureVault;
 use App\Services\Signatures\SignedModuleService;
 use Illuminate\Http\RedirectResponse;
@@ -168,8 +169,8 @@ class ClientSignatureController extends Controller
             'scope' => ['required', 'string', 'max:5000'],
             'limits' => ['nullable', 'string', 'max:5000'],
             'covers_signature_use' => ['boolean'],
-            'valid_from' => ['nullable', 'date'],
-            'valid_to' => ['nullable', 'date', 'after_or_equal:valid_from'],
+            'valid_from' => ['nullable', 'date', new FourDigitYear],
+            'valid_to' => ['nullable', 'date', new FourDigitYear, 'after_or_equal:valid_from'],
             'signed_document_id' => [
                 'nullable', 'integer',
                 Rule::exists('client_documents', 'id')->where('client_id', $client->id),

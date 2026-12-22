@@ -535,7 +535,7 @@ const submitSupplier = () => {
                                             :key="category.id"
                                             :value="category.id"
                                         >
-                                            {{ category.code }}
+                                            {{ category.code }} — {{ category.name }}
                                         </option>
                                     </select>
                                     <InputError
@@ -614,6 +614,7 @@ const submitSupplier = () => {
                                         max="9999-12-31"
                                         class="mt-1 block w-full"
                                     />
+                                    <InputError class="mt-2" :message="form.errors[`items.${index}.expected_invoice_date`]" />
                                 </div>
                                 <div class="sm:col-span-12">
                                     <DangerButton

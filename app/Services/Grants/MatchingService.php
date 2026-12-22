@@ -396,7 +396,7 @@ class MatchingService
             'plan_item' => $voce === null ? null : [
                 'id' => $voce->id,
                 'description' => $voce->description,
-                'category' => $voce->category?->name,
+                'category' => $voce->category?->label(),
                 'planned_amount' => (float) $voce->planned_amount,
                 'supplier' => $voce->supplier?->name,
             ],

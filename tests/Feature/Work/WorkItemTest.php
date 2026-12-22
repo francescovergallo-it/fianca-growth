@@ -44,6 +44,9 @@ class WorkItemTest extends TestCase
         parent::setUp();
         $this->withoutVite();
 
+        // Le scadenze già passate non si assegnano: il giorno va fissato.
+        $this->travelTo(Carbon::parse('2026-09-01 10:00'));
+
         $this->admin = User::factory()->admin()->create(['name' => 'Capo']);
         $this->operatore = User::factory()->editor()->create([
             'name' => 'Operatore',
@@ -117,6 +120,67 @@ class WorkItemTest extends TestCase
         // La finestra dello sportello e' passata: continuare a datarci sopra
         // farebbe risultare tutto in ritardo.
         $this->assertSame('2026-09-30', WorkItem::query()->firstOrFail()->due_at->toDateString());
+    }
+
+    public function test_una_attivita_non_nasce_gia_in_ritardo(): void
+    {
+        $this->travelTo(Carbon::parse('2026-12-10 10:00'));
+
+        $this->template(['title' => 'Passata', 'days_before_reference' => 30]);
+        $this->template(['title' => 'Oggi', 'days_before_reference' => 21, 'sort_order' => 2]);
+        $this->template(['title' => 'Futura', 'days_before_reference' => 5, 'sort_order' => 3]);
+
+        $service = app(WorkItemService::class);
+        $service->generate($this->application, $this->admin);
+
+        $items = WorkItem::query()->get()->keyBy('title');
+
+        $this->assertNull($items['Passata']->due_at);
+        $this->assertFalse($items['Passata']->isLate());
+        $this->assertSame('2026-12-10', $items['Oggi']->due_at->toDateString());
+        $this->assertSame('2026-12-26', $items['Futura']->due_at->toDateString());
+
+        // Il ricalcolo non rimette la data passata...
+        $this->assertSame(0, $service->recalculateDueDates($this->application->refresh()));
+        $this->assertNull($items['Passata']->refresh()->due_at);
+
+        // ...ma se lo sportello slitta e il giorno torna utile, la scrive.
+        $this->program->update(['window_closes_at' => Carbon::parse('2027-01-31')]);
+        $service->recalculateDueDates($this->application->refresh());
+        $this->assertSame('2027-01-01', $items['Passata']->refresh()->due_at->toDateString());
+    }
+
+    public function test_la_scadenza_si_decide_a_mano(): void
+    {
+        $this->template(['days_before_reference' => 365]);
+        app(WorkItemService::class)->generate($this->application, $this->admin);
+
+        $item = WorkItem::query()->firstOrFail();
+        $this->assertNull($item->due_at);
+
+        $rotta = route('grant-applications.work-items.reschedule', [$this->application, $item]);
+
+        $this->actingAs($this->admin)->post($rotta, ['due_at' => '2026-08-01'])->assertSessionHasErrors('due_at');
+        $this->actingAs($this->admin)->post($rotta, ['due_at' => '20300-01-01'])->assertSessionHasErrors('due_at');
+        $this->assertNull($item->refresh()->due_at);
+
+        $this->actingAs($this->admin)->post($rotta, ['due_at' => '2026-10-15'])->assertSessionHasNoErrors();
+        $this->assertSame('2026-10-15', $item->refresh()->due_at->toDateString());
+        $this->assertSame(WorkItem::DUE_MANUAL, $item->due_source);
+
+        // Chi non segue il cliente non la tocca.
+        $this->actingAs(User::factory()->editor()->create())
+            ->post($rotta, ['due_at' => '2026-11-15'])
+            ->assertForbidden();
+        $this->assertSame('2026-10-15', $item->refresh()->due_at->toDateString());
+
+        // Un'attività di un'altra pratica non si raggiunge da questa.
+        $altra = $this->application->replicate();
+        $altra->code = 'PRT-0002';
+        $altra->save();
+        $this->actingAs($this->admin)
+            ->post(route('grant-applications.work-items.reschedule', [$altra, $item]), ['due_at' => '2026-11-15'])
+            ->assertNotFound();
     }
 
     public function test_rigenerare_non_duplica(): void
