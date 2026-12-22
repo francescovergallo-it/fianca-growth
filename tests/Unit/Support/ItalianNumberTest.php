@@ -67,4 +67,13 @@ class ItalianNumberTest extends TestCase
         $this->assertSame('1800', ItalianNumber::toDecimalString(1800));
         $this->assertSame('1.8', ItalianNumber::toDecimalString(1.8));
     }
+
+    public function test_gli_importi_negativi_tengono_il_segno(): void
+    {
+        $this->assertSame('-1800', ItalianNumber::toDecimalString('-1.800'));
+        $this->assertSame('-1000.50', ItalianNumber::toDecimalString('-1.000,50'));
+        $this->assertSame('-5000.50', ItalianNumber::toDecimalString('-5000,50'));
+        // Un «-» da solo non è un numero: resta com'è e lo boccia `numeric`.
+        $this->assertSame('-', ItalianNumber::toDecimalString('-'));
+    }
 }

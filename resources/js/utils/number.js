@@ -31,6 +31,15 @@ export function parseItalianNumber(raw) {
         return null;
     }
 
+    // Il segno si mette da parte e si rimette alla fine: un importo può essere
+    // negativo (un utile in perdita) e il meno non deve disturbare le migliaia.
+    const negative = s.startsWith('-');
+    s = s.replace(/^[+-]/, '');
+
+    if (s === '') {
+        return null;
+    }
+
     const hasComma = s.includes(',');
     const hasDot = s.includes('.');
 
@@ -52,7 +61,11 @@ export function parseItalianNumber(raw) {
 
     const n = Number(s);
 
-    return Number.isFinite(n) ? n : null;
+    if (!Number.isFinite(n)) {
+        return null;
+    }
+
+    return negative ? -n : n;
 }
 
 export function formatEuro(value) {

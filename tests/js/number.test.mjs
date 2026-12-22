@@ -62,3 +62,10 @@ test('sumMoney ignora righe vuote o non numeriche', () => {
 test('sumMoney senza campo somma i valori stessi', () => {
     assert.equal(sumMoney(['1.800,25', '180.000,50']), 181800.75);
 });
+
+test('gli importi negativi tengono il segno', () => {
+    assert.equal(parseItalianNumber('-1.800'), -1800);
+    assert.equal(parseItalianNumber('-1.000,50'), -1000.5);
+    assert.equal(parseItalianNumber('-5000,50'), -5000.5);
+    assert.equal(parseItalianNumber('-'), null);
+});

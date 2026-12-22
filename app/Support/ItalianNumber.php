@@ -49,6 +49,17 @@ class ItalianNumber
             return null;
         }
 
+        // Il segno si mette da parte e si rimette alla fine: un importo può
+        // essere negativo (un utile in perdita) e il meno non deve disturbare
+        // il riconoscimento delle migliaia. Un «-» da solo resta com'è e lo
+        // boccia `numeric`.
+        $negative = str_starts_with($s, '-');
+        $s = ltrim($s, '+-');
+
+        if ($s === '') {
+            return $value;
+        }
+
         $hasComma = str_contains($s, ',');
         $hasDot = str_contains($s, '.');
 
@@ -75,7 +86,7 @@ class ItalianNumber
             }
         }
 
-        return $s;
+        return ($negative ? '-' : '').$s;
     }
 
     /**
