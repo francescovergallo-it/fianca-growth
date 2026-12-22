@@ -8,6 +8,7 @@
  */
 import InputError from '@/Components/InputError.vue';
 import InputLabel from '@/Components/InputLabel.vue';
+import MoneyInput from '@/Components/MoneyInput.vue';
 import PrimaryButton from '@/Components/PrimaryButton.vue';
 import SecondaryButton from '@/Components/SecondaryButton.vue';
 import TextInput from '@/Components/TextInput.vue';
@@ -155,8 +156,10 @@ const validateRule = (id) =>
                     </div>
                     <div v-if="form.comparison !== 'percentuale'">
                         <InputLabel value="Soglia in euro" />
-                        <TextInput v-model="form.amount_threshold" type="number" step="0.01" class="mt-1 block w-full" />
-                        <InputError :message="form.errors.amount_threshold" />
+                        <MoneyInput
+                            v-model="form.amount_threshold"
+                            :error="form.errors.amount_threshold"
+                        />
                     </div>
                     <div v-if="form.comparison !== 'importo_assoluto'">
                         <InputLabel value="Soglia in percentuale" />

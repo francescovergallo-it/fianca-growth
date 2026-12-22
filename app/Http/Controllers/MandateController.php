@@ -7,9 +7,11 @@ use App\Models\FeeSchedule;
 use App\Models\GrantApplication;
 use App\Models\GrantProgram;
 use App\Models\Mandate;
+use App\Rules\FourDigitYear;
 use App\Services\Mandates\BillingLedger;
 use App\Services\Mandates\MandateExporter;
 use App\Services\Mandates\MandateService;
+use App\Support\ItalianNumber;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -99,11 +101,18 @@ class MandateController extends Controller
     {
         Gate::authorize('update', $client);
 
+        // Gli importi del mandato si scrivono all'italiana, come gli altri.
+        $request->merge(ItalianNumber::normalizeMoneyIn($request->all(), [
+            'setup_fee',
+            'success_fee_minimum',
+            'reporting_fee',
+        ]));
+
         $validated = $request->validate([
             'scope' => ['required', Rule::in(array_keys(Mandate::SCOPE_LABELS))],
             'grant_program_id' => ['nullable', 'integer', 'exists:grant_programs,id'],
-            'valid_from' => ['nullable', 'date'],
-            'valid_until' => ['nullable', 'date', 'after_or_equal:valid_from'],
+            'valid_from' => ['nullable', 'date', new FourDigitYear],
+            'valid_until' => ['nullable', 'date', 'after_or_equal:valid_from', new FourDigitYear],
             'setup_fee' => ['nullable', 'numeric', 'min:0'],
             'success_fee_minimum' => ['nullable', 'numeric', 'min:0'],
             'reporting_included' => ['nullable', 'boolean'],
@@ -143,7 +152,7 @@ class MandateController extends Controller
         $validated = $request->validate([
             // La data di firma non si inventa: è quella da cui il mandato
             // copre le pratiche e da cui decorre la fatturazione.
-            'signed_at' => ['nullable', 'date'],
+            'signed_at' => ['nullable', 'date', new FourDigitYear],
             'signed_by_name' => ['nullable', 'string', 'max:255'],
             'signature_method' => ['nullable', Rule::in([Mandate::SIGNATURE_DIGITAL, Mandate::SIGNATURE_PAPER])],
         ], [], ['signed_at' => 'data di firma']);

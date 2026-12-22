@@ -9,12 +9,14 @@ use App\Models\ClientDocument;
 use App\Models\ClientFinancial;
 use App\Models\ClientStateAid;
 use App\Models\DocumentType;
+use App\Rules\FourDigitYear;
 use App\Services\Documents\ClientDocumentService;
 use App\Services\Documents\DocumentRequestService;
 use App\Services\Grants\BalanceSheetImporter;
 use App\Services\Grants\CompanyProfileService;
 use App\Services\Grants\CompanyStructureService;
 use App\Services\Grants\StateAidLedger;
+use App\Support\ItalianNumber;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -237,6 +239,13 @@ class CompanyProfileController extends Controller
     {
         Gate::authorize('update', $client);
 
+        // Gli importi di bilancio si scrivono all'italiana, come gli altri.
+        $request->merge(ItalianNumber::normalizeMoneyIn($request->all(), [
+            'revenue',
+            'balance_sheet_total',
+            'net_profit',
+        ]));
+
         $validated = $request->validate([
             'year' => ['required', 'integer', 'min:1900', 'max:2100'],
             'revenue' => ['nullable', 'numeric', 'min:0'],
@@ -360,12 +369,15 @@ class CompanyProfileController extends Controller
     {
         Gate::authorize('update', $client);
 
+        // L'importo dell'aiuto si scrive all'italiana, come gli altri.
+        $request->merge(ItalianNumber::normalizeMoneyIn($request->all(), ['amount']));
+
         $validated = $request->validate([
             'authority' => ['required', 'string', 'max:255'],
             'measure_name' => ['required', 'string', 'max:255'],
             'aid_scheme' => ['required', Rule::enum(AidScheme::class)],
             'de_minimis_sector' => ['required', Rule::in(array_keys(ClientStateAid::sectorOptions()))],
-            'granted_at' => ['required', 'date'],
+            'granted_at' => ['required', 'date', new FourDigitYear],
             'amount' => ['required', 'numeric', 'min:0'],
             'source' => ['required', Rule::in([ClientStateAid::SOURCE_MANUAL, ClientStateAid::SOURCE_RNA])],
             'rna_reference' => ['nullable', 'string', 'max:255'],

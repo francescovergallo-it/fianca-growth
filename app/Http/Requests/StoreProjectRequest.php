@@ -3,19 +3,30 @@
 namespace App\Http\Requests;
 
 use App\Http\Requests\Concerns\AuthorizesProjectWrite;
+use App\Http\Requests\Concerns\NormalizesItalianInput;
 use App\Models\Project;
+use App\Rules\FourDigitYear;
 use Illuminate\Foundation\Http\FormRequest;
 
 class StoreProjectRequest extends FormRequest
 {
     use AuthorizesProjectWrite;
+    use NormalizesItalianInput;
+
+    /**
+     * @var array<int, string>
+     */
+    protected const MONEY_FIELDS = [
+        'total_investment_amount',
+        'intervention_amount',
+    ];
 
     protected function prepareForValidation(): void
     {
-        $this->merge([
-            'total_investment_amount' => $this->normalizeAmount($this->input('total_investment_amount')),
-            'intervention_amount' => $this->normalizeAmount($this->input('intervention_amount')),
-        ]);
+        // Importi all'italiana con la stessa regola di tutti gli altri form:
+        // niente più normalizzatore locale (leggeva «0.500» come 500 e
+        // accettava «1,234.56», al contrario del rule condiviso).
+        $this->normalizeMoneyInput(self::MONEY_FIELDS);
     }
 
     public function authorize(): bool
@@ -36,12 +47,12 @@ class StoreProjectRequest extends FormRequest
             'description' => ['nullable', 'string'],
             'total_investment_amount' => ['nullable', 'numeric', 'min:0'],
             'intervention_amount' => ['nullable', 'numeric', 'min:0'],
-            'final_reporting_due_date' => ['nullable', 'date'],
+            'final_reporting_due_date' => ['nullable', 'date', new FourDigitYear],
             'current_phase' => ['nullable', 'in:ascolto,analisi,azioni,assistenza'],
             'status' => ['nullable', 'in:draft,active,paused,completed,archived'],
-            'start_date' => ['nullable', 'date'],
-            'expected_end_date' => ['nullable', 'date'],
-            'actual_end_date' => ['nullable', 'date'],
+            'start_date' => ['nullable', 'date', new FourDigitYear],
+            'expected_end_date' => ['nullable', 'date', new FourDigitYear],
+            'actual_end_date' => ['nullable', 'date', new FourDigitYear],
             'new_grant_reference_name' => ['nullable', 'string', 'max:255'],
             'new_grant_funding_entity' => ['nullable', 'string', 'max:255'],
             'new_grant_description' => ['nullable', 'string'],
@@ -51,40 +62,5 @@ class StoreProjectRequest extends FormRequest
             'contract_document' => ['nullable', 'file', 'mimes:pdf,doc,docx,txt', 'max:20480'],
             'contract_context_notes' => ['nullable', 'string', 'max:2000'],
         ];
-    }
-
-    private function normalizeAmount(mixed $value): ?string
-    {
-        if ($value === null) {
-            return null;
-        }
-
-        $raw = trim((string) $value);
-        if ($raw === '') {
-            return null;
-        }
-
-        // Accetta sia formato italiano sia formato "tecnico" con punto decimale.
-        $normalized = preg_replace('/[^0-9,.\-]/', '', $raw) ?? '';
-
-        $hasComma = str_contains($normalized, ',');
-        $dotCount = substr_count($normalized, '.');
-
-        if ($hasComma) {
-            // Formato italiano: 1.850.500,25 -> 1850500.25
-            $normalized = str_replace('.', '', $normalized);
-            $normalized = str_replace(',', '.', $normalized);
-        } elseif ($dotCount > 1) {
-            // Più punti senza virgola: quasi certamente separatori migliaia.
-            $normalized = str_replace('.', '', $normalized);
-        } elseif ($dotCount === 1) {
-            [$left, $right] = explode('.', $normalized, 2);
-            // Un solo punto con 3 cifre a destra: trattalo come separatore migliaia.
-            if (strlen($right) === 3 && strlen($left) <= 3) {
-                $normalized = $left.$right;
-            }
-        }
-
-        return $normalized === '' ? null : $normalized;
     }
 }

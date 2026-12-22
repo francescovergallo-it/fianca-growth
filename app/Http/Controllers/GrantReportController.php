@@ -6,8 +6,10 @@ use App\Enums\AuditAction;
 use App\Models\GrantApplication;
 use App\Models\GrantReport;
 use App\Models\GrantReportTemplate;
+use App\Rules\FourDigitYear;
 use App\Services\Audit\AuditLogger;
 use App\Services\Grants\GrantReportService;
+use App\Support\ItalianNumber;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -179,8 +181,11 @@ class GrantReportController extends Controller
 
         abort_unless((int) $grantReport->grant_application_id === (int) $grantApplication->id, 404);
 
+        // L'importo chiesto si scrive all'italiana, come gli altri.
+        $request->merge(ItalianNumber::normalizeMoneyIn($request->all(), ['requested_amount']));
+
         $validated = $request->validate([
-            'submitted_at' => ['nullable', 'date'],
+            'submitted_at' => ['nullable', 'date', new FourDigitYear],
             'requested_amount' => ['nullable', 'numeric', 'min:0'],
             'notes' => ['nullable', 'string', 'max:2000'],
         ]);

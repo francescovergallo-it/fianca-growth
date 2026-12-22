@@ -2,6 +2,7 @@
 import DangerButton from '@/Components/DangerButton.vue';
 import InputError from '@/Components/InputError.vue';
 import InputLabel from '@/Components/InputLabel.vue';
+import MoneyInput from '@/Components/MoneyInput.vue';
 import PrimaryButton from '@/Components/PrimaryButton.vue';
 import SecondaryButton from '@/Components/SecondaryButton.vue';
 import TextInput from '@/Components/TextInput.vue';
@@ -647,20 +648,19 @@ const showAidForm = ref(false);
                                 id="a_granted"
                                 v-model="aidForm.granted_at"
                                 type="date"
+                                min="1900-01-01"
+                                max="9999-12-31"
                                 class="mt-1 block w-full"
                             />
                             <InputError :message="aidForm.errors.granted_at" />
                         </div>
                         <div>
                             <InputLabel for="a_amount" value="Importo" />
-                            <TextInput
+                            <MoneyInput
                                 id="a_amount"
                                 v-model="aidForm.amount"
-                                type="number"
-                                step="0.01"
-                                class="mt-1 block w-full"
+                                :error="aidForm.errors.amount"
                             />
-                            <InputError :message="aidForm.errors.amount" />
                         </div>
                         <div>
                             <InputLabel for="a_source" value="Fonte" />
@@ -804,12 +804,10 @@ const showAidForm = ref(false);
                         </div>
                         <div>
                             <InputLabel for="f_revenue" value="Fatturato" />
-                            <TextInput
+                            <MoneyInput
                                 id="f_revenue"
                                 v-model="financialForm.revenue"
-                                type="number"
-                                step="0.01"
-                                class="mt-1 block w-full"
+                                :error="financialForm.errors.revenue"
                             />
                         </div>
                         <div>
@@ -817,12 +815,10 @@ const showAidForm = ref(false);
                                 for="f_balance"
                                 value="Attivo di bilancio"
                             />
-                            <TextInput
+                            <MoneyInput
                                 id="f_balance"
                                 v-model="financialForm.balance_sheet_total"
-                                type="number"
-                                step="0.01"
-                                class="mt-1 block w-full"
+                                :error="financialForm.errors.balance_sheet_total"
                             />
                         </div>
                         <div>
@@ -841,12 +837,10 @@ const showAidForm = ref(false);
                         </div>
                         <div>
                             <InputLabel for="f_profit" value="Utile" />
-                            <TextInput
+                            <MoneyInput
                                 id="f_profit"
                                 v-model="financialForm.net_profit"
-                                type="number"
-                                step="0.01"
-                                class="mt-1 block w-full"
+                                :error="financialForm.errors.net_profit"
                             />
                         </div>
                         <div class="sm:col-span-5">

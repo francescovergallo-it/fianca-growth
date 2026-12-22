@@ -1,6 +1,7 @@
 <script setup>
 import InputError from '@/Components/InputError.vue';
 import InputLabel from '@/Components/InputLabel.vue';
+import MoneyInput from '@/Components/MoneyInput.vue';
 import PrimaryButton from '@/Components/PrimaryButton.vue';
 import TextInput from '@/Components/TextInput.vue';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
@@ -592,8 +593,10 @@ const isPreviewableQuote = (fileName) => {
                             </div>
                             <div>
                                 <InputLabel value="Budget mensile" />
-                                <TextInput v-model="channelForm.monthly_budget" type="number" step="0.01" class="mt-1 block w-full" />
-                                <InputError class="mt-2" :message="channelForm.errors.monthly_budget" />
+                                <MoneyInput
+                                    v-model="channelForm.monthly_budget"
+                                    :error="channelForm.errors.monthly_budget"
+                                />
                             </div>
                             <div class="grid grid-cols-1 gap-2 text-sm text-gray-700">
                                 <label class="flex items-center gap-2"><input v-model="channelForm.is_active" type="checkbox"> Attivo</label>

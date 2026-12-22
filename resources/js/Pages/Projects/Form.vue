@@ -1,6 +1,7 @@
 <script setup>
 import InputError from '@/Components/InputError.vue';
 import InputLabel from '@/Components/InputLabel.vue';
+import MoneyInput from '@/Components/MoneyInput.vue';
 import PrimaryButton from '@/Components/PrimaryButton.vue';
 import TextInput from '@/Components/TextInput.vue';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
@@ -66,84 +67,10 @@ const form = useForm({
     contract_context_notes: '',
 });
 
-const amountFormatter = new Intl.NumberFormat('it-IT', {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-});
-
-const totalInvestmentDisplay = ref('');
-const interventionAmountDisplay = ref('');
-
-const parseItalianAmount = (value) => {
-    const raw = String(value ?? '').trim();
-    if (raw === '') {
-        return '';
-    }
-
-    let normalized = raw
-        .replace(/[€\s]/g, '')
-        .replace(/[^0-9,.-]/g, '');
-
-    const hasComma = normalized.includes(',');
-    const dotCount = (normalized.match(/\./g) || []).length;
-
-    if (hasComma) {
-        // Formato italiano: 1.850.500,25 -> 1850500.25
-        normalized = normalized.replace(/\./g, '').replace(',', '.');
-    } else if (dotCount > 1) {
-        // Punti multipli senza virgola: trattali come separatori migliaia.
-        normalized = normalized.replace(/\./g, '');
-    } else if (dotCount === 1) {
-        const [left, right] = normalized.split('.');
-        // 37.000 -> 37000 (separatore migliaia)
-        if ((right || '').length === 3 && (left || '').length <= 3) {
-            normalized = `${left}${right}`;
-        }
-    }
-
-    const numeric = Number.parseFloat(normalized);
-    return Number.isFinite(numeric) ? numeric.toFixed(2) : '';
-};
-
-const formatItalianCurrency = (value) => {
-    const numeric = Number.parseFloat(parseItalianAmount(value));
-    if (!Number.isFinite(numeric)) {
-        return '';
-    }
-
-    return `€ ${amountFormatter.format(numeric)}`;
-};
-
-const syncAmountDisplaysFromForm = () => {
-    totalInvestmentDisplay.value = formatItalianCurrency(form.total_investment_amount);
-    interventionAmountDisplay.value = formatItalianCurrency(form.intervention_amount);
-};
-
-syncAmountDisplaysFromForm();
-
-const onAmountInput = (field, displayValue) => {
-    if (field === 'total_investment_amount') {
-        totalInvestmentDisplay.value = displayValue;
-    } else {
-        interventionAmountDisplay.value = displayValue;
-    }
-};
-
-const onAmountBlur = (field) => {
-    if (field === 'total_investment_amount') {
-        form.total_investment_amount = parseItalianAmount(totalInvestmentDisplay.value);
-        totalInvestmentDisplay.value = formatItalianCurrency(form.total_investment_amount);
-        return;
-    }
-
-    form.intervention_amount = parseItalianAmount(interventionAmountDisplay.value);
-    interventionAmountDisplay.value = formatItalianCurrency(form.intervention_amount);
-};
-
 const submit = () => {
-    form.total_investment_amount = parseItalianAmount(totalInvestmentDisplay.value);
-    form.intervention_amount = parseItalianAmount(interventionAmountDisplay.value);
-
+    // Gli importi restano testo all'italiana: li normalizza il server, come
+    // tutti gli altri form (niente più parser locale, che leggeva «0.500» 500
+    // e accettava «1,234.56»).
     if (props.mode === 'edit') {
         form
             .transform((data) => ({
@@ -327,31 +254,19 @@ const selectDriveItem = (item) => {
                     <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
                         <div>
                             <InputLabel for="total_investment_amount" value="Investimento complessivo progetto (EUR)" />
-                            <TextInput
+                            <MoneyInput
                                 id="total_investment_amount"
-                                :model-value="totalInvestmentDisplay"
-                                type="text"
-                                inputmode="decimal"
-                                class="mt-1 block w-full"
-                                placeholder="es. € 1.850.500,25"
-                                @update:model-value="(value) => onAmountInput('total_investment_amount', value)"
-                                @blur="onAmountBlur('total_investment_amount')"
+                                v-model="form.total_investment_amount"
+                                :error="form.errors.total_investment_amount"
                             />
-                            <InputError class="mt-2" :message="form.errors.total_investment_amount" />
                         </div>
                         <div>
                             <InputLabel for="intervention_amount" :value="`Importo intervento ${studioName} (EUR)`" />
-                            <TextInput
+                            <MoneyInput
                                 id="intervention_amount"
-                                :model-value="interventionAmountDisplay"
-                                type="text"
-                                inputmode="decimal"
-                                class="mt-1 block w-full"
-                                placeholder="es. € 37.000,00"
-                                @update:model-value="(value) => onAmountInput('intervention_amount', value)"
-                                @blur="onAmountBlur('intervention_amount')"
+                                v-model="form.intervention_amount"
+                                :error="form.errors.intervention_amount"
                             />
-                            <InputError class="mt-2" :message="form.errors.intervention_amount" />
                         </div>
                     </div>
 
@@ -361,6 +276,8 @@ const selectDriveItem = (item) => {
                             id="final_reporting_due_date"
                             v-model="form.final_reporting_due_date"
                             type="date"
+                            min="1900-01-01"
+                            max="9999-12-31"
                             class="mt-1 block w-full"
                         />
                         <InputError class="mt-2" :message="form.errors.final_reporting_due_date" />

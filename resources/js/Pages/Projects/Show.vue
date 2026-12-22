@@ -1,6 +1,7 @@
 <script setup>
 import DangerButton from '@/Components/DangerButton.vue';
 import InputError from '@/Components/InputError.vue';
+import MoneyInput from '@/Components/MoneyInput.vue';
 import TimeEntriesPanel from '@/Components/Projects/TimeEntriesPanel.vue';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import { Head, Link, router, useForm, usePage } from '@inertiajs/vue3';
@@ -475,7 +476,7 @@ onUnmounted(() => {
                             </div>
                             <div>
                                 <label class="text-xs font-medium text-gray-700">Inizio</label>
-                                <input v-model="overviewForm.start_date" type="date" class="mt-1 block w-full rounded-md border-gray-300 text-sm" />
+                                <input v-model="overviewForm.start_date" type="date" min="1900-01-01" max="9999-12-31" class="mt-1 block w-full rounded-md border-gray-300 text-sm" />
                                 <InputError class="mt-1" :message="overviewForm.errors.start_date" />
                             </div>
                             <div>
@@ -485,17 +486,21 @@ onUnmounted(() => {
                             </div>
                             <div>
                                 <label class="text-xs font-medium text-gray-700">Investimento complessivo (EUR)</label>
-                                <input v-model="overviewForm.total_investment_amount" type="number" step="0.01" min="0" class="mt-1 block w-full rounded-md border-gray-300 text-sm" />
-                                <InputError class="mt-1" :message="overviewForm.errors.total_investment_amount" />
+                                <MoneyInput
+                                    v-model="overviewForm.total_investment_amount"
+                                    :error="overviewForm.errors.total_investment_amount"
+                                />
                             </div>
                             <div>
                                 <label class="text-xs font-medium text-gray-700">Importo intervento {{ studioName }} (EUR)</label>
-                                <input v-model="overviewForm.intervention_amount" type="number" step="0.01" min="0" class="mt-1 block w-full rounded-md border-gray-300 text-sm" />
-                                <InputError class="mt-1" :message="overviewForm.errors.intervention_amount" />
+                                <MoneyInput
+                                    v-model="overviewForm.intervention_amount"
+                                    :error="overviewForm.errors.intervention_amount"
+                                />
                             </div>
                             <div class="md:col-span-2">
                                 <label class="text-xs font-medium text-gray-700">Scadenza rendicontazione finale</label>
-                                <input v-model="overviewForm.final_reporting_due_date" type="date" class="mt-1 block w-full rounded-md border-gray-300 text-sm" />
+                                <input v-model="overviewForm.final_reporting_due_date" type="date" min="1900-01-01" max="9999-12-31" class="mt-1 block w-full rounded-md border-gray-300 text-sm" />
                                 <InputError class="mt-1" :message="overviewForm.errors.final_reporting_due_date" />
                             </div>
                         </div>

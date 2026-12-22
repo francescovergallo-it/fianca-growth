@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Services\Mandates\CollectionService;
 use App\Services\Sales\AttributionService;
 use App\Services\Sales\SalesPerformanceService;
+use App\Support\ItalianNumber;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -73,6 +74,15 @@ class SalesPerformanceController extends Controller
     public function storeTarget(Request $request): RedirectResponse
     {
         $this->authorizeSupervision($request);
+
+        // Gli obiettivi si scrivono all'italiana, come gli altri importi.
+        $request->merge(ItalianNumber::normalizeMoneyIn($request->all(), [
+            'amount',
+            'q1_amount',
+            'q2_amount',
+            'q3_amount',
+            'q4_amount',
+        ]));
 
         $validated = $request->validate([
             'user_id' => ['nullable', 'integer', 'exists:users,id'],

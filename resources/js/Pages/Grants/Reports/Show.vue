@@ -1,6 +1,7 @@
 <script setup>
 import DangerButton from '@/Components/DangerButton.vue';
 import InputLabel from '@/Components/InputLabel.vue';
+import MoneyInput from '@/Components/MoneyInput.vue';
 import PrimaryButton from '@/Components/PrimaryButton.vue';
 import SecondaryButton from '@/Components/SecondaryButton.vue';
 import TextInput from '@/Components/TextInput.vue';
@@ -338,6 +339,8 @@ const hasBlockers = computed(
                                 id="submitted_at"
                                 v-model="submitForm.submitted_at"
                                 type="date"
+                                min="1900-01-01"
+                                max="9999-12-31"
                                 class="mt-1 block w-full"
                             />
                         </div>
@@ -346,12 +349,10 @@ const hasBlockers = computed(
                                 for="requested_amount"
                                 value="Agevolazione richiesta con questo SAL"
                             />
-                            <TextInput
+                            <MoneyInput
                                 id="requested_amount"
                                 v-model="submitForm.requested_amount"
-                                type="number"
-                                step="0.01"
-                                class="mt-1 block w-full"
+                                :error="submitForm.errors.requested_amount"
                             />
                         </div>
                         <div>

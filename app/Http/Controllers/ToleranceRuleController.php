@@ -8,6 +8,7 @@ use App\Models\ExpenseTaxonomyCategory;
 use App\Models\ExpenseTaxonomySubcategory;
 use App\Models\GrantProgram;
 use App\Models\ToleranceRule;
+use App\Support\ItalianNumber;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -64,6 +65,9 @@ class ToleranceRuleController extends Controller
     public function store(Request $request): RedirectResponse
     {
         Gate::authorize('create', GrantProgram::class);
+
+        // La soglia in euro si scrive all'italiana, come gli altri importi.
+        $request->merge(ItalianNumber::normalizeMoneyIn($request->all(), ['amount_threshold']));
 
         $dati = $request->validate([
             'grant_program_id' => ['nullable', 'integer', Rule::exists('grant_programs', 'id')],

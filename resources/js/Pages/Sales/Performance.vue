@@ -6,6 +6,7 @@
  * diverse, e guardarne uno alla volta fa sembrare uguali chi vende bene e
  * incassa male e chi incassa bene e vende poco.
  */
+import MoneyInput from '@/Components/MoneyInput.vue';
 import PrimaryButton from '@/Components/PrimaryButton.vue';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import { Head, router, useForm, usePage } from '@inertiajs/vue3';
@@ -419,13 +420,7 @@ const senzaPadrone = computed(
 
                         <label class="block text-xs text-gray-600">
                             Obiettivo annuo (€)
-                            <input
-                                v-model="form.amount"
-                                type="number"
-                                step="0.01"
-                                min="1"
-                                class="mt-1 block w-full rounded-md border-gray-300 text-sm shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
-                            />
+                            <MoneyInput v-model="form.amount" class="mt-1" />
                         </label>
                     </div>
 
@@ -444,13 +439,7 @@ const senzaPadrone = computed(
                             class="block text-xs text-gray-600"
                         >
                             Q{{ t }} (€)
-                            <input
-                                v-model="form[`q${t}_amount`]"
-                                type="number"
-                                step="0.01"
-                                min="0"
-                                class="mt-1 block w-full rounded-md border-gray-300 text-sm shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
-                            />
+                            <MoneyInput v-model="form[`q${t}_amount`]" class="mt-1" />
                         </label>
                     </div>
 

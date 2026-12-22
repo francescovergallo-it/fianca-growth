@@ -1,5 +1,6 @@
 <script setup>
 import InputLabel from '@/Components/InputLabel.vue';
+import MoneyInput from '@/Components/MoneyInput.vue';
 import PrimaryButton from '@/Components/PrimaryButton.vue';
 import SecondaryButton from '@/Components/SecondaryButton.vue';
 import TextInput from '@/Components/TextInput.vue';
@@ -224,12 +225,11 @@ const statusClass = (mandate) => {
                         <div class="grid gap-3 md:grid-cols-4">
                             <div>
                                 <InputLabel for="setup_fee" value="Istruttoria (€)" />
-                                <TextInput
+                                <MoneyInput
                                     id="setup_fee"
                                     v-model="form.setup_fee"
-                                    class="mt-1 block w-full"
-                                    inputmode="decimal"
                                     placeholder="dal listino"
+                                    :error="form.errors.setup_fee"
                                 />
                             </div>
                             <div>
@@ -237,12 +237,11 @@ const statusClass = (mandate) => {
                                     for="success_fee_minimum"
                                     value="Minimo success fee (€)"
                                 />
-                                <TextInput
+                                <MoneyInput
                                     id="success_fee_minimum"
                                     v-model="form.success_fee_minimum"
-                                    class="mt-1 block w-full"
-                                    inputmode="decimal"
                                     placeholder="dal listino"
+                                    :error="form.errors.success_fee_minimum"
                                 />
                             </div>
                             <div>
@@ -251,6 +250,8 @@ const statusClass = (mandate) => {
                                     id="valid_from"
                                     v-model="form.valid_from"
                                     type="date"
+                                    min="1900-01-01"
+                                    max="9999-12-31"
                                     class="mt-1 block w-full"
                                 />
                             </div>
@@ -260,6 +261,8 @@ const statusClass = (mandate) => {
                                     id="valid_until"
                                     v-model="form.valid_until"
                                     type="date"
+                                    min="1900-01-01"
+                                    max="9999-12-31"
                                     class="mt-1 block w-full"
                                 />
                             </div>
@@ -287,11 +290,10 @@ const statusClass = (mandate) => {
                             </div>
                             <div v-if="form.reporting_included === 'no'">
                                 <InputLabel for="reporting_fee" value="Importo rendicontazione (€)" />
-                                <TextInput
+                                <MoneyInput
                                     id="reporting_fee"
                                     v-model="form.reporting_fee"
-                                    class="mt-1 block w-full"
-                                    inputmode="decimal"
+                                    :error="form.errors.reporting_fee"
                                 />
                             </div>
                         </div>
@@ -410,6 +412,8 @@ const statusClass = (mandate) => {
                                         id="signed_at"
                                         v-model="signForm.signed_at"
                                         type="date"
+                                        min="1900-01-01"
+                                        max="9999-12-31"
                                         class="mt-1 block w-full"
                                     />
                                     <p class="mt-1 text-xs text-gray-500">
