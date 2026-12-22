@@ -42,8 +42,10 @@ class ItalianNumber
             return $value;
         }
 
-        // Via spazi (anche lo spazio unificatore) e simbolo di valuta.
-        $s = trim(str_replace(["\u{00A0}", ' ', '€'], '', $value));
+        // Via spazi (anche lo spazio unificatore) e simbolo di valuta. Il meno
+        // tipografico «−» (U+2212), che si porta dietro un importo incollato da
+        // un bilancio in PDF, vale come il meno normale.
+        $s = trim(str_replace(["\u{00A0}", ' ', '€', "\u{2212}"], ['', '', '', '-'], $value));
 
         if ($s === '') {
             return null;
@@ -51,12 +53,16 @@ class ItalianNumber
 
         // Il segno si mette da parte e si rimette alla fine: un importo può
         // essere negativo (un utile in perdita) e il meno non deve disturbare
-        // il riconoscimento delle migliaia. Un «-» da solo resta com'è e lo
-        // boccia `numeric`.
-        $negative = str_starts_with($s, '-');
-        $s = ltrim($s, '+-');
+        // il riconoscimento delle migliaia. Si toglie UN solo segno: se ne
+        // resta un altro («+-5», «--5») non è un numero e lo boccia `numeric`.
+        $negative = false;
 
-        if ($s === '') {
+        if ($s[0] === '+' || $s[0] === '-') {
+            $negative = $s[0] === '-';
+            $s = substr($s, 1);
+        }
+
+        if ($s === '' || $s[0] === '+' || $s[0] === '-') {
             return $value;
         }
 

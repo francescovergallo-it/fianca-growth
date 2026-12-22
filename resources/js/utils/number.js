@@ -25,6 +25,9 @@ export function parseItalianNumber(raw) {
     let s = raw
         .replace(/\u00A0/g, '')
         .replace(/[\s€]/g, '')
+        // Il meno tipografico «−» (U+2212), che arriva incollando da un
+        // bilancio in PDF, vale come il meno normale.
+        .replace(/\u2212/g, '-')
         .trim();
 
     if (s === '') {
@@ -33,10 +36,16 @@ export function parseItalianNumber(raw) {
 
     // Il segno si mette da parte e si rimette alla fine: un importo può essere
     // negativo (un utile in perdita) e il meno non deve disturbare le migliaia.
-    const negative = s.startsWith('-');
-    s = s.replace(/^[+-]/, '');
+    // Si toglie UN solo segno: se ne resta un altro («+-5», «--5») non è un
+    // numero.
+    let negative = false;
 
-    if (s === '') {
+    if (s[0] === '+' || s[0] === '-') {
+        negative = s[0] === '-';
+        s = s.slice(1);
+    }
+
+    if (s === '' || s[0] === '+' || s[0] === '-') {
         return null;
     }
 

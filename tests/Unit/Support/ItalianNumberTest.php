@@ -75,5 +75,11 @@ class ItalianNumberTest extends TestCase
         $this->assertSame('-5000.50', ItalianNumber::toDecimalString('-5000,50'));
         // Un «-» da solo non è un numero: resta com'è e lo boccia `numeric`.
         $this->assertSame('-', ItalianNumber::toDecimalString('-'));
+        // Il meno tipografico «−» (U+2212) vale come il meno normale.
+        $this->assertSame('-1800.25', ItalianNumber::toDecimalString("\u{2212}1.800,25"));
+        // Un solo segno: un secondo segno resta com'è e lo boccia `numeric`.
+        $this->assertSame('+-5', ItalianNumber::toDecimalString('+-5'));
+        $this->assertSame('--5', ItalianNumber::toDecimalString('--5'));
+        $this->assertSame('5', ItalianNumber::toDecimalString('+5'));
     }
 }

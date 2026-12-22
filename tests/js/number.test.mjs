@@ -68,4 +68,10 @@ test('gli importi negativi tengono il segno', () => {
     assert.equal(parseItalianNumber('-1.000,50'), -1000.5);
     assert.equal(parseItalianNumber('-5000,50'), -5000.5);
     assert.equal(parseItalianNumber('-'), null);
+    // Il meno tipografico vale come il meno normale.
+    assert.equal(parseItalianNumber('\u22121.800,25'), -1800.25);
+    // Un solo segno: un secondo segno non è un numero.
+    assert.equal(parseItalianNumber('+-5'), null);
+    assert.equal(parseItalianNumber('--5'), null);
+    assert.equal(parseItalianNumber('+5'), 5);
 });
