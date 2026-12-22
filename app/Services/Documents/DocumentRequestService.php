@@ -253,7 +253,7 @@ class DocumentRequestService
                 $query->whereNull('last_reminder_at')
                     ->orWhere('last_reminder_at', '<=', $soglia);
             })
-            ->with(['client:id,company_name', 'documentType:id,name'])
+            ->with(['client:id,tenant_id,company_name', 'documentType:id,name'])
             ->orderBy('due_at')
             ->get();
     }

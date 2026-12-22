@@ -35,6 +35,7 @@ class RequiredDocumentResource extends ClientAreaResource
             // il tipo di documento è già deciso dal catalogo del bando.
             // Non è un dato riservato, è la riga di una tabella di anagrafica.
             'document_type_id' => $document->document_type_id,
+            'date_needed' => $document->documentType?->dateNeeded(),
 
             'status' => $document->status,
             'status_label' => $document->clientStatusLabel(),

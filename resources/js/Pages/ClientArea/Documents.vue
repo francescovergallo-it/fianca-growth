@@ -9,6 +9,7 @@
 import { computed, ref } from 'vue';
 import { Head, router, useForm } from '@inertiajs/vue3';
 import ClientLayout from '@/Layouts/ClientLayout.vue';
+import DocumentDateFields from '@/Components/ClientArea/DocumentDateFields.vue';
 import StatementRedactor from '@/Components/ClientArea/StatementRedactor.vue';
 
 const props = defineProps({
@@ -41,7 +42,9 @@ const form = useForm({
     file: null,
     title: '',
     reference_year: null,
-    document_date: null,
+    document_date: '',
+    expires_at: '',
+    has_no_expiry: false,
 });
 
 const selectedType = computed(() =>
@@ -145,6 +148,8 @@ const submit = () => {
                             {{ form.errors.reference_year }}
                         </p>
                     </div>
+
+                    <DocumentDateFields :form="form" :needed="selectedType?.date_needed" />
 
                     <div v-if="isStatement">
                         <p v-if="redactedReady" class="rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-800">

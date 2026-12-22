@@ -9,6 +9,7 @@
 import { computed, ref } from 'vue';
 import { Head, Link, router, useForm } from '@inertiajs/vue3';
 import ClientLayout from '@/Layouts/ClientLayout.vue';
+import DocumentDateFields from '@/Components/ClientArea/DocumentDateFields.vue';
 import RequestForm from '@/Components/ClientArea/RequestForm.vue';
 import ReportingPanel from '@/Components/ClientArea/ReportingPanel.vue';
 
@@ -55,6 +56,9 @@ const documentForm = useForm({
     requirement_id: null,
     file: null,
     title: '',
+    document_date: '',
+    expires_at: '',
+    has_no_expiry: false,
 });
 
 const startUpload = (document) => {
@@ -63,6 +67,10 @@ const startUpload = (document) => {
     documentForm.requirement_id = document.id;
     documentForm.title = document.title;
     documentForm.file = null;
+    documentForm.document_date = '';
+    documentForm.expires_at = '';
+    documentForm.has_no_expiry = false;
+    documentForm.clearErrors();
 };
 
 const submitDocument = () => {
@@ -294,6 +302,11 @@ const submitInvoices = () => {
                         <p v-if="documentForm.errors.file" class="text-sm text-red-600">
                             {{ documentForm.errors.file }}
                         </p>
+
+                        <DocumentDateFields
+                            :form="documentForm"
+                            :needed="document.date_needed"
+                        />
 
                         <div class="flex flex-col gap-2 sm:flex-row">
                             <button

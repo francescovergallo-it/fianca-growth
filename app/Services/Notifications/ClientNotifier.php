@@ -7,6 +7,7 @@ use App\Enums\UserRole;
 use App\Models\Alert;
 use App\Models\Client;
 use App\Models\ClientNotification;
+use App\Models\DocumentRequest;
 use App\Models\GrantApplication;
 use App\Models\User;
 use Illuminate\Support\Collection;
@@ -160,6 +161,54 @@ class ClientNotifier
                 )
             )
             ->update(['read_at' => now()]);
+    }
+
+    /**
+     * Sollecita un documento chiesto e non arrivato.
+     *
+     * Ogni sollecito è una notifica nuova: con la chiave dell'avviso il secondo
+     * e i successivi si perdevano, e il registro contava solleciti che il
+     * cliente non aveva mai ricevuto. Il primo fa eccezione se l'avviso della
+     * stessa mattina gliel'ha già detto.
+     */
+    public function documentReminder(DocumentRequest $request): int
+    {
+        if ($request->client === null) {
+            return 0;
+        }
+
+        $alert = Alert::query()
+            ->where('dedupe_key', 'document_request_overdue:'.$request->id)
+            ->whereIn('status', [Alert::STATUS_OPEN, Alert::STATUS_TAKEN])
+            ->first();
+
+        if ($request->reminder_count === 0
+            && $alert !== null
+            && ClientNotification::query()->where('dedupe_key', 'alert:'.$alert->id)->exists()) {
+            return 0;
+        }
+
+        return $this->notify(
+            client: $request->client,
+            type: ClientNotificationType::AzioneRichiesta,
+            title: 'Aspettiamo un documento',
+            body: sprintf(
+                'Ci serve ancora: %s. Ve l\'abbiamo chiesto il %s.',
+                $request->title,
+                $request->requested_at?->format('d/m/Y') ?? ''
+            ),
+            dedupeKey: sprintf('document-reminder:%d:%d', $request->id, $request->reminder_count + 1),
+            context: [
+                // Con l'avviso collegato, quando il documento arriva si chiude
+                // anche il sollecito.
+                'alert_id' => $alert?->id,
+                'application_id' => $request->grant_application_id,
+                'route' => $request->grant_application_id === null
+                    ? 'client-area.documents.index'
+                    : 'client-area.applications.show',
+                'parameter' => $request->grant_application_id,
+            ],
+        );
     }
 
     /**

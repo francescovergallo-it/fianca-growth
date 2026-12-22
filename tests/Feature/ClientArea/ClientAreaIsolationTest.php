@@ -933,4 +933,59 @@ class ClientAreaIsolationTest extends TestCase
         $this->assertArrayNotHasKey('confirmed', $compass);
         $this->assertArrayNotHasKey('pending', $compass);
     }
+
+    // ------------------------------------------------------------------
+    // Un documento che scade non entra senza la sua data
+    // ------------------------------------------------------------------
+
+    /**
+     * @param  array<string, mixed>  $dati
+     */
+    private function caricaTipo(DocumentType $tipo, array $dati = []): TestResponse
+    {
+        return $this->actingAs($this->clientUser)->post(route('client-area.documents.store'), [
+            'document_type_id' => $tipo->id,
+            'file' => UploadedFile::fake()->create('documento.pdf', 10, 'application/pdf'),
+        ] + $dati);
+    }
+
+    public function test_il_cliente_indica_la_data_dei_documenti_che_scadono_a_giorni(): void
+    {
+        $visura = DocumentType::factory()->create([
+            'name' => 'Visura di prova',
+            'default_validity_days' => 180,
+            'expiry_source' => DocumentType::EXPIRY_FIXED_DAYS,
+        ]);
+
+        $this->caricaTipo($visura)->assertSessionHasErrors('document_date');
+        $this->caricaTipo($visura, ['document_date' => '20260-01-10'])->assertSessionHasErrors('document_date');
+        $this->caricaTipo($visura, ['document_date' => now()->addDays(3)->toDateString()])->assertSessionHasErrors('document_date');
+        $this->assertSame(0, ClientDocument::query()->where('document_type_id', $visura->id)->count());
+
+        $this->caricaTipo($visura, ['document_date' => now()->subDays(10)->toDateString()])->assertSessionHasNoErrors();
+
+        $this->assertSame(
+            now()->addDays(170)->toDateString(),
+            ClientDocument::query()->where('document_type_id', $visura->id)->sole()->expires_at?->toDateString()
+        );
+    }
+
+    public function test_il_cliente_trascrive_la_scadenza_scritta_sul_documento(): void
+    {
+        $identita = DocumentType::factory()->create([
+            'name' => 'Documento di prova',
+            'expiry_source' => DocumentType::EXPIRY_ON_DOCUMENT,
+        ]);
+
+        $this->caricaTipo($identita)->assertSessionHasErrors('expires_at');
+
+        $scadenza = now()->addYear()->toDateString();
+        $this->caricaTipo($identita, ['expires_at' => $scadenza])->assertSessionHasNoErrors();
+        $this->assertSame(
+            $scadenza,
+            ClientDocument::query()->where('document_type_id', $identita->id)->sole()->expires_at?->toDateString()
+        );
+
+        $this->caricaTipo($identita, ['has_no_expiry' => true])->assertSessionHasNoErrors();
+    }
 }

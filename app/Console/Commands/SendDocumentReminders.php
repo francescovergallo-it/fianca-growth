@@ -76,6 +76,7 @@ class SendDocumentReminders extends Command
              * dallo spam.
              */
             $notifier->syncFromAlerts((int) $richiesta->client_id);
+            $notifier->documentReminder($richiesta);
 
             $requests->recordReminder($richiesta);
             $inviati++;

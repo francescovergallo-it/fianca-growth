@@ -7,10 +7,12 @@ use App\Models\ClientDocument;
 use App\Models\DocumentType;
 use App\Models\GrantApplicationDocument;
 use App\Models\SignatureAsset;
+use App\Rules\FourDigitYear;
 use App\Services\Documents\ClientDocumentService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 use RuntimeException;
@@ -113,13 +115,14 @@ class DocumentController extends Controller
                 ->active()
                 ->where(fn ($q) => $q->where('is_base_document', true)->orWhereIn('code', self::TIPI_RENDICONTAZIONE))
                 ->orderBy('sort_order')
-                ->get(['id', 'code', 'name', 'requires_year', 'default_validity_days', 'description'])
+                ->get(['id', 'code', 'name', 'requires_year', 'default_validity_days', 'expiry_source', 'description'])
                 ->map(fn (DocumentType $type): array => [
                     'id' => $type->id,
                     'code' => $type->code,
                     'name' => $type->name,
                     'requires_year' => $type->requires_year,
                     'validity_days' => $type->default_validity_days,
+                    'date_needed' => $type->dateNeeded(),
                     'description' => $type->description,
                 ])->values()->all(),
         ]);
@@ -142,13 +145,16 @@ class DocumentController extends Controller
             'file' => ['required', 'file', 'max:'.$maxKb],
             'title' => ['nullable', 'string', 'max:255'],
             'reference_year' => ['nullable', 'integer', 'min:1900', 'max:2100'],
-            'document_date' => ['nullable', 'date'],
+            'document_date' => ['nullable', 'date', 'before_or_equal:today', new FourDigitYear],
+            'expires_at' => ['nullable', 'date', new FourDigitYear],
+            'has_no_expiry' => ['nullable', 'boolean'],
             // Il requisito di pratica a cui il documento risponde, se il
             // cliente arriva dal percorso guidato.
             'requirement_id' => ['nullable', 'integer'],
         ]);
 
         $type = DocumentType::query()->findOrFail($validated['document_type_id']);
+        $this->assertExpiryIsKnown($type, $validated);
 
         try {
             $document = $this->documents->store(
@@ -169,6 +175,38 @@ class DocumentController extends Controller
             'success',
             'Documento ricevuto. Lo controlliamo noi e vi aggiorniamo: non serve fare altro.'
         );
+    }
+
+    /**
+     * Un documento che scade non entra senza la data che serve a saperlo.
+     *
+     * Archiviato senza, risulterebbe valido per sempre: il requisito
+     * soddisfatto e la pratica presentata con una visura vecchia. È la stessa
+     * regola che vale per lo studio.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    private function assertExpiryIsKnown(DocumentType $type, array $data): void
+    {
+        if (! $type->expires()) {
+            return;
+        }
+
+        if ($type->expiresOnDocument()) {
+            if (blank($data['expires_at'] ?? null) && ! ($data['has_no_expiry'] ?? false)) {
+                throw ValidationException::withMessages([
+                    'expires_at' => 'Scrivete la scadenza indicata sul documento, oppure segnate che non ne ha una.',
+                ]);
+            }
+
+            return;
+        }
+
+        if (blank($data['document_date'] ?? null)) {
+            throw ValidationException::withMessages([
+                'document_date' => 'Scrivete la data che trovate sul documento: serve a sapere fino a quando è valido.',
+            ]);
+        }
     }
 
     /**

@@ -4,6 +4,7 @@ namespace Tests\Feature\Documents;
 
 use App\Models\Alert;
 use App\Models\Client;
+use App\Models\ClientNotification;
 use App\Models\DocumentRequest;
 use App\Models\DocumentType;
 use App\Models\GrantApplication;
@@ -13,6 +14,7 @@ use App\Models\User;
 use App\Services\Alerts\AlertEngine;
 use App\Services\Documents\ClientDocumentService;
 use App\Services\Documents\DocumentRequestService;
+use App\Services\Notifications\ClientNotifier;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Carbon;
@@ -451,5 +453,63 @@ class DocumentRequestTest extends TestCase
                 'document_type_id' => $this->visura->id,
             ])
             ->assertForbidden();
+    }
+
+    // ------------------------------------------------------------------
+    // Il sollecito arriva davvero
+    // ------------------------------------------------------------------
+
+    private function richiestaScaduta(): DocumentRequest
+    {
+        return $this->service()->request($this->client, [
+            'document_type_id' => $this->visura->id,
+            'due_at' => Carbon::today()->subDays(5)->toDateString(),
+        ], $this->admin);
+    }
+
+    public function test_ogni_sollecito_crea_una_notifica_nuova(): void
+    {
+        $utente = User::factory()->clientUser($this->client->id)->create(['must_change_password' => false]);
+        $richiesta = $this->richiestaScaduta();
+
+        app(AlertEngine::class)->forClient($this->client->refresh());
+        app(ClientNotifier::class)->syncFromAlerts();
+
+        // Il primo coincide con l'avviso della stessa mattina: non si doppia.
+        $this->artisan('fianca:send-document-reminders')->assertSuccessful();
+        $this->assertSame(1, ClientNotification::query()->forUser($utente)->count());
+
+        ClientNotification::query()->update(['read_at' => now(), 'digested_at' => now()]);
+
+        $this->travel(DocumentRequestService::REMINDER_INTERVAL_DAYS + 1)->days();
+        $this->artisan('fianca:send-document-reminders')->assertSuccessful();
+
+        $this->assertSame(2, $richiesta->refresh()->reminder_count);
+        $this->assertSame(2, ClientNotification::query()->forUser($utente)->count());
+
+        $nuova = ClientNotification::query()->forUser($utente)->unread()->sole();
+        $this->assertStringContainsString('Visura camerale', $nuova->body);
+        $this->assertNull($nuova->digested_at);
+
+        // Lo stesso giorno non ne parte un altro.
+        $this->artisan('fianca:send-document-reminders')->assertSuccessful();
+        $this->assertSame(2, ClientNotification::query()->forUser($utente)->count());
+    }
+
+    public function test_il_sollecito_si_chiude_quando_il_documento_arriva(): void
+    {
+        $utente = User::factory()->clientUser($this->client->id)->create(['must_change_password' => false]);
+        $richiesta = $this->richiestaScaduta();
+        $this->service()->recordReminder($richiesta, Carbon::now()->subDays(8));
+
+        app(AlertEngine::class)->forClient($this->client->refresh());
+        $this->artisan('fianca:send-document-reminders')->assertSuccessful();
+        $this->assertGreaterThan(0, ClientNotification::query()->forUser($utente)->unread()->count());
+
+        $richiesta->update(['status' => DocumentRequest::STATUS_RECEIVED]);
+        app(AlertEngine::class)->refreshAll();
+        app(ClientNotifier::class)->syncFromAlerts();
+
+        $this->assertSame(0, ClientNotification::query()->forUser($utente)->unread()->count());
     }
 }

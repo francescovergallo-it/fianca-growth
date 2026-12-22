@@ -165,6 +165,19 @@ class DocumentType extends Model
     }
 
     /**
+     * Quale data chiedere a chi carica: quella del documento, la scadenza
+     * scritta sopra, o nessuna.
+     */
+    public function dateNeeded(): ?string
+    {
+        return match (true) {
+            ! $this->expires() => null,
+            $this->expiresOnDocument() => 'expires_at',
+            default => 'document_date',
+        };
+    }
+
+    /**
      * Vale per una domanda sola: non si riusa da un'altra pratica.
      */
     public function isPerApplication(): bool
