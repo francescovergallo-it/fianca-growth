@@ -10,6 +10,7 @@ use App\Models\ExpenseTaxonomySubcategory;
 use App\Models\GrantExpenseCategory;
 use App\Models\GrantExpenseCategoryMapping;
 use App\Models\User;
+use App\Support\ItalianNumber;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -592,17 +593,18 @@ class ExpenseTaxonomyService
      */
     private function toDecimalOrNull($valore): ?float
     {
-        if ($valore === null || $valore === '' || $valore === '-') {
-            return null;
-        }
-
+        // Il «%» di una percentuale non è compito di ItalianNumber: via prima.
         if (is_string($valore)) {
-            // «1.250,50» e «1250.50» sono lo stesso numero scritto in due modi.
-            $valore = str_replace([' ', '€', '%'], '', $valore);
-            $valore = str_replace('.', '', $valore);
-            $valore = str_replace(',', '.', $valore);
+            $valore = str_replace('%', '', $valore);
         }
 
-        return is_numeric($valore) ? (float) $valore : null;
+        // La stessa lettura all'italiana di ogni altro importo: «1.800» è
+        // milleottocento, «1250.50» è milleduecentocinquanta e cinquanta. Un
+        // valore già in forma canonica resta tale, così quando il controller ha
+        // già normalizzato in «1800.25» questo secondo passaggio non lo rovina
+        // (prima «1800.25» diventava 180025).
+        $canonico = ItalianNumber::toDecimalString($valore);
+
+        return is_numeric($canonico) ? (float) $canonico : null;
     }
 }

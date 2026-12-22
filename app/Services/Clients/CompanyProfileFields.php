@@ -2,6 +2,8 @@
 
 namespace App\Services\Clients;
 
+use App\Support\ItalianNumber;
+
 /**
  * I dati aziendali che si leggono dalla visura e che il cliente può proporre.
  *
@@ -120,16 +122,17 @@ class CompanyProfileFields
         return $clean;
     }
 
-    /** «10.000,00», «€ 10.000» e «10000.00» sono lo stesso importo. */
+    /**
+     * «10.000,00», «€ 10.000» e «10000.00» sono lo stesso importo.
+     *
+     * La lettura è quella condivisa di ItalianNumber, così il capitale sociale
+     * si comporta come ogni altro importo: «1.234,56» è milleduecento, e una
+     * forma all'inglese come «1,234.56» non viene letta 1,23 ma fermata dalla
+     * validazione. Qui, in più, il risultato esce a due decimali.
+     */
     public static function amount(string $value): string
     {
-        $number = trim(str_replace(['€', ' '], '', $value));
-
-        if (str_contains($number, ',')) {
-            $number = str_replace(['.', ','], ['', '.'], $number);
-        } elseif (preg_match('/^\d{1,3}(\.\d{3})+$/', $number) === 1) {
-            $number = str_replace('.', '', $number);
-        }
+        $number = ItalianNumber::toDecimalString($value);
 
         // Un testo che non è un numero resta com'è: lo ferma la validazione.
         return is_numeric($number) ? number_format((float) $number, 2, '.', '') : $value;

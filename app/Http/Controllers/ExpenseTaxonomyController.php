@@ -12,6 +12,7 @@ use App\Models\GrantProgram;
 use App\Services\Grants\ExpenseTaxonomyService;
 use App\Services\Grants\MatchingService;
 use App\Services\Grants\TaxonomySheet;
+use App\Support\ItalianNumber;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -171,6 +172,9 @@ class ExpenseTaxonomyController extends Controller
         ExpenseTaxonomyCategory $category,
     ): RedirectResponse {
         Gate::authorize('create', GrantProgram::class);
+
+        // La soglia in euro si scrive all'italiana, come gli altri importi.
+        $request->merge(ItalianNumber::normalizeMoneyIn($request->all(), ['default_tolerance_amount']));
 
         $validati = $request->validate([
             'code' => ['nullable', 'string', 'max:60'],

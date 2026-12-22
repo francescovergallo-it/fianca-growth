@@ -204,6 +204,26 @@ class ExpenseTaxonomyTest extends TestCase
         $this->assertSame(1250.5, (float) $sotto->default_tolerance_amount);
     }
 
+    public function test_dalla_rotta_la_soglia_in_euro_all_italiana_si_salva_giusta(): void
+    {
+        $admin = User::factory()->admin()->create(['must_change_password' => false]);
+        $categoria = $this->categoria('Arredi');
+
+        $this->actingAs($admin)
+            ->post(route('taxonomy.subcategories.store', $categoria), [
+                'name' => 'Arredi generici',
+                'nature' => ExpenseNature::BeneFisico->value,
+                'default_tolerance_amount' => '1.800,25',
+            ])
+            ->assertSessionHasNoErrors();
+
+        $sotto = ExpenseTaxonomySubcategory::query()->latest('id')->firstOrFail();
+
+        // Il doppio passaggio controller + servizio non deve moltiplicare per
+        // cento: «1.800,25» è milleottocento e venticinque, non 180025.
+        $this->assertEqualsWithDelta(1800.25, (float) $sotto->default_tolerance_amount, 0.001);
+    }
+
     // ------------------------------------------------------------------
     // L'ammissibilità per bando
     // ------------------------------------------------------------------
