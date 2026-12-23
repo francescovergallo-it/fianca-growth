@@ -10,6 +10,7 @@ use App\Models\Expense;
 use App\Services\Tenancy\TenantContext;
 use App\Services\Tenancy\TenantRuntime;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Storage;
 use RuntimeException;
 use Throwable;
@@ -82,10 +83,14 @@ class DriveCopyService
      */
     public function copy(DriveCopy $copy): void
     {
-        $source = $copy->source;
+        // Già copiato, oppure eliminato fra l'accodamento e adesso.
+        if ($copy->status !== DriveCopy::PENDING || $copy->isOrphan()) {
+            return;
+        }
 
-        // Eliminato fra l'accodamento e adesso: non c'è più niente da copiare.
-        if ($copy->isOnDrive() || ! ($source instanceof ClientDocument || $source instanceof Expense)) {
+        $source = $copy->sourceWithTrashed();
+
+        if ($source === null) {
             return;
         }
 
@@ -103,19 +108,35 @@ class DriveCopyService
 
         $content = (string) $disk->get((string) $source->path);
 
-        $fileId = $this->uploader->uploadOnce(
-            folderId: $this->folderFor($source),
-            name: $this->nameFor($source),
-            content: $content,
-            mimeType: $source->mime_type ?: 'application/octet-stream',
-        );
+        $folderId = $this->folderFor($source);
+        $copy->content_hash = hash('sha256', $content);
+        $row = fn () => DriveCopy::query()->withoutGlobalScopes()->whereKey($copy->id);
 
-        $copy->update([
-            'status' => DriveCopy::COPIED,
-            'error' => null,
-            'drive_file_id' => $fileId,
-            'copied_at' => Carbon::now(),
-        ]);
+        // Un contenuto alla volta: chi toglie un file condiviso deve vedere
+        // tutte le copie che lo usano.
+        Cache::lock($copy->contentLockKey(), 400)->block(60, function () use ($copy, $source, $content, $folderId, $row): void {
+            // L'impronta si scrive prima di inviare: se l'invio si interrompe, o
+            // il documento si elimina intanto, la copia si ritrova e si toglie.
+            $row()->where('status', DriveCopy::PENDING)->update(['content_hash' => $copy->content_hash]);
+
+            // Si rilegge lo stato: MariaDB conta solo le righe cambiate, e alla
+            // seconda prova l'impronta è già la stessa.
+            if ($row()->value('status') !== DriveCopy::PENDING) {
+                return;
+            }
+
+            $fileId = $this->uploader->uploadOnce(
+                folderId: $folderId,
+                name: $this->nameFor($source),
+                content: $content,
+                mimeType: $source->mime_type ?: 'application/octet-stream',
+            );
+
+            $row()->update(['drive_file_id' => $fileId, 'copied_at' => Carbon::now()]);
+            // Lo stato no, se nel frattempo il documento è stato eliminato.
+            $row()->where('status', DriveCopy::PENDING)->update(['status' => DriveCopy::COPIED, 'error' => null]);
+        });
+        $copy->refresh();
     }
 
     /**

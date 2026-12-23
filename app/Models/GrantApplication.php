@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Enums\GrantApplicationStatus;
 use App\Models\Concerns\BelongsToTenant;
+use App\Models\Concerns\SyncsDriveCopies;
 use Illuminate\Database\Eloquent\Attributes\Scope;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -68,6 +69,7 @@ class GrantApplication extends Model
     use BelongsToTenant;
     use HasFactory;
     use SoftDeletes;
+    use SyncsDriveCopies;
 
     protected $fillable = [
         'tenant_id',

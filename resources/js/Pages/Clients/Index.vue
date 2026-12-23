@@ -1,4 +1,5 @@
 <script setup>
+import DriveRemovalNotice from '@/Components/DriveRemovalNotice.vue';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import { Head, Link } from '@inertiajs/vue3';
 
@@ -7,6 +8,7 @@ defineProps({
         type: Object,
         required: true,
     },
+    driveRemovals: { type: Array, default: () => [] },
 });
 </script>
 
@@ -25,6 +27,7 @@ defineProps({
 
         <div class="py-8">
             <div class="mx-auto max-w-7xl sm:px-6 lg:px-8">
+                <DriveRemovalNotice class="mb-4" :copies="driveRemovals" />
                 <div class="overflow-hidden bg-white shadow sm:rounded-lg">
                     <table class="min-w-full divide-y divide-gray-200">
                         <thead class="bg-gray-50">

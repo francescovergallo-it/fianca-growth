@@ -84,6 +84,15 @@ Schedule::command('fianca:radar-collect --without-ai')
     ->runInBackground();
 
 /*
+ * Copie sul Drive di file eliminati in Growth: la rimozione parte subito, qui
+ * si riprovano quelle non riuscite.
+ */
+Schedule::command('fianca:drive-remove-deleted --apply')
+    ->dailyAt('04:10')
+    ->timezone('Europe/Rome')
+    ->withoutOverlapping();
+
+/*
  * Avvisi di finanza agevolata.
  *
  * Gira prima del riepilogo email delle 08:30, cosi' il digest trova gli

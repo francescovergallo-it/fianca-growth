@@ -14,6 +14,7 @@ use App\Models\User;
 use App\Models\UserInvitation;
 use App\Services\Clients\ProfileProposalService;
 use App\Services\Documents\ClientDocumentService;
+use App\Services\Drive\DriveCopyRemover;
 use App\Services\Drive\GoogleDriveVisuraFetcher;
 use App\Services\Gemini\GeminiVisuraExtractor;
 use Illuminate\Http\Request;
@@ -23,7 +24,7 @@ use RuntimeException;
 
 class ClientController extends Controller
 {
-    public function index(Request $request): Response
+    public function index(Request $request, DriveCopyRemover $removals): Response
     {
         $clients = Client::query()
             ->visibleTo($request->user())
@@ -41,6 +42,10 @@ class ClientController extends Controller
 
         return Inertia::render('Clients/Index', [
             'clients' => $clients,
+            // Qui e non solo nella scheda: l'azienda eliminata non ha più una scheda.
+            'driveRemovals' => $request->user()->canWrite()
+                ? $removals->problems(fn (Client $client): bool => $request->user()->can('view', $client))
+                : [],
         ]);
     }
 

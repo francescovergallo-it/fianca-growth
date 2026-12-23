@@ -144,6 +144,68 @@ class GoogleDriveUploader
     }
 
     /**
+     * I file con questo contenuto caricati da Growth, ovunque nel Drive condiviso.
+     *
+     * @return array<int, string>
+     *
+     * @throws RuntimeException con un motivo leggibile
+     */
+    public function findByHash(string $hash): array
+    {
+        $drive = $this->buildDriveClient(Drive::DRIVE)
+            ?? throw new RuntimeException('Credenziali del Drive mancanti o non leggibili.');
+        $ids = [];
+        $page = null;
+
+        try {
+            do {
+                $list = $drive->files->listFiles($this->context->listOptions([
+                    'q' => sprintf("trashed = false and appProperties has { key='growth_sha256' and value='%s' }", addslashes($hash)),
+                    'pageSize' => 100,
+                    'fields' => 'nextPageToken,files(id)',
+                    ...($page !== null ? ['pageToken' => $page] : []),
+                ]));
+
+                foreach ($list->getFiles() as $file) {
+                    $ids[] = (string) $file->id;
+                }
+
+                $page = $list->getNextPageToken() ?: null;
+            } while ($page !== null);
+        } catch (Throwable $exception) {
+            throw new RuntimeException(DriveFolderProvisioner::readableError($exception), 0, $exception);
+        }
+
+        return $ids;
+    }
+
+    /**
+     * Sposta un file nel cestino del Drive. Falso se il file non c'è già più.
+     *
+     * @throws RuntimeException con un motivo leggibile
+     */
+    public function trash(string $fileId): bool
+    {
+        $drive = $this->buildDriveClient(Drive::DRIVE)
+            ?? throw new RuntimeException('Credenziali del Drive mancanti o non leggibili.');
+
+        try {
+            $drive->files->update($fileId, new DriveFile(['trashed' => true]), $this->context->fileOptions(['fields' => 'id']));
+
+            return true;
+        } catch (Throwable $exception) {
+            if ($exception->getCode() === 404) {
+                return false;
+            }
+
+            // Per caricare basta un ruolo, per togliere ne serve uno più alto.
+            throw new RuntimeException(str_contains($exception->getMessage(), 'insufficientFilePermissions')
+                ? 'Accesso negato: per togliere i file al service account serve il ruolo Gestore dei contenuti sul Drive condiviso.'
+                : DriveFolderProvisioner::readableError($exception), 0, $exception);
+        }
+    }
+
+    /**
      * Oltre i 5 MB Google chiede l'invio a pezzi.
      */
     private function uploadInChunks(Drive $drive, DriveFile $file, string $content, string $mimeType): string

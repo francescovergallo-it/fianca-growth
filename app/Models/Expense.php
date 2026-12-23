@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Enums\ExpenseStatus;
 use App\Models\Concerns\BelongsToTenant;
+use App\Models\Concerns\SyncsDriveCopies;
 use Illuminate\Database\Eloquent\Attributes\Scope;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -73,6 +74,7 @@ class Expense extends Model
     use BelongsToTenant;
     use HasFactory;
     use SoftDeletes;
+    use SyncsDriveCopies;
 
     public const SOURCE_STAFF = 'staff_upload';
 

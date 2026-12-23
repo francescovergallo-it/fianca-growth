@@ -37,7 +37,7 @@ class CopyFileToDrive implements ShouldQueue
     public function middleware(): array
     {
         return [
-            (new WithoutOverlapping('drive-copy:'.$this->driveCopyId))->dontRelease()->expireAfter(600),
+            (new WithoutOverlapping(DriveCopy::jobLockKey($this->driveCopyId)))->shared()->dontRelease()->expireAfter(600),
         ];
     }
 

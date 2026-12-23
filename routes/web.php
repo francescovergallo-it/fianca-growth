@@ -33,6 +33,7 @@ use App\Http\Controllers\DigitalChannelController;
 use App\Http\Controllers\DocumentRequestController;
 use App\Http\Controllers\DossierImportController;
 use App\Http\Controllers\DossierVariationController;
+use App\Http\Controllers\DriveRemovalController;
 use App\Http\Controllers\ExpenseChapterController;
 use App\Http\Controllers\ExpenseController;
 use App\Http\Controllers\ExpenseTaxonomyController;
@@ -912,6 +913,10 @@ Route::middleware('auth')->group(function () {
                 ->name('clients.signatures.apply');
         });
     });
+
+    Route::post('/copie-drive/{driveCopy}/togli', [DriveRemovalController::class, 'store'])
+        ->middleware('role:write')
+        ->name('drive-copies.remove');
 
     Route::middleware('resource.access')->scopeBindings()->group(function () {
         Route::middleware('role:staff')->group(function () {

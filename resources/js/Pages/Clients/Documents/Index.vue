@@ -1,6 +1,7 @@
 <script setup>
 import DangerButton from '@/Components/DangerButton.vue';
 import DriveCopyStatus from '@/Components/DriveCopyStatus.vue';
+import DriveRemovalNotice from '@/Components/DriveRemovalNotice.vue';
 import InputError from '@/Components/InputError.vue';
 import InputLabel from '@/Components/InputLabel.vue';
 import PrimaryButton from '@/Components/PrimaryButton.vue';
@@ -15,6 +16,7 @@ const props = defineProps({
     documents: { type: Array, required: true },
     documentTypes: { type: Array, required: true },
     expiring: { type: Array, required: true },
+    driveRemovals: { type: Array, default: () => [] },
     can: { type: Object, required: true },
 });
 
@@ -154,6 +156,8 @@ const previousVersions = computed(() =>
                 >
                     {{ flashError }}
                 </div>
+
+                <DriveRemovalNotice :copies="driveRemovals" />
 
                 <div
                     v-if="expiring.length"

@@ -8,6 +8,7 @@ use App\Models\ClientDocument;
 use App\Models\DocumentType;
 use App\Models\GrantApplication;
 use App\Services\Documents\ClientDocumentService;
+use App\Services\Drive\DriveCopyRemover;
 use App\Services\Drive\DriveCopyService;
 use App\Services\Grants\GrantApplicationService;
 use Illuminate\Http\RedirectResponse;
@@ -33,6 +34,7 @@ class ClientDocumentController extends Controller
         private readonly ClientDocumentService $documents,
         private readonly GrantApplicationService $applications,
         private readonly DriveCopyService $driveCopies,
+        private readonly DriveCopyRemover $driveRemovals,
     ) {}
 
     public function index(Request $request, Client $client): Response
@@ -57,6 +59,9 @@ class ClientDocumentController extends Controller
                 'company_name' => $client->company_name,
             ],
             'documents' => $documents,
+            'driveRemovals' => $request->user()?->canWrite()
+                ? $this->driveRemovals->problems(fn (): bool => true, $client)
+                : [],
             'documentTypes' => DocumentType::query()
                 ->active()
                 ->orderBy('sort_order')

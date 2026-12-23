@@ -42,12 +42,14 @@ class DriveCopyExisting extends Command
             $documents = ClientDocument::query()
                 ->with(['documentType', 'driveCopy'])
                 ->where('tenant_id', $tenant)
+                ->whereHas('client')
                 ->when($clientId, fn ($query) => $query->where('client_id', (int) $clientId));
 
             $expenses = Expense::query()
                 ->with('driveCopy')
                 ->where('tenant_id', $tenant)
                 ->whereNotNull('path')
+                ->whereHas('application', fn ($inner) => $inner->whereHas('client'))
                 ->when($clientId, fn ($query) => $query
                     ->whereHas('application', fn ($inner) => $inner->where('client_id', (int) $clientId)));
 

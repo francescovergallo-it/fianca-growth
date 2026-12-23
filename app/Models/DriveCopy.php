@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Models\Concerns\BelongsToTenant;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
+use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Support\Carbon;
 
 /**
@@ -20,6 +21,7 @@ use Illuminate\Support\Carbon;
  * @property string $status
  * @property string|null $error
  * @property string|null $drive_file_id
+ * @property string|null $content_hash impronta di quello che si è inviato, o si stava inviando
  * @property Carbon|null $copied_at
  * @property Carbon|null $updated_at
  */
@@ -36,11 +38,18 @@ class DriveCopy extends Model
     /** Il file è arrivato dal Drive: si ricorda l'originale e non si ricopia. */
     public const FROM_DRIVE = 'dal_drive';
 
+    /** Il file è stato eliminato in Growth: la copia va tolta. */
+    public const REMOVING = 'da_togliere';
+
+    public const REMOVED = 'tolto';
+
+    public const NOT_REMOVED = 'non_tolto';
+
     /** Dopo questi minuti un'attesa è un lavoro perso, e si può riprovare. */
     private const STALE_MINUTES = 60;
 
     protected $fillable = [
-        'tenant_id', 'source_type', 'source_id', 'status', 'error', 'drive_file_id', 'copied_at',
+        'tenant_id', 'source_type', 'source_id', 'status', 'error', 'drive_file_id', 'content_hash', 'copied_at',
     ];
 
     protected function casts(): array
@@ -61,9 +70,74 @@ class DriveCopy extends Model
 
     public function canRetry(): bool
     {
-        return $this->status === self::FAILED
+        return in_array($this->status, [self::FAILED, self::REMOVED], true)
             || ($this->status === self::PENDING
                 && $this->updated_at?->lt(Carbon::now()->subMinutes(self::STALE_MINUTES)));
+    }
+
+    public function isBeingRemoved(): bool
+    {
+        return in_array($this->status, [self::REMOVING, self::REMOVED, self::NOT_REMOVED], true);
+    }
+
+    public function isRemovalUnderWay(): bool
+    {
+        return $this->status === self::REMOVING
+            && $this->updated_at?->gte(Carbon::now()->subMinutes(self::STALE_MINUTES));
+    }
+
+    public function sourceWithTrashed(): ClientDocument|Expense|null
+    {
+        $class = Relation::getMorphedModel($this->source_type) ?? $this->source_type;
+
+        return in_array($class, [ClientDocument::class, Expense::class], true)
+            ? $class::query()->withoutGlobalScopes()->find($this->source_id)
+            : null;
+    }
+
+    public function clientWithTrashed(): ?Client
+    {
+        $source = $this->sourceWithTrashed();
+        $clientId = $source instanceof Expense
+            ? $this->applicationOf($source)?->client_id
+            : $source?->client_id;
+
+        return $clientId === null ? null : Client::query()->withoutGlobalScopes()->find($clientId);
+    }
+
+    /**
+     * Il file non c'è più in Growth: eliminato lui, la sua pratica o l'azienda.
+     */
+    public function isOrphan(): bool
+    {
+        $source = $this->sourceWithTrashed();
+
+        if ($source === null || $source->trashed()) {
+            return true;
+        }
+
+        if ($source instanceof Expense && ($this->applicationOf($source)?->trashed() ?? true)) {
+            return true;
+        }
+
+        return $this->clientWithTrashed()?->trashed() ?? true;
+    }
+
+    /** Copia e rimozione dello stesso file non girano mai insieme. */
+    public static function jobLockKey(int $id): string
+    {
+        return 'drive-copy:'.$id;
+    }
+
+    /** Due documenti con lo stesso contenuto possono condividere il file. */
+    public function contentLockKey(): string
+    {
+        return 'drive-content:'.$this->tenant_id.':'.$this->content_hash;
+    }
+
+    private function applicationOf(Expense $expense): ?GrantApplication
+    {
+        return GrantApplication::query()->withoutGlobalScopes()->find($expense->grant_application_id);
     }
 
     public function url(): ?string

@@ -5,6 +5,7 @@ namespace Tests\Feature\Drive;
 use App\Enums\GrantPhase;
 use App\Jobs\CopyFileToDrive;
 use App\Jobs\ProvisionDriveFolders;
+use App\Jobs\RemoveFileFromDrive;
 use App\Models\Client;
 use App\Models\ClientDocument;
 use App\Models\DocumentType;
@@ -19,13 +20,21 @@ use App\Services\Documents\ClientDocumentService;
 use App\Services\Drive\DriveCopyService;
 use App\Services\Drive\DriveFolderBlueprint;
 use App\Services\Drive\DriveFolderProvisioner;
+use App\Services\Drive\GoogleDriveContext;
 use App\Services\Drive\GoogleDriveUploader;
 use App\Services\Grants\ExpenseService;
 use App\Services\Grants\GrantApplicationService;
 use App\Services\Grants\GrantCatalogueService;
 use App\Services\Settings\SettingsManager;
 use App\Services\Tenancy\TenantRuntime;
+use Closure;
 use Database\Seeders\DocumentTypeSeeder;
+use Google\Client as GoogleClient;
+use Google\Service\Drive;
+use GuzzleHttp\Client as GuzzleClient;
+use GuzzleHttp\HandlerStack;
+use GuzzleHttp\Promise\Create;
+use GuzzleHttp\Psr7\Response as GuzzleResponse;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Http;
@@ -456,6 +465,324 @@ class DriveCopyTest extends TestCase
         $this->artisan('fianca:drive-copy-existing', ['--apply' => true])->assertSuccessful();
         Queue::assertPushed(CopyFileToDrive::class, 1);
     }
+
+    // ------------------------------------------------------------------
+    // Togliere la copia quando si elimina in Growth
+    // ------------------------------------------------------------------
+
+    private function runRemoval(DriveCopy $copy): DriveCopy
+    {
+        app()->call([new RemoveFileFromDrive($copy->id), 'handle']);
+
+        return $copy->refresh();
+    }
+
+    private function expense(GrantApplication $application, string $name = 'f1.xml'): Expense
+    {
+        Storage::disk('local')->put('fatture/'.$name, '<xml>'.$name.'</xml>');
+
+        return app(ExpenseService::class)->create($application, [
+            'taxable_amount' => 100, 'vat_amount' => 22, 'total_amount' => 122,
+            'disk' => 'local', 'path' => 'fatture/'.$name, 'original_filename' => $name, 'mime_type' => 'application/xml',
+        ], $this->admin);
+    }
+
+    public function test_eliminare_un_documento_toglie_la_copia_senza_aspettare_il_drive(): void
+    {
+        $document = $this->upload();
+        $other = $this->runCopy($this->upload('durc'));
+        $copy = $this->runCopy($document);
+        FakeDrive::$down = true;
+
+        $this->actingAs($this->admin)
+            ->delete(route('clients.documents.destroy', [$this->client, $document]))->assertSessionHas('success');
+
+        $this->assertSoftDeleted($document);
+        $this->assertSame(DriveCopy::REMOVING, $copy->refresh()->status);
+        Queue::assertPushed(RemoveFileFromDrive::class, 1);
+
+        FakeDrive::$down = false;
+        $removed = $copy->drive_file_id;
+        $this->assertSame(DriveCopy::REMOVED, $this->runRemoval($copy)->status);
+        $this->assertNull($copy->drive_file_id);
+        $this->assertSame([$removed], FakeDrive::$trash);
+        $this->assertSame([$other->drive_file_id], array_keys(FakeDrive::$files));
+        Storage::disk('local')->assertExists($document->path);
+
+        // Rifarlo non tocca altro.
+        $this->runRemoval($copy);
+        $this->assertCount(1, FakeDrive::$trash);
+    }
+
+    public function test_un_originale_arrivato_dal_drive_non_si_tocca_mai(): void
+    {
+        $document = $this->upload(data: ['drive_file_id' => 'originale-1']);
+        $document->delete();
+        $this->client->delete();
+        $this->artisan('fianca:drive-remove-deleted', ['--apply' => true])->assertSuccessful();
+
+        Queue::assertNotPushed(RemoveFileFromDrive::class);
+        $this->assertSame(DriveCopy::FROM_DRIVE, $this->copyOf($document)->status);
+        $this->assertSame([], FakeDrive::$trash);
+    }
+
+    public function test_eliminato_prima_o_durante_la_copia_non_resta_niente(): void
+    {
+        // Prima: la copia in coda non parte.
+        $waiting = $this->upload();
+        $waiting->delete();
+        $copy = $this->runCopy($waiting);
+        $this->assertSame([], FakeDrive::$files);
+        $this->assertSame(DriveCopy::REMOVED, $this->runRemoval($copy)->status);
+
+        // Durante: l'invio arriva in fondo dopo l'eliminazione.
+        $document = $this->upload();
+        FakeDrive::$during = fn () => $document->delete();
+        $copy = $this->runCopy($document);
+        $this->assertSame(DriveCopy::REMOVING, $copy->status, 'La copia finita dopo non deve cancellare la richiesta di rimozione.');
+        $this->assertCount(1, FakeDrive::$files);
+        $this->runRemoval($copy);
+        $this->assertSame([], FakeDrive::$files);
+
+        // Interrotta: il file è salito ma Growth non ne sa l'id.
+        $document = $this->upload();
+        FakeDrive::$during = fn () => throw new RuntimeException('Connessione caduta.');
+        try {
+            $this->runCopy($document);
+            $this->fail('La copia doveva interrompersi.');
+        } catch (RuntimeException) {
+        }
+        $this->assertCount(1, FakeDrive::$files);
+        $this->assertNull($this->copyOf($document)->drive_file_id);
+        $document->delete();
+        $this->runRemoval($this->copyOf($document));
+        $this->assertSame([], FakeDrive::$files);
+    }
+
+    public function test_copia_e_rimozione_dello_stesso_file_non_girano_insieme(): void
+    {
+        $copy = (new CopyFileToDrive(7))->middleware()[0];
+        $removal = (new RemoveFileFromDrive(7))->middleware()[0];
+
+        $this->assertSame($copy->getLockKey(new CopyFileToDrive(7)), $removal->getLockKey(new RemoveFileFromDrive(7)));
+        $this->assertNull($copy->releaseAfter);
+        $this->assertSame(60, $removal->releaseAfter, 'La rimozione aspetta, non si scarta.');
+        $this->assertLessThan(config('queue.connections.database.retry_after'), (new RemoveFileFromDrive(7))->timeout);
+    }
+
+    public function test_un_file_condiviso_resta_finche_serve_a_un_altro_documento(): void
+    {
+        $first = $this->upload();
+        $second = $this->upload('durc');
+        $a = $this->runCopy($first);
+        $b = $this->runCopy($second);
+        // Stesso contenuto nella stessa cartella: `uploadOnce` riusa il file.
+        unset(FakeDrive::$files[$b->drive_file_id]);
+        $b->update(['drive_file_id' => $a->drive_file_id, 'content_hash' => $a->content_hash]);
+
+        $first->delete();
+        $this->assertSame(DriveCopy::REMOVED, $this->runRemoval($a)->status);
+        $this->assertCount(1, FakeDrive::$files);
+
+        $second->delete();
+        $this->runRemoval($b->refresh());
+        $this->assertSame([], FakeDrive::$files);
+    }
+
+    public function test_una_nostra_copia_scelta_dal_drive_passa_al_documento_che_la_usa(): void
+    {
+        $first = $this->upload();
+        $a = $this->runCopy($first);
+        $second = $this->upload('durc', ['drive_file_id' => $a->drive_file_id]);
+
+        $first->delete();
+        $this->runRemoval($a);
+        $b = $this->copyOf($second);
+        $this->assertCount(1, FakeDrive::$files);
+        $this->assertSame(DriveCopy::COPIED, $b->status);
+
+        $second->delete();
+        $this->runRemoval($b->refresh());
+        $this->assertSame([], FakeDrive::$files);
+    }
+
+    public function test_eliminare_spesa_pratica_o_azienda_toglie_le_copie_giuste(): void
+    {
+        $application = $this->application();
+        $expense = $this->expense($application);
+        $kept = $this->expense($application, 'f2.xml');
+        $document = $this->upload();
+        array_map(fn ($source) => $this->runCopy($source), [$expense, $kept, $document]);
+        $status = fn (ClientDocument|Expense $source): string => $this->copyOf($source)->status;
+
+        $expense->delete();
+        $this->assertSame([DriveCopy::REMOVING, DriveCopy::COPIED], [$status($expense), $status($kept)]);
+
+        // La pratica porta via le sue fatture, non i documenti dell'azienda.
+        $application->delete();
+        $this->assertSame([DriveCopy::REMOVING, DriveCopy::COPIED], [$status($kept), $status($document)]);
+
+        $stranger = $this->runCopy($this->upload(client: $this->makeClient()));
+        $this->client->delete();
+        $this->assertSame(DriveCopy::REMOVING, $status($document));
+        $this->assertSame(DriveCopy::COPIED, $stranger->refresh()->status);
+
+        // E i documenti di un'azienda eliminata non si ricopiano.
+        $this->artisan('fianca:drive-copy-existing', ['--apply' => true])->assertSuccessful();
+        $this->assertSame(DriveCopy::REMOVING, $status($document));
+    }
+
+    public function test_ripristinare_rifa_la_copia_e_ferma_la_rimozione(): void
+    {
+        $document = $this->upload();
+        $copy = $this->runCopy($document);
+        $this->client->delete();
+        $this->client->restore();
+
+        $this->assertSame(DriveCopy::PENDING, $copy->refresh()->status);
+        $this->runRemoval($copy);
+        $this->assertSame([], FakeDrive::$trash, 'La rimozione rimasta in coda non deve agire.');
+
+        $document->delete();
+        $this->runRemoval($copy->refresh());
+        $document->restore();
+        $this->assertSame(DriveCopy::COPIED, $this->runCopy($document)->status);
+        $this->assertCount(1, FakeDrive::$files);
+    }
+
+    public function test_un_eliminazione_definitiva_toglie_la_copia(): void
+    {
+        $document = $this->upload();
+        $copy = $this->runCopy($document);
+        $document->forceDelete();
+        $this->assertSame(DriveCopy::REMOVED, $this->runRemoval($copy)->status);
+
+        // Una riga sparita senza passare dal modello la trova il giro notturno.
+        $document = $this->upload();
+        $copy = $this->runCopy($document);
+        ClientDocument::query()->whereKey($document->id)->toBase()->delete();
+        Queue::fake();
+
+        $this->artisan('fianca:drive-remove-deleted')->assertSuccessful();
+        Queue::assertNothingPushed();
+        $this->artisan('fianca:drive-remove-deleted', ['--apply' => true])->assertSuccessful();
+        $this->artisan('fianca:drive-remove-deleted', ['--apply' => true])->assertSuccessful();
+        Queue::assertPushed(RemoveFileFromDrive::class, 1);
+        $this->assertSame(DriveCopy::REMOVED, $this->runRemoval($copy)->status);
+    }
+
+    public function test_una_rimozione_non_riuscita_si_vede_e_si_riprova(): void
+    {
+        $document = $this->upload();
+        $copy = $this->runCopy($document);
+        $document->delete();
+        FakeDrive::$down = true;
+        $job = new RemoveFileFromDrive($copy->id);
+
+        try {
+            app()->call([$job, 'handle']);
+            $this->fail('Il Drive finto era spento.');
+        } catch (RuntimeException $exception) {
+            $job->failed($exception);
+        }
+
+        $this->actingAs($this->admin);
+        $this->get(route('clients.documents.index', $this->client))->assertInertia(fn ($page) => $page
+            ->where('driveRemovals.0.title', 'Documento di prova')
+            ->where('driveRemovals.0.error', 'Il Drive non risponde.'));
+        // Eliminata anche l'azienda, resta visibile nell'elenco dei clienti.
+        $this->client->delete();
+        DriveCopy::query()->update(['status' => DriveCopy::NOT_REMOVED]);
+        $this->get(route('clients.index'))->assertInertia(fn ($page) => $page->has('driveRemovals', 1));
+
+        FakeDrive::$down = false;
+        $this->post(route('drive-copies.remove', $copy))->assertSessionHas('success');
+        $this->assertSame(DriveCopy::REMOVED, $this->runRemoval($copy->refresh())->status);
+        $this->post(route('drive-copies.remove', $copy))->assertNotFound();
+    }
+
+    public function test_la_riprova_della_rimozione_rispetta_ruolo_assegnazione_e_studio(): void
+    {
+        $copy = $this->runCopy($this->upload());
+        $copy->update(['status' => DriveCopy::NOT_REMOVED]);
+
+        foreach (['viewer', 'editor', 'client'] as $role) {
+            $user = User::factory()->create([
+                'role' => $role, 'must_change_password' => false,
+                'client_id' => $role === 'client' ? $this->client->id : null,
+            ]);
+            $this->actingAs($user)->post(route('drive-copies.remove', $copy))->assertSessionMissing('success');
+            $role === 'client' || $this->get(route('clients.index'))
+                ->assertInertia(fn ($page) => $page->has('driveRemovals', 0));
+        }
+
+        $this->studio('studio-b', 'drive-b');
+        $stranger = User::factory()->admin()->create(['tenant_id' => 'studio-b', 'must_change_password' => false]);
+        $this->actingAs($stranger)->post(route('drive-copies.remove', $copy))->assertNotFound();
+        $this->assertSame(DriveCopy::NOT_REMOVED, $copy->refresh()->status);
+    }
+
+    public function test_senza_drive_collegato_la_rimozione_lo_dice_e_lo_studio_e_quello_giusto(): void
+    {
+        $this->studio('studio-b', 'drive-b');
+        $document = $this->upload(client: $this->makeClient('studio-b'));
+        $copy = $this->runCopy($document);
+        app(TenantRuntime::class)->forTenant('studio-b', fn () => $document->delete());
+
+        FakeDrive::$seen = [];
+        $this->runRemoval($copy);
+        $this->assertSame(['drive-b'], array_unique(FakeDrive::$seen));
+
+        $document = $this->upload();
+        $copy = $this->runCopy($document);
+        $document->delete();
+        config(['services.google_drive.shared_drive_id' => null]);
+        $this->app->bind(DriveFolderProvisioner::class);
+        $this->expectException(RuntimeException::class);
+        $this->runRemoval($copy);
+    }
+
+    public function test_verso_google_parte_il_cestino_e_non_l_eliminazione_definitiva(): void
+    {
+        $sent = [];
+        $replies = [
+            [200, ['files' => [['id' => 'a']], 'nextPageToken' => 'p2']], [200, ['files' => [['id' => 'b']]]],
+            [200, ['id' => 'a']],
+            [404, ['error' => ['code' => 404, 'message' => 'File not found', 'errors' => [['reason' => 'notFound']]]]],
+            [403, ['error' => ['code' => 403, 'message' => 'No', 'errors' => [['reason' => 'insufficientFilePermissions']]]]],
+        ];
+        $google = new GoogleClient;
+        $google->setAccessToken('finto');
+        $google->setHttpClient(new GuzzleClient(['handler' => HandlerStack::create(function ($request) use (&$sent, &$replies) {
+            $sent[] = $request;
+            [$code, $body] = array_shift($replies);
+
+            return Create::promiseFor(new GuzzleResponse($code, ['Content-Type' => 'application/json'], json_encode($body)));
+        })]));
+        $uploader = new class(app(GoogleDriveContext::class), new Drive($google)) extends GoogleDriveUploader
+        {
+            public function __construct(GoogleDriveContext $context, private readonly Drive $fake)
+            {
+                parent::__construct($context);
+            }
+
+            protected function buildDriveClient(string $scope = Drive::DRIVE_FILE): ?Drive
+            {
+                return $this->fake;
+            }
+        };
+
+        $this->assertSame(['a', 'b'], $uploader->findByHash(str_repeat('0', 64)));
+        $this->assertStringContainsString('driveId=drive-piattaforma', (string) $sent[0]->getUri());
+        $this->assertTrue($uploader->trash('a'));
+        $this->assertSame('PATCH', $sent[2]->getMethod());
+        $this->assertSame(['trashed' => true], json_decode((string) $sent[2]->getBody(), true));
+        $this->assertStringContainsString('supportsAllDrives=true', (string) $sent[2]->getUri());
+        $this->assertFalse($uploader->trash('sparito'));
+
+        $this->expectExceptionMessage('Gestore dei contenuti');
+        $uploader->trash('vietato');
+    }
 }
 
 /** Il Drive finto: cartelle e file in memoria. */
@@ -467,12 +794,24 @@ class FakeDrive
     /** @var array<string, array{name: string, folder: string, hash: string}> */
     public static array $files = [];
 
+    /** @var array<int, string> */
+    public static array $trash = [];
+
+    /** @var array<int, string|null> il Drive condiviso in uso a ogni ricerca */
+    public static array $seen = [];
+
+    /** Cosa succede mentre un file sta salendo. */
+    public static ?Closure $during = null;
+
     public static bool $down = false;
 
     public static function reset(): void
     {
         self::$folders = [];
         self::$files = [];
+        self::$trash = [];
+        self::$seen = [];
+        self::$during = null;
         self::$down = false;
     }
 
@@ -517,9 +856,33 @@ class FakeUploader extends GoogleDriveUploader
     public function uploadOnce(string $folderId, string $name, string $content, string $mimeType): string
     {
         FakeDrive::assertUp();
-        $id = 'file-'.(count(FakeDrive::$files) + 1);
+        $id = 'file-'.(count(FakeDrive::$files) + count(FakeDrive::$trash) + 1);
         FakeDrive::$files[$id] = ['name' => $name, 'folder' => $folderId, 'hash' => hash('sha256', $content)];
+        [$during, FakeDrive::$during] = [FakeDrive::$during, null];
+        $during !== null && $during();
 
         return $id;
+    }
+
+    public function findByHash(string $hash): array
+    {
+        FakeDrive::assertUp();
+        FakeDrive::$seen[] = config('services.google_drive.shared_drive_id');
+
+        return array_keys(array_filter(FakeDrive::$files, fn (array $file): bool => $file['hash'] === $hash));
+    }
+
+    public function trash(string $fileId): bool
+    {
+        FakeDrive::assertUp();
+
+        if (! isset(FakeDrive::$files[$fileId])) {
+            return false;
+        }
+
+        unset(FakeDrive::$files[$fileId]);
+        FakeDrive::$trash[] = $fileId;
+
+        return true;
     }
 }

@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Models\Concerns\BelongsToTenant;
+use App\Models\Concerns\SyncsDriveCopies;
 use Illuminate\Database\Eloquent\Attributes\Scope;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -59,6 +60,7 @@ class ClientDocument extends Model
     use BelongsToTenant;
     use HasFactory;
     use SoftDeletes;
+    use SyncsDriveCopies;
 
     /** In attesa di controllo da parte dello staff. */
     public const VERIFICATION_PENDING = 'da_verificare';
