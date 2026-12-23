@@ -42,6 +42,7 @@ class GrantRuleOverrideService
                 'grant_application_id' => $application->id,
                 'grant_rule_id' => $rule->id,
                 'rule_fingerprint' => $rule->fingerprint(),
+                'accepted_gap' => $block['gap'],
                 'violation' => $block['text'],
                 'reason' => $reason,
                 'user_id' => $actor->id,
@@ -60,7 +61,15 @@ class GrantRuleOverrideService
         }
 
         DB::transaction(function () use ($application, $override, $actor): void {
-            $override->update(['revoked_at' => Carbon::now(), 'revoked_by' => $actor->id]);
+            // Anche quelli precedenti sulla stessa regola: uno decaduto perché lo
+            // sforamento era cresciuto tornerebbe valido se poi cala.
+            $application->ruleOverrides()
+                ->whereNull('revoked_at')
+                ->where(fn ($query) => $query
+                    ->whereKey($override->id)
+                    ->when($override->grant_rule_id, fn ($q, $ruleId) => $q->orWhere('grant_rule_id', $ruleId)))
+                ->update(['revoked_at' => Carbon::now(), 'revoked_by' => $actor->id]);
+
             $this->log($application, $override, $actor, true);
         });
     }

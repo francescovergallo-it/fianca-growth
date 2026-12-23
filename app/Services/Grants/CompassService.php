@@ -538,10 +538,11 @@ class CompassService
     /**
      * Le regole impostate su «Blocco» e violate, anche quelle già superate.
      *
-     * Un superamento vale per la regola com'era quando è stato dato: se il
-     * bando cambia quei numeri, il blocco torna.
+     * Un superamento vale per la regola e per lo sforamento di quando è stato
+     * dato: se il bando cambia quei numeri o lo sforamento cresce, il blocco
+     * torna ({@see GrantRuleOverride::covers()}).
      *
-     * @return array<int, array{rule_id: int, text: string, override: GrantRuleOverride|null}>
+     * @return array<int, array{rule_id: int, text: string, gap: float|null, override: GrantRuleOverride|null}>
      */
     public function violatedBlocks(GrantApplication $application): array
     {
@@ -558,9 +559,11 @@ class CompassService
         return array_values(array_map(fn (array $rule): array => [
             'rule_id' => (int) $rule['rule_id'],
             'text' => trim($rule['message'].' '.(string) $rule['detail']),
+            'gap' => $rule['gap'],
             'override' => $overrides->first(
                 fn (GrantRuleOverride $o): bool => (int) $o->grant_rule_id === (int) $rule['rule_id']
-                    && $o->rule_fingerprint === $models->get($rule['rule_id'])?->fingerprint()
+                    && $models->has($rule['rule_id'])
+                    && $o->covers($models->get($rule['rule_id']), $rule['gap'])
             ),
         ], $blocks));
     }

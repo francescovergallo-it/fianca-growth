@@ -82,6 +82,15 @@ class GrantSpendingRulesTest extends TestCase
             'granted_at' => now()->subMonths(2)->toDateString(),
         ])->save();
 
+        $this->piano($pratica, $opere, $attrezzatura);
+
+        return $pratica->refresh();
+    }
+
+    private function piano(GrantApplication $pratica, float $opere, float $attrezzatura): void
+    {
+        $bando = $pratica->program;
+
         app(InvestmentPlanService::class)->createVersion(
             application: $pratica,
             kind: InvestmentPlanVersion::KIND_SUBMITTED,
@@ -91,8 +100,7 @@ class GrantSpendingRulesTest extends TestCase
             ],
             actor: $this->admin,
         );
-
-        return $pratica->refresh();
+        $pratica->refresh();
     }
 
     private function capitolo(GrantProgram $bando, string $codice): int
@@ -289,6 +297,62 @@ class GrantSpendingRulesTest extends TestCase
         $this->delete(route('grant-applications.rule-overrides.destroy', [$pratica, GrantRuleOverride::query()->latest('id')->first()]));
         $this->assertCount(1, $bussola->blockingViolations($pratica));
         $this->assertSame(2, GrantRuleOverride::query()->count());
+    }
+
+    public function test_se_lo_sforamento_cresce_il_blocco_torna(): void
+    {
+        $bando = $this->bando(['rules' => [$this->quotaMinima()]]);
+        $pratica = $this->pratica($bando, 92000, 8000);
+        $bussola = app(CompassService::class);
+        $supera = fn () => $this->post(
+            route('grant-applications.rule-overrides.store', [$pratica, $bando->rules()->sole()]),
+            ['reason' => 'Deroga scritta dell\'ente']
+        )->assertSessionHas('success');
+
+        $supera();
+        $this->assertSame(2.0, GrantRuleOverride::query()->sole()->accepted_gap);
+
+        // Uno scarto che a video non si vede, o un miglioramento: resta superato.
+        $this->piano($pratica, 92030, 7970);
+        $this->assertSame([], $bussola->blockingViolations($pratica));
+        $this->piano($pratica, 91000, 9000);
+        $this->assertSame([], $bussola->blockingViolations($pratica));
+
+        // Dal 2% al 6% sotto: serve un nuovo motivo, e la pratica non passa.
+        $this->piano($pratica, 96000, 4000);
+        $this->assertCount(1, $bussola->blockingViolations($pratica));
+        $this->post(route('grant-applications.transition', $pratica), ['status' => 'rendicontazione_finale']);
+        $this->assertSame(Status::InRealizzazione, $pratica->refresh()->status);
+
+        $supera();
+        $this->assertSame([], $bussola->blockingViolations($pratica));
+
+        // Revocare vale per tutti: il primo superamento non deve riaffiorare
+        // quando lo sforamento torna quello di prima.
+        $this->delete(route('grant-applications.rule-overrides.destroy', [$pratica, GrantRuleOverride::query()->latest('id')->first()]));
+        $this->piano($pratica, 92000, 8000);
+        $this->assertCount(1, $bussola->blockingViolations($pratica));
+        $this->assertSame(2, GrantRuleOverride::query()->whereNotNull('revoked_at')->count());
+    }
+
+    public function test_sugli_importi_lo_sforamento_si_misura_in_euro(): void
+    {
+        $bando = $this->bando(['rules' => [
+            ['type' => 'max_total', 'message' => 'Troppo.', 'severity' => 'blocking', 'params' => ['amount' => 90000]],
+        ]]);
+        $pratica = $this->pratica($bando, 91000, 0);
+        $bussola = app(CompassService::class);
+        $this->post(route('grant-applications.rule-overrides.store', [$pratica, $bando->rules()->sole()]), ['reason' => 'Accordo con l\'ente']);
+
+        $this->assertSame(1000.0, GrantRuleOverride::query()->sole()->accepted_gap);
+        $this->assertSame([], $bussola->blockingViolations($pratica));
+        $this->piano($pratica, 91500, 0);
+        $this->assertCount(1, $bussola->blockingViolations($pratica));
+
+        // Un superamento senza misura non si può confrontare: il blocco vale.
+        $this->piano($pratica, 91000, 0);
+        GrantRuleOverride::query()->update(['accepted_gap' => null]);
+        $this->assertCount(1, $bussola->blockingViolations($pratica));
     }
 
     public function test_chi_non_amministra_non_supera_il_blocco(): void

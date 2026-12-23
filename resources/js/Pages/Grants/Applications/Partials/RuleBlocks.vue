@@ -40,6 +40,7 @@ const revoke = (id) =>
         <h3 class="text-base font-semibold text-gray-800">Blocchi del bando</h3>
         <p class="mt-1 text-sm text-gray-500">
             Regole non rispettate che fermano il passaggio alla rendicontazione finale. Le spese si registrano comunque.
+            Un superamento vale per lo sforamento di quel momento: se cresce, o se il bando cambia la regola, il blocco torna.
         </p>
 
         <ul class="mt-4 space-y-3 text-sm">

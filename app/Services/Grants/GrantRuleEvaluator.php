@@ -314,6 +314,14 @@ class GrantRuleEvaluator
             'missing_amount' => $missing,
             'excess_amount' => $excess,
 
+            // Quanto si è lontani dalla regola: punti percentuali per le
+            // quote, euro per gli importi. Null se non è misurabile.
+            'gap' => match (true) {
+                $satisfied, $notEvaluated => null,
+                $share !== null => abs($share - (float) $rule->param('percent')),
+                default => $missing ?? $excess,
+            },
+
             // Il dato normativo è validato?
             'validation_state' => $rule->validation_state->value,
             'validation_notice' => $rule->validation_state->notice(),
