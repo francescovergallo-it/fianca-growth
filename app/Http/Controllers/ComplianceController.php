@@ -17,7 +17,11 @@ class ComplianceController extends Controller
     {
         $project->load(['client:id,company_name,company_size,sector,google_drive_folder_id', 'client.operators:id,client_id,full_name,role,department,is_active']);
 
-        $allNorms = NormativeReference::query()->get();
+        $allNorms = NormativeReference::query()
+            ->availableTo($project->tenant_id)
+            ->orderByDesc('is_mandatory')
+            ->orderBy('id')
+            ->get();
         $applicableNorms = $allNorms->filter(function (NormativeReference $norm) use ($project): bool {
             $sizes = $norm->applicable_sizes;
             $sectors = $norm->applicable_sectors;
@@ -57,7 +61,10 @@ class ComplianceController extends Controller
                 'code' => $norm->code,
                 'name' => $norm->name,
                 'category' => $norm->category,
+                'description' => $norm->description,
+                'applies_to' => $norm->applies_to,
                 'is_mandatory' => $norm->is_mandatory,
+                'is_custom' => $norm->tenant_id !== NormativeReference::PLATFORM,
                 'status' => $statuses[$norm->id]->status ?? 'to_verify',
                 'coverage_type' => $statuses[$norm->id]->coverage_type ?? 'integration_needed',
                 'evidence_status' => $statuses[$norm->id]->evidence_status ?? 'missing',
@@ -96,15 +103,20 @@ class ComplianceController extends Controller
                 $code = 'CUSTOM_'.strtoupper(substr(sha1($name), 0, 8));
             }
 
-            $norm = NormativeReference::query()->firstOrCreate(
-                ['code' => $code],
-                [
+            // Se il codice c'è già, tra le comuni o tra quelle dello studio, si
+            // usa quella norma. Altrimenti nasce solo per questo studio.
+            $norm = NormativeReference::query()
+                ->availableTo($project->tenant_id)
+                ->where('code', $code)
+                ->first()
+                ?? NormativeReference::query()->create([
+                    'tenant_id' => $project->tenant_id,
+                    'code' => $code,
                     'name' => $name,
                     'category' => $request->validated('custom_norm_category', 'altro'),
                     'description' => 'Norma inserita manualmente da compliance operativa.',
                     'is_mandatory' => false,
-                ]
-            );
+                ]);
             $normativeId = $norm->id;
         }
 

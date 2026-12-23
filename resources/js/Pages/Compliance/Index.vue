@@ -41,6 +41,31 @@ const form = useForm({
 });
 const coverageFilter = ref('all');
 
+const mandatoryNorms = computed(() => (props.norms || []).filter((norm) => norm.is_mandatory));
+const voluntaryNorms = computed(() => (props.norms || []).filter((norm) => !norm.is_mandatory));
+const selectedNorm = computed(() => (props.norms || []).find((norm) => norm.id === form.normative_id) || null);
+const statusLabels = {
+    to_verify: 'Da verificare',
+    compliant: 'Conforme',
+    partial: 'Parziale',
+    non_compliant: 'Non conforme',
+    not_applicable: 'Non applicabile',
+};
+const coverageLabels = {
+    existing: 'Già presente',
+    upload_needed: 'Da caricare',
+    integration_needed: 'Da integrare',
+    new_implementation: 'Nuova implementazione',
+};
+const evidenceLabels = { missing: 'Mancanti', partial: 'Parziali', complete: 'Complete' };
+const normKind = (norm) => {
+    if (norm.is_custom) {
+        return 'Aggiunta dallo studio';
+    }
+
+    return norm.is_mandatory ? 'Obbligatoria' : 'Volontaria';
+};
+
 const save = () => {
     form.post(route('projects.compliance.store', props.project.id), {
         preserveScroll: true,
@@ -197,10 +222,20 @@ onUnmounted(() => {
                         <InputLabel for="normative_id" value="Norma" />
                         <select id="normative_id" v-model="form.normative_id" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm">
                             <option value="">Seleziona norma</option>
-                            <option v-for="norm in norms" :key="norm.id" :value="norm.id">
-                                {{ norm.code }} - {{ norm.name }}
-                            </option>
+                            <optgroup v-if="mandatoryNorms.length" label="Obbligatorie, se la condizione è soddisfatta">
+                                <option v-for="norm in mandatoryNorms" :key="norm.id" :value="norm.id">{{ norm.name }}</option>
+                            </optgroup>
+                            <optgroup v-if="voluntaryNorms.length" label="Volontarie e aggiunte dallo studio">
+                                <option v-for="norm in voluntaryNorms" :key="norm.id" :value="norm.id">{{ norm.name }}</option>
+                            </optgroup>
                         </select>
+                        <div v-if="selectedNorm" class="mt-2 text-sm text-gray-600">
+                            <p>
+                                <span class="font-medium text-gray-800">{{ normKind(selectedNorm) }}</span>
+                                <template v-if="selectedNorm.applies_to">. {{ selectedNorm.applies_to }}</template>
+                            </p>
+                            <p v-if="selectedNorm.description" class="mt-1">{{ selectedNorm.description }}</p>
+                        </div>
                         <InputError class="mt-2" :message="form.errors.normative_id" />
                     </div>
 
@@ -257,7 +292,7 @@ onUnmounted(() => {
 
                     <div class="rounded border border-slate-200 bg-slate-50 p-3 text-xs text-slate-700">
                         <p class="font-semibold">Norma non in elenco</p>
-                        <p class="mt-1">Se non trovi la norma applicabile, puoi inserirla manualmente e salvarla sul progetto.</p>
+                        <p class="mt-1">Se non trovi la norma applicabile, puoi inserirla manualmente e salvarla sul progetto. La vedrà solo il tuo studio.</p>
                         <div class="mt-2 grid grid-cols-1 gap-2 md:grid-cols-2">
                             <input v-model="form.custom_norm_code" type="text" placeholder="Codice (opzionale)" class="rounded-md border-gray-300 shadow-sm" />
                             <input v-model="form.custom_norm_name" type="text" placeholder="Nome norma (obbligatorio se non selezioni norma)" class="rounded-md border-gray-300 shadow-sm" />
@@ -305,7 +340,8 @@ onUnmounted(() => {
                 </div>
 
                 <div class="rounded bg-white p-6 shadow">
-                    <h3 class="mb-4 text-lg font-semibold text-gray-800">Norme applicabili</h3>
+                    <h3 class="text-lg font-semibold text-gray-800">Norme da valutare</h3>
+                    <p class="mb-4 mt-1 text-sm text-gray-600">Una norma obbligatoria vale solo se l'azienda rientra nella condizione indicata.</p>
                     <div class="mb-3 flex flex-wrap gap-2 text-xs">
                         <button type="button" class="rounded border px-2 py-1" :class="coverageFilter === 'all' ? 'border-indigo-500 bg-indigo-50 text-indigo-700' : 'border-gray-300 text-gray-700'" @click="coverageFilter = 'all'">
                             Tutte ({{ coverageCounters.all }})
@@ -323,11 +359,11 @@ onUnmounted(() => {
                             Nuove ({{ coverageCounters.new_implementation }})
                         </button>
                     </div>
+                    <div class="overflow-x-auto">
                     <table class="min-w-full divide-y divide-gray-200">
                         <thead class="bg-gray-50">
                             <tr>
-                                <th class="px-3 py-2 text-left text-xs uppercase text-gray-500">Codice</th>
-                                <th class="px-3 py-2 text-left text-xs uppercase text-gray-500">Nome</th>
+                                <th class="px-3 py-2 text-left text-xs uppercase text-gray-500">Norma</th>
                                 <th class="px-3 py-2 text-left text-xs uppercase text-gray-500">Stato</th>
                                 <th class="px-3 py-2 text-left text-xs uppercase text-gray-500">Copertura</th>
                                 <th class="px-3 py-2 text-left text-xs uppercase text-gray-500">Evidenze</th>
@@ -335,17 +371,22 @@ onUnmounted(() => {
                         </thead>
                         <tbody class="divide-y divide-gray-200 bg-white">
                             <tr v-for="norm in filteredNorms" :key="norm.id">
-                                <td class="px-3 py-2 text-sm text-gray-900">{{ norm.code }}</td>
-                                <td class="px-3 py-2 text-sm text-gray-700">{{ norm.name }}</td>
-                                <td class="px-3 py-2 text-sm text-gray-700">{{ norm.status }}</td>
-                                <td class="px-3 py-2 text-sm text-gray-700">{{ norm.coverage_type || '-' }}</td>
-                                <td class="px-3 py-2 text-sm text-gray-700">{{ norm.evidence_status || '-' }}</td>
+                                <td class="px-3 py-2 text-sm text-gray-700">
+                                    {{ norm.name }}
+                                    <p class="mt-0.5 text-xs text-gray-500">
+                                        <span :class="norm.is_mandatory ? 'font-semibold text-gray-800' : ''">{{ normKind(norm) }}</span><template v-if="norm.applies_to">. {{ norm.applies_to }}</template>
+                                    </p>
+                                </td>
+                                <td class="px-3 py-2 text-sm text-gray-700">{{ statusLabels[norm.status] || norm.status }}</td>
+                                <td class="px-3 py-2 text-sm text-gray-700">{{ coverageLabels[norm.coverage_type] || '-' }}</td>
+                                <td class="px-3 py-2 text-sm text-gray-700">{{ evidenceLabels[norm.evidence_status] || '-' }}</td>
                             </tr>
                             <tr v-if="filteredNorms.length === 0">
-                                <td colspan="5" class="px-3 py-4 text-center text-sm text-gray-500">Nessuna norma trovata per il filtro selezionato.</td>
+                                <td colspan="4" class="px-3 py-4 text-center text-sm text-gray-500">Nessuna norma trovata per il filtro selezionato.</td>
                             </tr>
                         </tbody>
                     </table>
+                    </div>
                 </div>
             </div>
         </div>

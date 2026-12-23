@@ -3,8 +3,11 @@
 namespace App\Http\Requests;
 
 use App\Http\Requests\Concerns\AuthorizesProjectWrite;
+use App\Models\NormativeReference;
+use App\Models\Project;
 use App\Rules\FourDigitYear;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 
 class StoreComplianceStatusRequest extends FormRequest
 {
@@ -12,8 +15,13 @@ class StoreComplianceStatusRequest extends FormRequest
 
     public function rules(): array
     {
+        /** @var Project $project */
+        $project = $this->route('project');
+
         return [
-            'normative_id' => ['nullable', 'integer', 'exists:normative_references,id'],
+            // Solo le norme comuni o dello studio della commessa.
+            'normative_id' => ['nullable', 'integer', Rule::exists('normative_references', 'id')
+                ->whereIn('tenant_id', [NormativeReference::PLATFORM, $project->tenant_id])],
             'custom_norm_code' => ['nullable', 'string', 'max:50'],
             'custom_norm_name' => ['nullable', 'string', 'max:255'],
             'custom_norm_category' => ['nullable', 'in:legge_italiana,standard_iso,standard_uni,direttiva_eu,altro'],

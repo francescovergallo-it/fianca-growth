@@ -1,0 +1,205 @@
+{
+    "aggiornato_al": "2026-12-23",
+    "norme": [
+        {
+            "code": "ART_2086_CC",
+            "name": "Art. 2086 c.c. - Gestione dell'impresa",
+            "category": "legge_italiana",
+            "mandatory": true,
+            "applies_to": "Società e imprese collettive",
+            "description": "Assetti organizzativi, amministrativi e contabili adeguati alla natura e alle dimensioni dell'impresa."
+        },
+        {
+            "code": "DLGS_14_2019",
+            "name": "D.Lgs. 14/2019 - Codice della crisi d'impresa",
+            "category": "legge_italiana",
+            "mandatory": true,
+            "applies_to": "Tutte le imprese; per l'imprenditore individuale «misure idonee»",
+            "description": "Rilevare per tempo i segnali di crisi."
+        },
+        {
+            "code": "GDPR",
+            "name": "Reg. UE 2016/679 - Protezione dei dati personali",
+            "category": "direttiva_eu",
+            "mandatory": true,
+            "applies_to": "Chi tratta dati personali",
+            "description": "Informative, registro dei trattamenti, incarichi ai responsabili."
+        },
+        {
+            "code": "DLGS_81_2008",
+            "name": "D.Lgs. 81/2008 - Sicurezza sul lavoro",
+            "category": "legge_italiana",
+            "mandatory": true,
+            "applies_to": "Chi ha lavoratori",
+            "description": "Valutazione dei rischi, nomine, formazione."
+        },
+        {
+            "code": "DLGS_96_2026",
+            "name": "D.Lgs. 96/2026 - Trasparenza retributiva",
+            "category": "legge_italiana",
+            "mandatory": true,
+            "applies_to": "Datori di lavoro; dati sul divario retributivo da 100 dipendenti",
+            "description": "Retribuzione indicata negli annunci e diritto di informazione dei lavoratori."
+        },
+        {
+            "code": "L_213_2023_CATNAT",
+            "name": "L. 213/2023, art. 1, commi 101 e seguenti - Polizza catastrofali",
+            "category": "legge_italiana",
+            "mandatory": true,
+            "applies_to": "Imprese tenute all'iscrizione al Registro delle imprese, escluse le agricole",
+            "description": "Polizza attiva: conta anche per ottenere contributi pubblici."
+        },
+        {
+            "code": "DLGS_24_2023",
+            "name": "D.Lgs. 24/2023 - Whistleblowing",
+            "category": "legge_italiana",
+            "mandatory": true,
+            "applies_to": "Da 50 dipendenti; sotto, chi ha il modello 231",
+            "description": "Canale interno di segnalazione."
+        },
+        {
+            "code": "DLGS_138_2024",
+            "name": "D.Lgs. 138/2024 - NIS2, sicurezza informatica",
+            "category": "legge_italiana",
+            "mandatory": true,
+            "applies_to": "Settori elencati dalla norma, di norma da 50 dipendenti o oltre 10 milioni di euro",
+            "description": "Registrazione ACN, misure di base, notifica degli incidenti."
+        },
+        {
+            "code": "DM_59_2023_RENTRI",
+            "name": "D.M. 59/2023 - RENTRI, tracciabilità dei rifiuti",
+            "category": "legge_italiana",
+            "mandatory": true,
+            "applies_to": "Chi produce rifiuti pericolosi; per i non pericolosi, le attività previste oltre 10 dipendenti",
+            "description": "Iscrizione, registro e formulario digitali."
+        },
+        {
+            "code": "REG_UE_2024_1689",
+            "name": "Reg. UE 2024/1689 - AI Act",
+            "category": "direttiva_eu",
+            "mandatory": true,
+            "applies_to": "Chi fornisce o usa sistemi di intelligenza artificiale",
+            "description": "Formazione del personale, trasparenza, usi vietati."
+        },
+        {
+            "code": "DLGS_231_2001",
+            "name": "D.Lgs. 231/2001 - Modello organizzativo per la responsabilità degli enti",
+            "category": "legge_italiana",
+            "mandatory": false,
+            "applies_to": "Modello facoltativo",
+            "description": "Modello organizzativo, organismo di vigilanza, codice etico."
+        },
+        {
+            "code": "ISO_9001_2026",
+            "name": "ISO 9001:2026 - Qualità",
+            "category": "standard_iso",
+            "mandatory": false,
+            "applies_to": "Certificabile",
+            "description": "I certificati ISO 9001:2015 valgono fino al 30 settembre 2029."
+        },
+        {
+            "code": "ISO_14001_2026",
+            "name": "ISO 14001:2026 - Ambiente",
+            "category": "standard_iso",
+            "mandatory": false,
+            "applies_to": "Certificabile",
+            "description": "I certificati ISO 14001:2015 valgono fino al 30 aprile 2029."
+        },
+        {
+            "code": "ISO_45001_2023",
+            "name": "UNI EN ISO 45001:2023+A1:2024 - Salute e sicurezza sul lavoro",
+            "category": "standard_iso",
+            "mandatory": false,
+            "applies_to": "Certificabile",
+            "description": null
+        },
+        {
+            "code": "ISO_27001_2022",
+            "name": "ISO/IEC 27001:2022 - Sicurezza delle informazioni",
+            "category": "standard_iso",
+            "mandatory": false,
+            "applies_to": "Certificabile",
+            "description": null
+        },
+        {
+            "code": "ISO_22301_2019",
+            "name": "ISO 22301:2019 - Continuità operativa",
+            "category": "standard_iso",
+            "mandatory": false,
+            "applies_to": "Certificabile",
+            "description": null
+        },
+        {
+            "code": "ISO_37001_2025",
+            "name": "ISO 37001:2025 - Prevenzione della corruzione",
+            "category": "standard_iso",
+            "mandatory": false,
+            "applies_to": "Certificabile",
+            "description": "I certificati ISO 37001:2016 valgono fino al 28 febbraio 2027."
+        },
+        {
+            "code": "ISO_56001_2024",
+            "name": "UNI EN ISO 56001:2024 - Gestione dell'innovazione, requisiti",
+            "category": "standard_iso",
+            "mandatory": false,
+            "applies_to": "Certificabile",
+            "description": null
+        },
+        {
+            "code": "SA_8000_2026",
+            "name": "SA8000:2026 - Responsabilità sociale",
+            "category": "altro",
+            "mandatory": false,
+            "applies_to": "Certificabile",
+            "description": "I certificati SA8000:2014 valgono fino al 31 maggio 2029."
+        },
+        {
+            "code": "UNI_PDR_125",
+            "name": "UNI/PdR 125:2022 - Parità di genere",
+            "category": "standard_uni",
+            "mandatory": false,
+            "applies_to": "Certificabile",
+            "description": null
+        },
+        {
+            "code": "UNI_11814_2021",
+            "name": "UNI 11814:2021 - Professioni della gestione dell'innovazione",
+            "category": "standard_uni",
+            "mandatory": false,
+            "applies_to": "Certifica le persone",
+            "description": null
+        },
+        {
+            "code": "ISO_56002_2021",
+            "name": "UNI EN ISO 56002:2021 - Gestione dell'innovazione, guida",
+            "category": "standard_iso",
+            "mandatory": false,
+            "applies_to": "Guida, non certificabile",
+            "description": null
+        },
+        {
+            "code": "ISO_31000_2018",
+            "name": "ISO 31000:2018 - Gestione del rischio",
+            "category": "standard_iso",
+            "mandatory": false,
+            "applies_to": "Guida, non certificabile",
+            "description": null
+        },
+        {
+            "code": "ISO_21502_2020",
+            "name": "ISO 21502:2020 - Gestione dei progetti",
+            "category": "standard_iso",
+            "mandatory": false,
+            "applies_to": "Guida, non certificabile",
+            "description": null
+        },
+        {
+            "code": "ISO_26000_2010",
+            "name": "ISO 26000:2010 - Responsabilità sociale",
+            "category": "standard_iso",
+            "mandatory": false,
+            "applies_to": "Guida, non certificabile",
+            "description": null
+        }
+    ]
+}

@@ -243,11 +243,18 @@ non lascia gli altri senza riepilogo, ma non viene nemmeno nascosto.
 | Chiavi AI (Claude, Gemini, Vertex) | piattaforma | le paghiamo noi |
 | Bot Telegram | `config/services.php` | un bot solo, con i canali per utente |
 | Tipi di documento, voci di spesa, plafond de minimis | tabelle senza `tenant_id` | **sono norme, non dati di un cliente** |
+| Norme della pagina Conformità | `normative_references` con `tenant_id` `'*'` | le leggi e gli standard sono uguali per tutti |
 | Avvisi del radar | `radar_items` | gli avvisi pubblici sono uguali per tutti |
 | Credenziali del service account Google | file fuori dal repository | una sola identità della piattaforma; ogni studio condivide con lei il proprio Drive |
 
 La terza riga è una scelta, non una dimenticanza: i massimali de minimis sono
 gli stessi per tutti gli studi.
+
+**Le norme aggiunte a mano** in Conformità restano allo studio che le scrive:
+stessa tabella, con il suo `tenant_id`. Si leggono con
+`NormativeReference::availableTo()`, passando lo studio della commessa. L'elenco
+comune sta in `database/seeders/data/norme_conformita.json` e si carica con
+`php artisan db:seed --class=NormativeReferenceSeeder --force`.
 
 **Il catalogo dei bandi non è più qui** (decisione del 22/12/2026): ogni studio
 ha il suo, con `grant_programs.tenant_id`. Capitoli, regole, requisiti,

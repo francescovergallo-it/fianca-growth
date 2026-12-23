@@ -382,7 +382,7 @@ class TenantIsolationTest extends TestCase
             }
 
             /*
-             * Le due eccezioni, dichiarate.
+             * Le tre eccezioni, dichiarate.
              *
              * `tenants` definisce il tenant: filtrarla per tenant sarebbe
              * circolare. `app_settings` risolve a mano due scope - lo studio
@@ -390,10 +390,14 @@ class TenantIsolationTest extends TestCase
              * nasconderebbe proprio le righe di riserva, cioe' la
              * configurazione in vigore.
              *
+             * `normative_references` ha le norme comuni (`'*'`) accanto a
+             * quelle aggiunte da uno studio: il trait nasconderebbe le comuni.
+             * Si legge con `availableTo()`, provato in ComplianceNormsTest.
+             *
              * Sono elencate qui e non tolte dal controllo: cosi' aggiungerne
-             * una terza richiede di scrivere perche'.
+             * una quarta richiede di scrivere perche'.
              */
-            if (in_array($tabella, ['tenants', 'app_settings'], true)) {
+            if (in_array($tabella, ['tenants', 'app_settings', 'normative_references'], true)) {
                 continue;
             }
 
