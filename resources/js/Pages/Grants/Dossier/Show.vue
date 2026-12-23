@@ -603,6 +603,26 @@ const setEligibility = (r, value) => {
                                 </SecondaryButton>
                             </a>
                         </div>
+                        <p
+                            v-if="release.record.official_model"
+                            class="text-xs text-gray-600"
+                        >
+                            Il bando ha un modello ufficiale:
+                            <a
+                                v-if="release.record.official_model.file_url"
+                                :href="release.record.official_model.file_url"
+                                class="font-medium text-indigo-700 underline"
+                                >{{ release.record.official_model.file_name || 'scarica il file' }}</a
+                            >
+                            <a
+                                v-if="release.record.official_model.url"
+                                :href="release.record.official_model.url"
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                class="ml-1 font-medium text-indigo-700 underline"
+                                >apri il link</a
+                            >. Controlla che il facsimile dica le stesse cose.
+                        </p>
 
                         <form
                             v-if="can.update && !release.record.is_settled"

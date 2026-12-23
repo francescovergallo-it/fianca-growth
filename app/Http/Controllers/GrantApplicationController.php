@@ -14,13 +14,17 @@ use App\Models\GrantApplication;
 use App\Models\GrantApplicationDocument;
 use App\Models\GrantDocumentRequirement;
 use App\Models\GrantProgram;
+use App\Models\GrantRule;
+use App\Models\GrantRuleOverride;
 use App\Models\Project;
 use App\Models\User;
 use App\Rules\InOwnCatalogue;
+use App\Services\Grants\CompassService;
 use App\Services\Grants\GrantApplicationService;
 use App\Services\Grants\GrantApplicationStateMachine;
 use App\Services\Grants\GrantCatalogueService;
 use App\Services\Grants\GrantProgramDates;
+use App\Services\Grants\GrantRuleOverrideService;
 use App\Services\Work\WorkAssignmentAlerts;
 use App\Services\Work\WorkItemService;
 use App\Services\Work\WorkloadService;
@@ -49,6 +53,8 @@ class GrantApplicationController extends Controller
         private readonly WorkItemService $workItems,
         private readonly GrantProgramDates $programDates,
         private readonly GrantCatalogueService $catalogue,
+        private readonly CompassService $compass,
+        private readonly GrantRuleOverrideService $ruleOverrides,
     ) {}
 
     public function index(Request $request): Response
@@ -323,12 +329,15 @@ class GrantApplicationController extends Controller
              */
             'assignees' => $this->workload->suggestFor($grantApplication),
 
+            'ruleBlocks' => $this->ruleBlocks($grantApplication),
+
             'workReadiness' => $this->workItems->readiness($grantApplication),
             'referenceLabel' => $this->programDates->referenceLabelFor($grantApplication),
 
             'can' => [
                 'update' => Gate::allows('update', $grantApplication),
                 'transition' => Gate::allows('transition', $grantApplication),
+                'override_rules' => Gate::allows('overrideRules', $grantApplication),
                 'delete' => Gate::allows('delete', $grantApplication),
                 'verify_work' => $request->user()?->role?->seesFullPortfolio() ?? false,
             ],
@@ -412,6 +421,71 @@ class GrantApplicationController extends Controller
         }
 
         return back()->with('success', 'Stato della pratica aggiornato.');
+    }
+
+    /**
+     * Supera un «Blocco» del bando su questa pratica, con un motivo.
+     */
+    public function overrideRule(Request $request, GrantApplication $grantApplication, GrantRule $grantRule): RedirectResponse
+    {
+        Gate::authorize('overrideRules', $grantApplication);
+        abort_unless((int) $grantRule->grant_program_id === (int) $grantApplication->grant_program_id, 404);
+
+        $data = $request->validate(
+            ['reason' => ['required', 'string', 'min:10', 'max:2000']],
+            [],
+            ['reason' => 'motivo']
+        );
+
+        try {
+            $this->ruleOverrides->override($grantApplication, $grantRule, trim($data['reason']), $request->user());
+        } catch (RuntimeException $exception) {
+            return back()->with('error', $exception->getMessage());
+        }
+
+        return back()->with('success', 'Blocco superato: il motivo resta scritto sulla pratica.');
+    }
+
+    public function revokeRuleOverride(Request $request, GrantApplication $grantApplication, GrantRuleOverride $override): RedirectResponse
+    {
+        Gate::authorize('overrideRules', $grantApplication);
+        abort_unless((int) $override->grant_application_id === (int) $grantApplication->id, 404);
+
+        $this->ruleOverrides->revoke($grantApplication, $override, $request->user());
+
+        return back()->with('success', 'Superamento revocato: il blocco vale di nuovo.');
+    }
+
+    /**
+     * I blocchi violati adesso e la storia dei superamenti.
+     *
+     * @return array{current: array<int, array<string, mixed>>, history: array<int, array<string, mixed>>}
+     */
+    private function ruleBlocks(GrantApplication $application): array
+    {
+        $describe = fn (GrantRuleOverride $o): array => [
+            'id' => $o->id,
+            'violation' => $o->violation,
+            'reason' => $o->reason,
+            'by' => $o->user?->name,
+            'at' => $o->created_at?->timezone('Europe/Rome')->format('d/m/Y H:i'),
+            'revoked' => $o->revoked_at !== null,
+        ];
+
+        $current = array_map(fn (array $block): array => [
+            'rule_id' => $block['rule_id'],
+            'text' => $block['text'],
+            'override' => $block['override'] === null ? null : $describe($block['override']),
+        ], $this->compass->violatedBlocks($application));
+
+        $shown = array_filter(array_map(fn (array $b): ?int => $b['override']['id'] ?? null, $current));
+
+        return [
+            'current' => $current,
+            'history' => $application->ruleOverrides()->with('user:id,name')->get()
+                ->reject(fn (GrantRuleOverride $o): bool => in_array($o->id, $shown, true))
+                ->map($describe)->values()->all(),
+        ];
     }
 
     public function destroy(

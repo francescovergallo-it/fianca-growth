@@ -5,6 +5,8 @@ namespace App\Services\Grants;
 use App\Enums\ExpenseStatus;
 use App\Models\Expense;
 use App\Models\GrantApplication;
+use App\Models\GrantRule;
+use App\Models\GrantRuleOverride;
 use App\Models\InvestmentPlanItem;
 use Illuminate\Support\Collection;
 
@@ -66,6 +68,14 @@ class CompassService
         $pendingByCategory = $this->sumByCategory($expenses, ExpenseStatus::pending());
         $expectedByCategory = $this->expectedByCategory($planVersion->items ?? collect());
 
+        // Le percentuali dei capitoli si calcolano sull'investimento totale:
+        // il piano quando c'è, altrimenti ciò che è già confermato.
+        $investment = 0.0;
+
+        foreach (array_keys($plannedByCategory + $confirmedByCategory) as $categoryId) {
+            $investment += max($plannedByCategory[$categoryId] ?? 0.0, $confirmedByCategory[$categoryId] ?? 0.0);
+        }
+
         $categories = [];
 
         foreach ($program->expenseCategories as $category) {
@@ -81,6 +91,9 @@ class CompassService
             if (! $category->is_active && $planned === 0.0 && $confirmed === 0.0 && $pending === 0.0) {
                 continue;
             }
+
+            $limits = $category->limitsFor($investment);
+            $projected = max($planned, $confirmed);
 
             $categories[] = [
                 'id' => $id,
@@ -100,8 +113,14 @@ class CompassService
                 'max_share_percent' => $category->max_share_percent,
                 'max_amount' => $category->max_amount,
                 'threshold_group' => $category->threshold_group,
-                'over_category_max' => $category->max_amount !== null
-                    && $confirmed > (float) $category->max_amount,
+                'min_amount' => $category->min_amount,
+
+                // Il più restrittivo fra percentuale e importo.
+                'limit_min' => $limits['min'],
+                'limit_max' => $limits['max'],
+                'over_category_max' => $limits['max'] !== null && $confirmed > $limits['max'] + 0.005,
+                'plan_over_max' => $limits['max'] !== null && $projected > $limits['max'] + 0.005,
+                'plan_below_min' => $limits['min'] !== null && $projected < $limits['min'] - 0.005,
             ];
         }
 
@@ -510,18 +529,40 @@ class CompassService
      */
     public function blockingViolations(GrantApplication $application): array
     {
-        $compass = $this->forApplication($application);
-        $violations = [];
+        return array_values(array_map(
+            fn (array $block): string => $block['text'],
+            array_filter($this->violatedBlocks($application), fn (array $block): bool => $block['override'] === null)
+        ));
+    }
 
-        foreach ($compass['rules'] as $rule) {
-            if ($rule['satisfied'] || ! $rule['blocks_progress']) {
-                continue;
-            }
+    /**
+     * Le regole impostate su «Blocco» e violate, anche quelle già superate.
+     *
+     * Un superamento vale per la regola com'era quando è stato dato: se il
+     * bando cambia quei numeri, il blocco torna.
+     *
+     * @return array<int, array{rule_id: int, text: string, override: GrantRuleOverride|null}>
+     */
+    public function violatedBlocks(GrantApplication $application): array
+    {
+        $rules = $this->forApplication($application)['rules'];
+        $blocks = array_filter($rules, fn (array $rule): bool => ! $rule['satisfied'] && $rule['blocks_progress']);
 
-            $violations[] = trim($rule['message'].' '.(string) $rule['detail']);
+        if ($blocks === []) {
+            return [];
         }
 
-        return $violations;
+        $overrides = $application->ruleOverrides()->whereNull('revoked_at')->with('user:id,name')->get();
+        $models = GrantRule::query()->whereIn('id', array_column($blocks, 'rule_id'))->get()->keyBy('id');
+
+        return array_values(array_map(fn (array $rule): array => [
+            'rule_id' => (int) $rule['rule_id'],
+            'text' => trim($rule['message'].' '.(string) $rule['detail']),
+            'override' => $overrides->first(
+                fn (GrantRuleOverride $o): bool => (int) $o->grant_rule_id === (int) $rule['rule_id']
+                    && $o->rule_fingerprint === $models->get($rule['rule_id'])?->fingerprint()
+            ),
+        ], $blocks));
     }
 
     /**

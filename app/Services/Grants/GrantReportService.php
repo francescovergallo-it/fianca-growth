@@ -423,7 +423,7 @@ class GrantReportService
 
             foreach ($report->expenses as $expense) {
                 $details->fromArray([[
-                    $expense->category->code ?? '',
+                    $expense->category?->label() ?? '',
                     $expense->supplier->name ?? '',
                     $expense->supplier->vat_number ?? '',
                     $expense->invoice_number ?? '',

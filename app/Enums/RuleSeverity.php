@@ -20,7 +20,7 @@ enum RuleSeverity: string
         return match ($this) {
             self::Info => 'Informativa',
             self::Warning => 'Avviso',
-            self::Blocking => 'Bloccante',
+            self::Blocking => 'Blocco',
         };
     }
 

@@ -7,6 +7,7 @@ import TextInput from '@/Components/TextInput.vue';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import { Head, Link, router, useForm, usePage } from '@inertiajs/vue3';
 import { computed, ref } from 'vue';
+import RuleBlocks from './Partials/RuleBlocks.vue';
 
 const props = defineProps({
     application: { type: Object, required: true },
@@ -15,6 +16,7 @@ const props = defineProps({
     work: { type: Object, default: () => ({ items: [], progress: {}, split: [] }) },
     assignees: { type: Array, default: () => [] },
     workReadiness: { type: Object, default: () => ({ allowed: true, reason: null }) },
+    ruleBlocks: { type: Object, default: () => ({ current: [], history: [] }) },
     referenceLabel: { type: String, default: null },
     can: { type: Object, required: true },
 });
@@ -406,6 +408,13 @@ const destroy = () => {
                         </div>
                     </div>
                 </div>
+
+                <RuleBlocks
+                    v-if="ruleBlocks.current.length || ruleBlocks.history.length"
+                    :application-id="application.id"
+                    :blocks="ruleBlocks"
+                    :can-override="can.override_rules"
+                />
 
                 <!-- Dati e importi -->
                 <div class="rounded-lg bg-white p-6 shadow-sm">

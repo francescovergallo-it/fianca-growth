@@ -851,6 +851,8 @@ Route::middleware('auth')->group(function () {
             ->name('grant-programs.index');
         Route::get('/bandi/{grantProgram}', [GrantProgramController::class, 'show'])
             ->name('grant-programs.show');
+        Route::get('/bandi/{grantProgram}/modello-liberatoria', [GrantProgramController::class, 'downloadReleaseModel'])
+            ->name('grant-programs.release-model.download');
     });
 
     Route::middleware('role:admin')->group(function () {
@@ -862,6 +864,10 @@ Route::middleware('auth')->group(function () {
             ->name('grant-programs.destroy');
         Route::post('/bandi/{grantProgram}/valida', [GrantProgramController::class, 'validateProgram'])
             ->name('grant-programs.validate');
+        Route::post('/bandi/{grantProgram}/modello-liberatoria', [GrantProgramController::class, 'uploadReleaseModel'])
+            ->name('grant-programs.release-model.store');
+        Route::delete('/bandi/{grantProgram}/modello-liberatoria', [GrantProgramController::class, 'removeReleaseModel'])
+            ->name('grant-programs.release-model.destroy');
     });
 
     /*
@@ -1411,6 +1417,12 @@ Route::middleware('auth')->group(function () {
                 ->name('grant-applications.destroy');
             Route::post('/pratiche/{grantApplication}/stato', [GrantApplicationController::class, 'transition'])
                 ->name('grant-applications.transition');
+            Route::post('/pratiche/{grantApplication}/blocchi/{grantRule}', [GrantApplicationController::class, 'overrideRule'])
+                ->withoutScopedBindings()
+                ->name('grant-applications.rule-overrides.store');
+            Route::delete('/pratiche/{grantApplication}/blocchi/{override}', [GrantApplicationController::class, 'revokeRuleOverride'])
+                ->withoutScopedBindings()
+                ->name('grant-applications.rule-overrides.destroy');
             Route::post('/pratiche/{grantApplication}/documenti/allinea', [GrantApplicationController::class, 'syncDocuments'])
                 ->name('grant-applications.documents.sync');
         });

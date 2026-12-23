@@ -7,6 +7,7 @@ import PrimaryButton from '@/Components/PrimaryButton.vue';
 import SecondaryButton from '@/Components/SecondaryButton.vue';
 import TextInput from '@/Components/TextInput.vue';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
+import { chapterLimits } from '@/utils/grantRules';
 import { parseItalianNumber, sumMoney } from '@/utils/number';
 import { Head, Link, router, useForm, usePage } from '@inertiajs/vue3';
 import { computed, ref } from 'vue';
@@ -136,11 +137,14 @@ const formTotalsByCategory = computed(() => {
                 amount,
                 share,
                 belowMin:
-                    category.min_share_percent !== null &&
-                    share < category.min_share_percent,
+                    (category.min_share_percent !== null &&
+                        share < category.min_share_percent) ||
+                    (category.min_amount !== null && amount < category.min_amount),
                 aboveMax:
-                    category.max_share_percent !== null &&
-                    share > category.max_share_percent,
+                    (category.max_share_percent !== null &&
+                        share > category.max_share_percent) ||
+                    (category.max_amount !== null && amount > category.max_amount),
+                limits: chapterLimits(category),
             };
         });
 });
@@ -666,16 +670,19 @@ const submitSupplier = () => {
                                         v-if="row.belowMin"
                                         class="inline-flex rounded-full bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-800 ring-1 ring-amber-200"
                                     >
-                                        sotto la quota minima del
-                                        {{ row.min_share_percent }}%
+                                        sotto il minimo
                                     </span>
                                     <span
                                         v-if="row.aboveMax"
                                         class="inline-flex rounded-full bg-rose-50 px-2 py-0.5 text-xs font-medium text-rose-700 ring-1 ring-rose-200"
                                     >
-                                        oltre la quota massima del
-                                        {{ row.max_share_percent }}%
+                                        oltre il massimo
                                     </span>
+                                    <span
+                                        v-if="row.limits"
+                                        class="w-full text-xs text-gray-500"
+                                        >{{ row.limits }}</span
+                                    >
                                 </li>
                             </ul>
                         </div>

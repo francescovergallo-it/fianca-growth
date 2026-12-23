@@ -318,6 +318,15 @@ class VariationSimulator
             ];
         }
 
+        if ($vincolo === SpendingConstraint::CategoriaEPreventivo) {
+            return [
+                'required' => true,
+                'reason' => 'Il bando ammette la variazione dentro la stessa categoria, ma la spesa '
+                    .'resta legata al preventivo: il cambio del bene va chiesto, con il nuovo preventivo.',
+                'constraint' => $vincolo->value,
+            ];
+        }
+
         if ($vincolo->requiresRequestForItemChange()) {
             return [
                 'required' => true,

@@ -39,6 +39,8 @@ class StoreGrantProgramRequest extends FormRequest
      * @var array<int, string>
      */
     private const MONEY_FIELDS = [
+        'max_aid_amount',
+        'expense_categories.*.min_amount',
         'expense_categories.*.max_amount',
         'aid_intensities.*.max_amount',
         'document_requirements.*.min_investment_amount',
@@ -108,6 +110,18 @@ class StoreGrantProgramRequest extends FormRequest
             'requires_supplier_release' => ['nullable', 'boolean'],
             'supplier_release_template' => ['nullable', 'string', 'max:10000'],
             'requires_sworn_appraisal_related' => ['nullable', 'boolean'],
+            'requires_cup_in_invoice' => ['nullable', 'boolean'],
+            'sworn_appraisal' => ['nullable', Rule::in(array_keys(GrantProgram::APPRAISALS))],
+            'sworn_appraisal_condition' => [
+                'nullable', 'string', 'max:2000',
+                'required_if:sworn_appraisal,'.GrantProgram::APPRAISAL_CONDITIONAL,
+            ],
+            'supplier_release_url' => ['nullable', 'url:http,https', 'max:500'],
+            'max_aid_amount' => ['nullable', 'numeric', 'min:0'],
+            'reporting_sources' => ['nullable', 'array:'.implode(',', array_keys(GrantProgram::REPORTING_RULES))],
+            'reporting_sources.*' => ['array:source,note'],
+            'reporting_sources.*.source' => ['nullable', 'string', 'max:500'],
+            'reporting_sources.*.note' => ['nullable', 'string', 'max:2000'],
             'incentive_reference_event' => ['nullable', Rule::in(array_keys(GrantProgram::INCENTIVE_EVENTS))],
             'incentive_reference_date' => [
                 'nullable', 'date', new FourDigitYear,
@@ -145,11 +159,13 @@ class StoreGrantProgramRequest extends FormRequest
 
             // Capitoli di spesa.
             'expense_categories' => ['array'],
+            'expense_categories.*.id' => ['nullable', 'integer'],
             'expense_categories.*.code' => ['required', 'string', 'max:50'],
             'expense_categories.*.name' => ['required', 'string', 'max:255'],
             'expense_categories.*.description' => ['nullable', 'string', 'max:2000'],
             'expense_categories.*.min_share_percent' => ['nullable', 'numeric', 'min:0', 'max:100'],
             'expense_categories.*.max_share_percent' => ['nullable', 'numeric', 'min:0', 'max:100'],
+            'expense_categories.*.min_amount' => ['nullable', 'numeric', 'min:0'],
             'expense_categories.*.max_amount' => ['nullable', 'numeric', 'min:0'],
             'expense_categories.*.counts_toward_threshold' => ['boolean'],
             'expense_categories.*.threshold_group' => ['nullable', 'string', 'max:255'],
@@ -170,6 +186,8 @@ class StoreGrantProgramRequest extends FormRequest
             'rules.*.id' => ['nullable', 'integer'],
             'rules.*.type' => ['required', Rule::enum(GrantRuleType::class)],
             'rules.*.message' => ['required', 'string', 'max:1000'],
+            'rules.*.source' => ['nullable', 'string', 'max:500'],
+            'rules.*.note' => ['nullable', 'string', 'max:2000'],
             'rules.*.severity' => ['required', Rule::enum(RuleSeverity::class)],
             'rules.*.scope' => ['nullable', 'array'],
             'rules.*.params' => ['nullable', 'array'],
@@ -199,6 +217,8 @@ class StoreGrantProgramRequest extends FormRequest
         $validator->after(function (Validator $validator): void {
             $this->validateWindow($validator);
             $this->validateCategoryCodesAreUnique($validator);
+            $this->validateCodesInUse($validator);
+            $this->validateRuleScopes($validator);
             $this->validateCategoryShares($validator);
             $this->validateRuleParams($validator);
         });
@@ -244,6 +264,79 @@ class StoreGrantProgramRequest extends FormRequest
         }
     }
 
+    /**
+     * Con almeno una pratica il codice di un capitolo non cambia più.
+     */
+    private function validateCodesInUse(Validator $validator): void
+    {
+        $program = $this->route('grantProgram');
+
+        if (! $program instanceof GrantProgram || ! $program->isInUse()) {
+            return;
+        }
+
+        $codes = $program->expenseCategories()->pluck('code', 'id');
+
+        foreach ((array) $this->input('expense_categories', []) as $index => $row) {
+            $current = is_array($row) ? $codes->get((int) ($row['id'] ?? 0)) : null;
+
+            if ($current !== null && trim((string) ($row['code'] ?? '')) !== $current) {
+                $validator->errors()->add(
+                    "expense_categories.{$index}.code",
+                    "Il bando ha già delle pratiche: il codice resta «{$current}». Puoi correggere il nome."
+                );
+            }
+        }
+    }
+
+    /**
+     * Una regola su un capitolo che non esiste non verifica niente, e in
+     * pagina somiglia a una regola rispettata.
+     */
+    private function validateRuleScopes(Validator $validator): void
+    {
+        if (! is_array($this->input('expense_categories'))) {
+            return;
+        }
+
+        $chapters = collect((array) $this->input('expense_categories'))->filter(fn ($row): bool => is_array($row));
+        $codes = $chapters->map(fn (array $row): string => trim((string) ($row['code'] ?? '')))->all();
+
+        $groups = $chapters->map(fn (array $row): string => trim((string) ($row['threshold_group'] ?? '')))->filter()->all();
+
+        // Un capitolo tolto dal modulo resta nel bando, disattivato: la regola
+        // che lo cita la segnala la pagina del bando, qui non si rifiuta.
+        $program = $this->route('grantProgram');
+
+        if ($program instanceof GrantProgram) {
+            $saved = $program->expenseCategories()->get(['code', 'threshold_group']);
+            $codes = [...$codes, ...$saved->pluck('code')->all()];
+            $groups = [...$groups, ...$saved->pluck('threshold_group')->filter()->all()];
+        }
+
+        foreach ((array) $this->input('rules', []) as $index => $row) {
+            if (! is_array($row) || ! filter_var($row['is_active'] ?? true, FILTER_VALIDATE_BOOLEAN)) {
+                continue;
+            }
+
+            $scope = is_array($row['scope'] ?? null) ? $row['scope'] : [];
+            $wanted = is_array($scope['category_codes'] ?? null) ? $scope['category_codes'] : [];
+            $unknown = array_diff(array_map(fn ($code): string => is_scalar($code) ? (string) $code : '', $wanted), $codes);
+
+            if ($unknown !== []) {
+                $validator->errors()->add("rules.{$index}.scope", sprintf(
+                    'Questi capitoli non ci sono nel bando: %s.', implode(', ', $unknown)
+                ));
+            }
+
+            $group = $scope['threshold_group'] ?? null;
+
+            if (is_string($group) && $group !== '' && ! in_array($group, $groups, true)) {
+                $validator->errors()->add("rules.{$index}.scope", "Nessun capitolo appartiene al gruppo «{$group}».");
+            }
+        }
+    }
+
     private function validateCategoryShares(Validator $validator): void
     {
         foreach ((array) $this->input('expense_categories', []) as $index => $row) {
@@ -258,6 +351,16 @@ class StoreGrantProgramRequest extends FormRequest
                 $validator->errors()->add(
                     "expense_categories.{$index}.max_share_percent",
                     'La quota massima non può essere inferiore alla quota minima.'
+                );
+            }
+
+            $minAmount = $row['min_amount'] ?? null;
+            $maxAmount = $row['max_amount'] ?? null;
+
+            if (is_numeric($minAmount) && is_numeric($maxAmount) && (float) $minAmount > (float) $maxAmount) {
+                $validator->errors()->add(
+                    "expense_categories.{$index}.max_amount",
+                    'L\'importo massimo non può essere inferiore all\'importo minimo.'
                 );
             }
         }
@@ -330,6 +433,10 @@ class StoreGrantProgramRequest extends FormRequest
             'window_closes_time' => 'ora di chiusura',
             'window_source' => 'fonte',
             'window_note' => 'nota',
+            'sworn_appraisal' => 'perizia giurata',
+            'sworn_appraisal_condition' => 'casi in cui serve la perizia',
+            'supplier_release_url' => 'link al modello di liberatoria',
+            'max_aid_amount' => 'contributo massimo',
         ];
     }
 }

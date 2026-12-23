@@ -55,6 +55,8 @@ enum AuditAction: string
     case GrantApplicationUpdated = 'grant_application.updated';
     case GrantApplicationProgramChanged = 'grant_application.program_changed';
     case GrantApplicationStatusChanged = 'grant_application.status_changed';
+    case GrantRuleOverridden = 'grant_rule.overridden';
+    case GrantRuleOverrideRevoked = 'grant_rule.override_revoked';
     case GrantApplicationDeleted = 'grant_application.deleted';
 
     // Spese e fatture.
@@ -141,6 +143,8 @@ enum AuditAction: string
             self::GrantApplicationUpdated => 'Pratica modificata',
             self::GrantApplicationProgramChanged => 'Bando della pratica cambiato',
             self::GrantApplicationStatusChanged => 'Stato pratica modificato',
+            self::GrantRuleOverridden => 'Blocco del bando superato',
+            self::GrantRuleOverrideRevoked => 'Superamento del blocco revocato',
             self::GrantApplicationDeleted => 'Pratica eliminata',
             self::GrantReportSubmitted => 'SAL dichiarato inviato',
             self::OpportunitySentToClient => 'Opportunita inviata al cliente',
@@ -203,6 +207,8 @@ enum AuditAction: string
             self::GrantApplicationCreated, self::GrantApplicationUpdated,
             self::GrantApplicationProgramChanged,
             self::GrantApplicationStatusChanged,
+            self::GrantRuleOverridden,
+            self::GrantRuleOverrideRevoked,
             self::GrantApplicationDeleted => 'Pratiche',
 
             self::ExpenseRecorded, self::ExpenseConfirmed,

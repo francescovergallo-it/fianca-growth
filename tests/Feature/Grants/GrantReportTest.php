@@ -387,7 +387,7 @@ class GrantReportTest extends TestCase
 
         // L'elenco spese contiene la fattura, con il fornitore e la P.IVA.
         $spese = $spreadsheet->getSheetByName('Elenco spese');
-        $this->assertSame('PROD', $spese->getCell('A2')->getValue());
+        $this->assertSame('PROD — Macchinari', $spese->getCell('A2')->getValue());
         $this->assertSame('Officine Meccaniche Srl', $spese->getCell('B2')->getValue());
         $this->assertSame('03288020732', (string) $spese->getCell('C2')->getValue());
         $this->assertSame('F123', (string) $spese->getCell('D2')->getValue());

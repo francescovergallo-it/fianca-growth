@@ -537,7 +537,22 @@ const applyFilter = () => {
                                             v-if="category.over_category_max"
                                             class="mt-1 text-xs font-medium text-rose-700"
                                         >
-                                            oltre il massimale del capitolo
+                                            oltre il massimo del capitolo
+                                            ({{ formatAmount(category.limit_max) }})
+                                        </p>
+                                        <p
+                                            v-else-if="category.plan_over_max"
+                                            class="mt-1 text-xs text-amber-800"
+                                        >
+                                            il piano supera il massimo del capitolo
+                                            ({{ formatAmount(category.limit_max) }})
+                                        </p>
+                                        <p
+                                            v-if="category.plan_below_min"
+                                            class="mt-1 text-xs text-amber-800"
+                                        >
+                                            sotto il minimo del capitolo
+                                            ({{ formatAmount(category.limit_min) }})
                                         </p>
                                     </td>
                                 </tr>

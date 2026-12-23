@@ -11,6 +11,7 @@ use App\Models\Client;
 use App\Models\ClientDocument;
 use App\Models\ExpenseTaxonomySubcategory;
 use App\Models\GrantApplication;
+use App\Models\GrantProgram;
 use App\Models\Procurement;
 use App\Models\ProcurementDocument;
 use App\Models\User;
@@ -302,7 +303,7 @@ class ProcurementService
     /**
      * La perizia giurata, quando il fornitore è un'impresa collegata.
      *
-     * Il passo compare solo quando serve guardarci, in due casi:
+     * Il passo compare solo quando serve guardarci:
      *
      * - **il fornitore è collegato**: la sua partita IVA è quella di
      *   un'impresa dell'impresa unica del cliente. Il passo è obbligatorio,
@@ -311,7 +312,9 @@ class ProcurementService
      *   che forse non serve, non mandare all'ente una spesa inammissibile;
      * - **il gruppo non è ricostruito per intero**: non si può escludere che
      *   il fornitore sia collegato. Il passo è facoltativo e lo dice — tacere
-     *   sarebbe dichiarare «non collegato» su un gruppo di cui manca un pezzo.
+     *   sarebbe dichiarare «non collegato» su un gruppo di cui manca un pezzo;
+     * - **il bando la chiede comunque**, sempre o «solo in certi casi»: nel
+     *   secondo caso il passo è facoltativo e riporta quali.
      *
      * In tutti gli altri casi non compare: un passo «non applicabile» su ogni
      * acquisto da fornitore terzo riempirebbe la checklist di righe inutili.
@@ -323,13 +326,15 @@ class ProcurementService
         $cliente = $acquisto->application?->client;
         $fornitore = $acquisto->supplier;
 
-        if ($cliente === null || $fornitore === null) {
+        $generale = $acquisto->application?->program?->sworn_appraisal;
+
+        if ($cliente === null || ($fornitore === null && $generale !== GrantProgram::APPRAISAL_REQUIRED)) {
             return null;
         }
 
         $gruppo = $this->groups->singleUndertaking($cliente);
 
-        $partitaIva = $this->normalizzaPartitaIva($fornitore->vat_number);
+        $partitaIva = $this->normalizzaPartitaIva($fornitore?->vat_number);
 
         $collegato = $partitaIva !== null && Client::query()
             ->whereIn('id', array_diff($gruppo['client_ids'], [$cliente->id]))
@@ -343,6 +348,10 @@ class ProcurementService
         ];
 
         $presente = $acquisto->hasRole(ProcurementDocumentRole::PeriziaGiurata);
+        $condizione = $generale === GrantProgram::APPRAISAL_CONDITIONAL
+            ? 'Il bando chiede la perizia solo in certi casi: '
+                .($acquisto->application->program->sworn_appraisal_condition ?? 'quali, non è indicato').'.'
+            : null;
 
         if ($collegato) {
             $richiesta = $acquisto->application->program?->requires_sworn_appraisal_related;
@@ -350,7 +359,7 @@ class ProcurementService
             return $base + [
                 'detail' => 'Il fornitore risulta un\'impresa collegata al beneficiario.',
                 'status' => $presente ? 'caricato' : 'mancante',
-                'optional' => $richiesta === false,
+                'optional' => $richiesta === false && $generale !== GrantProgram::APPRAISAL_REQUIRED,
                 'note' => match ($richiesta) {
                     false => 'Il bando dichiara che la perizia non serve per le forniture da collegate.',
                     true => 'Il bando la pretende: senza, la spesa da una collegata non è ammissibile.',
@@ -360,16 +369,34 @@ class ProcurementService
             ];
         }
 
+        if ($generale === GrantProgram::APPRAISAL_REQUIRED) {
+            return $base + [
+                'detail' => 'Il bando la chiede per ogni acquisto.',
+                'status' => $presente ? 'caricato' : 'mancante',
+                'optional' => false,
+                'note' => null,
+            ];
+        }
+
         if (! $gruppo['complete']) {
             return $base + [
                 'detail' => 'Non si può escludere che il fornitore sia collegato.',
                 'status' => $presente ? 'caricato' : 'da_verificare',
                 'optional' => true,
-                'note' => sprintf(
+                'note' => trim($condizione.' '.sprintf(
                     'La struttura del gruppo non è completa (mancano: %s): finché non lo è, non si '
                     .'sa se il fornitore è un\'impresa collegata.',
                     implode(', ', array_slice($gruppo['unresolved'], 0, 3))
-                ),
+                )),
+            ];
+        }
+
+        if ($condizione !== null) {
+            return $base + [
+                'detail' => 'Va controllato se questo acquisto rientra nei casi previsti.',
+                'status' => $presente ? 'caricato' : 'da_verificare',
+                'optional' => true,
+                'note' => $condizione,
             ];
         }
 
@@ -426,6 +453,11 @@ class ProcurementService
             ),
             default => null,
         };
+
+        // Growth non legge il CUP dalla fattura: lo ricorda, non lo controlla.
+        if ($acquisto->application?->program?->requires_cup_in_invoice === true) {
+            $nota = trim($nota.' Il bando vuole il CUP anche in fattura: va controllato a mano.');
+        }
 
         return [
             'key' => 'fatture',

@@ -14,8 +14,10 @@ use App\Models\GrantProgramChange;
 use App\Models\User;
 use App\Services\Alerts\AlertEngine;
 use App\Services\Audit\AuditLogger;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use RuntimeException;
 
@@ -122,7 +124,7 @@ class GrantCatalogueService
             'measure' => $program->measure,
             'funding_entity' => $program->funding_entity,
             'territory' => $program->territory,
-            'requires_cup' => $program->requires_cup_in_payment_reason === true,
+            'requires_cup' => $program->requires_cup_in_payment_reason === true || $program->requires_cup_in_invoice === true,
             'to_validate' => ! ($program->validation_state?->isValidated() ?? false),
         ];
     }
@@ -305,6 +307,14 @@ class GrantCatalogueService
             'requires_supplier_release',
             'supplier_release_template',
             'requires_sworn_appraisal_related',
+            'max_aid_amount',
+            'requires_cup_in_invoice',
+            'sworn_appraisal',
+            'sworn_appraisal_condition',
+            'supplier_release_url',
+            'supplier_release_file_path',
+            'supplier_release_file_name',
+            'reporting_sources',
             'incentive_reference_event',
             'incentive_reference_date',
         ];
@@ -446,6 +456,8 @@ class GrantCatalogueService
      */
     private function syncExpenseCategories(GrantProgram $program, array $rows): void
     {
+        $this->renameChapters($program, $rows);
+
         $seen = [];
 
         foreach (array_values($rows) as $index => $row) {
@@ -464,6 +476,7 @@ class GrantCatalogueService
                     'description' => $row['description'] ?? null,
                     'min_share_percent' => $this->nullableFloat($row['min_share_percent'] ?? null),
                     'max_share_percent' => $this->nullableFloat($row['max_share_percent'] ?? null),
+                    'min_amount' => $this->nullableFloat($row['min_amount'] ?? null),
                     'max_amount' => $this->nullableFloat($row['max_amount'] ?? null),
                     'counts_toward_threshold' => (bool) ($row['counts_toward_threshold'] ?? false),
                     'threshold_group' => $this->nullableString($row['threshold_group'] ?? null),
@@ -478,6 +491,75 @@ class GrantCatalogueService
         $program->expenseCategories()
             ->when($seen !== [], fn ($query) => $query->whereNotIn('code', $seen))
             ->update(['is_active' => false]);
+    }
+
+    /**
+     * Finché il bando non è in uso, correggere un codice rinomina il capitolo.
+     *
+     * Senza questo passaggio il codice nuovo ne creerebbe un altro, e il
+     * vecchio resterebbe disattivato in elenco. Con almeno una pratica il
+     * codice non cambia più: lo rifiuta la validazione, e qui non si tocca.
+     *
+     * @param  array<int, array<string, mixed>>  $rows
+     */
+    private function renameChapters(GrantProgram $program, array $rows): void
+    {
+        $chapters = $program->expenseCategories()->get()->keyBy('id');
+        $renamed = [];
+
+        foreach ($rows as $row) {
+            $chapter = $chapters->get((int) ($row['id'] ?? 0));
+            $code = trim((string) ($row['code'] ?? ''));
+
+            if ($chapter !== null && $code !== '' && $chapter->code !== $code) {
+                $renamed[$code] = $chapter;
+            }
+        }
+
+        if ($renamed === [] || $program->isInUse()) {
+            return;
+        }
+
+        // Due passaggi: scambiare i codici di due capitoli li farebbe
+        // incontrare a metà strada, e il codice è unico nel bando.
+        foreach ($renamed as $chapter) {
+            $chapter->update(['code' => 'tmp-'.$chapter->id]);
+        }
+
+        // Un capitolo già tolto può tenere occupato il codice che ora serve.
+        foreach ($renamed as $code => $chapter) {
+            $holder = $program->expenseCategories()->where('code', (string) $code)->first();
+
+            if ($holder !== null) {
+                $holder->update(['code' => mb_substr((string) $code, 0, 35).'-old-'.$holder->id]);
+            }
+
+            $chapter->update(['code' => (string) $code]);
+        }
+    }
+
+    /**
+     * Collega o toglie il file del modello di liberatoria.
+     *
+     * Il testo incollato, se c'è, resta: serve al facsimile precompilato.
+     */
+    public function setReleaseFile(GrantProgram $program, ?UploadedFile $file, User $actor): void
+    {
+        $old = $program->supplier_release_file_path;
+        $path = $file?->store('grant-release-models/'.$program->tenant_id, 'local');
+
+        if ($path === false) {
+            throw new RuntimeException('Il file non è stato salvato. Riprova.');
+        }
+
+        $this->update($program, [
+            'supplier_release_file_path' => $path,
+            'supplier_release_file_name' => $file === null ? null : mb_substr($file->getClientOriginalName(), 0, 255),
+        ], $actor);
+
+        if ($old !== null) {
+            Storage::disk('local')->delete($old);
+        }
     }
 
     /**
@@ -499,6 +581,8 @@ class GrantCatalogueService
                 'scope' => $this->nullableArray($row['scope'] ?? null),
                 'params' => $this->nullableArray($row['params'] ?? null),
                 'message' => $message,
+                'source' => $this->nullableString($row['source'] ?? null),
+                'note' => $this->nullableString($row['note'] ?? null),
                 'severity' => (string) ($row['severity'] ?? 'warning'),
                 'is_active' => (bool) ($row['is_active'] ?? true),
                 'sort_order' => (int) ($row['sort_order'] ?? $index),

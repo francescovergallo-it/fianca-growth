@@ -5,12 +5,15 @@ import SecondaryButton from '@/Components/SecondaryButton.vue';
 import WorkItemTemplateEditor from '@/Components/WorkItemTemplateEditor.vue';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import { Head, Link, router, usePage } from '@inertiajs/vue3';
+import { chapterLabel, chapterLimits, ruleConsequence, ruleStatement } from '@/utils/grantRules';
 import { computed } from 'vue';
+import ReportingSummary from './Partials/ReportingSummary.vue';
 
 const props = defineProps({
     program: { type: Object, required: true },
     workTemplates: { type: Object, required: true },
     windowHistory: { type: Array, default: () => [] },
+    reportingLabels: { type: Object, required: true },
     sourceWarnings: { type: Array, default: () => [] },
     can: { type: Object, required: true },
 });
@@ -50,19 +53,6 @@ const requirementsByPhase = computed(() => {
 
     return [...groups.values()];
 });
-
-const chapterLabel = (category) => `${category.code} — ${category.name}`;
-
-const ruleChapters = (rule) =>
-    (rule.scope?.category_codes ?? [])
-        .map((code) => {
-            const category = props.program.expense_categories.find(
-                (c) => c.code === code,
-            );
-
-            return category ? chapterLabel(category) : code;
-        })
-        .join(', ');
 
 const thresholdGroups = computed(() => {
     const groups = new Map();
@@ -303,6 +293,17 @@ const destroy = () => {
                     </div>
                 </div>
 
+                <div
+                    v-if="program.rule_issues.length"
+                    class="rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900"
+                >
+                    <h3 class="font-semibold">Regole da chiarire</h3>
+                    <ul class="mt-1 list-disc space-y-1 pl-5">
+                        <li v-for="issue in program.rule_issues" :key="issue">{{ issue }}</li>
+                    </ul>
+                    <p class="mt-2">Growth non le corregge da solo: va controllato il bando.</p>
+                </div>
+
                 <!-- Capitoli di spesa -->
                 <div class="rounded-lg bg-white p-6 shadow-sm">
                     <h3 class="text-base font-semibold text-gray-800">
@@ -317,12 +318,14 @@ const destroy = () => {
                         <table class="min-w-full divide-y divide-gray-200 text-sm">
                             <thead class="bg-gray-50 text-xs uppercase text-gray-500">
                                 <tr>
-                                    <th class="px-3 py-2 text-left">Codice</th>
                                     <th class="px-3 py-2 text-left">Capitolo</th>
-                                    <th class="px-3 py-2 text-right">Quota min.</th>
-                                    <th class="px-3 py-2 text-right">Quota max.</th>
-                                    <th class="px-3 py-2 text-right">Massimale</th>
-                                    <th class="px-3 py-2 text-left">Gruppo soglia</th>
+                                    <th class="px-3 py-2 text-left">Quanto si può spendere</th>
+                                    <th
+                                        v-if="thresholdGroups.length"
+                                        class="px-3 py-2 text-left"
+                                    >
+                                        Gruppo con limite comune
+                                    </th>
                                 </tr>
                             </thead>
                             <tbody class="divide-y divide-gray-100">
@@ -333,11 +336,8 @@ const destroy = () => {
                                         category.is_active ? '' : 'text-gray-400'
                                     "
                                 >
-                                    <td class="px-3 py-2 font-mono text-xs">
-                                        {{ category.code }}
-                                    </td>
                                     <td class="px-3 py-2">
-                                        {{ category.name }}
+                                        {{ chapterLabel(category) }}
                                         <span
                                             v-if="!category.is_active"
                                             class="ml-1 text-xs"
@@ -350,30 +350,19 @@ const destroy = () => {
                                             {{ category.description }}
                                         </p>
                                     </td>
-                                    <td class="px-3 py-2 text-right">
-                                        {{
-                                            formatPercent(
-                                                category.min_share_percent,
-                                            )
-                                        }}
+                                    <td class="px-3 py-2">
+                                        {{ chapterLimits(category) || 'Nessun limite' }}
                                     </td>
-                                    <td class="px-3 py-2 text-right">
-                                        {{
-                                            formatPercent(
-                                                category.max_share_percent,
-                                            )
-                                        }}
-                                    </td>
-                                    <td class="px-3 py-2 text-right">
-                                        {{ formatAmount(category.max_amount) }}
-                                    </td>
-                                    <td class="px-3 py-2 text-xs text-gray-600">
+                                    <td
+                                        v-if="thresholdGroups.length"
+                                        class="px-3 py-2 text-xs text-gray-600"
+                                    >
                                         {{ category.threshold_group || '—' }}
                                     </td>
                                 </tr>
                                 <tr v-if="program.expense_categories.length === 0">
                                     <td
-                                        colspan="6"
+                                        colspan="3"
                                         class="px-3 py-6 text-center text-gray-500"
                                     >
                                         Nessun capitolo configurato.
@@ -392,7 +381,7 @@ const destroy = () => {
                             :key="group.name"
                         >
                             Gruppo «{{ group.name }}»:
-                            {{ group.codes.join(' + ') }} — le regole di quota
+                            {{ group.codes.join(' + ') }}. Le regole che lo usano
                             sommano questi capitoli.
                         </p>
                     </div>
@@ -401,16 +390,19 @@ const destroy = () => {
                 <!-- Intensità -->
                 <div class="rounded-lg bg-white p-6 shadow-sm">
                     <h3 class="text-base font-semibold text-gray-800">
-                        Intensità di aiuto
+                        Intensità di aiuto: quanto contributo spetta
                     </h3>
+                    <p v-if="program.max_aid_amount !== null" class="mt-1 text-sm text-gray-700">
+                        Contributo massimo per progetto: {{ formatAmount(program.max_aid_amount) }}
+                    </p>
                     <div class="mt-4 overflow-x-auto">
                         <table class="min-w-full divide-y divide-gray-200 text-sm">
                             <thead class="bg-gray-50 text-xs uppercase text-gray-500">
                                 <tr>
                                     <th class="px-3 py-2 text-left">Capitolo</th>
                                     <th class="px-3 py-2 text-left">Dimensione</th>
-                                    <th class="px-3 py-2 text-right">Percentuale</th>
-                                    <th class="px-3 py-2 text-right">Massimale</th>
+                                    <th class="px-3 py-2 text-right">% della spesa ammissibile</th>
+                                    <th class="px-3 py-2 text-right">Contributo massimo</th>
                                     <th class="px-3 py-2 text-left">Note</th>
                                 </tr>
                             </thead>
@@ -460,10 +452,6 @@ const destroy = () => {
                     <h3 class="text-base font-semibold text-gray-800">
                         Regole verificate sulle pratiche
                     </h3>
-                    <p class="mt-1 text-sm text-gray-500">
-                        I numeri stanno in queste righe, non nel codice:
-                        modificarli non richiede un rilascio.
-                    </p>
 
                     <ul class="mt-4 space-y-3">
                         <li
@@ -500,18 +488,22 @@ const destroy = () => {
                                     >disattivata</span
                                 >
                             </div>
-                            <p class="mt-2 text-sm text-gray-800">
-                                {{ rule.message }}
+                            <p class="mt-2 text-sm font-medium text-gray-800">
+                                {{ ruleStatement(rule, program.expense_categories) }}
                             </p>
                             <p
-                                v-if="ruleChapters(rule)"
-                                class="mt-1 text-xs text-gray-600"
+                                v-if="rule.message !== ruleStatement(rule, program.expense_categories)"
+                                class="mt-1 text-sm text-gray-700"
                             >
-                                Capitoli: {{ ruleChapters(rule) }}
+                                Testo mostrato: {{ rule.message }}
                             </p>
-                            <p class="mt-1 font-mono text-xs text-gray-500">
-                                params: {{ JSON.stringify(rule.params) }} ·
-                                scope: {{ JSON.stringify(rule.scope) }}
+                            <p class="mt-1 text-xs text-gray-600">
+                                {{ ruleConsequence(rule) }}
+                            </p>
+                            <p v-if="rule.source || rule.note" class="mt-1 text-xs text-gray-500">
+                                <span v-if="rule.source">Fonte: {{ rule.source }}</span>
+                                <span v-if="rule.source && rule.note"> · </span>
+                                <span v-if="rule.note">{{ rule.note }}</span>
                             </p>
                         </li>
                         <li
@@ -522,6 +514,8 @@ const destroy = () => {
                         </li>
                     </ul>
                 </div>
+
+                <ReportingSummary :program="program" :labels="reportingLabels" />
 
                 <!-- Documenti richiesti -->
                 <div class="rounded-lg bg-white p-6 shadow-sm">

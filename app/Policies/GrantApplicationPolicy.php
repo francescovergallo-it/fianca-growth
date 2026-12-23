@@ -42,6 +42,15 @@ class GrantApplicationPolicy
         return $this->update($user, $application);
     }
 
+    /**
+     * Superare un «Blocco» del bando può far perdere contributo: lo decide
+     * solo chi amministra, su una pratica che può vedere.
+     */
+    public function overrideRules(User $user, GrantApplication $application): bool
+    {
+        return $user->canAdminister() && $this->belongsToVisibleClient($user, $application);
+    }
+
     public function delete(User $user, GrantApplication $application): bool
     {
         return $user->canWrite() && $this->belongsToVisibleClient($user, $application);

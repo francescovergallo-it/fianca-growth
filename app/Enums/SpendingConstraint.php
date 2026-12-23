@@ -32,6 +32,12 @@ enum SpendingConstraint: string
      */
     case Categoria = 'vincolo_categoria';
 
+    /**
+     * Le due condizioni insieme: si puo' variare dentro la categoria, ma la
+     * spesa resta legata al preventivo. Il cambio e' ammesso e va chiesto.
+     */
+    case CategoriaEPreventivo = 'vincolo_categoria_preventivo';
+
     /** Regole proprie, descritte a parole. */
     case Altro = 'altro';
 
@@ -40,6 +46,7 @@ enum SpendingConstraint: string
         return match ($this) {
             self::DettaglioPreventivo => 'Vincolato al bene del preventivo',
             self::Categoria => 'Variazioni ammesse dentro la categoria',
+            self::CategoriaEPreventivo => 'Variazioni ammesse nella categoria, con vincolo al preventivo',
             self::Altro => 'Altro (regole descritte a parte)',
         };
     }
@@ -54,6 +61,7 @@ enum SpendingConstraint: string
         return match ($this) {
             self::DettaglioPreventivo => true,
             self::Categoria => false,
+            self::CategoriaEPreventivo => true,
 
             /*
              * `altro` si comporta come il piu' restrittivo.

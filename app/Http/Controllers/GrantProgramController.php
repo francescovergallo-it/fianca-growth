@@ -21,15 +21,18 @@ use App\Models\GrantProgram;
 use App\Models\GrantProgramChange;
 use App\Rules\FourDigitYear;
 use App\Services\Grants\GrantCatalogueService;
+use App\Services\Grants\GrantRuleReview;
 use App\Services\Work\WorkItemTemplateService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
 use RuntimeException;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
  * Catalogo dei bandi.
@@ -42,6 +45,7 @@ class GrantProgramController extends Controller
     public function __construct(
         private readonly GrantCatalogueService $catalogue,
         private readonly WorkItemTemplateService $workTemplates,
+        private readonly GrantRuleReview $ruleReview,
     ) {}
 
     public function index(Request $request): Response
@@ -203,6 +207,13 @@ class GrantProgramController extends Controller
              */
             'workTemplates' => $this->workTemplates->overviewFor($grantProgram),
 
+            'reportingLabels' => [
+                'rules' => GrantProgram::REPORTING_RULES,
+                'appraisals' => GrantProgram::APPRAISALS,
+                'constraints' => SpendingConstraint::options(),
+                'spending_starts' => GrantProgram::INCENTIVE_EVENTS,
+            ],
+
             'can' => [
                 'update' => Gate::allows('update', $grantProgram),
                 'apply' => Gate::allows('create', GrantApplication::class),
@@ -269,6 +280,40 @@ class GrantProgramController extends Controller
         return back()->with('success', 'Bando marcato come validato.');
     }
 
+    public function uploadReleaseModel(Request $request, GrantProgram $grantProgram): RedirectResponse
+    {
+        Gate::authorize('update', $grantProgram);
+
+        $request->validate(
+            ['file' => ['required', 'file', 'mimes:pdf,doc,docx,odt', 'max:10240']],
+            [],
+            ['file' => 'modello di liberatoria']
+        );
+
+        $this->catalogue->setReleaseFile($grantProgram, $request->file('file'), $request->user());
+
+        return back()->with('success', 'Modello di liberatoria collegato.');
+    }
+
+    public function removeReleaseModel(Request $request, GrantProgram $grantProgram): RedirectResponse
+    {
+        Gate::authorize('update', $grantProgram);
+
+        $this->catalogue->setReleaseFile($grantProgram, null, $request->user());
+
+        return back()->with('success', 'Modello di liberatoria tolto.');
+    }
+
+    public function downloadReleaseModel(GrantProgram $grantProgram): StreamedResponse
+    {
+        Gate::authorize('view', $grantProgram);
+
+        $path = $grantProgram->supplier_release_file_path;
+        abort_if($path === null || ! Storage::disk('local')->exists($path), 404);
+
+        return Storage::disk('local')->download($path, $grantProgram->supplier_release_file_name ?? 'liberatoria');
+    }
+
     /**
      * @return array<string, mixed>
      */
@@ -316,6 +361,15 @@ class GrantProgramController extends Controller
             'requires_supplier_release' => $program->requires_supplier_release,
             'supplier_release_template' => $program->supplier_release_template,
             'requires_sworn_appraisal_related' => $program->requires_sworn_appraisal_related,
+            'requires_cup_in_invoice' => $program->requires_cup_in_invoice,
+            'sworn_appraisal' => $program->sworn_appraisal,
+            'sworn_appraisal_condition' => $program->sworn_appraisal_condition,
+            'supplier_release_url' => $program->supplier_release_url,
+            'supplier_release_file_name' => $program->supplier_release_file_name,
+            'max_aid_amount' => $program->max_aid_amount,
+            'reporting_sources' => (object) ($program->reporting_sources ?? []),
+            'is_in_use' => $program->isInUse(),
+            'rule_issues' => $this->ruleReview->issues($program),
             'incentive_reference_event' => $program->incentive_reference_event,
             'incentive_reference_date' => $program->incentive_reference_date?->toDateString(),
 
@@ -332,6 +386,7 @@ class GrantProgramController extends Controller
                 'description' => $category->description,
                 'min_share_percent' => $category->min_share_percent,
                 'max_share_percent' => $category->max_share_percent,
+                'min_amount' => $category->min_amount,
                 'max_amount' => $category->max_amount,
                 'counts_toward_threshold' => $category->counts_toward_threshold,
                 'threshold_group' => $category->threshold_group,
@@ -361,6 +416,8 @@ class GrantProgramController extends Controller
                 'scope' => $rule->scope ?? [],
                 'params' => $rule->params ?? [],
                 'message' => $rule->message,
+                'source' => $rule->source,
+                'note' => $rule->note,
                 'severity' => $rule->severity->value,
                 'severity_label' => $rule->severity->label(),
                 'severity_classes' => $rule->severity->badgeClasses(),
@@ -461,6 +518,8 @@ class GrantProgramController extends Controller
                     ])->all(),
                 'severities' => RuleSeverity::options(),
                 'spending_constraints' => SpendingConstraint::options(),
+                'appraisals' => GrantProgram::APPRAISALS,
+                'reporting_rules' => GrantProgram::REPORTING_RULES,
                 'incentive_events' => GrantProgram::INCENTIVE_EVENTS,
                 'phases' => GrantPhase::options(),
                 'requirement_scopes' => GrantDocumentRequirement::scopeOptions(),

@@ -198,6 +198,16 @@ class GrantApplication extends Model
     }
 
     /**
+     * I blocchi del bando superati su questa pratica, anche quelli revocati.
+     *
+     * @return HasMany<GrantRuleOverride, $this>
+     */
+    public function ruleOverrides(): HasMany
+    {
+        return $this->hasMany(GrantRuleOverride::class)->orderByDesc('id');
+    }
+
+    /**
      * Spese della pratica, dalla fattura piu' recente.
      *
      * @return HasMany<Expense, $this>

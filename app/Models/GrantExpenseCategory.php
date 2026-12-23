@@ -26,6 +26,7 @@ use Illuminate\Support\Carbon;
  * @property string|null $description
  * @property float|null $min_share_percent
  * @property float|null $max_share_percent
+ * @property float|null $min_amount
  * @property float|null $max_amount
  * @property bool $counts_toward_threshold
  * @property string|null $threshold_group
@@ -47,6 +48,7 @@ class GrantExpenseCategory extends Model
         'description',
         'min_share_percent',
         'max_share_percent',
+        'min_amount',
         'max_amount',
         'counts_toward_threshold',
         'threshold_group',
@@ -62,6 +64,7 @@ class GrantExpenseCategory extends Model
         return [
             'min_share_percent' => 'float',
             'max_share_percent' => 'float',
+            'min_amount' => 'float',
             'max_amount' => 'float',
             'counts_toward_threshold' => 'boolean',
             'is_active' => 'boolean',
@@ -80,6 +83,29 @@ class GrantExpenseCategory extends Model
             trim((string) $this->code),
             trim((string) $this->name),
         ])));
+    }
+
+    /**
+     * I limiti del capitolo in euro, dato l'investimento totale.
+     *
+     * Percentuale e importo possono esserci entrambi: vale il più restrittivo,
+     * cioè il massimo più basso e il minimo più alto.
+     *
+     * @return array{min: float|null, max: float|null}
+     */
+    public function limitsFor(float $total): array
+    {
+        $share = fn (?float $percent): ?float => $percent === null || $total <= 0
+            ? null
+            : round($total * $percent / 100, 2);
+
+        $minimums = array_filter([$share($this->min_share_percent), $this->min_amount], fn (?float $v): bool => $v !== null);
+        $maximums = array_filter([$share($this->max_share_percent), $this->max_amount], fn (?float $v): bool => $v !== null);
+
+        return [
+            'min' => $minimums === [] ? null : max($minimums),
+            'max' => $maximums === [] ? null : min($maximums),
+        ];
     }
 
     /** @return BelongsTo<GrantProgram, $this> */

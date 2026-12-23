@@ -176,6 +176,7 @@ class InvestmentPlanController extends Controller
                     'name' => $category->name,
                     'min_share_percent' => $category->min_share_percent,
                     'max_share_percent' => $category->max_share_percent,
+                    'min_amount' => $category->min_amount,
                     'max_amount' => $category->max_amount,
                 ])->values()->all() ?? [],
             'suppliers' => Supplier::query()

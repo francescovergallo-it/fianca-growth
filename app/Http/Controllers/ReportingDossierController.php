@@ -13,6 +13,7 @@ use App\Models\ExpensePayment;
 use App\Models\ExpenseTaxonomySubcategory;
 use App\Models\GrantApplication;
 use App\Models\GrantApplicationTechnicalRequirement;
+use App\Models\GrantProgram;
 use App\Models\ImportBatch;
 use App\Models\IntegrationRequest;
 use App\Models\IntegrationRequestItem;
@@ -699,6 +700,27 @@ class ReportingDossierController extends Controller
             'link_expires_at' => $r->upload_token_expires_at?->toDateString(),
             'notes' => $r->notes,
             'is_settled' => $r->isSettled(),
+            'official_model' => $this->modelloUfficiale($acquisto->application?->program),
+        ];
+    }
+
+    /**
+     * Il modello dell'ente: il file collegato al bando, o il suo link.
+     *
+     * @return array{file_url: string|null, file_name: string|null, url: string|null}|null
+     */
+    private function modelloUfficiale(?GrantProgram $bando): ?array
+    {
+        if ($bando === null || ($bando->supplier_release_file_path === null && blank($bando->supplier_release_url))) {
+            return null;
+        }
+
+        return [
+            'file_url' => $bando->supplier_release_file_path === null
+                ? null
+                : route('grant-programs.release-model.download', $bando),
+            'file_name' => $bando->supplier_release_file_name,
+            'url' => $bando->supplier_release_url,
         ];
     }
 

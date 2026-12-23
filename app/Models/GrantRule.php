@@ -27,6 +27,8 @@ use Illuminate\Support\Carbon;
  * @property array<string, mixed>|null $scope
  * @property array<string, mixed>|null $params
  * @property string $message
+ * @property string|null $source
+ * @property string|null $note
  * @property RuleSeverity $severity
  * @property bool $is_active
  * @property int $sort_order
@@ -45,6 +47,8 @@ class GrantRule extends Model
         'scope',
         'params',
         'message',
+        'source',
+        'note',
         'severity',
         'is_active',
         'sort_order',
@@ -142,6 +146,26 @@ class GrantRule extends Model
         }
 
         return false;
+    }
+
+    /**
+     * Impronta di ciò che la regola pretende.
+     *
+     * Chi supera un blocco lo fa su quei numeri: se cambiano, il superamento
+     * non vale più.
+     */
+    public function fingerprint(): string
+    {
+        $codes = $this->scopedCategoryCodes();
+        sort($codes);
+
+        return hash('sha256', (string) json_encode([
+            $this->type->value,
+            $codes,
+            $this->scopedThresholdGroup(),
+            $this->param('percent'),
+            $this->param('amount'),
+        ]));
     }
 
     #[Scope]

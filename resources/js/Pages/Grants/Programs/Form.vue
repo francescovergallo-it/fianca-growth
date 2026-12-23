@@ -10,7 +10,12 @@ import SecondaryButton from '@/Components/SecondaryButton.vue';
 import TextInput from '@/Components/TextInput.vue';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import { Head, Link, useForm } from '@inertiajs/vue3';
+import { ruleStatement } from '@/utils/grantRules';
 import { computed } from 'vue';
+import ChapterFields from './Partials/ChapterFields.vue';
+import ReportingFields from './Partials/ReportingFields.vue';
+import RuleFields from './Partials/RuleFields.vue';
+import { ruleFromForm } from './Partials/ruleFromForm';
 
 const props = defineProps({
     program: { type: Object, default: null },
@@ -67,12 +72,29 @@ const form = useForm({
     google_drive_folder_id: props.program?.google_drive_folder_id ?? '',
     is_active: props.program?.is_active ?? true,
 
+    max_aid_amount: props.program?.max_aid_amount ?? '',
+    requires_cup_in_invoice: triState(props.program?.requires_cup_in_invoice),
+    sworn_appraisal: props.program?.sworn_appraisal ?? '',
+    sworn_appraisal_condition: props.program?.sworn_appraisal_condition ?? '',
+    supplier_release_url: props.program?.supplier_release_url ?? '',
+    reporting_sources: Object.fromEntries(
+        Object.keys(props.options.reporting_rules).map((key) => [
+            key,
+            {
+                source: props.program?.reporting_sources?.[key]?.source ?? '',
+                note: props.program?.reporting_sources?.[key]?.note ?? '',
+            },
+        ]),
+    ),
+
     expense_categories: (props.program?.expense_categories ?? []).map((c) => ({
+        id: c.id,
         code: c.code,
         name: c.name,
         description: c.description ?? '',
         min_share_percent: c.min_share_percent ?? '',
         max_share_percent: c.max_share_percent ?? '',
+        min_amount: c.min_amount ?? '',
         max_amount: c.max_amount ?? '',
         counts_toward_threshold: c.counts_toward_threshold,
         threshold_group: c.threshold_group ?? '',
@@ -91,7 +113,14 @@ const form = useForm({
     rules: (props.program?.rules ?? []).map((r) => ({
         id: r.id,
         type: r.type,
-        message: r.message,
+        // Un testo uguale alla frase generata non è scritto da nessuno: si
+        // lascia vuoto, così segue la regola quando i numeri cambiano.
+        message:
+            r.message === ruleStatement(r, props.program.expense_categories)
+                ? ''
+                : r.message,
+        source: r.source ?? '',
+        note: r.note ?? '',
         severity: r.severity,
         // I parametri si modificano come campi separati e non come JSON
         // grezzo: chi configura un bando non deve scrivere JSON a mano.
@@ -100,7 +129,7 @@ const form = useForm({
         param_months: r.params?.months ?? '',
         param_days: r.params?.days ?? '',
         param_event: r.params?.event ?? '',
-        scope_category_codes: (r.scope?.category_codes ?? []).join(', '),
+        scope_category_codes: [...(r.scope?.category_codes ?? [])],
         scope_threshold_group: r.scope?.threshold_group ?? '',
         is_active: r.is_active,
     })),
@@ -127,20 +156,6 @@ const onDeadlineType = () => {
     }
 };
 
-const addCategory = () => {
-    form.expense_categories.push({
-        code: '',
-        name: '',
-        description: '',
-        min_share_percent: '',
-        max_share_percent: '',
-        max_amount: '',
-        counts_toward_threshold: false,
-        threshold_group: '',
-        is_active: true,
-    });
-};
-
 const addIntensity = () => {
     form.aid_intensities.push({
         category_code: '',
@@ -148,22 +163,6 @@ const addIntensity = () => {
         percentage: '',
         max_amount: '',
         notes: '',
-    });
-};
-
-const addRule = () => {
-    form.rules.push({
-        type: 'min_share',
-        message: '',
-        severity: 'warning',
-        param_percent: '',
-        param_amount: '',
-        param_months: '',
-        param_days: '',
-        param_event: '',
-        scope_category_codes: '',
-        scope_threshold_group: '',
-        is_active: true,
     });
 };
 
@@ -180,26 +179,11 @@ const addRequirement = () => {
     });
 };
 
-const requiredParamsFor = (type) =>
-    props.options.rule_required_params[type] ?? [];
-
 const splitList = (value) =>
     String(value || '')
         .split(',')
         .map((item) => item.trim())
         .filter((item) => item !== '');
-
-// Accanto ai codici scritti a mano, i nomi: un codice sbagliato si vede subito.
-const chapterNames = (codes) =>
-    splitList(codes)
-        .map((code) => {
-            const chapter = form.expense_categories.find((c) => c.code === code);
-
-            return chapter
-                ? `${code} — ${chapter.name}`
-                : `${code}: capitolo non trovato`;
-        })
-        .join(', ');
 
 const nullIfBlank = (value) => (value === '' || value === null ? null : value);
 
@@ -224,6 +208,7 @@ const submit = () => {
                 ...c,
                 min_share_percent: nullIfBlank(c.min_share_percent),
                 max_share_percent: nullIfBlank(c.max_share_percent),
+                min_amount: nullIfBlank(c.min_amount),
                 max_amount: nullIfBlank(c.max_amount),
                 threshold_group: nullIfBlank(c.threshold_group),
                 sort_order: index,
@@ -238,26 +223,17 @@ const submit = () => {
             })),
 
             rules: data.rules.map((r, index) => {
-                const params = {};
-                if (r.param_percent !== '') params.percent = r.param_percent;
-                if (r.param_amount !== '') params.amount = r.param_amount;
-                if (r.param_months !== '') params.months = r.param_months;
-                if (r.param_days !== '') params.days = r.param_days;
-                if (r.param_event !== '') params.event = r.param_event;
-
-                const scope = {};
-                const codes = splitList(r.scope_category_codes);
-                if (codes.length) scope.category_codes = codes;
-                if (r.scope_threshold_group !== '')
-                    scope.threshold_group = r.scope_threshold_group;
+                const saved = ruleFromForm(r);
 
                 return {
                     id: r.id,
-                    type: r.type,
-                    message: r.message,
+                    ...saved,
+                    message:
+                        r.message.trim() ||
+                        ruleStatement(saved, data.expense_categories),
+                    source: nullIfBlank(r.source),
+                    note: nullIfBlank(r.note),
                     severity: r.severity,
-                    params,
-                    scope,
                     is_active: r.is_active,
                     sort_order: index,
                 };
@@ -669,247 +645,46 @@ const submit = () => {
                     </label>
                 </div>
 
-                <!-- Rendicontazione: i dati che si leggono sull'Avviso -->
-                <div class="space-y-4 rounded-lg bg-white p-6 shadow-sm">
-                    <div>
-                        <h3 class="text-base font-semibold text-gray-800">Rendicontazione</h3>
-                        <p class="text-sm text-gray-500">
-                            Dati da leggere sull'Avviso. «Non letto» non è «no»: finché un
-                            campo resta su «non letto», il controllo che lo usa si dichiara
-                            non verificato invece di assumere una risposta.
-                        </p>
-                    </div>
-
-                    <div class="grid gap-4 sm:grid-cols-2">
-                        <div>
-                            <InputLabel value="Spese pagate in parte" />
-                            <select v-model="form.partial_payment_reporting" class="mt-1 block w-full rounded-md border-gray-300 text-sm">
-                                <option value="none">Non si rendicontano finché non sono pagate per intero</option>
-                                <option value="pro_quota">Si rendiconta la quota pagata</option>
-                            </select>
-                            <InputError class="mt-1" :message="form.errors.partial_payment_reporting" />
-                        </div>
-
-                        <div>
-                            <InputLabel value="Vincolo di spesa" />
-                            <select v-model="form.spending_constraint" class="mt-1 block w-full rounded-md border-gray-300 text-sm">
-                                <option v-for="(label, value) in options.spending_constraints" :key="value" :value="value">
-                                    {{ label }}
-                                </option>
-                            </select>
-                            <InputError class="mt-1" :message="form.errors.spending_constraint" />
-                        </div>
-
-                        <div class="sm:col-span-2">
-                            <InputLabel value="Il vincolo, a parole (se serve)" />
-                            <textarea v-model="form.spending_constraint_note" rows="2" class="mt-1 block w-full rounded-md border-gray-300 text-sm"></textarea>
-                        </div>
-
-                        <div v-for="campo in [
-                            ['requires_cup_in_payment_reason', 'CUP nella causale del bonifico'],
-                            ['requires_invoice_in_payment_reason', 'Riferimento alla fattura nella causale'],
-                            ['requires_supplier_release', 'Liberatoria del fornitore obbligatoria'],
-                            ['requires_sworn_appraisal_related', 'Perizia giurata per forniture da collegate'],
-                        ]" :key="campo[0]">
-                            <InputLabel :value="campo[1]" />
-                            <select v-model="form[campo[0]]" class="mt-1 block w-full rounded-md border-gray-300 text-sm">
-                                <option value="">Non letto</option>
-                                <option value="1">Sì, la pretende</option>
-                                <option value="0">No</option>
-                            </select>
-                            <InputError class="mt-1" :message="form.errors[campo[0]]" />
-                        </div>
-
-                        <div>
-                            <InputLabel value="Giorni per rispondere a un'integrazione" />
-                            <TextInput v-model="form.integration_response_days" type="number" min="1" class="mt-1 block w-40" />
-                            <p class="mt-1 text-xs text-gray-500">
-                                Si propone il termine dalla data di ricezione della PEC; vuoto, non si propone niente.
-                            </p>
-                            <InputError class="mt-1" :message="form.errors.integration_response_days" />
-                        </div>
-
-                        <div>
-                            <InputLabel value="Effetto incentivazione: impegni non prima di" />
-                            <select v-model="form.incentive_reference_event" class="mt-1 block w-full rounded-md border-gray-300 text-sm">
-                                <option value="">Presentazione della domanda (predefinito)</option>
-                                <option v-for="(label, value) in options.incentive_events" :key="value" :value="value">
-                                    {{ label }}
-                                </option>
-                            </select>
-                            <TextInput
-                                v-if="form.incentive_reference_event === 'data_fissa'"
-                                v-model="form.incentive_reference_date"
-                                type="date"
-                                min="1900-01-01"
-                                max="9999-12-31"
-                                class="mt-2 block"
-                            />
-                            <InputError class="mt-1" :message="form.errors.incentive_reference_date" />
-                        </div>
-
-                        <div class="sm:col-span-2">
-                            <InputLabel value="Modello di liberatoria dell'Avviso (se ne ha uno)" />
-                            <textarea v-model="form.supplier_release_template" rows="4" class="mt-1 block w-full rounded-md border-gray-300 text-sm"></textarea>
-                            <p class="mt-1 text-xs text-gray-500">
-                                Se c'è, vince sul testo di cortesia del facsimile.
-                            </p>
-                        </div>
-                    </div>
+                <div
+                    v-if="program?.rule_issues?.length"
+                    class="rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900"
+                >
+                    <h3 class="font-semibold">Regole da chiarire</h3>
+                    <ul class="mt-1 list-disc space-y-1 pl-5">
+                        <li v-for="issue in program.rule_issues" :key="issue">{{ issue }}</li>
+                    </ul>
+                    <p class="mt-2">
+                        Growth non le corregge da solo: controlla il bando e sistemale qui sotto.
+                    </p>
                 </div>
 
-                <!-- Capitoli di spesa -->
-                <div class="space-y-4 rounded-lg bg-white p-6 shadow-sm">
-                    <div class="flex items-center justify-between">
-                        <div>
-                            <h3 class="text-base font-semibold text-gray-800">
-                                Capitoli di spesa
-                            </h3>
-                            <p class="text-sm text-gray-500">
-                                Il codice identifica il capitolo nel tempo: non
-                                cambiarlo su un bando già in uso, perché le
-                                spese già classificate lo usano.
-                            </p>
-                        </div>
-                        <SecondaryButton type="button" @click="addCategory">
-                            Aggiungi capitolo
-                        </SecondaryButton>
-                    </div>
+                <ReportingFields :form="form" :options="options" :program="program" />
 
-                    <div
-                        v-for="(category, index) in form.expense_categories"
-                        :key="index"
-                        class="rounded-md border border-gray-200 p-4"
-                    >
-                        <div class="grid grid-cols-1 gap-3 sm:grid-cols-6">
-                            <div>
-                                <InputLabel :for="`cat_code_${index}`" value="Codice" />
-                                <TextInput
-                                    :id="`cat_code_${index}`"
-                                    v-model="category.code"
-                                    class="mt-1 block w-full font-mono"
-                                    maxlength="50"
-                                />
-                                <InputError
-                                    class="mt-1"
-                                    :message="
-                                        form.errors[
-                                            `expense_categories.${index}.code`
-                                        ]
-                                    "
-                                />
-                            </div>
-                            <div class="sm:col-span-2">
-                                <InputLabel :for="`cat_name_${index}`" value="Nome" />
-                                <TextInput
-                                    :id="`cat_name_${index}`"
-                                    v-model="category.name"
-                                    class="mt-1 block w-full"
-                                />
-                                <InputError
-                                    class="mt-1"
-                                    :message="
-                                        form.errors[
-                                            `expense_categories.${index}.name`
-                                        ]
-                                    "
-                                />
-                            </div>
-                            <div>
-                                <InputLabel
-                                    :for="`cat_min_${index}`"
-                                    value="Quota min. %"
-                                />
-                                <TextInput
-                                    :id="`cat_min_${index}`"
-                                    v-model="category.min_share_percent"
-                                    type="number"
-                                    step="0.01"
-                                    class="mt-1 block w-full"
-                                />
-                            </div>
-                            <div>
-                                <InputLabel
-                                    :for="`cat_max_${index}`"
-                                    value="Quota max. %"
-                                />
-                                <TextInput
-                                    :id="`cat_max_${index}`"
-                                    v-model="category.max_share_percent"
-                                    type="number"
-                                    step="0.01"
-                                    class="mt-1 block w-full"
-                                />
-                                <InputError
-                                    class="mt-1"
-                                    :message="
-                                        form.errors[
-                                            `expense_categories.${index}.max_share_percent`
-                                        ]
-                                    "
-                                />
-                            </div>
-                            <div>
-                                <InputLabel
-                                    :for="`cat_amount_${index}`"
-                                    value="Massimale EUR"
-                                />
-                                <MoneyInput
-                                    :id="`cat_amount_${index}`"
-                                    v-model="category.max_amount"
-                                />
-                            </div>
-                        </div>
-
-                        <div class="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3">
-                            <div class="sm:col-span-2">
-                                <InputLabel
-                                    :for="`cat_group_${index}`"
-                                    value="Gruppo soglia"
-                                />
-                                <TextInput
-                                    :id="`cat_group_${index}`"
-                                    v-model="category.threshold_group"
-                                    class="mt-1 block w-full"
-                                    placeholder="innovazione_marketing"
-                                />
-                                <p class="mt-1 text-xs text-gray-500">
-                                    Capitoli con lo stesso gruppo vengono
-                                    sommati dalle regole di quota.
-                                </p>
-                            </div>
-                            <div class="flex flex-col justify-center gap-2 pt-5">
-                                <label class="flex items-center gap-2 text-sm">
-                                    <Checkbox
-                                        v-model:checked="
-                                            category.counts_toward_threshold
-                                        "
-                                    />
-                                    Concorre alla soglia
-                                </label>
-                                <label class="flex items-center gap-2 text-sm">
-                                    <Checkbox
-                                        v-model:checked="category.is_active"
-                                    />
-                                    Attivo
-                                </label>
-                            </div>
-                        </div>
-
-                        <p class="mt-2 text-xs text-gray-500">
-                            Per rimuovere un capitolo togli la spunta
-                            «Attivo»: eliminarlo staccherebbe le spese già
-                            imputate.
-                        </p>
-                    </div>
-                </div>
+                <ChapterFields :form="form" :in-use="Boolean(program?.is_in_use)" />
 
                 <!-- Intensità -->
                 <div class="space-y-4 rounded-lg bg-white p-6 shadow-sm">
+                    <div>
+                        <InputLabel for="max_aid_amount" value="Contributo massimo per progetto, in euro" />
+                        <MoneyInput
+                            id="max_aid_amount"
+                            v-model="form.max_aid_amount"
+                            class="sm:max-w-md"
+                            :error="form.errors.max_aid_amount"
+                        />
+                    </div>
                     <div class="flex items-center justify-between">
-                        <h3 class="text-base font-semibold text-gray-800">
-                            Intensità di aiuto
-                        </h3>
+                        <div class="max-w-3xl">
+                            <h3 class="text-base font-semibold text-gray-800">
+                                Intensità di aiuto: quanto contributo spetta
+                            </h3>
+                            <p class="text-sm text-gray-500">
+                                È la parte di spesa ammissibile che il bando
+                                restituisce. Non è la quota del capitolo:
+                                un capitolo può pesare il 30-40% del progetto e
+                                ricevere un contributo del 70%.
+                            </p>
+                        </div>
                         <SecondaryButton type="button" @click="addIntensity">
                             Aggiungi intensità
                         </SecondaryButton>
@@ -963,7 +738,7 @@ const submit = () => {
                         <div>
                             <InputLabel
                                 :for="`int_pct_${index}`"
-                                value="Percentuale"
+                                value="Contributo (% della spesa ammissibile)"
                             />
                             <TextInput
                                 :id="`int_pct_${index}`"
@@ -976,7 +751,7 @@ const submit = () => {
                         <div>
                             <InputLabel
                                 :for="`int_amount_${index}`"
-                                value="Massimale EUR"
+                                value="Contributo massimo in euro"
                             />
                             <MoneyInput
                                 :id="`int_amount_${index}`"
@@ -1005,249 +780,7 @@ const submit = () => {
                     </div>
                 </div>
 
-                <!-- Regole -->
-                <div class="space-y-4 rounded-lg bg-white p-6 shadow-sm">
-                    <div class="flex items-center justify-between">
-                        <div>
-                            <h3 class="text-base font-semibold text-gray-800">
-                                Regole verificate sulle pratiche
-                            </h3>
-                            <p class="text-sm text-gray-500">
-                                Compila i parametri richiesti dal tipo: una
-                                regola senza parametro non verifica nulla.
-                            </p>
-                        </div>
-                        <SecondaryButton type="button" @click="addRule">
-                            Aggiungi regola
-                        </SecondaryButton>
-                    </div>
-
-                    <div
-                        v-for="(rule, index) in form.rules"
-                        :key="index"
-                        class="space-y-3 rounded-md border border-gray-200 p-4"
-                    >
-                        <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                            <div>
-                                <InputLabel
-                                    :for="`rule_type_${index}`"
-                                    value="Tipo"
-                                />
-                                <select
-                                    :id="`rule_type_${index}`"
-                                    v-model="rule.type"
-                                    class="mt-1 block w-full rounded-md border-gray-300 shadow-sm text-sm"
-                                >
-                                    <option
-                                        v-for="(label, value) in options.rule_types"
-                                        :key="value"
-                                        :value="value"
-                                    >
-                                        {{ label }}
-                                    </option>
-                                </select>
-                            </div>
-                            <div>
-                                <InputLabel
-                                    :for="`rule_sev_${index}`"
-                                    value="Gravità"
-                                />
-                                <select
-                                    :id="`rule_sev_${index}`"
-                                    v-model="rule.severity"
-                                    class="mt-1 block w-full rounded-md border-gray-300 shadow-sm text-sm"
-                                >
-                                    <option
-                                        v-for="(label, value) in options.severities"
-                                        :key="value"
-                                        :value="value"
-                                    >
-                                        {{ label }}
-                                    </option>
-                                </select>
-                            </div>
-                            <div class="flex items-center gap-2 pt-6">
-                                <label class="flex items-center gap-2 text-sm">
-                                    <Checkbox v-model:checked="rule.is_active" />
-                                    Attiva
-                                </label>
-                            </div>
-                        </div>
-
-                        <div>
-                            <InputLabel
-                                :for="`rule_msg_${index}`"
-                                value="Messaggio mostrato all'operatore"
-                            />
-                            <textarea
-                                :id="`rule_msg_${index}`"
-                                v-model="rule.message"
-                                rows="2"
-                                class="mt-1 block w-full rounded-md border-gray-300 shadow-sm"
-                            ></textarea>
-                            <InputError
-                                class="mt-1"
-                                :message="form.errors[`rules.${index}.message`]"
-                            />
-                        </div>
-
-                        <div class="grid grid-cols-1 gap-3 sm:grid-cols-5">
-                            <div
-                                v-if="requiredParamsFor(rule.type).includes('percent')"
-                            >
-                                <InputLabel
-                                    :for="`rule_pct_${index}`"
-                                    value="Percentuale"
-                                />
-                                <TextInput
-                                    :id="`rule_pct_${index}`"
-                                    v-model="rule.param_percent"
-                                    type="number"
-                                    step="0.01"
-                                    class="mt-1 block w-full"
-                                />
-                                <InputError
-                                    class="mt-1"
-                                    :message="
-                                        form.errors[
-                                            `rules.${index}.params.percent`
-                                        ]
-                                    "
-                                />
-                            </div>
-                            <div
-                                v-if="requiredParamsFor(rule.type).includes('amount')"
-                            >
-                                <InputLabel
-                                    :for="`rule_amt_${index}`"
-                                    value="Importo EUR"
-                                />
-                                <MoneyInput
-                                    :id="`rule_amt_${index}`"
-                                    v-model="rule.param_amount"
-                                    :error="
-                                        form.errors[
-                                            `rules.${index}.params.amount`
-                                        ]
-                                    "
-                                />
-                            </div>
-                            <div
-                                v-if="requiredParamsFor(rule.type).includes('months')"
-                            >
-                                <InputLabel
-                                    :for="`rule_mon_${index}`"
-                                    value="Mesi"
-                                />
-                                <TextInput
-                                    :id="`rule_mon_${index}`"
-                                    v-model="rule.param_months"
-                                    type="number"
-                                    class="mt-1 block w-full"
-                                />
-                                <InputError
-                                    class="mt-1"
-                                    :message="
-                                        form.errors[
-                                            `rules.${index}.params.months`
-                                        ]
-                                    "
-                                />
-                            </div>
-                            <div
-                                v-if="requiredParamsFor(rule.type).includes('days')"
-                            >
-                                <InputLabel
-                                    :for="`rule_day_${index}`"
-                                    value="Giorni"
-                                />
-                                <TextInput
-                                    :id="`rule_day_${index}`"
-                                    v-model="rule.param_days"
-                                    type="number"
-                                    class="mt-1 block w-full"
-                                />
-                                <InputError
-                                    class="mt-1"
-                                    :message="
-                                        form.errors[`rules.${index}.params.days`]
-                                    "
-                                />
-                            </div>
-                            <div
-                                v-if="requiredParamsFor(rule.type).includes('event')"
-                            >
-                                <InputLabel
-                                    :for="`rule_evt_${index}`"
-                                    value="Evento di riferimento"
-                                />
-                                <select
-                                    :id="`rule_evt_${index}`"
-                                    v-model="rule.param_event"
-                                    class="mt-1 block w-full rounded-md border-gray-300 shadow-sm text-sm"
-                                >
-                                    <option value="">—</option>
-                                    <option value="granted_at">Concessione</option>
-                                    <option value="submitted_at">Presentazione</option>
-                                    <option value="investment_start_date">
-                                        Inizio investimento
-                                    </option>
-                                </select>
-                                <InputError
-                                    class="mt-1"
-                                    :message="
-                                        form.errors[
-                                            `rules.${index}.params.event`
-                                        ]
-                                    "
-                                />
-                            </div>
-                        </div>
-
-                        <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                            <div>
-                                <InputLabel
-                                    :for="`rule_codes_${index}`"
-                                    value="Capitoli (codici separati da virgola)"
-                                />
-                                <TextInput
-                                    :id="`rule_codes_${index}`"
-                                    v-model="rule.scope_category_codes"
-                                    class="mt-1 block w-full"
-                                    placeholder="INN, MKT"
-                                />
-                                <p
-                                    v-if="chapterNames(rule.scope_category_codes)"
-                                    class="mt-1 text-xs text-gray-500"
-                                >
-                                    {{ chapterNames(rule.scope_category_codes) }}
-                                </p>
-                            </div>
-                            <div>
-                                <InputLabel
-                                    :for="`rule_group_${index}`"
-                                    value="Oppure gruppo soglia"
-                                />
-                                <TextInput
-                                    :id="`rule_group_${index}`"
-                                    v-model="rule.scope_threshold_group"
-                                    class="mt-1 block w-full"
-                                    placeholder="innovazione_marketing"
-                                />
-                            </div>
-                        </div>
-                        <InputError
-                            :message="form.errors[`rules.${index}.scope`]"
-                        />
-
-                        <DangerButton
-                            type="button"
-                            @click="form.rules.splice(index, 1)"
-                        >
-                            Rimuovi regola
-                        </DangerButton>
-                    </div>
-                </div>
+                <RuleFields :form="form" :options="options" />
 
                 <!-- Documenti richiesti -->
                 <div class="space-y-4 rounded-lg bg-white p-6 shadow-sm">

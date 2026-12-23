@@ -55,6 +55,14 @@ use Illuminate\Support\Collection;
  * @property string|null $incentive_reference_event
  * @property Carbon|null $incentive_reference_date
  * @property string|null $supplier_release_template
+ * @property string|null $supplier_release_url
+ * @property string|null $supplier_release_file_path
+ * @property string|null $supplier_release_file_name
+ * @property float|null $max_aid_amount
+ * @property bool|null $requires_cup_in_invoice
+ * @property string|null $sworn_appraisal
+ * @property string|null $sworn_appraisal_condition
+ * @property array<string, array{source?: string|null, note?: string|null}>|null $reporting_sources
  * @property Carbon|null $window_opens_at
  * @property Carbon|null $window_closes_at
  * @property GrantDeadlineType|null $deadline_type
@@ -94,6 +102,29 @@ class GrantProgram extends Model
     public const INCENTIVE_FROM_GRANT = 'concessione';
 
     public const INCENTIVE_FROM_FIXED_DATE = 'data_fissa';
+
+    public const APPRAISAL_REQUIRED = 'required';
+
+    public const APPRAISAL_NOT_REQUIRED = 'not_required';
+
+    public const APPRAISAL_CONDITIONAL = 'conditional';
+
+    /** Perizia giurata: vuoto = nessuno l'ha letto sull'Avviso. */
+    public const APPRAISALS = [
+        self::APPRAISAL_REQUIRED => 'Richiesta',
+        self::APPRAISAL_NOT_REQUIRED => 'Non richiesta',
+        self::APPRAISAL_CONDITIONAL => 'Solo in certi casi',
+    ];
+
+    /** Le regole di rendicontazione che possono citare la fonte nel bando. */
+    public const REPORTING_RULES = [
+        'partial_payment' => 'Spese pagate in parte',
+        'variations' => 'Variazioni',
+        'spending_start' => 'Avvio delle spese',
+        'cup' => 'CUP',
+        'sworn_appraisal' => 'Perizia giurata',
+        'supplier_release' => 'Liberatoria del fornitore',
+    ];
 
     /** @var array<string, string> */
     public const INCENTIVE_EVENTS = [
@@ -185,6 +216,14 @@ class GrantProgram extends Model
         'incentive_reference_event',
         'incentive_reference_date',
         'supplier_release_template',
+        'supplier_release_url',
+        'supplier_release_file_path',
+        'supplier_release_file_name',
+        'max_aid_amount',
+        'requires_cup_in_invoice',
+        'sworn_appraisal',
+        'sworn_appraisal_condition',
+        'reporting_sources',
         'window_opens_at',
         'window_closes_at',
         'deadline_type',
@@ -220,6 +259,9 @@ class GrantProgram extends Model
             'requires_invoice_in_payment_reason' => 'boolean',
             'integration_response_days' => 'integer',
             'requires_supplier_release' => 'boolean',
+            'max_aid_amount' => 'float',
+            'requires_cup_in_invoice' => 'boolean',
+            'reporting_sources' => 'array',
             'requires_sworn_appraisal_related' => 'boolean',
             'incentive_reference_date' => 'date',
             'aid_forms' => 'array',
@@ -237,6 +279,18 @@ class GrantProgram extends Model
             'window_closes_at' => 'date',
             'is_active' => 'boolean',
         ];
+    }
+
+    /**
+     * In uso: ha almeno una pratica, anche cestinata.
+     *
+     * Da quel momento i codici dei capitoli non si cambiano più: spese, voci
+     * di piano e modulistica già inviata li citano.
+     */
+    public function isInUse(): bool
+    {
+        return $this->exists
+            && GrantApplication::query()->withTrashed()->where('grant_program_id', $this->id)->exists();
     }
 
     /** @return HasMany<GrantExpenseCategory, $this> */
