@@ -6,6 +6,7 @@ use App\Enums\AuditAction;
 use App\Enums\GrantApplicationStatus;
 use App\Jobs\ProvisionDriveFolders;
 use App\Jobs\SyncToNotion;
+use App\Models\Client;
 use App\Models\ClientDocument;
 use App\Models\DocumentType;
 use App\Models\GrantApplication;
@@ -21,6 +22,7 @@ use App\Services\Notifications\ClientNotifier;
 use App\Services\Users\UserProvisioningService;
 use App\Services\Work\WorkAssignmentAlerts;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use RuntimeException;
 
@@ -68,6 +70,7 @@ class GrantApplicationService
         $creata = DB::transaction(function () use ($data, $actor): GrantApplication {
             $application = new GrantApplication;
             $application->fill($this->attributes($data));
+            $this->assertProgramOfSameTenant($application);
 
             // Una pratica nasce sempre allo stato iniziale: lo stato lo si
             // fa avanzare dalle transizioni, che hanno le precondizioni.
@@ -142,16 +145,20 @@ class GrantApplicationService
             $programChanged = array_key_exists('grant_program_id', $data)
                 && (int) $data['grant_program_id'] !== (int) $application->grant_program_id;
 
+            $previousProgram = $programChanged ? $application->program()->first() : null;
+
             $application->fill($this->attributes($data));
             $application->updated_by = $actor->id;
+
+            if ($programChanged) {
+                $application->unsetRelation('program');
+                $this->assertProgramOfSameTenant($application);
+            }
+
             $application->save();
 
-            // Cambiare bando cambia l'elenco dei documenti richiesti. I
-            // documenti già consegnati NON si perdono: la sincronizzazione
-            // aggiunge i nuovi requisiti e lascia stare le righe collegate a
-            // un documento.
             if ($programChanged) {
-                $this->syncRequiredDocuments($application, $actor);
+                $this->changeProgram($application, $previousProgram, (string) ($data['program_change_reason'] ?? ''), $actor);
             }
 
             if ($ownerChanged) {
@@ -296,6 +303,120 @@ class GrantApplicationService
         SyncToNotion::queueFor(NotionSyncLink::TARGET_APPLICATIONS, $updated->id);
 
         return $updated;
+    }
+
+    /**
+     * Che cosa succede ai requisiti documentali passando a un altro bando.
+     *
+     * Un requisito è lo stesso se chiede lo stesso tipo di documento nella
+     * stessa fase: la riga resta, con il file, e cambia solo il requisito a cui
+     * punta. Le righe aggiunte a mano (senza requisito) non si toccano.
+     *
+     * @return array{
+     *     kept: Collection<int, array{document: GrantApplicationDocument, requirement: GrantDocumentRequirement}>,
+     *     released: Collection<int, GrantApplicationDocument>,
+     *     removed: Collection<int, GrantApplicationDocument>,
+     *     added: Collection<int, GrantDocumentRequirement>
+     * }
+     */
+    public function programChangePlan(GrantApplication $application, GrantProgram $program): array
+    {
+        $investimento = $this->plannedInvestment($application);
+        $chiave = fn (GrantDocumentRequirement|GrantApplicationDocument $riga): string => $riga->document_type_id.'|'.$riga->phase->value;
+
+        $nuovi = $program->documentRequirements()->where('is_active', true)->with('documentType')->get()->keyBy($chiave);
+        $righe = $application->documents()->whereNotNull('grant_document_requirement_id')
+            ->with(['documentType', 'requirement'])->get();
+
+        $kept = collect();
+        $released = collect();
+        $removed = collect();
+
+        foreach ($righe as $riga) {
+            $requisito = $nuovi->get($chiave($riga));
+
+            if ($requisito !== null) {
+                $kept->push(['document' => $riga, 'requirement' => $requisito]);
+            } elseif ($riga->client_document_id !== null || filled($riga->google_drive_file_id) || filled($riga->google_drive_file_url)) {
+                $released->push($riga);
+            } else {
+                $removed->push($riga);
+            }
+        }
+
+        $presenti = $kept->map(fn (array $k): string => $chiave($k['document']))->all();
+
+        $added = $nuovi->reject(fn (GrantDocumentRequirement $r): bool => in_array($chiave($r), $presenti, true)
+            || ($r->min_investment_amount !== null && $investimento !== null && $investimento < (float) $r->min_investment_amount)
+        )->values();
+
+        return compact('kept', 'released', 'removed', 'added');
+    }
+
+    /**
+     * Applica il cambio di bando già salvato sulla pratica.
+     *
+     * Nessun file si perde: i documenti presenti che il nuovo bando non chiede
+     * restano sulla pratica come facoltativi. Si tolgono solo le righe vuote.
+     */
+    private function changeProgram(GrantApplication $application, ?GrantProgram $previous, string $reason, User $actor): void
+    {
+        $program = $application->program;
+
+        if ($program === null) {
+            return;
+        }
+
+        $piano = $this->programChangePlan($application, $program);
+
+        foreach ($piano['kept'] as $k) {
+            $k['document']->update([
+                'grant_document_requirement_id' => $k['requirement']->id,
+                'is_mandatory' => $k['requirement']->is_mandatory,
+                'sort_order' => $k['requirement']->sort_order,
+            ]);
+        }
+
+        foreach ($piano['released'] as $riga) {
+            $riga->update(['is_mandatory' => false]);
+        }
+
+        foreach ($piano['removed'] as $riga) {
+            $riga->delete();
+        }
+
+        $this->syncRequiredDocuments($application, $actor);
+
+        $this->audit->log(
+            action: AuditAction::GrantApplicationProgramChanged,
+            subject: $application,
+            meta: [
+                'code' => $application->code,
+                'from' => $previous?->name,
+                'from_id' => $previous?->id,
+                'to' => $program->name,
+                'to_id' => $program->id,
+                'reason' => $reason,
+                'requirements_removed' => $piano['removed']->count(),
+                'files_kept' => $piano['kept']->filter(fn (array $k): bool => $k['document']->client_document_id !== null)->count()
+                    + $piano['released']->count(),
+            ],
+            actor: $actor,
+            clientId: $application->client_id,
+        );
+    }
+
+    /**
+     * Ultima difesa, per le strade che non passano dal form.
+     */
+    private function assertProgramOfSameTenant(GrantApplication $application): void
+    {
+        $studio = Client::query()->withoutGlobalScopes()->whereKey($application->client_id)->value('tenant_id');
+        $catalogo = GrantProgram::withoutTenancy()->whereKey($application->grant_program_id)->value('tenant_id');
+
+        if ($studio !== null && $catalogo !== null && $studio !== $catalogo) {
+            throw new RuntimeException('Il bando è nel catalogo di un altro studio.');
+        }
     }
 
     /**

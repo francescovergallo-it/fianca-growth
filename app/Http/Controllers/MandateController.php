@@ -8,6 +8,7 @@ use App\Models\GrantApplication;
 use App\Models\GrantProgram;
 use App\Models\Mandate;
 use App\Rules\FourDigitYear;
+use App\Rules\InOwnCatalogue;
 use App\Services\Mandates\BillingLedger;
 use App\Services\Mandates\MandateExporter;
 use App\Services\Mandates\MandateService;
@@ -110,7 +111,7 @@ class MandateController extends Controller
 
         $validated = $request->validate([
             'scope' => ['required', Rule::in(array_keys(Mandate::SCOPE_LABELS))],
-            'grant_program_id' => ['nullable', 'integer', 'exists:grant_programs,id'],
+            'grant_program_id' => ['nullable', 'integer', new InOwnCatalogue],
             'valid_from' => ['nullable', 'date', new FourDigitYear],
             'valid_until' => ['nullable', 'date', 'after_or_equal:valid_from', new FourDigitYear],
             'setup_fee' => ['nullable', 'numeric', 'min:0'],

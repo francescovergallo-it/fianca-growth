@@ -29,6 +29,15 @@ class UpdateGrantApplicationRequest extends StoreGrantApplicationRequest
             Rule::in([$application?->client_id]),
         ];
 
+        // Il motivo serve solo se il bando cambia davvero.
+        $rules['program_change_reason'] = [
+            Rule::requiredIf((int) $this->input('grant_program_id') !== (int) $application?->grant_program_id),
+            'nullable',
+            'string',
+            'min:5',
+            'max:500',
+        ];
+
         return $rules;
     }
 
@@ -38,6 +47,8 @@ class UpdateGrantApplicationRequest extends StoreGrantApplicationRequest
     public function messages(): array
     {
         return [
+            'program_change_reason.required' => 'Scrivi perché cambi bando.',
+            'program_change_reason.min' => 'Scrivi il motivo in poche parole.',
             'client_id.in' => "L'azienda di una pratica non si può cambiare: crea una pratica nuova.",
         ];
     }

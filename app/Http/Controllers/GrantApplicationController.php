@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Enums\GrantApplicationStatus;
+use App\Enums\GrantProgramStatus;
 use App\Enums\UserRole;
 use App\Http\Requests\StoreGrantApplicationRequest;
 use App\Http\Requests\TransitionGrantApplicationRequest;
@@ -10,15 +11,19 @@ use App\Http\Requests\UpdateGrantApplicationRequest;
 use App\Models\Client;
 use App\Models\GrantApplication;
 use App\Models\GrantApplicationDocument;
+use App\Models\GrantDocumentRequirement;
 use App\Models\GrantProgram;
 use App\Models\Project;
 use App\Models\User;
+use App\Rules\InOwnCatalogue;
 use App\Services\Grants\GrantApplicationService;
 use App\Services\Grants\GrantApplicationStateMachine;
+use App\Services\Grants\GrantCatalogueService;
 use App\Services\Grants\GrantProgramDates;
 use App\Services\Work\WorkAssignmentAlerts;
 use App\Services\Work\WorkItemService;
 use App\Services\Work\WorkloadService;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -42,6 +47,7 @@ class GrantApplicationController extends Controller
         private readonly WorkloadService $workload,
         private readonly WorkItemService $workItems,
         private readonly GrantProgramDates $programDates,
+        private readonly GrantCatalogueService $catalogue,
     ) {}
 
     public function index(Request $request): Response
@@ -340,6 +346,28 @@ class GrantApplicationController extends Controller
         ]);
     }
 
+    /**
+     * Che cosa cambia passando a un altro bando, prima di confermare.
+     */
+    public function programChange(Request $request, GrantApplication $grantApplication): JsonResponse
+    {
+        Gate::authorize('update', $grantApplication);
+
+        $data = $request->validate(['grant_program_id' => ['required', 'integer', new InOwnCatalogue]]);
+        $program = GrantProgram::query()->findOrFail((int) $data['grant_program_id']);
+
+        $plan = $this->applications->programChangePlan($grantApplication, $program);
+        $title = fn (GrantApplicationDocument $d): string => $d->title ?? $d->documentType->name ?? 'Documento';
+
+        return response()->json([
+            'added' => $plan['added']->map(fn (GrantDocumentRequirement $r): string => $r->documentType->name ?? 'Documento')->values(),
+            'removed' => $plan['removed']->map($title)->values(),
+            'kept' => $plan['kept']->map(fn (array $k): string => $title($k['document']))->values(),
+            'released' => $plan['released']->map($title)->values(),
+            'has_plan' => $grantApplication->planVersions()->exists(),
+        ]);
+    }
+
     public function update(
         UpdateGrantApplicationRequest $request,
         GrantApplication $grantApplication
@@ -529,11 +557,16 @@ class GrantApplicationController extends Controller
         return [
             'options' => [
                 'clients' => $this->visibleClients($user),
-                'programs' => GrantProgram::query()
-                    ->active()
-                    ->orderBy('name')
-                    ->get(['id', 'name', 'funding_entity', 'status'])
+                'programs' => $this->catalogue->selectable($application?->grant_program_id),
+                'program_statuses' => GrantProgramStatus::options(),
+
+                // Per avvisare se l'azienda ha già una pratica su quel bando.
+                'existing' => GrantApplication::query()
+                    ->visibleTo($user)
+                    ->when($application !== null, fn ($query) => $query->whereKeyNot($application?->id))
+                    ->get(['id', 'client_id', 'grant_program_id', 'code'])
                     ->all(),
+                'can_propose' => Gate::allows('propose', GrantProgram::class),
                 // Solo le commesse dell'azienda della pratica: proporre quelle
                 // di altri clienti sarebbe un invito a sbagliare.
                 'projects' => $clientId === null

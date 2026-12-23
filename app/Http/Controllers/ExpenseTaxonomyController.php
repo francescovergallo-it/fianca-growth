@@ -9,6 +9,7 @@ use App\Models\ExpenseTaxonomySubcategory;
 use App\Models\GrantExpenseCategory;
 use App\Models\GrantExpenseCategoryMapping;
 use App\Models\GrantProgram;
+use App\Rules\InOwnCatalogue;
 use App\Services\Grants\ExpenseTaxonomyService;
 use App\Services\Grants\MatchingService;
 use App\Services\Grants\TaxonomySheet;
@@ -99,7 +100,7 @@ class ExpenseTaxonomyController extends Controller
                     ->where('validation_state', ValidationState::DaValidare->value)->count(),
                 'subcategories' => ExpenseTaxonomySubcategory::query()
                     ->where('validation_state', ValidationState::DaValidare->value)->count(),
-                'mappings' => GrantExpenseCategoryMapping::query()
+                'mappings' => GrantExpenseCategoryMapping::query()->whereHas('grantCategory.program')
                     ->where('validation_state', ValidationState::DaValidare->value)->count(),
             ],
         ]);
@@ -110,7 +111,9 @@ class ExpenseTaxonomyController extends Controller
      */
     private function mappature(): array
     {
+        // `whereHas` applica il filtro per studio: solo i capitoli del proprio catalogo.
         return GrantExpenseCategoryMapping::query()
+            ->whereHas('grantCategory.program')
             ->with(['grantCategory.program', 'taxonomyCategory', 'taxonomySubcategory'])
             ->get()
             ->map(fn (GrantExpenseCategoryMapping $m): array => [
@@ -291,7 +294,7 @@ class ExpenseTaxonomyController extends Controller
         ]);
 
         /** @var GrantExpenseCategory $capitolo */
-        $capitolo = GrantExpenseCategory::query()->findOrFail($validati['grant_expense_category_id']);
+        $capitolo = GrantExpenseCategory::query()->whereHas('program')->findOrFail($validati['grant_expense_category_id']);
         /** @var ExpenseTaxonomyCategory $categoria */
         $categoria = ExpenseTaxonomyCategory::query()->findOrFail($validati['expense_taxonomy_category_id']);
 
@@ -332,7 +335,7 @@ class ExpenseTaxonomyController extends Controller
         $modello = match ($validati['type']) {
             'category' => ExpenseTaxonomyCategory::query()->find($validati['id']),
             'subcategory' => ExpenseTaxonomySubcategory::query()->find($validati['id']),
-            default => GrantExpenseCategoryMapping::query()->find($validati['id']),
+            default => GrantExpenseCategoryMapping::query()->whereHas('grantCategory.program')->find($validati['id']),
         };
 
         if ($modello === null) {
@@ -430,7 +433,7 @@ class ExpenseTaxonomyController extends Controller
 
         $validati = $request->validate([
             'q' => ['required', 'string', 'max:120'],
-            'program' => ['nullable', 'integer', 'exists:grant_programs,id'],
+            'program' => ['nullable', 'integer', new InOwnCatalogue],
         ]);
 
         $risultati = $this->taxonomy->search($validati['q']);

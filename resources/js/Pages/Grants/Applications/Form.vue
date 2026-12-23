@@ -6,8 +6,10 @@ import PrimaryButton from '@/Components/PrimaryButton.vue';
 import SecondaryButton from '@/Components/SecondaryButton.vue';
 import TextInput from '@/Components/TextInput.vue';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
+import ProgramPicker from '@/Components/ProgramPicker.vue';
+import QuickProgramModal from '@/Components/QuickProgramModal.vue';
 import { Head, Link, useForm } from '@inertiajs/vue3';
-import { computed } from 'vue';
+import { computed, ref, watch } from 'vue';
 
 const props = defineProps({
     application: { type: Object, default: null },
@@ -21,7 +23,11 @@ const form = useForm({
     client_id:
         props.application?.client_id ??
         (new URLSearchParams(window.location.search).get('client_id') || ''),
-    grant_program_id: props.application?.grant_program_id ?? '',
+    // Dalla scheda del bando si arriva con ?grant_program_id=.
+    grant_program_id:
+        props.application?.grant_program_id ??
+        (Number(new URLSearchParams(window.location.search).get('grant_program_id')) || ''),
+    program_change_reason: '',
     project_id: props.application?.project_id ?? '',
     code: props.application?.code ?? '',
     cup: props.application?.cup ?? '',
@@ -43,6 +49,75 @@ const form = useForm({
     disbursed_aid_amount: props.application?.disbursed_aid_amount ?? '',
     internal_notes: props.application?.internal_notes ?? '',
 });
+
+// I bandi aggiunti da qui entrano nell'elenco senza ricaricare la pagina: quello
+// che è già scritto nella pratica resta com'è.
+const programs = ref([...props.options.programs]);
+const addingProgram = ref(false);
+
+const onProgramReady = (program) => {
+    if (!programs.value.some((p) => p.id === program.id)) {
+        programs.value.push(program);
+    }
+    form.grant_program_id = program.id;
+    addingProgram.value = false;
+};
+
+const selectedProgram = computed(
+    () => programs.value.find((p) => p.id === Number(form.grant_program_id)) ?? null,
+);
+
+const twin = computed(() =>
+    form.client_id && form.grant_program_id
+        ? props.options.existing.find(
+              (a) =>
+                  a.client_id === Number(form.client_id) &&
+                  a.grant_program_id === Number(form.grant_program_id),
+          )
+        : null,
+);
+
+// Cambio di bando: prima di confermare si vede che cosa cambia nei documenti.
+const programChanged = computed(
+    () =>
+        isEdit.value &&
+        form.grant_program_id !== '' &&
+        Number(form.grant_program_id) !== Number(props.application.grant_program_id),
+);
+const preview = ref(null);
+const previewError = ref('');
+
+watch(
+    () => form.grant_program_id,
+    async (id) => {
+        preview.value = null;
+        previewError.value = '';
+        if (!programChanged.value) return;
+
+        try {
+            const { data } = await window.axios.get(
+                route('grant-applications.program-change', props.application.id),
+                { params: { grant_program_id: id } },
+            );
+            // Nel frattempo si può aver scelto un altro bando.
+            if (form.grant_program_id === id) preview.value = data;
+        } catch {
+            previewError.value =
+                'Non riesco a mostrare che cosa cambia. Scegli di nuovo il bando.';
+        }
+    },
+);
+
+const previewRows = computed(() =>
+    preview.value === null
+        ? []
+        : [
+              ['Documenti da chiedere in più', preview.value.added],
+              ['Richieste che si tolgono (senza file)', preview.value.removed],
+              ['Richieste che restano', preview.value.kept],
+              ['File che restano, ma il nuovo bando non li chiede', preview.value.released],
+          ].filter(([, list]) => list.length),
+);
 
 const submit = () => {
     if (isEdit.value) {
@@ -124,35 +199,73 @@ const submit = () => {
                         </div>
                         <div>
                             <InputLabel for="grant_program_id" value="Bando" />
-                            <select
+                            <ProgramPicker
                                 id="grant_program_id"
                                 v-model="form.grant_program_id"
-                                class="mt-1 block w-full rounded-md border-gray-300 shadow-sm"
+                                :programs="programs"
+                            />
+                            <button
+                                v-if="options.can_propose"
+                                type="button"
+                                class="mt-2 text-sm font-medium text-emerald-700 underline"
+                                @click="addingProgram = true"
                             >
-                                <option value="">Seleziona</option>
-                                <option
-                                    v-for="program in options.programs"
-                                    :key="program.id"
-                                    :value="program.id"
-                                >
-                                    {{ program.name }}
-                                    <template v-if="program.funding_entity">
-                                        — {{ program.funding_entity }}
-                                    </template>
-                                </option>
-                            </select>
-                            <p v-if="!options.programs.length" class="mt-1 text-xs text-amber-800">
-                                Nel catalogo non c'è ancora un bando attivo.
-                                Aggiungilo dal
-                                <Link :href="route('grant-programs.index')" class="font-semibold underline">catalogo</Link>
-                                o portalo dal
-                                <Link :href="route('radar.index')" class="font-semibold underline">radar</Link>,
-                                poi attivalo.
+                                Non lo trovi? Aggiungi bando al catalogo
+                            </button>
+                            <p
+                                v-if="selectedProgram?.status === 'closed'"
+                                class="mt-2 rounded-md bg-amber-50 px-3 py-2 text-xs text-amber-900"
+                            >
+                                Questo bando risulta chiuso. Puoi andare avanti,
+                                per esempio per una pratica già presentata.
+                            </p>
+                            <p
+                                v-if="twin"
+                                class="mt-2 rounded-md bg-amber-50 px-3 py-2 text-xs text-amber-900"
+                            >
+                                Questa azienda ha già una pratica su questo bando:
+                                <a
+                                    :href="route('grant-applications.show', twin.id)"
+                                    target="_blank"
+                                    class="font-semibold underline"
+                                    >{{ twin.code || `pratica ${twin.id}` }}</a
+                                >. Se ne serve un'altra, continua.
                             </p>
                             <InputError
                                 class="mt-2"
                                 :message="form.errors.grant_program_id"
                             />
+                        </div>
+                        <div
+                            v-if="programChanged"
+                            class="space-y-3 rounded-md border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900 sm:col-span-2"
+                        >
+                            <p class="font-semibold">Stai cambiando il bando della pratica</p>
+                            <p v-if="previewError">{{ previewError }}</p>
+                            <p v-else-if="!preview">Controllo che cosa cambia…</p>
+                            <template v-else>
+                                <div v-for="[title, list] in previewRows" :key="title">
+                                    <p class="font-medium">{{ title }} ({{ list.length }})</p>
+                                    <p class="text-xs">{{ list.join(' · ') }}</p>
+                                </div>
+                                <p v-if="!previewRows.length">L'elenco dei documenti non cambia.</p>
+                                <p class="text-xs">Nessun file già caricato viene eliminato.</p>
+                                <p v-if="preview.has_plan" class="text-xs">
+                                    Il piano degli investimenti usa i capitoli di spesa del bando di
+                                    prima: dopo il cambio va ricontrollato.
+                                </p>
+                            </template>
+                            <div>
+                                <InputLabel for="program_change_reason" value="Perché cambi bando" />
+                                <TextInput
+                                    id="program_change_reason"
+                                    v-model="form.program_change_reason"
+                                    class="mt-1 block w-full"
+                                    maxlength="500"
+                                    required
+                                />
+                                <InputError class="mt-2" :message="form.errors.program_change_reason" />
+                            </div>
                         </div>
                         <div>
                             <InputLabel
@@ -231,6 +344,10 @@ const submit = () => {
                             CUP, CIG e protocollo li assegna l'ente quando la
                             domanda viene presentata. Alla creazione si lasciano
                             vuoti: si inseriscono alla presentazione.
+                        </p>
+                        <p v-if="selectedProgram?.requires_cup" class="mt-1 text-xs text-amber-800">
+                            Questo bando chiede il CUP nella causale dei
+                            pagamenti: quando arriva, scrivilo qui.
                         </p>
                         <div
                             class="mt-3 grid grid-cols-1 gap-4 sm:grid-cols-3"
@@ -480,5 +597,12 @@ const submit = () => {
                 </div>
             </form>
         </div>
+
+        <QuickProgramModal
+            :show="addingProgram"
+            :statuses="options.program_statuses"
+            @close="addingProgram = false"
+            @ready="onProgramReady"
+        />
     </AuthenticatedLayout>
 </template>

@@ -236,6 +236,7 @@ class TaxonomySheet
         $riga = 2;
 
         $mappature = GrantExpenseCategoryMapping::query()
+            ->whereHas('grantCategory.program')
             ->with(['grantCategory.program', 'taxonomyCategory', 'taxonomySubcategory'])
             ->when(
                 $grantProgramId !== null,

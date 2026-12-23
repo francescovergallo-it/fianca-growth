@@ -67,6 +67,8 @@ class StoreGrantProgramRequest extends FormRequest
         return [
             'name' => ['required', 'string', 'max:255'],
             'slug' => ['nullable', 'string', 'max:255'],
+            'code' => ['nullable', 'string', 'max:100'],
+            'edition' => ['nullable', 'string', 'max:100'],
             'funding_entity' => ['nullable', 'string', 'max:255'],
             'measure' => ['nullable', 'string', 'max:255'],
             'territory' => ['nullable', 'string', 'max:255'],

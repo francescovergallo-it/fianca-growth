@@ -92,7 +92,7 @@ const formatDate = (value) =>
                                 id="search"
                                 v-model="search"
                                 class="mt-1 block w-full"
-                                placeholder="Nome, ente, misura"
+                                placeholder="Nome, edizione, codice, ente, misura"
                             />
                         </div>
                         <div>

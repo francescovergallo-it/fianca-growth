@@ -103,11 +103,19 @@ const destroy = () => {
                     <p class="mt-1 text-sm text-gray-500">
                         {{ program.funding_entity || 'Ente non indicato' }}
                         <span v-if="program.measure"> · {{ program.measure }}</span>
+                        <span v-if="program.edition"> · {{ program.edition }}</span>
+                        <span v-if="program.code"> · codice {{ program.code }}</span>
                     </p>
                 </div>
                 <div class="flex flex-wrap items-center gap-2">
                     <Link :href="route('grant-programs.index')">
                         <SecondaryButton>Torna al catalogo</SecondaryButton>
+                    </Link>
+                    <Link
+                        v-if="can.apply"
+                        :href="route('grant-applications.create', { grant_program_id: program.id })"
+                    >
+                        <SecondaryButton>Associa cliente</SecondaryButton>
                     </Link>
                     <Link
                         v-if="can.update"

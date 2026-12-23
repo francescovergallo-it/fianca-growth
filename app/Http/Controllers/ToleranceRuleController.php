@@ -8,6 +8,7 @@ use App\Models\ExpenseTaxonomyCategory;
 use App\Models\ExpenseTaxonomySubcategory;
 use App\Models\GrantProgram;
 use App\Models\ToleranceRule;
+use App\Rules\InOwnCatalogue;
 use App\Support\ItalianNumber;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -36,6 +37,7 @@ class ToleranceRuleController extends Controller
         Gate::authorize('viewAny', GrantProgram::class);
 
         $righe = ToleranceRule::query()
+            ->where(fn ($q) => $q->whereNull('grant_program_id')->orWhereHas('program'))
             ->with(['taxonomyCategory:id,name', 'taxonomySubcategory:id,name', 'program:id,name'])
             ->get()
             ->sortByDesc(fn (ToleranceRule $r): int => $r->specificity())
@@ -70,7 +72,7 @@ class ToleranceRuleController extends Controller
         $request->merge(ItalianNumber::normalizeMoneyIn($request->all(), ['amount_threshold']));
 
         $dati = $request->validate([
-            'grant_program_id' => ['nullable', 'integer', Rule::exists('grant_programs', 'id')],
+            'grant_program_id' => ['nullable', 'integer', new InOwnCatalogue],
             'expense_taxonomy_category_id' => ['nullable', 'integer', Rule::exists('expense_taxonomy_categories', 'id')],
             'expense_taxonomy_subcategory_id' => ['nullable', 'integer', Rule::exists('expense_taxonomy_subcategories', 'id')],
             'comparison' => ['required', Rule::in(array_keys(ToleranceRule::COMPARISONS))],
@@ -112,6 +114,8 @@ class ToleranceRuleController extends Controller
     {
         Gate::authorize('manageCatalog', GrantProgram::class);
 
+        $this->assertInCatalogue($toleranceRule);
+
         $toleranceRule->update(['is_active' => ! $toleranceRule->is_active]);
 
         return back()->with('success', $toleranceRule->is_active ? 'Tolleranza riattivata.' : 'Tolleranza disattivata: resta in elenco.');
@@ -121,6 +125,8 @@ class ToleranceRuleController extends Controller
     {
         Gate::authorize('manageCatalog', GrantProgram::class);
 
+        $this->assertInCatalogue($toleranceRule);
+
         $toleranceRule->update([
             'validation_state' => ValidationState::Validata,
             'validated_by' => $request->user()?->id,
@@ -128,6 +134,12 @@ class ToleranceRuleController extends Controller
         ]);
 
         return back()->with('success', 'Tolleranza dichiarata verificata.');
+    }
+
+    /** Una soglia legata al bando di un altro studio non esiste, da qui. */
+    private function assertInCatalogue(ToleranceRule $rule): void
+    {
+        abort_if($rule->grant_program_id !== null && $rule->program === null, 404);
     }
 
     private function ambito(ToleranceRule $r): string

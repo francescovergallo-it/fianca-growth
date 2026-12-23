@@ -48,14 +48,18 @@ class RadarPromotionService
         private readonly AuditLogger $audit,
     ) {}
 
-    public function promote(RadarItem $item, User $actor): GrantProgram
+    public function promote(RadarItem $item, User $actor, bool $confirmDuplicate = false): GrantProgram
     {
-        if ($item->status === RadarItem::STATUS_PROMOTED && $item->grant_program_id !== null) {
+        if ($item->cataloguedProgram()->exists()) {
             throw new RuntimeException('Questa voce è già nel catalogo.');
         }
 
-        return DB::transaction(function () use ($item, $actor): GrantProgram {
-            $program = $this->catalogue->create($this->draft($item), $actor);
+        return DB::transaction(function () use ($item, $actor, $confirmDuplicate): GrantProgram {
+            $program = $this->catalogue->create(
+                ['radar_item_id' => $item->id] + $this->draft($item),
+                $actor,
+                $confirmDuplicate
+            );
 
             $item->forceFill([
                 'status' => RadarItem::STATUS_PROMOTED,
@@ -78,7 +82,7 @@ class RadarPromotionService
 
     public function discard(RadarItem $item, User $actor, ?string $reason = null): void
     {
-        if ($item->status === RadarItem::STATUS_PROMOTED) {
+        if ($item->cataloguedProgram()->exists()) {
             throw new RuntimeException('Questa voce è già nel catalogo: il bando si gestisce dalla sua scheda.');
         }
 

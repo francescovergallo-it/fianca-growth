@@ -8,6 +8,7 @@ use App\Enums\GrantPhase;
 use App\Enums\GrantProgramStatus;
 use App\Enums\SpendingConstraint;
 use App\Enums\ValidationState;
+use App\Models\Concerns\BelongsToTenant;
 use Illuminate\Database\Eloquent\Attributes\Scope;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -27,7 +28,11 @@ use Illuminate\Support\Collection;
  *
  * @property int $id
  * @property string $name
+ * @property string $tenant_id
  * @property string|null $slug
+ * @property string|null $code
+ * @property string|null $edition
+ * @property int|null $radar_item_id
  * @property string|null $funding_entity
  * @property string|null $measure
  * @property string|null $territory
@@ -89,11 +94,15 @@ class GrantProgram extends Model
         self::INCENTIVE_FROM_FIXED_DATE => "Una data fissa indicata dall'Avviso",
     ];
 
-    use HasFactory;
+    use BelongsToTenant, HasFactory;
 
     protected $fillable = [
+        'tenant_id',
         'name',
         'slug',
+        'code',
+        'edition',
+        'radar_item_id',
         'funding_entity',
         'measure',
         'territory',
@@ -311,6 +320,17 @@ class GrantProgram extends Model
         }
 
         return false;
+    }
+
+    /**
+     * Lo stato che vale oggi: la data di chiusura passata vince su quello
+     * scritto a mano, come in `openOrUpcoming`.
+     */
+    public function effectiveStatus(): GrantProgramStatus
+    {
+        return $this->window_closes_at !== null && $this->window_closes_at->lt(Carbon::today())
+            ? GrantProgramStatus::Closed
+            : $this->status;
     }
 
     /**

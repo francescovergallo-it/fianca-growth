@@ -10,16 +10,21 @@ use App\Enums\GrantProgramStatus;
 use App\Enums\GrantRuleType;
 use App\Enums\RuleSeverity;
 use App\Enums\SpendingConstraint;
+use App\Exceptions\DuplicateGrantProgramException;
 use App\Http\Requests\StoreGrantProgramRequest;
 use App\Http\Requests\UpdateGrantProgramRequest;
 use App\Models\DocumentType;
+use App\Models\GrantApplication;
 use App\Models\GrantDocumentRequirement;
 use App\Models\GrantProgram;
+use App\Rules\FourDigitYear;
 use App\Services\Grants\GrantCatalogueService;
 use App\Services\Work\WorkItemTemplateService;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
 use RuntimeException;
@@ -49,7 +54,9 @@ class GrantProgramController extends Controller
             ->when($search !== '', fn ($query) => $query->where(function ($inner) use ($search): void {
                 $inner->where('name', 'like', "%{$search}%")
                     ->orWhere('funding_entity', 'like', "%{$search}%")
-                    ->orWhere('measure', 'like', "%{$search}%");
+                    ->orWhere('measure', 'like', "%{$search}%")
+                    ->orWhere('code', 'like', "%{$search}%")
+                    ->orWhere('edition', 'like', "%{$search}%");
             }))
             ->when(
                 GrantProgramStatus::tryFrom($status) !== null,
@@ -62,6 +69,8 @@ class GrantProgramController extends Controller
             ->through(fn (GrantProgram $program): array => [
                 'id' => $program->id,
                 'name' => $program->name,
+                'code' => $program->code,
+                'edition' => $program->edition,
                 'slug' => $program->slug,
                 'funding_entity' => $program->funding_entity,
                 'measure' => $program->measure,
@@ -104,11 +113,62 @@ class GrantProgramController extends Controller
     {
         Gate::authorize('create', GrantProgram::class);
 
-        $program = $this->catalogue->create($request->validated(), $request->user());
+        try {
+            $program = $this->catalogue->create(
+                $request->validated(),
+                $request->user(),
+                $request->boolean('confirm_duplicate')
+            );
+        } catch (DuplicateGrantProgramException $e) {
+            return back()->withErrors(['duplicate' => $e->getMessage()])->with('duplicates', $e->duplicates);
+        }
 
         return redirect()
             ->route('grant-programs.show', $program)
             ->with('success', 'Bando creato. Le regole restano «da validare» finché non le confermi.');
+    }
+
+    /**
+     * Un bando già in catalogo scelto al posto di un doppione.
+     */
+    public function option(GrantProgram $grantProgram): JsonResponse
+    {
+        Gate::authorize('view', $grantProgram);
+
+        return response()->json(['program' => $this->catalogue->option($grantProgram)]);
+    }
+
+    /**
+     * Bozza con i dati minimi, aggiunta dalla pagina «Nuova pratica».
+     *
+     * Risponde in JSON: la pratica che si sta scrivendo resta aperta com'è.
+     */
+    public function storeDraft(Request $request): JsonResponse
+    {
+        Gate::authorize('propose', GrantProgram::class);
+
+        $data = $request->validate([
+            'name' => ['required', 'string', 'max:255'],
+            'code' => ['nullable', 'string', 'max:100'],
+            'edition' => ['nullable', 'string', 'max:100'],
+            'funding_entity' => ['nullable', 'string', 'max:255'],
+            'territory' => ['nullable', 'string', 'max:255'],
+            'official_url' => ['nullable', 'url', 'max:255'],
+            'window_closes_at' => ['nullable', 'date', new FourDigitYear],
+            'status' => ['required', Rule::enum(GrantProgramStatus::class)],
+        ], [], ['name' => 'nome del bando', 'official_url' => 'link ufficiale', 'window_closes_at' => 'chiusura sportello']);
+
+        try {
+            $program = $this->catalogue->create(
+                ['is_active' => false] + $data,
+                $request->user(),
+                $request->boolean('confirm_duplicate')
+            );
+        } catch (DuplicateGrantProgramException $e) {
+            return response()->json(['message' => $e->getMessage(), 'duplicates' => $e->duplicates], 409);
+        }
+
+        return response()->json(['program' => $this->catalogue->option($program)], 201);
     }
 
     public function show(GrantProgram $grantProgram): Response
@@ -141,6 +201,7 @@ class GrantProgramController extends Controller
 
             'can' => [
                 'update' => Gate::allows('update', $grantProgram),
+                'apply' => Gate::allows('create', GrantApplication::class),
                 'delete' => Gate::allows('delete', $grantProgram),
                 'validate' => Gate::allows('validate', $grantProgram),
 
@@ -215,6 +276,8 @@ class GrantProgramController extends Controller
             'slug' => $program->slug,
             'funding_entity' => $program->funding_entity,
             'measure' => $program->measure,
+            'code' => $program->code,
+            'edition' => $program->edition,
             'territory' => $program->territory,
             'description' => $program->description,
             'official_url' => $program->official_url,

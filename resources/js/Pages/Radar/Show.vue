@@ -1,4 +1,5 @@
 <script setup>
+import DuplicatePrograms from '@/Components/DuplicatePrograms.vue';
 import DangerButton from '@/Components/DangerButton.vue';
 import PrimaryButton from '@/Components/PrimaryButton.vue';
 import SecondaryButton from '@/Components/SecondaryButton.vue';
@@ -16,13 +17,18 @@ const page = usePage();
 const flashSuccess = computed(() => page.props.flash?.success || '');
 const flashError = computed(() => page.props.flash?.error || '');
 
-const promoteForm = useForm({});
+const promoteForm = useForm({ confirm_duplicate: false });
+const duplicates = computed(() => page.props.flash?.duplicates ?? []);
 const discardForm = useForm({ reason: '' });
 const actionForm = useForm({});
 const askDiscard = ref(false);
 
 const promote = () => {
     if (!confirm('Creare la bozza nel catalogo? Nasce da validare e spenta: non arriva ai clienti finché non la attivi.')) return;
+    promoteForm.post(route('radar.promote', props.item.id));
+};
+const promoteAnyway = () => {
+    promoteForm.confirm_duplicate = true;
     promoteForm.post(route('radar.promote', props.item.id));
 };
 const discard = () => discardForm.post(route('radar.discard', props.item.id));
@@ -136,6 +142,8 @@ const formatDateTime = (value) =>
                     <p v-if="item.summary" class="mt-4 whitespace-pre-line text-sm text-gray-700">{{ item.summary }}</p>
                 </div>
 
+                <DuplicatePrograms v-if="duplicates.length && isOpen" :duplicates="duplicates" @confirm="promoteAnyway" />
+
                 <!-- Azioni -->
                 <div v-if="can.review || can.promote" class="flex flex-wrap items-center gap-3 rounded-lg bg-white p-4 shadow-sm">
                     <template v-if="item.status === 'promosso'">
@@ -146,7 +154,7 @@ const formatDateTime = (value) =>
                     </template>
                     <template v-else-if="isOpen">
                         <PrimaryButton v-if="can.promote" :disabled="promoteForm.processing" @click="promote">
-                            Porta nel catalogo
+                            Metti a catalogo
                         </PrimaryButton>
                         <SecondaryButton v-if="can.review && !sheet" :disabled="actionForm.processing" @click="enrich">
                             Chiedi la scheda al modello

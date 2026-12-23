@@ -4,6 +4,9 @@ namespace App\Services\Grants;
 
 use App\Enums\AuditAction;
 use App\Enums\ValidationState;
+use App\Events\GrantProgramCatalogued;
+use App\Exceptions\DuplicateGrantProgramException;
+use App\Models\GrantApplication;
 use App\Models\GrantProgram;
 use App\Models\User;
 use App\Services\Audit\AuditLogger;
@@ -27,14 +30,24 @@ use RuntimeException;
  */
 class GrantCatalogueService
 {
-    public function __construct(private readonly AuditLogger $audit) {}
+    public function __construct(
+        private readonly AuditLogger $audit,
+        private readonly DuplicateGrantFinder $duplicates,
+    ) {}
 
     /**
      * @param  array<string, mixed>  $data
+     *
+     * @throws DuplicateGrantProgramException se il catalogo ha già qualcosa che
+     *                                        sembra lo stesso bando e nessuno ha confermato
      */
-    public function create(array $data, User $actor): GrantProgram
+    public function create(array $data, User $actor, bool $confirmDuplicate = false): GrantProgram
     {
-        return DB::transaction(function () use ($data, $actor): GrantProgram {
+        if (! $confirmDuplicate && ($found = $this->duplicates->find($data)) !== []) {
+            throw new DuplicateGrantProgramException($found);
+        }
+
+        $program = DB::transaction(function () use ($data, $actor): GrantProgram {
             $program = new GrantProgram;
             $program->fill($this->programAttributes($data));
             $program->slug = $this->uniqueSlug($data['slug'] ?? null, (string) $data['name']);
@@ -59,6 +72,56 @@ class GrantCatalogueService
 
             return $program->fresh() ?? $program;
         });
+
+        GrantProgramCatalogued::dispatch($program, $actor);
+
+        return $program;
+    }
+
+    /**
+     * I bandi fra cui scegliere per una pratica, con quello che serve a
+     * distinguerne due dal nome simile.
+     *
+     * Entrano anche le bozze da validare: un operatore le aggiunge mentre crea
+     * la pratica. Un bando validato e poi spento no, salvo sia già il suo.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public function selectable(?int $currentId = null): array
+    {
+        return GrantProgram::query()
+            ->where(fn ($query) => $query
+                ->where('is_active', true)
+                ->orWhere('validation_state', ValidationState::DaValidare->value)
+                ->when($currentId !== null, fn ($inner) => $inner->orWhere('id', $currentId)))
+            ->orderBy('name')
+            ->orderByDesc('edition')
+            ->get()
+            ->map(fn (GrantProgram $program): array => $this->option($program))
+            ->all();
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function option(GrantProgram $program): array
+    {
+        $status = $program->effectiveStatus();
+
+        return [
+            'id' => $program->id,
+            'name' => $program->name,
+            'code' => $program->code,
+            'edition' => $program->edition,
+            'measure' => $program->measure,
+            'funding_entity' => $program->funding_entity,
+            'territory' => $program->territory,
+            'status' => $status->value,
+            'status_label' => $status->label(),
+            'window_closes_at' => $program->window_closes_at?->toDateString(),
+            'requires_cup' => $program->requires_cup_in_payment_reason === true,
+            'to_validate' => ! ($program->validation_state?->isValidated() ?? false),
+        ];
     }
 
     /**
@@ -147,6 +210,14 @@ class GrantCatalogueService
      */
     public function delete(GrantProgram $program, User $actor): void
     {
+        $linkedApplications = GrantApplication::query()->withTrashed()->where('grant_program_id', $program->id)->count();
+
+        if ($linkedApplications > 0) {
+            throw new RuntimeException(
+                "Il bando è collegato a {$linkedApplications} pratiche: disattivalo invece di eliminarlo."
+            );
+        }
+
         $linkedProjects = $program->projects()->count();
 
         if ($linkedProjects > 0) {
@@ -179,6 +250,9 @@ class GrantCatalogueService
     {
         $keys = [
             'name',
+            'code',
+            'edition',
+            'radar_item_id',
             'funding_entity',
             'measure',
             'territory',
@@ -473,7 +547,8 @@ class GrantCatalogueService
         $suffix = 2;
 
         while (
-            GrantProgram::query()
+            // Fra tutti gli studi: lo slug è unico in tabella.
+            GrantProgram::withoutTenancy()
                 ->where('slug', $slug)
                 ->when($ignoreId !== null, fn ($query) => $query->whereKeyNot($ignoreId))
                 ->exists()

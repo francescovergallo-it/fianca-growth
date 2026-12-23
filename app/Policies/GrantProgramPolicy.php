@@ -39,6 +39,17 @@ class GrantProgramPolicy
     }
 
     /**
+     * Aggiungere una bozza mentre si crea una pratica.
+     *
+     * Chi scrive può proporre un bando che manca: nasce spento e «da
+     * validare», non arriva ai clienti e lo controlla chi amministra.
+     */
+    public function propose(User $user): bool
+    {
+        return $user->isStaff() && $user->canWrite();
+    }
+
+    /**
      * Scrivere sul catalogo nel suo insieme: censimento delle spese,
      * tolleranze, unioni di voci.
      *

@@ -285,7 +285,7 @@ class RadarCollector
     private function markExpired(): int
     {
         return RadarItem::query()
-            ->open()
+            ->whereIn('status', RadarItem::OPEN_STATUSES)
             ->whereNotNull('deadline_on')
             ->whereDate('deadline_on', '<', Carbon::today())
             ->update(['status' => RadarItem::STATUS_EXPIRED, 'updated_at' => Carbon::now()]);

@@ -53,6 +53,7 @@ enum AuditAction: string
     // Pratiche di finanza agevolata.
     case GrantApplicationCreated = 'grant_application.created';
     case GrantApplicationUpdated = 'grant_application.updated';
+    case GrantApplicationProgramChanged = 'grant_application.program_changed';
     case GrantApplicationStatusChanged = 'grant_application.status_changed';
     case GrantApplicationDeleted = 'grant_application.deleted';
 
@@ -138,6 +139,7 @@ enum AuditAction: string
             self::RadarItemDiscarded => 'Avviso del radar scartato',
             self::GrantApplicationCreated => 'Pratica creata',
             self::GrantApplicationUpdated => 'Pratica modificata',
+            self::GrantApplicationProgramChanged => 'Bando della pratica cambiato',
             self::GrantApplicationStatusChanged => 'Stato pratica modificato',
             self::GrantApplicationDeleted => 'Pratica eliminata',
             self::GrantReportSubmitted => 'SAL dichiarato inviato',
@@ -199,6 +201,7 @@ enum AuditAction: string
             self::RadarItemPromoted, self::RadarItemDiscarded => 'Catalogo bandi',
 
             self::GrantApplicationCreated, self::GrantApplicationUpdated,
+            self::GrantApplicationProgramChanged,
             self::GrantApplicationStatusChanged,
             self::GrantApplicationDeleted => 'Pratiche',
 

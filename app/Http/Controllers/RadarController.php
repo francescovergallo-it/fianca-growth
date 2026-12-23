@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Exceptions\DuplicateGrantProgramException;
 use App\Jobs\RadarCollectJob;
 use App\Models\RadarItem;
 use App\Models\RadarRun;
@@ -36,9 +37,10 @@ class RadarController extends Controller
 
         $items = RadarItem::query()
             ->when($view === 'coda', fn ($q) => $q->open())
-            ->when($view === 'promossi', fn ($q) => $q->where('status', RadarItem::STATUS_PROMOTED))
-            ->when($view === 'scartati', fn ($q) => $q->where('status', RadarItem::STATUS_DISCARDED))
-            ->when($view === 'scaduti', fn ($q) => $q->where('status', RadarItem::STATUS_EXPIRED))
+            ->when($view === 'promossi', fn ($q) => $q->whereHas('cataloguedProgram'))
+            ->when($view === 'scartati', fn ($q) => $q->where('status', RadarItem::STATUS_DISCARDED)->whereDoesntHave('cataloguedProgram'))
+            ->when($view === 'scaduti', fn ($q) => $q->where('status', RadarItem::STATUS_EXPIRED)->whereDoesntHave('cataloguedProgram'))
+            ->with('cataloguedProgram')
             ->when($category !== '', fn ($q) => $q->where('category', $category))
             ->when($search !== '', fn ($q) => $q->where(fn ($inner) => $inner
                 ->where('title', 'like', "%{$search}%")
@@ -93,7 +95,7 @@ class RadarController extends Controller
         }
 
         return Inertia::render('Radar/Show', [
-            'item' => $this->row($radarItem->fresh(['grantProgram', 'reviewer']) ?? $radarItem) + [
+            'item' => $this->row($radarItem->fresh(['cataloguedProgram', 'reviewer']) ?? $radarItem) + [
                 'summary' => $radarItem->summary,
                 'body_excerpt' => $radarItem->body !== null ? mb_substr($radarItem->body, 0, 3000) : null,
                 'score_detail' => $radarItem->score_detail,
@@ -105,7 +107,7 @@ class RadarController extends Controller
                 'first_seen_at' => $radarItem->first_seen_at?->toDateTimeString(),
                 'last_changed_at' => $radarItem->last_changed_at?->toDateTimeString(),
             ],
-            'draft' => $radarItem->status === RadarItem::STATUS_PROMOTED ? null : $this->promotion->draft($radarItem),
+            'draft' => $radarItem->statusHere() === RadarItem::STATUS_PROMOTED ? null : $this->promotion->draft($radarItem),
             'can' => [
                 'review' => Gate::allows('review', $radarItem),
                 'promote' => Gate::allows('promote', $radarItem),
@@ -118,7 +120,9 @@ class RadarController extends Controller
         Gate::authorize('promote', $radarItem);
 
         try {
-            $program = $this->promotion->promote($radarItem, $request->user());
+            $program = $this->promotion->promote($radarItem, $request->user(), $request->boolean('confirm_duplicate'));
+        } catch (DuplicateGrantProgramException $e) {
+            return back()->with('duplicates', $e->duplicates);
         } catch (RuntimeException $e) {
             return back()->with('error', $e->getMessage());
         }
@@ -248,10 +252,10 @@ class RadarController extends Controller
             'category' => RadarScoring::categoryLabel($item->category),
             'score' => $item->score,
             'notice_status' => $item->notice_status,
-            'status' => $item->status,
+            'status' => $item->statusHere(),
             'has_sheet' => $item->sheet_generated_at !== null && ! isset($item->sheet['errore']),
-            'grant_program_id' => $item->grant_program_id,
-            'grant_program_name' => $item->grantProgram?->name,
+            'grant_program_id' => $item->cataloguedProgram?->id,
+            'grant_program_name' => $item->cataloguedProgram?->name,
         ];
     }
 

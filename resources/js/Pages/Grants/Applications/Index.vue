@@ -106,12 +106,17 @@ const stale = (days) => days >= 45;
                         Un'azienda può averne più di una aperta insieme.
                     </p>
                 </div>
-                <Link
-                    v-if="can.create"
-                    :href="route('grant-applications.create')"
-                >
-                    <PrimaryButton>Nuova pratica</PrimaryButton>
-                </Link>
+                <div v-if="can.create" class="flex flex-wrap items-center gap-3">
+                    <Link
+                        :href="route('grant-applications.to-link')"
+                        class="text-sm font-medium text-emerald-700 underline"
+                    >
+                        Pratiche da collegare a un bando
+                    </Link>
+                    <Link :href="route('grant-applications.create')">
+                        <PrimaryButton>Nuova pratica</PrimaryButton>
+                    </Link>
+                </div>
             </div>
         </template>
 

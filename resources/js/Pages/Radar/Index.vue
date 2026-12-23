@@ -66,7 +66,7 @@ const askDiscard = ref(false);
 const bulk = (action) => {
     const n = selected.value.length;
     if (action === 'promote'
-        && !confirm(`Portare ${n === 1 ? 'questo avviso' : `questi ${n} avvisi`} nel catalogo? Ognuno diventa una bozza da validare e spenta.`)) {
+        && !confirm(`Mettere a catalogo ${n === 1 ? 'questo avviso' : `questi ${n} avvisi`}? Ognuno diventa una bozza da validare e spenta.`)) {
         return;
     }
     router.post(
@@ -147,7 +147,7 @@ const noticeClass = (value) => {
                     <h2 class="text-xl font-semibold leading-tight text-gray-800">Radar bandi</h2>
                     <p class="mt-1 text-sm text-gray-500">
                         Gli avvisi trovati ogni mattina sulle fonti pubbliche. Non sono ancora
-                        bandi del catalogo: si guardano, e si portano nel catalogo o si scartano.
+                        bandi del catalogo: si guardano, e si mettono a catalogo o si scartano.
                     </p>
                 </div>
                 <div class="flex flex-col items-end gap-2 text-right text-xs text-gray-500">
@@ -277,7 +277,7 @@ const noticeClass = (value) => {
                         <span class="text-gray-500">{{ selected.length }} selezionati</span>
                         <template v-if="selected.length">
                             <PrimaryButton v-if="can.promote" @click="bulk('promote')">
-                                Porta nel catalogo i selezionati
+                                Metti a catalogo i selezionati
                             </PrimaryButton>
                             <DangerButton v-if="can.review && !askDiscard" @click="askDiscard = true">
                                 Scarta i selezionati

@@ -52,6 +52,7 @@ use App\Http\Controllers\OpportunityController;
 use App\Http\Controllers\ProcessController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\ProjectController;
+use App\Http\Controllers\ProjectLinkController;
 use App\Http\Controllers\RadarController;
 use App\Http\Controllers\ReportingDossierController;
 use App\Http\Controllers\SalesPerformanceController;
@@ -1129,6 +1130,14 @@ Route::middleware('auth')->group(function () {
     Route::middleware('role:write')->group(function () {
         Route::get('/pratiche/crea', [GrantApplicationController::class, 'create'])
             ->name('grant-applications.create');
+        Route::get('/pratiche/da-collegare', [ProjectLinkController::class, 'index'])
+            ->name('grant-applications.to-link');
+        Route::post('/pratiche/da-collegare', [ProjectLinkController::class, 'store'])
+            ->name('grant-applications.to-link.store');
+        Route::post('/bandi/bozza', [GrantProgramController::class, 'storeDraft'])
+            ->name('grant-programs.draft');
+        Route::get('/bandi/{grantProgram}/voce', [GrantProgramController::class, 'option'])
+            ->name('grant-programs.option');
         Route::post('/pratiche', [GrantApplicationController::class, 'store'])
             ->name('grant-applications.store');
     });
@@ -1394,6 +1403,8 @@ Route::middleware('auth')->group(function () {
         Route::middleware('role:write')->group(function () {
             Route::get('/pratiche/{grantApplication}/modifica', [GrantApplicationController::class, 'edit'])
                 ->name('grant-applications.edit');
+            Route::get('/pratiche/{grantApplication}/cambio-bando', [GrantApplicationController::class, 'programChange'])
+                ->name('grant-applications.program-change');
             Route::put('/pratiche/{grantApplication}', [GrantApplicationController::class, 'update'])
                 ->name('grant-applications.update');
             Route::delete('/pratiche/{grantApplication}', [GrantApplicationController::class, 'destroy'])

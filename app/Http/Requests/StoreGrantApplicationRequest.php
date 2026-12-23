@@ -4,9 +4,11 @@ namespace App\Http\Requests;
 
 use App\Http\Requests\Concerns\NormalizesItalianInput;
 use App\Models\Client;
+use App\Models\GrantProgram;
 use App\Models\Project;
 use App\Models\User;
 use App\Rules\FourDigitYear;
+use App\Rules\InOwnCatalogue;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Validator;
 
@@ -58,7 +60,7 @@ class StoreGrantApplicationRequest extends FormRequest
     {
         return [
             'client_id' => ['required', 'integer', 'exists:clients,id'],
-            'grant_program_id' => ['required', 'integer', 'exists:grant_programs,id'],
+            'grant_program_id' => ['required', 'integer', new InOwnCatalogue],
             'project_id' => ['nullable', 'integer', 'exists:projects,id'],
 
             'code' => ['nullable', 'string', 'max:255'],
@@ -92,6 +94,7 @@ class StoreGrantApplicationRequest extends FormRequest
             $this->validateAmountOrder($validator);
             $this->validateProjectBelongsToClient($validator);
             $this->validateOwnerSameTenant($validator);
+            $this->validateProgramSameTenant($validator);
         });
     }
 
@@ -166,6 +169,28 @@ class StoreGrantApplicationRequest extends FormRequest
                 'owner_user_id',
                 'Il responsabile dev\'essere una persona del vostro studio.'
             );
+        }
+    }
+
+    /**
+     * Il bando dev'essere nel catalogo dello studio dell'azienda.
+     *
+     * `InOwnCatalogue` non basta per il superadmin, che vede tutti i cataloghi.
+     */
+    private function validateProgramSameTenant(Validator $validator): void
+    {
+        $clientId = $this->input('client_id');
+        $programId = $this->input('grant_program_id');
+
+        if (! is_numeric($clientId) || ! is_numeric($programId)) {
+            return;
+        }
+
+        $clientTenant = Client::query()->withoutGlobalScopes()->whereKey((int) $clientId)->value('tenant_id');
+        $programTenant = GrantProgram::withoutTenancy()->whereKey((int) $programId)->value('tenant_id');
+
+        if ($clientTenant !== null && $programTenant !== null && $clientTenant !== $programTenant) {
+            $validator->errors()->add('grant_program_id', 'Il bando è nel catalogo di un altro studio.');
         }
     }
 

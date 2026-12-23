@@ -98,6 +98,9 @@ class HandleInertiaRequests extends Middleware
                  */
                 'warning' => fn () => $request->session()->get('warning'),
 
+                // Bandi del catalogo che sembrano quello che si sta creando.
+                'duplicates' => fn () => $request->session()->get('duplicates'),
+
                 /*
                  * Il dettaglio di cio' che un import ha lasciato fuori.
                  *

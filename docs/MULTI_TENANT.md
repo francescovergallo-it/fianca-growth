@@ -242,13 +242,25 @@ non lascia gli altri senza riepilogo, ma non viene nemmeno nascosto.
 |---|---|---|
 | Chiavi AI (Claude, Gemini, Vertex) | piattaforma | le paghiamo noi |
 | Bot Telegram | `config/services.php` | un bot solo, con i canali per utente |
-| Catalogo bandi, tipi di documento, plafond de minimis | tabelle senza `tenant_id` | **sono norme, non dati di un cliente** |
+| Tipi di documento, voci di spesa, plafond de minimis | tabelle senza `tenant_id` | **sono norme, non dati di un cliente** |
+| Avvisi del radar | `radar_items` | gli avvisi pubblici sono uguali per tutti |
 | Credenziali del service account Google | file fuori dal repository | una sola identità della piattaforma; ogni studio condivide con lei il proprio Drive |
 
-La terza riga è una scelta, non una dimenticanza: il catalogo dei bandi e i
-massimali de minimis sono gli stessi per tutti gli studi. Duplicarli per studio
-significherebbe mantenerli *n* volte e avere studi che lavorano su versioni
-diverse della stessa regola.
+La terza riga è una scelta, non una dimenticanza: i massimali de minimis sono
+gli stessi per tutti gli studi.
+
+**Il catalogo dei bandi non è più qui** (decisione del 22/12/2026): ogni studio
+ha il suo, con `grant_programs.tenant_id`. Capitoli, regole, requisiti,
+ammissibilità e tolleranze di un bando non hanno uno studio proprio: si leggono
+passando dal bando (`whereHas('program')`), che è filtrato. Per validare l'id di
+un bando si usa `App\Rules\InOwnCatalogue`: `exists:grant_programs,id`
+interroga la tabella e salta il filtro. I comandi notturni attraversano gli
+studi: confrontano il cliente solo con i bandi del suo studio.
+
+Lo stesso avviso del radar si può mettere a catalogo in ogni studio: fa fede
+`grant_programs.radar_item_id`, non lo stato dell'avviso. **Resta comune lo
+scarto**: un avviso scartato da uno studio sparisce dalla coda di tutti, con il
+motivo scritto. Va separato prima di aprire l'accesso a un secondo studio.
 
 ---
 

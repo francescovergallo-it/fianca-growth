@@ -56,6 +56,9 @@ class OpportunityMatcher
             ->get();
 
         $programs = GrantProgram::query()
+            // Il giro notturno attraversa gli studi: il catalogo è quello
+            // dello studio del cliente, non tutti.
+            ->where('tenant_id', $client->tenant_id ?? 'default')
             ->openOrUpcoming()
             ->with(['expenseCategories', 'rules'])
             ->get();

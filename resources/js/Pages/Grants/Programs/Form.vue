@@ -1,6 +1,7 @@
 <script setup>
 import Checkbox from '@/Components/Checkbox.vue';
 import DangerButton from '@/Components/DangerButton.vue';
+import DuplicatePrograms from '@/Components/DuplicatePrograms.vue';
 import InputError from '@/Components/InputError.vue';
 import InputLabel from '@/Components/InputLabel.vue';
 import MoneyInput from '@/Components/MoneyInput.vue';
@@ -25,6 +26,9 @@ const triState = (v) => (v === null || v === undefined ? '' : v ? '1' : '0');
 const form = useForm({
     name: props.program?.name ?? '',
     slug: props.program?.slug ?? '',
+    code: props.program?.code ?? '',
+    edition: props.program?.edition ?? '',
+    confirm_duplicate: false,
     funding_entity: props.program?.funding_entity ?? '',
     measure: props.program?.measure ?? '',
     territory: props.program?.territory ?? '',
@@ -190,6 +194,11 @@ const nullIfBlank = (value) => (value === '' || value === null ? null : value);
 // La trasformazione avviene qui e non nel controller: il payload inviato al
 // server è già nella forma che il FormRequest valida, così i messaggi di
 // errore tornano indicizzati sulle righe giuste.
+const createAnyway = () => {
+    form.confirm_duplicate = true;
+    submit();
+};
+
 const submit = () => {
     form
         .transform((data) => ({
@@ -288,6 +297,12 @@ const submit = () => {
                     nessuno.
                 </div>
 
+                <DuplicatePrograms
+                    v-if="form.errors.duplicate"
+                    :duplicates="$page.props.flash?.duplicates ?? []"
+                    @confirm="createAnyway"
+                />
+
                 <!-- Anagrafica -->
                 <div class="space-y-4 rounded-lg bg-white p-6 shadow-sm">
                     <h3 class="text-base font-semibold text-gray-800">
@@ -304,6 +319,26 @@ const submit = () => {
                                 required
                             />
                             <InputError class="mt-2" :message="form.errors.name" />
+                        </div>
+                        <div>
+                            <InputLabel for="edition" value="Edizione o anno" />
+                            <TextInput
+                                id="edition"
+                                v-model="form.edition"
+                                class="mt-1 block w-full"
+                                maxlength="100"
+                            />
+                            <InputError class="mt-2" :message="form.errors.edition" />
+                        </div>
+                        <div>
+                            <InputLabel for="program_code" value="Codice del bando" />
+                            <TextInput
+                                id="program_code"
+                                v-model="form.code"
+                                class="mt-1 block w-full"
+                                maxlength="100"
+                            />
+                            <InputError class="mt-2" :message="form.errors.code" />
                         </div>
                         <div>
                             <InputLabel for="funding_entity" value="Ente erogatore" />

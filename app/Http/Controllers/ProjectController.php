@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Exceptions\DuplicateGrantProgramException;
 use App\Http\Requests\SendProjectUpdateEmailRequest;
 use App\Http\Requests\StoreProjectRequest;
 use App\Http\Requests\UpdateProjectRequest;
@@ -21,12 +22,14 @@ use App\Rules\FourDigitYear;
 use App\Services\Drive\GoogleDriveBrowser;
 use App\Services\Drive\GoogleDriveUploader;
 use App\Services\Gemini\GeminiContractPlannerService;
+use App\Services\Grants\GrantCatalogueService;
 use App\Services\Monitoring\PlanVarianceService;
 use App\Support\SafeFormulaValueBinder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 use PhpOffice\PhpSpreadsheet\Cell\Cell;
@@ -37,6 +40,8 @@ use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 class ProjectController extends Controller
 {
     private const BOARD_FILTER_KEYS = ['responsible', 'role', 'priority', 'due_from', 'due_to', 'process_prefix', 'process_code', 'horizon'];
+
+    public function __construct(private readonly GrantCatalogueService $catalogue) {}
 
     public function index(Request $request): Response
     {
@@ -899,9 +904,8 @@ class ProjectController extends Controller
         $existingGrantReferenceId = isset($payload['grant_reference_id']) ? (int) $payload['grant_reference_id'] : null;
         $newName = trim((string) ($payload['new_grant_reference_name'] ?? ''));
 
-        // Il catalogo bandi lo scrive solo chi amministra (GrantProgramPolicy):
-        // il bando non ha studio, una modifica da qui varrebbe per tutti. Chi
-        // non è autorizzato collega il bando scelto senza toccarne i dati.
+        // Il catalogo bandi lo scrive solo chi amministra (GrantProgramPolicy).
+        // Chi non è autorizzato collega il bando scelto senza toccarne i dati.
         $puoScrivereCatalogo = $actor->can('create', GrantProgram::class);
 
         if ($newName === '') {
@@ -918,7 +922,7 @@ class ProjectController extends Controller
                     ], fn ($value) => $value !== null && trim((string) $value) !== '');
 
                     if ($updates !== []) {
-                        $grant->update($updates);
+                        $this->catalogue->update($grant, $updates, $actor);
                     }
                 }
             }
@@ -932,15 +936,21 @@ class ProjectController extends Controller
             return $existingGrantReferenceId;
         }
 
-        $grant = GrantProgram::create([
-            'name' => $newName,
-            'funding_entity' => $payload['new_grant_funding_entity'] ?? null,
-            'description' => $payload['new_grant_description'] ?? null,
-            'google_drive_folder_id' => $payload['new_grant_drive_folder_id'] ?? null,
-            'awarded_practice_drive_file_id' => $payload['new_grant_awarded_file_id'] ?? null,
-            'closed_practice_drive_file_id' => $payload['new_grant_closed_file_id'] ?? null,
-            'is_active' => true,
-        ]);
+        try {
+            $grant = $this->catalogue->create([
+                'name' => $newName,
+                'funding_entity' => $payload['new_grant_funding_entity'] ?? null,
+                'description' => $payload['new_grant_description'] ?? null,
+                'google_drive_folder_id' => $payload['new_grant_drive_folder_id'] ?? null,
+                'awarded_practice_drive_file_id' => $payload['new_grant_awarded_file_id'] ?? null,
+                'closed_practice_drive_file_id' => $payload['new_grant_closed_file_id'] ?? null,
+                'is_active' => true,
+            ], $actor);
+        } catch (DuplicateGrantProgramException $e) {
+            throw ValidationException::withMessages([
+                'new_grant_reference_name' => $e->getMessage().' Sceglilo dall\'elenco, oppure scrivi un nome che li distingua.',
+            ]);
+        }
 
         return $grant->id;
     }

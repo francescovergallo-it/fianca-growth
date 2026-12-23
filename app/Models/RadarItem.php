@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Support\Carbon;
 
 /**
@@ -119,17 +120,56 @@ class RadarItem extends Model
     }
 
     /**
+     * Il bando che il PROPRIO studio ha creato da questo avviso.
+     *
+     * Il radar è comune, i cataloghi no: `status` e `grant_program_id` dicono
+     * che qualcuno lo ha portato nel suo catalogo, non che ci sia nel nostro.
+     *
+     * @return HasOne<GrantProgram, $this>
+     */
+    public function cataloguedProgram(): HasOne
+    {
+        return $this->hasOne(GrantProgram::class);
+    }
+
+    /**
+     * Lo stato visto dal proprio studio.
+     */
+    public function statusHere(): string
+    {
+        if ($this->cataloguedProgram !== null) {
+            return self::STATUS_PROMOTED;
+        }
+
+        if ($this->status !== self::STATUS_PROMOTED) {
+            return $this->status;
+        }
+
+        // Preso da un altro studio: qui è ancora da decidere, se non è scaduto.
+        return ($this->daysToDeadline() ?? 0) < 0 ? self::STATUS_EXPIRED : self::STATUS_SEEN;
+    }
+
+    /**
+     * Da decidere, per il proprio studio.
+     *
      * @param  Builder<RadarItem>  $query
      * @return Builder<RadarItem>
      */
     public function scopeOpen(Builder $query): Builder
     {
-        return $query->whereIn('status', self::OPEN_STATUSES);
+        return $query
+            ->where(fn (Builder $q) => $q
+                ->whereIn('status', self::OPEN_STATUSES)
+                ->orWhere(fn (Builder $elsewhere) => $elsewhere
+                    ->where('status', self::STATUS_PROMOTED)
+                    ->where(fn (Builder $d) => $d->whereNull('deadline_on')
+                        ->orWhereDate('deadline_on', '>=', Carbon::today()))))
+            ->whereDoesntHave('cataloguedProgram');
     }
 
     public function isOpen(): bool
     {
-        return in_array($this->status, self::OPEN_STATUSES, true);
+        return in_array($this->statusHere(), self::OPEN_STATUSES, true);
     }
 
     /**

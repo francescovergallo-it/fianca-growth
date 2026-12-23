@@ -6,6 +6,7 @@ use App\Http\Requests\Concerns\AuthorizesProjectWrite;
 use App\Http\Requests\Concerns\NormalizesItalianInput;
 use App\Models\Project;
 use App\Rules\FourDigitYear;
+use App\Rules\InOwnCatalogue;
 use Illuminate\Foundation\Http\FormRequest;
 
 class StoreProjectRequest extends FormRequest
@@ -41,7 +42,7 @@ class StoreProjectRequest extends FormRequest
             // all'utente: non basta che esistano.
             'client_id' => ['required', 'integer', $this->visibleClientIdRule()],
             'parent_project_id' => ['nullable', 'integer', $this->visibleProjectIdRule()],
-            'grant_reference_id' => ['nullable', 'integer', 'exists:grant_programs,id'],
+            'grant_reference_id' => ['nullable', 'integer', new InOwnCatalogue],
             'name' => ['required', 'string', 'max:255'],
             'cig_code' => ['nullable', 'string', 'max:20'],
             'description' => ['nullable', 'string'],

@@ -5,6 +5,7 @@ namespace App\Http\Requests;
 use App\Http\Requests\Concerns\AuthorizesProjectWrite;
 use App\Http\Requests\Concerns\NormalizesItalianInput;
 use App\Rules\FourDigitYear;
+use App\Rules\InOwnCatalogue;
 use Illuminate\Foundation\Http\FormRequest;
 
 class UpdateProjectRequest extends FormRequest
@@ -30,7 +31,7 @@ class UpdateProjectRequest extends FormRequest
         return [
             'client_id' => ['required', 'integer', $this->visibleClientIdRule()],
             'parent_project_id' => ['nullable', 'integer', $this->visibleProjectIdRule()],
-            'grant_reference_id' => ['nullable', 'integer', 'exists:grant_programs,id'],
+            'grant_reference_id' => ['nullable', 'integer', new InOwnCatalogue],
             'name' => ['required', 'string', 'max:255'],
             'cig_code' => ['nullable', 'string', 'max:20'],
             'description' => ['nullable', 'string'],
