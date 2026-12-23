@@ -211,7 +211,7 @@ di sollevare: un errore AI non deve far fallire l'intera elaborazione.
 | 02:50 | `fianca:import-notion` | Note di riunione e anagrafiche da Notion |
 | 03:15 | `fianca:prune-ai-data` | Retention: interazioni oltre 12 mesi, file intermedi oltre 90 giorni |
 | 07:00 | `fianca:refresh-grant-alerts` | Ricalcolo avvisi + allineamento notifiche cliente |
-| 07:45 | `app:verify-platform-storage-integrity` | Integrità dei file |
+| 07:45 | `app:verify-platform-storage-integrity` | Cartella dei documenti e chiave di Google Drive, se collegato |
 | 08:00 (lun-ven) | `fianca:send-alert-digest` | Coda di lavoro agli operatori |
 | 08:30 | `app:send-action-reminders` | Promemoria azioni |
 | 08:45 (lun-ven) | `fianca:send-client-digest` | Riepilogo giornaliero ai clienti |

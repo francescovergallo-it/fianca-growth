@@ -5,69 +5,32 @@ namespace App\Console\Commands;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
-use Illuminate\Support\Str;
 
+/**
+ * Controllo del mattino su cartelle e credenziali.
+ *
+ * Fallisce solo se qualcosa che si usa non funziona: un allarme che suona ogni
+ * giorno per una cosa normale insegna a non guardare gli allarmi.
+ *
+ * Le impostazioni si leggono con `config()` e mai con `env()`: in produzione la
+ * configurazione è in cache ed `env()` restituisce sempre vuoto.
+ */
 #[Signature('app:verify-platform-storage-integrity')]
-#[Description('Verifica file critici storage e configurazioni sensibili')]
+#[Description('Verifica la cartella dei documenti e le credenziali in uso')]
 class VerifyPlatformStorageIntegrity extends Command
 {
     public function handle(): int
     {
-        // I percorsi `storage/app/pan4a/*` restano invariati: rinominarli
-        // sposterebbe file già presenti sulle installazioni in uso.
         $this->line(sprintf(
             'Controllo integrita storage/configurazione %s...',
             config('fianca.product.name')
         ));
-        $errors = [];
-        $warnings = [];
 
-        $requiredFiles = [
-            'Normative index' => storage_path('app/pan4a/normative/indice_norme.json'),
-            'Brand config' => storage_path('app/pan4a/branding/brand.json'),
-            'Google service account' => base_path((string) env('GOOGLE_DRIVE_SERVICE_ACCOUNT_CREDENTIALS', '')),
-        ];
-
-        foreach ($requiredFiles as $label => $path) {
-            if ($path === '' || $path === base_path('')) {
-                $errors[] = "{$label}: path non configurato";
-
-                continue;
-            }
-
-            if (! file_exists($path)) {
-                $errors[] = "{$label}: file mancante ({$path})";
-
-                continue;
-            }
-
-            $this->info("OK - {$label}");
-        }
-
-        $serviceAccountPath = (string) env('GOOGLE_DRIVE_SERVICE_ACCOUNT_CREDENTIALS', '');
-        if ($serviceAccountPath !== '' && ! Str::contains($serviceAccountPath, 'storage/app/private/google')) {
-            $warnings[] = 'GOOGLE_DRIVE_SERVICE_ACCOUNT_CREDENTIALS non punta a storage/app/private/google';
-        }
-
-        $geminiApiKey = (string) env('GEMINI_API_KEY', '');
-        if (trim($geminiApiKey) === '') {
-            $warnings[] = 'GEMINI_API_KEY non configurata';
-        }
-
-        // Prima stava nella cartella sopra il progetto; dal 29/11/2026 quella
-        // cartella e' il progetto stesso, e il file finirebbe in storage/.
-        $legacySensitivePath = storage_path('app/pan4a/google-service-account.json.json');
-        if (file_exists($legacySensitivePath)) {
-            $errors[] = 'Trovata la vecchia credenziale sensibile (va spostata o cancellata): '.$legacySensitivePath;
-        }
-
-        if ($warnings !== []) {
-            $this->newLine();
-            $this->warn('WARNINGS:');
-            foreach ($warnings as $warning) {
-                $this->line('- '.$warning);
-            }
-        }
+        $errors = array_values(array_filter([
+            $this->documentsProblem(),
+            $this->driveProblem(),
+            $this->leakedCredentialProblem(),
+        ]));
 
         if ($errors !== []) {
             $this->newLine();
@@ -83,5 +46,83 @@ class VerifyPlatformStorageIntegrity extends Command
         $this->info('Verifica completata: configurazione coerente.');
 
         return self::SUCCESS;
+    }
+
+    /**
+     * La cartella in cui finiscono i documenti dei clienti.
+     */
+    private function documentsProblem(): ?string
+    {
+        $disk = (string) config('finanza.documents.disk', 'local');
+
+        // Un disco remoto non è una cartella: qui non c'è niente da guardare.
+        if (config("filesystems.disks.{$disk}.driver") !== 'local') {
+            return null;
+        }
+
+        $root = (string) config("filesystems.disks.{$disk}.root");
+
+        if (! is_dir($root)) {
+            return "Documenti: cartella mancante ({$root})";
+        }
+
+        if (! is_writable($root)) {
+            return "Documenti: cartella non scrivibile ({$root})";
+        }
+
+        $this->info('OK - Cartella dei documenti');
+
+        return null;
+    }
+
+    /**
+     * Google Drive è facoltativo. È in uso quando si è detto DOVE lavorare: il
+     * percorso della chiave da solo non basta, arriva già scritto in
+     * `.env.example`.
+     */
+    private function driveProblem(): ?string
+    {
+        $inUse = filled(config('services.google_drive.shared_drive_id'))
+            || filled(config('services.google_drive.impersonated_user'))
+            || filled(config('services.google_drive.browser_root_folder_id'));
+
+        if (! $inUse) {
+            $this->line('Google Drive non è collegato: controllo saltato.');
+
+            return null;
+        }
+
+        $credentials = (string) config('services.google_drive.service_account_credentials');
+
+        if ($credentials === '') {
+            return 'Google Drive: manca il percorso della chiave (GOOGLE_DRIVE_SERVICE_ACCOUNT_CREDENTIALS)';
+        }
+
+        // Stessa lettura di GoogleDriveUploader: assoluto, oppure dal progetto.
+        $path = str_starts_with($credentials, DIRECTORY_SEPARATOR)
+            || preg_match('/^[A-Za-z]:[\\\\\/]/', $credentials) === 1
+                ? $credentials
+                : base_path($credentials);
+
+        if (! is_readable($path)) {
+            return "Google Drive: file della chiave mancante o non leggibile ({$path})";
+        }
+
+        $this->info('OK - Google Drive');
+
+        return null;
+    }
+
+    /**
+     * Prima stava nella cartella sopra il progetto; dal 29/11/2026 quella
+     * cartella e' il progetto stesso, e il file finirebbe in storage/.
+     */
+    private function leakedCredentialProblem(): ?string
+    {
+        $path = storage_path('app/pan4a/google-service-account.json.json');
+
+        return file_exists($path)
+            ? 'Trovata la vecchia credenziale sensibile (va spostata o cancellata): '.$path
+            : null;
     }
 }
