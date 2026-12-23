@@ -271,6 +271,8 @@ class TaxonomySheet
          */
         if ($mappature->isEmpty()) {
             $capitoli = GrantExpenseCategory::query()
+                // I capitoli non hanno uno studio: lo prendono dal bando.
+                ->whereHas('program')
                 ->with('program')
                 ->when(
                     $grantProgramId !== null,

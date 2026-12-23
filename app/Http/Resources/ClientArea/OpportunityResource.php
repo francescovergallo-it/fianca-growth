@@ -2,6 +2,7 @@
 
 namespace App\Http\Resources\ClientArea;
 
+use App\Enums\GrantDeadlineType;
 use App\Enums\OpportunityStatus;
 use App\Models\GrantOpportunity;
 
@@ -29,7 +30,10 @@ class OpportunityResource extends ClientAreaResource
             'program_name' => $opportunity->program->name ?? null,
             'funding_entity' => $opportunity->program->funding_entity ?? null,
             'official_url' => $opportunity->program->official_url ?? null,
-            'window_closes_at' => $opportunity->program?->window_closes_at?->toDateString(),
+            // Una data su cui le fonti non concordano non si dà al cliente per certa.
+            'window_closes_at' => $opportunity->program?->deadlineType() === GrantDeadlineType::Conflicting
+                ? null
+                : $opportunity->program?->window_closes_at?->toDateString(),
 
             // Il testo scritto dall'operatore: e' questo che il cliente legge.
             'message' => $opportunity->client_message,

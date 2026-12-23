@@ -5,6 +5,7 @@ namespace App\Http\Requests;
 use App\Enums\AidForm;
 use App\Enums\AidScheme;
 use App\Enums\CompanySizeClass;
+use App\Enums\GrantDeadlineType;
 use App\Enums\GrantPhase;
 use App\Enums\GrantProgramStatus;
 use App\Enums\GrantRuleType;
@@ -114,7 +115,15 @@ class StoreGrantProgramRequest extends FormRequest
             ],
 
             'window_opens_at' => ['nullable', 'date', new FourDigitYear],
-            'window_closes_at' => ['nullable', 'date', new FourDigitYear],
+            'window_closes_at' => [
+                'nullable', 'date', new FourDigitYear,
+                'required_if:deadline_type,'.GrantDeadlineType::Fixed->value,
+                'required_with:window_closes_time',
+            ],
+            'deadline_type' => ['nullable', Rule::enum(GrantDeadlineType::class)],
+            'window_closes_time' => ['nullable', 'date_format:H:i'],
+            'window_source' => ['nullable', 'string', 'max:2048'],
+            'window_note' => ['nullable', 'string', 'max:2000'],
             'status' => ['required', Rule::enum(GrantProgramStatus::class)],
 
             'eligible_company_sizes' => ['nullable', 'array'],
@@ -317,6 +326,10 @@ class StoreGrantProgramRequest extends FormRequest
             'status' => 'stato dello sportello',
             'window_opens_at' => 'apertura dello sportello',
             'window_closes_at' => 'chiusura dello sportello',
+            'deadline_type' => 'tipo di scadenza',
+            'window_closes_time' => 'ora di chiusura',
+            'window_source' => 'fonte',
+            'window_note' => 'nota',
         ];
     }
 }

@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Enums\AidForm;
 use App\Enums\AidScheme;
 use App\Enums\CompanySizeClass;
+use App\Enums\GrantDeadlineType;
 use App\Enums\GrantPhase;
 use App\Enums\GrantProgramStatus;
 use App\Enums\GrantRuleType;
@@ -17,6 +18,7 @@ use App\Models\DocumentType;
 use App\Models\GrantApplication;
 use App\Models\GrantDocumentRequirement;
 use App\Models\GrantProgram;
+use App\Models\GrantProgramChange;
 use App\Rules\FourDigitYear;
 use App\Services\Grants\GrantCatalogueService;
 use App\Services\Work\WorkItemTemplateService;
@@ -48,6 +50,7 @@ class GrantProgramController extends Controller
 
         $search = trim((string) $request->query('search', ''));
         $status = (string) $request->query('status', '');
+        $toCheck = $request->boolean('deadline_to_check');
 
         $programs = GrantProgram::query()
             ->withCount(['expenseCategories', 'rules', 'documentRequirements', 'projects'])
@@ -60,13 +63,14 @@ class GrantProgramController extends Controller
             }))
             ->when(
                 GrantProgramStatus::tryFrom($status) !== null,
-                fn ($query) => $query->where('status', $status)
+                fn ($query) => $query->withEffectiveStatus(GrantProgramStatus::from($status))
             )
+            ->when($toCheck, fn ($query) => $query->deadlineToCheck())
             ->orderByDesc('is_active')
             ->orderBy('name')
             ->paginate(20)
             ->withQueryString()
-            ->through(fn (GrantProgram $program): array => [
+            ->through(fn (GrantProgram $program): array => $program->windowPayload() + [
                 'id' => $program->id,
                 'name' => $program->name,
                 'code' => $program->code,
@@ -76,10 +80,6 @@ class GrantProgramController extends Controller
                 'measure' => $program->measure,
                 'territory' => $program->territory,
                 'aid_scheme_label' => $program->aid_scheme->label(),
-                'status' => $program->status->value,
-                'status_label' => $program->status->label(),
-                'window_opens_at' => $program->window_opens_at?->toDateString(),
-                'window_closes_at' => $program->window_closes_at?->toDateString(),
                 'is_active' => $program->is_active,
                 'validation_state' => $program->validation_state->value,
                 'validation_notice' => $program->validation_state->notice(),
@@ -91,7 +91,8 @@ class GrantProgramController extends Controller
 
         return Inertia::render('Grants/Programs/Index', [
             'programs' => $programs,
-            'filters' => ['search' => $search, 'status' => $status],
+            'filters' => ['search' => $search, 'status' => $status, 'deadline_to_check' => $toCheck],
+            'deadlineToCheckCount' => GrantProgram::query()->deadlineToCheck()->count(),
             'statusOptions' => GrantProgramStatus::options(),
             'can' => [
                 'create' => Gate::allows('create', GrantProgram::class),
@@ -154,9 +155,10 @@ class GrantProgramController extends Controller
             'funding_entity' => ['nullable', 'string', 'max:255'],
             'territory' => ['nullable', 'string', 'max:255'],
             'official_url' => ['nullable', 'url', 'max:255'],
-            'window_closes_at' => ['nullable', 'date', new FourDigitYear],
+            'window_closes_at' => ['nullable', 'date', new FourDigitYear, 'required_if:deadline_type,'.GrantDeadlineType::Fixed->value],
+            'deadline_type' => ['nullable', Rule::enum(GrantDeadlineType::class)],
             'status' => ['required', Rule::enum(GrantProgramStatus::class)],
-        ], [], ['name' => 'nome del bando', 'official_url' => 'link ufficiale', 'window_closes_at' => 'chiusura sportello']);
+        ], [], ['name' => 'nome del bando', 'official_url' => 'link ufficiale', 'window_closes_at' => 'chiusura sportello', 'deadline_type' => 'tipo di scadenza']);
 
         try {
             $program = $this->catalogue->create(
@@ -187,6 +189,8 @@ class GrantProgramController extends Controller
 
         return Inertia::render('Grants/Programs/Show', [
             'program' => $this->programPayload($grantProgram),
+            'windowHistory' => $this->windowHistory($grantProgram),
+            'sourceWarnings' => $this->sourceWarnings($grantProgram),
 
             /*
              * Le attività dell'istruttoria di questo bando.
@@ -286,14 +290,10 @@ class GrantProgramController extends Controller
             'aid_forms' => $program->aid_forms ?? [],
             'aid_form_labels' => $program->aidFormLabels(),
             'cumulation_notes' => $program->cumulation_notes,
-            'window_opens_at' => $program->window_opens_at?->toDateString(),
-            'window_closes_at' => $program->window_closes_at?->toDateString(),
-            'status' => $program->status->value,
-            'status_label' => $program->status->label(),
-            'suggested_status' => GrantProgramStatus::suggestFromWindow(
-                $program->window_opens_at,
-                $program->window_closes_at
-            )->value,
+            ...$program->windowPayload(),
+            'status_locked' => $program->status_locked,
+            'window_source' => $program->window_source,
+            'window_note' => $program->window_note,
             'eligible_company_sizes' => $program->eligible_company_sizes ?? [],
             'ateco_included' => $program->ateco_included ?? [],
             'ateco_excluded' => $program->ateco_excluded ?? [],
@@ -389,6 +389,57 @@ class GrantProgramController extends Controller
     }
 
     /**
+     * @return array<int, array<string, mixed>>
+     */
+    private function windowHistory(GrantProgram $program): array
+    {
+        return $program->windowChanges()->with('user:id,name')->limit(50)->get()
+            ->map(fn (GrantProgramChange $change): array => [
+                'id' => $change->id,
+                'field' => GrantProgramChange::FIELDS[$change->field] ?? $change->field,
+                'from' => $change->old_value,
+                'to' => $change->new_value,
+                'source' => $change->source,
+                'note' => $change->note,
+                'author' => $change->user?->name,
+                'at' => $change->created_at?->timezone('Europe/Rome')->format('d/m/Y H:i'),
+            ])->values()->all();
+    }
+
+    /**
+     * La pagina letta dal radar dice altro? Si avvisa, non si sovrascrive.
+     *
+     * @return array<int, string>
+     */
+    private function sourceWarnings(GrantProgram $program): array
+    {
+        $item = $program->radarItem;
+
+        if ($item === null) {
+            return [];
+        }
+
+        $warnings = [];
+        $read = $item->programStatus();
+        $here = $program->effectiveStatus();
+
+        // Una pagina che dice «aperto» non smentisce una data passata.
+        if ($read !== null && $read !== $here && ! ($read === GrantProgramStatus::Open && $program->hasPassedDeadline())) {
+            $warnings[] = sprintf('La pagina letta dal radar indica lo stato «%s», qui è «%s».', $read->label(), $here->label());
+        }
+
+        if ($item->deadline_on !== null && $item->deadline_on->toDateString() !== $program->window_closes_at?->toDateString()) {
+            $warnings[] = sprintf(
+                'La pagina letta dal radar indica come scadenza il %s, qui: %s.',
+                $item->deadline_on->format('d/m/Y'),
+                lcfirst($program->deadlineText())
+            );
+        }
+
+        return $warnings;
+    }
+
+    /**
      * Opzioni delle tendine, prese dagli enum: così l'interfaccia non può
      * offrire un valore che il database non accetta.
      *
@@ -401,6 +452,7 @@ class GrantProgramController extends Controller
                 'aid_schemes' => AidScheme::options(),
                 'aid_forms' => AidForm::options(),
                 'statuses' => GrantProgramStatus::options(),
+                'deadline_types' => GrantDeadlineType::options(),
                 'company_sizes' => CompanySizeClass::options(),
                 'rule_types' => GrantRuleType::options(),
                 'rule_required_params' => collect(GrantRuleType::cases())

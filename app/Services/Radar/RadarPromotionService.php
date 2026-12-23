@@ -3,6 +3,7 @@
 namespace App\Services\Radar;
 
 use App\Enums\AuditAction;
+use App\Enums\GrantDeadlineType;
 use App\Enums\GrantProgramStatus;
 use App\Enums\NeedCategory;
 use App\Models\GrantProgram;
@@ -158,6 +159,12 @@ class RadarPromotionService
             'official_url' => mb_substr($item->url, 0, 2048),
             'window_opens_at' => $opens,
             'window_closes_at' => $closes,
+            'deadline_type' => match (true) {
+                $item->deadline_type === GrantDeadlineType::UntilExhausted => GrantDeadlineType::UntilExhausted->value,
+                $closes !== null => GrantDeadlineType::Fixed->value,
+                default => GrantDeadlineType::Unknown->value,
+            },
+            'window_source' => mb_substr($item->url, 0, 2048),
             'status' => $this->status($item, $opens)->value,
             'need_categories' => array_keys($needs),
             'is_active' => false,
@@ -167,16 +174,21 @@ class RadarPromotionService
 
     private function status(RadarItem $item, ?string $opens): GrantProgramStatus
     {
-        // Sospeso conta come chiuso: le domande non si presentano.
-        if (in_array($item->notice_status, ['chiuso', 'sospeso'], true)) {
-            return GrantProgramStatus::Closed;
+        $read = $item->programStatus();
+
+        if ($read === GrantProgramStatus::Closed || $read === GrantProgramStatus::Suspended) {
+            return $read;
         }
 
         if ($opens !== null && $opens > Carbon::today()->toDateString()) {
             return GrantProgramStatus::Upcoming;
         }
 
-        return GrantProgramStatus::Open;
+        // Una scadenza futura fa pensare a uno sportello aperto. Senza nemmeno
+        // quella non si sa, e «Aperto» sarebbe un'invenzione.
+        return $read ?? ($item->deadline_on !== null || $opens !== null
+            ? GrantProgramStatus::Open
+            : GrantProgramStatus::ToVerify);
     }
 
     /**

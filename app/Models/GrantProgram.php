@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Enums\AidForm;
 use App\Enums\AidScheme;
+use App\Enums\GrantDeadlineType;
 use App\Enums\GrantPhase;
 use App\Enums\GrantProgramStatus;
 use App\Enums\SpendingConstraint;
@@ -56,7 +57,12 @@ use Illuminate\Support\Collection;
  * @property string|null $supplier_release_template
  * @property Carbon|null $window_opens_at
  * @property Carbon|null $window_closes_at
+ * @property GrantDeadlineType|null $deadline_type
+ * @property string|null $window_closes_time
  * @property GrantProgramStatus $status
+ * @property bool $status_locked
+ * @property string|null $window_source
+ * @property string|null $window_note
  * @property array<int, string>|null $eligible_company_sizes
  * @property array<int, string>|null $ateco_included
  * @property array<int, string>|null $ateco_excluded
@@ -76,6 +82,8 @@ use Illuminate\Support\Collection;
  * @property-read Collection<int, GrantExpenseCategory> $expenseCategories
  * @property-read Collection<int, GrantAidIntensity> $aidIntensities
  * @property-read Collection<int, GrantRule> $rules
+ * @property-read RadarItem|null $radarItem
+ * @property-read Collection<int, GrantProgramChange> $windowChanges
  * @property-read Collection<int, GrantDocumentRequirement> $documentRequirements
  */
 class GrantProgram extends Model
@@ -95,6 +103,12 @@ class GrantProgram extends Model
     ];
 
     use BelongsToTenant, HasFactory;
+
+    /** Gli stessi valori della tabella, che lo stato si legge anche prima di rileggere la riga. */
+    protected $attributes = [
+        'status' => 'open',
+        'status_locked' => false,
+    ];
 
     protected $fillable = [
         'tenant_id',
@@ -173,7 +187,12 @@ class GrantProgram extends Model
         'supplier_release_template',
         'window_opens_at',
         'window_closes_at',
+        'deadline_type',
+        'window_closes_time',
         'status',
+        'status_locked',
+        'window_source',
+        'window_note',
         'eligible_company_sizes',
         'ateco_included',
         'ateco_excluded',
@@ -205,6 +224,8 @@ class GrantProgram extends Model
             'incentive_reference_date' => 'date',
             'aid_forms' => 'array',
             'status' => GrantProgramStatus::class,
+            'status_locked' => 'boolean',
+            'deadline_type' => GrantDeadlineType::class,
             'eligible_company_sizes' => 'array',
             'ateco_included' => 'array',
             'ateco_excluded' => 'array',
@@ -323,21 +344,156 @@ class GrantProgram extends Model
     }
 
     /**
-     * Lo stato che vale oggi: la data di chiusura passata vince su quello
-     * scritto a mano, come in `openOrUpcoming`.
+     * Se cambia la data senza dire di che tipo è, il tipo la segue: una data
+     * scritta è certa, una data tolta è da ritrovare.
      */
-    public function effectiveStatus(): GrantProgramStatus
+    protected static function booted(): void
     {
-        return $this->window_closes_at !== null && $this->window_closes_at->lt(Carbon::today())
-            ? GrantProgramStatus::Closed
-            : $this->status;
+        static::saving(function (GrantProgram $program): void {
+            // Letto con poche colonne: non si deduce niente da ciò che manca.
+            if ($program->exists && ! array_key_exists('window_closes_at', $program->getAttributes())) {
+                return;
+            }
+
+            if ($program->deadline_type === null
+                || ($program->isDirty('window_closes_at') && ! $program->isDirty('deadline_type'))) {
+                $program->deadline_type = match (true) {
+                    $program->window_closes_at === null && $program->deadline_type === GrantDeadlineType::UntilExhausted => GrantDeadlineType::UntilExhausted,
+                    $program->window_closes_at === null => GrantDeadlineType::Unknown,
+                    $program->deadline_type === null, $program->deadline_type === GrantDeadlineType::Unknown => GrantDeadlineType::Fixed,
+                    default => $program->deadline_type,
+                };
+            }
+
+            if ($program->window_closes_at === null) {
+                $program->window_closes_time = null;
+            }
+        });
+    }
+
+    /** @return HasMany<GrantProgramChange, $this> */
+    public function windowChanges(): HasMany
+    {
+        return $this->hasMany(GrantProgramChange::class)->orderByDesc('id');
+    }
+
+    /** @return BelongsTo<RadarItem, $this> */
+    public function radarItem(): BelongsTo
+    {
+        return $this->belongsTo(RadarItem::class);
+    }
+
+    /** Le scadenze dei bandi sono in ora italiana, il server lavora in UTC. */
+    public static function nowInItaly(): Carbon
+    {
+        return Carbon::now('Europe/Rome');
+    }
+
+    public function deadlineType(): GrantDeadlineType
+    {
+        return $this->deadline_type
+            ?? ($this->window_closes_at !== null ? GrantDeadlineType::Fixed : GrantDeadlineType::Unknown);
     }
 
     /**
-     * Bandi che accettano domande, o che le accetteranno.
+     * La scadenza è passata? Senza un'ora indicata vale tutto il giorno. Se le
+     * fonti non concordano la data non basta a chiudere il bando.
+     */
+    public function hasPassedDeadline(): bool
+    {
+        if ($this->window_closes_at === null || $this->deadlineType() === GrantDeadlineType::Conflicting) {
+            return false;
+        }
+
+        $now = self::nowInItaly();
+        $day = $this->window_closes_at->toDateString();
+
+        // Alle 12:00 si è ancora in tempo, alle 12:01 no.
+        return $day < $now->toDateString()
+            || ($day === $now->toDateString()
+                && $this->window_closes_time !== null
+                && $this->window_closes_time < $now->format('H:i'));
+    }
+
+    /**
+     * Lo stato che vale adesso.
      *
-     * Lo stato lo scrive una persona e nessuno lo cambia il giorno dopo la
-     * scadenza: se la data di chiusura è passata, comanda la data.
+     * Le date fanno avanzare lo stato scritto: da «In arrivo» ad «Aperto» e
+     * poi a «Chiuso». Se una persona ha scelto uno stato che le date
+     * contraddicono (`status_locked`), vale la sua scelta.
+     */
+    public function effectiveStatus(): GrantProgramStatus
+    {
+        if ($this->status_locked) {
+            return $this->status;
+        }
+
+        if ($this->hasPassedDeadline()) {
+            return GrantProgramStatus::Closed;
+        }
+
+        if ($this->window_opens_at !== null
+            && in_array($this->status, [GrantProgramStatus::Upcoming, GrantProgramStatus::Open], true)) {
+            return $this->window_opens_at->toDateString() <= self::nowInItaly()->toDateString()
+                ? GrantProgramStatus::Open
+                : GrantProgramStatus::Upcoming;
+        }
+
+        return $this->status;
+    }
+
+    /**
+     * Qualcuno deve cercare la scadenza? Su un bando chiuso non serve più.
+     */
+    public function needsDeadlineCheck(): bool
+    {
+        return $this->deadlineType()->needsCheck()
+            && $this->effectiveStatus() !== GrantProgramStatus::Closed;
+    }
+
+    /**
+     * La scadenza in parole: non deve mai sembrare che non ci sia nulla da dire.
+     */
+    public function deadlineText(): string
+    {
+        $date = $this->window_closes_at?->format('d/m/Y');
+
+        if ($date !== null && $this->window_closes_time !== null) {
+            $date .= ' alle '.$this->window_closes_time;
+        }
+
+        return match ($this->deadlineType()) {
+            GrantDeadlineType::Fixed => $date ?? 'Da verificare, non trovata',
+            GrantDeadlineType::UntilExhausted => 'Fino a esaurimento delle risorse'.($date === null ? '' : ', al massimo il '.$date),
+            GrantDeadlineType::Unknown => 'Da verificare, non trovata',
+            GrantDeadlineType::Conflicting => 'Da verificare, le fonti non concordano'.($date === null ? '' : ' (una indica il '.$date.')'),
+        };
+    }
+
+    /**
+     * Quello che ogni pagina mostra di stato e scadenza.
+     *
+     * @return array<string, mixed>
+     */
+    public function windowPayload(): array
+    {
+        $status = $this->effectiveStatus();
+
+        return [
+            'status' => $status->value,
+            'status_label' => $status->label(),
+            'window_opens_at' => $this->window_opens_at?->toDateString(),
+            'window_closes_at' => $this->window_closes_at?->toDateString(),
+            'window_closes_time' => $this->window_closes_time,
+            'deadline_type' => $this->deadlineType()->value,
+            'deadline_text' => $this->deadlineText(),
+            'needs_deadline_check' => $this->needsDeadlineCheck(),
+        ];
+    }
+
+    /**
+     * Bandi da proporre: accettano domande, le accetteranno, o non si sa. Il
+     * dubbio si mostra a chi valuta, non si traduce in «chiuso».
      */
     #[Scope]
     protected function openOrUpcoming(Builder $query): void
@@ -345,9 +501,80 @@ class GrantProgram extends Model
         $query->where('is_active', true)->whereIn('status', [
             GrantProgramStatus::Open->value,
             GrantProgramStatus::Upcoming->value,
-        ])->where(fn (Builder $query) => $query
-            ->whereNull('window_closes_at')
-            ->orWhereDate('window_closes_at', '>=', Carbon::today()));
+            GrantProgramStatus::ToVerify->value,
+        ])->whereNot(fn (Builder $query) => $this->closedByDate($query));
+    }
+
+    /**
+     * Come `effectiveStatus`, ma per filtrare un elenco.
+     */
+    #[Scope]
+    protected function withEffectiveStatus(Builder $query, GrantProgramStatus $status): void
+    {
+        if ($status === GrantProgramStatus::Closed) {
+            $query->where(fn (Builder $query) => $query
+                ->where('status', $status->value)
+                ->orWhere(fn (Builder $query) => $this->closedByDate($query)));
+
+            return;
+        }
+
+        $query->whereNot(fn (Builder $query) => $this->closedByDate($query));
+
+        if (! in_array($status, [GrantProgramStatus::Open, GrantProgramStatus::Upcoming], true)) {
+            $query->where('status', $status->value);
+
+            return;
+        }
+
+        $today = self::nowInItaly()->toDateString();
+
+        $query->where(fn (Builder $query) => $query
+            ->where(fn (Builder $query) => $query
+                ->where('status', $status->value)
+                ->where(fn (Builder $query) => $query->where('status_locked', true)->orWhereNull('window_opens_at')))
+            ->orWhere(fn (Builder $query) => $query
+                ->where('status_locked', false)
+                ->whereIn('status', [GrantProgramStatus::Open->value, GrantProgramStatus::Upcoming->value])
+                ->whereDate('window_opens_at', $status === GrantProgramStatus::Open ? '<=' : '>', $today)));
+    }
+
+    /**
+     * I bandi di cui va cercata la scadenza.
+     */
+    #[Scope]
+    protected function deadlineToCheck(Builder $query): void
+    {
+        $query->where('status', '!=', GrantProgramStatus::Closed->value)
+            ->where(fn (Builder $query) => $query
+                ->whereIn('deadline_type', [GrantDeadlineType::Unknown->value, GrantDeadlineType::Conflicting->value])
+                // I bandi di prima che esistesse il tipo.
+                ->orWhere(fn (Builder $query) => $query->whereNull('deadline_type')->whereNull('window_closes_at')));
+    }
+
+    /**
+     * La condizione di `hasPassedDeadline`, senza stato scritto a mano.
+     *
+     * Dentro un NOT un confronto con NULL darebbe NULL e farebbe sparire la
+     * riga: ogni colonna facoltativa ha qui il suo caso.
+     *
+     * @param  Builder<*>  $query
+     */
+    private function closedByDate(Builder $query): void
+    {
+        $now = self::nowInItaly();
+
+        $query->where('status_locked', false)
+            ->whereNotNull('window_closes_at')
+            ->where(fn (Builder $query) => $query
+                ->whereNull('deadline_type')
+                ->orWhereNotIn('deadline_type', [GrantDeadlineType::Conflicting->value]))
+            ->where(fn (Builder $query) => $query
+                ->whereDate('window_closes_at', '<', $now->toDateString())
+                ->orWhere(fn (Builder $query) => $query
+                    ->whereDate('window_closes_at', $now->toDateString())
+                    ->whereNotNull('window_closes_time')
+                    ->where('window_closes_time', '<', $now->format('H:i'))));
     }
 
     #[Scope]

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Enums\GrantApplicationStatus;
+use App\Enums\GrantDeadlineType;
 use App\Enums\GrantProgramStatus;
 use App\Enums\UserRole;
 use App\Http\Requests\StoreGrantApplicationRequest;
@@ -559,6 +560,7 @@ class GrantApplicationController extends Controller
                 'clients' => $this->visibleClients($user),
                 'programs' => $this->catalogue->selectable($application?->grant_program_id),
                 'program_statuses' => GrantProgramStatus::options(),
+                'deadline_types' => GrantDeadlineType::options(),
 
                 // Per avvisare se l'azienda ha già una pratica su quel bando.
                 'existing' => GrantApplication::query()

@@ -21,6 +21,9 @@ enum AlertType: string
     case ApplicationDeadline = 'application_deadline';
     case ProgramWindowClosing = 'program_window_closing';
 
+    /* Del bando, non di un cliente: solo interno, senza `client_id`. */
+    case ProgramDeadlineUnverified = 'program_deadline_unverified';
+
     // Stato della pratica (schedulati)
     case StaleApplication = 'stale_application';
     case MissingMandatoryDocuments = 'missing_mandatory_documents';
@@ -169,6 +172,7 @@ enum AlertType: string
             self::IdentityDocumentExpired => 'Documento d\'identita\' scaduto',
             self::ApplicationDeadline => 'Scadenza di pratica',
             self::ProgramWindowClosing => 'Sportello in chiusura',
+            self::ProgramDeadlineUnverified => 'Scadenza del bando da verificare',
             self::StaleApplication => 'Pratica ferma',
             self::MissingMandatoryDocuments => 'Documenti obbligatori mancanti',
             self::GrantRuleViolated => 'Regola del bando non rispettata',
@@ -211,6 +215,7 @@ enum AlertType: string
             self::DocumentRequestOverdue,
             self::ApplicationDeadline,
             self::ProgramWindowClosing,
+            self::ProgramDeadlineUnverified,
             self::StaleApplication,
             self::MissingMandatoryDocuments,
             self::GrantRuleViolated,
@@ -273,6 +278,7 @@ enum AlertType: string
             self::DocumentExpiring,
             self::ApplicationDeadline,
             self::ProgramWindowClosing,
+            self::ProgramDeadlineUnverified,
             self::StaleApplication,
             self::MissingMandatoryDocuments,
             self::DeMinimisNearCeiling,

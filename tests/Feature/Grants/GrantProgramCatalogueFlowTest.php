@@ -24,10 +24,12 @@ use App\Models\ToleranceRule;
 use App\Models\User;
 use App\Services\Grants\GrantApplicationService;
 use App\Services\Grants\OpportunityMatcher;
+use App\Services\Grants\TaxonomySheet;
 use App\Services\Tenancy\TenantContext;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Event;
 use Inertia\Testing\AssertableInertia as Page;
+use PhpOffice\PhpSpreadsheet\IOFactory;
 use Tests\TestCase;
 
 /**
@@ -285,6 +287,25 @@ class GrantProgramCatalogueFlowTest extends TestCase
         $this->assertNotNull($bando->slug);
         $this->assertSame($this->admin->id, $bando->created_by);
         $this->assertSame(1, AuditLog::query()->where('action', AuditAction::GrantProgramCreated->value)->count());
+    }
+
+    public function test_il_foglio_excel_non_porta_i_capitoli_dell_altro_studio(): void
+    {
+        $altro = GrantProgram::factory()->create(['tenant_id' => 'studio-b', 'name' => 'Bando altrui']);
+        foreach ([$this->bando('Bando nostro'), $altro] as $bando) {
+            GrantExpenseCategory::query()->create(['grant_program_id' => $bando->id, 'code' => 'A', 'name' => 'Capitolo di '.$bando->name, 'sort_order' => 1]);
+        }
+        $this->come($this->admin);
+
+        foreach ([null, $altro->id] as $richiesto) {
+            $file = tempnam(sys_get_temp_dir(), 'tax').'.xlsx';
+            app(TaxonomySheet::class)->export($file, $richiesto);
+            $righe = IOFactory::load($file)->getSheetByName('Ammissibilità')?->toArray() ?? [];
+            unlink($file);
+
+            $capitoli = array_values(array_filter(array_column(array_slice($righe, 1), 1)));
+            $this->assertSame($richiesto === null ? ['Capitolo di Bando nostro'] : [], $capitoli);
+        }
     }
 
     // ---- Bozza dell'operatore ----------------------------------------

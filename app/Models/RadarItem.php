@@ -2,6 +2,8 @@
 
 namespace App\Models;
 
+use App\Enums\GrantDeadlineType;
+use App\Enums\GrantProgramStatus;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -26,6 +28,7 @@ use Illuminate\Support\Carbon;
  * @property string|null $body
  * @property Carbon|null $published_on
  * @property Carbon|null $deadline_on
+ * @property GrantDeadlineType|null $deadline_type
  * @property array<int, string>|null $themes
  * @property string|null $category
  * @property float $score
@@ -72,6 +75,7 @@ class RadarItem extends Model
         'body',
         'published_on',
         'deadline_on',
+        'deadline_type',
         'themes',
         'category',
         'score',
@@ -95,6 +99,7 @@ class RadarItem extends Model
         return [
             'published_on' => 'date',
             'deadline_on' => 'date',
+            'deadline_type' => GrantDeadlineType::class,
             'themes' => 'array',
             'score' => 'float',
             'score_detail' => 'array',
@@ -165,6 +170,40 @@ class RadarItem extends Model
                     ->where(fn (Builder $d) => $d->whereNull('deadline_on')
                         ->orWhereDate('deadline_on', '>=', Carbon::today()))))
             ->whereDoesntHave('cataloguedProgram');
+    }
+
+    /**
+     * Senza una data, e la pagina non dice che si va a esaurimento.
+     *
+     * @param  Builder<RadarItem>  $query
+     * @return Builder<RadarItem>
+     */
+    public function scopeDeadlineToCheck(Builder $query): Builder
+    {
+        return $query->whereNull('deadline_on')
+            ->where(fn (Builder $q) => $q->whereNull('deadline_type')
+                ->orWhere('deadline_type', '!=', GrantDeadlineType::UntilExhausted->value))
+            ->where(fn (Builder $q) => $q->whereNull('notice_status')->orWhere('notice_status', '!=', 'chiuso'));
+    }
+
+    public function needsDeadlineCheck(): bool
+    {
+        return $this->deadline_on === null
+            && $this->deadline_type !== GrantDeadlineType::UntilExhausted
+            && $this->notice_status !== 'chiuso';
+    }
+
+    /**
+     * Lo stato letto sulla pagina; nullo se la pagina non lo dice.
+     */
+    public function programStatus(): ?GrantProgramStatus
+    {
+        return match ($this->notice_status) {
+            'sospeso' => GrantProgramStatus::Suspended,
+            'chiuso' => GrantProgramStatus::Closed,
+            'aperto', 'prorogato' => GrantProgramStatus::Open,
+            default => null,
+        };
     }
 
     public function isOpen(): bool

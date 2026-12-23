@@ -2,11 +2,13 @@
 
 namespace Tests\Feature\Radar;
 
+use App\Models\GrantProgram;
 use App\Models\RadarItem;
 use App\Models\RadarRun;
 use App\Models\RadarSourceHealth;
 use App\Services\Radar\RadarCollector;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\Factory as HttpFactory;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
@@ -132,12 +134,14 @@ class RadarCollectorTest extends TestCase
         $this->assertSame('2026-11-20', $minipia->published_on?->toDateString());
         $this->assertContains('pia-minipia', $minipia->themes);
         $this->assertSame('territorio-jtf', $minipia->category);
+        $this->assertSame('fixed', $minipia->deadline_type?->value);
 
         $feed = RadarItem::query()->where('source_key', 'feed_prova')->firstOrFail();
         $this->assertSame('2027-02-15', $feed->deadline_on?->toDateString());
 
         $pagina = RadarItem::query()->where('source_key', 'pagina_prova')->firstOrFail();
         $this->assertSame('https://comune.test/avvisi/efficienza', $pagina->url);
+        $this->assertSame($pagina->deadline_on === null ? 'unknown' : 'fixed', $pagina->deadline_type?->value);
 
         // La notizia non entra; la fonte spenta non si interroga.
         $this->assertFalse(RadarItem::query()->where('url', 'https://gal.test/notizia/')->exists());
@@ -194,6 +198,37 @@ class RadarCollectorTest extends TestCase
         app(RadarCollector::class)->collect();
 
         $this->assertSame(RadarItem::STATUS_DISCARDED, $voce->fresh()?->status);
+    }
+
+    public function test_il_giorno_dopo_la_scadenza_la_data_non_si_perde(): void
+    {
+        $this->fakeSources();
+        app(RadarCollector::class)->collect();
+
+        Carbon::setTestNow('2027-02-01 06:40');
+        app(RadarCollector::class)->collect();
+
+        $voce = RadarItem::query()->where('url', 'https://gal.test/avviso-minipia/')->sole();
+        $this->assertSame('2027-01-31', $voce->deadline_on?->toDateString());
+        $this->assertSame(RadarItem::STATUS_EXPIRED, $voce->status);
+        $this->assertFalse(RadarItem::query()->deadlineToCheck()->whereKey($voce->id)->exists());
+    }
+
+    public function test_una_fonte_che_non_risponde_non_cambia_lo_stato_di_un_bando(): void
+    {
+        $this->fakeSources();
+        app(RadarCollector::class)->collect();
+        $voce = RadarItem::query()->where('source_key', 'feed_prova')->firstOrFail();
+        $bando = GrantProgram::factory()->create(['radar_item_id' => $voce->id]);
+        $prima = [$bando->fresh()?->getAttributes(), $voce->notice_status, $voce->deadline_on];
+
+        Http::swap(new HttpFactory);
+        Http::fake(['*' => Http::response('errore', 500)]);
+        $esito = app(RadarCollector::class)->collect();
+
+        $this->assertSame(0, $esito['counts']['sources_ok']);
+        $voce->refresh();
+        $this->assertEquals($prima, [$bando->fresh()?->getAttributes(), $voce->notice_status, $voce->deadline_on]);
     }
 
     public function test_una_fonte_che_non_risponde_non_ferma_il_giro(): void

@@ -94,7 +94,7 @@ class DashboardController extends Controller
             'opportunities' => OpportunityResource::collection(
                 GrantOpportunity::query()
                     ->visibleTo($user)
-                    ->with('program:id,name,funding_entity,official_url,window_closes_at')
+                    ->with('program:id,name,funding_entity,official_url,window_closes_at,window_closes_time,deadline_type')
                     ->orderByDesc('sent_at')
                     ->get()
             )->resolve(),

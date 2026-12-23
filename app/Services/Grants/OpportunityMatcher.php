@@ -235,6 +235,14 @@ class OpportunityMatcher
             }
         }
 
+        // Non toglie e non aggiunge punti: chi valuta deve saperlo.
+        if ($program->needsDeadlineCheck()) {
+            $reasons[] = [
+                'kind' => 'deadline',
+                'text' => 'Scadenza del bando da verificare prima di proporlo.',
+            ];
+        }
+
         if ($score < self::MIN_SCORE) {
             return null;
         }

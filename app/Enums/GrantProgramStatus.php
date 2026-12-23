@@ -2,48 +2,32 @@
 
 namespace App\Enums;
 
-use Illuminate\Support\Carbon;
-
 /**
  * Stato dello sportello di un bando.
  *
- * Deducibile dalle date, ma resta un campo impostabile a mano: gli sportelli
+ * È quello scritto da una persona; le date lo fanno avanzare da sole
+ * (`GrantProgram::effectiveStatus`). Resta impostabile a mano: gli sportelli
  * chiudono anche per esaurimento dei fondi, prima della data pubblicata.
  */
 enum GrantProgramStatus: string
 {
     case Upcoming = 'upcoming';
     case Open = 'open';
+    case Suspended = 'suspended';
     case Closed = 'closed';
+
+    /** Nessuno sa se lo sportello accetta domande: va guardata la fonte. */
+    case ToVerify = 'to_verify';
 
     public function label(): string
     {
         return match ($this) {
             self::Upcoming => 'In arrivo',
             self::Open => 'Aperto',
+            self::Suspended => 'Sospeso',
             self::Closed => 'Chiuso',
+            self::ToVerify => 'Da verificare',
         };
-    }
-
-    /**
-     * Stato suggerito dalle date dello sportello.
-     *
-     * È un suggerimento per l'interfaccia, non una verità: chi inserisce il
-     * bando può sempre forzare lo stato.
-     */
-    public static function suggestFromWindow(?Carbon $opensAt, ?Carbon $closesAt): self
-    {
-        $today = Carbon::today();
-
-        if ($closesAt !== null && $today->greaterThan($closesAt)) {
-            return self::Closed;
-        }
-
-        if ($opensAt !== null && $today->lessThan($opensAt)) {
-            return self::Upcoming;
-        }
-
-        return self::Open;
     }
 
     /**

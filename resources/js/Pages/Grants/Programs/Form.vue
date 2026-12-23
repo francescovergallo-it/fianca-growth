@@ -54,6 +54,10 @@ const form = useForm({
     window_opens_at: props.program?.window_opens_at ?? '',
     window_closes_at: props.program?.window_closes_at ?? '',
     status: props.program?.status ?? 'open',
+    deadline_type: props.program?.deadline_type ?? '',
+    window_closes_time: props.program?.window_closes_time ?? '',
+    window_source: props.program?.window_source ?? '',
+    window_note: props.program?.window_note ?? '',
     eligible_company_sizes: props.program?.eligible_company_sizes ?? [],
     ateco_included: (props.program?.ateco_included ?? []).join(', '),
     ateco_excluded: (props.program?.ateco_excluded ?? []).join(', '),
@@ -114,6 +118,14 @@ const form = useForm({
         }),
     ),
 });
+
+// «Non trovata» non ha una data; una data scritta dopo «Non trovata» sì.
+const onDeadlineType = () => {
+    if (form.deadline_type === 'unknown') {
+        form.window_closes_at = '';
+        form.window_closes_time = '';
+    }
+};
 
 const addCategory = () => {
     form.expense_categories.push({
@@ -388,7 +400,7 @@ const submit = () => {
                                 :message="form.errors.aid_scheme"
                             />
                         </div>
-                        <div>
+                        <div id="sportello">
                             <InputLabel for="status" value="Stato dello sportello" />
                             <select
                                 id="status"
@@ -404,8 +416,8 @@ const submit = () => {
                                 </option>
                             </select>
                             <p class="mt-1 text-xs text-gray-500">
-                                Impostabile a mano: gli sportelli chiudono
-                                anche per esaurimento fondi.
+                                Cambia da solo quando passano le date. Se lo
+                                cambi tu, vale la tua scelta.
                             </p>
                         </div>
                         <div>
@@ -423,9 +435,24 @@ const submit = () => {
                             />
                         </div>
                         <div>
+                            <InputLabel for="deadline_type" value="Tipo di scadenza" />
+                            <select
+                                id="deadline_type"
+                                v-model="form.deadline_type"
+                                class="mt-1 block w-full rounded-md border-gray-300 shadow-sm"
+                                @change="onDeadlineType"
+                            >
+                                <option value="">Come dalla data qui sotto</option>
+                                <option v-for="(label, value) in options.deadline_types" :key="value" :value="value">
+                                    {{ label }}
+                                </option>
+                            </select>
+                            <InputError class="mt-2" :message="form.errors.deadline_type" />
+                        </div>
+                        <div v-if="form.deadline_type !== 'unknown'">
                             <InputLabel
                                 for="window_closes_at"
-                                value="Chiusura sportello"
+                                :value="form.deadline_type === 'until_exhausted' ? 'Ultima data possibile, se indicata' : 'Chiusura sportello'"
                             />
                             <TextInput
                                 id="window_closes_at"
@@ -439,6 +466,37 @@ const submit = () => {
                                 class="mt-2"
                                 :message="form.errors.window_closes_at"
                             />
+                        </div>
+                        <div v-if="form.deadline_type !== 'unknown'">
+                            <InputLabel for="window_closes_time" value="Ora di chiusura, se indicata" />
+                            <TextInput
+                                id="window_closes_time"
+                                v-model="form.window_closes_time"
+                                type="time"
+                                class="mt-1 block w-full"
+                            />
+                            <p class="mt-1 text-xs text-gray-500">Ora italiana. Vuota: vale tutto il giorno.</p>
+                            <InputError class="mt-2" :message="form.errors.window_closes_time" />
+                        </div>
+                        <div>
+                            <InputLabel for="window_source" value="Fonte di scadenza e stato" />
+                            <TextInput
+                                id="window_source"
+                                v-model="form.window_source"
+                                class="mt-1 block w-full"
+                                placeholder="Link o documento in cui l'hai letto"
+                            />
+                            <InputError class="mt-2" :message="form.errors.window_source" />
+                        </div>
+                        <div>
+                            <InputLabel for="window_note" value="Nota su scadenza e stato" />
+                            <textarea
+                                id="window_note"
+                                v-model="form.window_note"
+                                rows="2"
+                                class="mt-1 block w-full rounded-md border-gray-300 shadow-sm"
+                            />
+                            <InputError class="mt-2" :message="form.errors.window_note" />
                         </div>
                         <div>
                             <InputLabel for="official_url" value="Link ufficiale" />

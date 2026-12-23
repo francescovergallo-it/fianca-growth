@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\GrantDeadlineType;
 use App\Exceptions\DuplicateGrantProgramException;
 use App\Jobs\RadarCollectJob;
 use App\Models\RadarItem;
@@ -34,6 +35,7 @@ class RadarController extends Controller
         $view = (string) $request->query('view', 'coda');
         $category = (string) $request->query('category', '');
         $search = trim((string) $request->query('search', ''));
+        $toCheck = $request->boolean('deadline_to_check');
 
         $items = RadarItem::query()
             ->when($view === 'coda', fn ($q) => $q->open())
@@ -42,6 +44,7 @@ class RadarController extends Controller
             ->when($view === 'scaduti', fn ($q) => $q->where('status', RadarItem::STATUS_EXPIRED)->whereDoesntHave('cataloguedProgram'))
             ->with('cataloguedProgram')
             ->when($category !== '', fn ($q) => $q->where('category', $category))
+            ->when($toCheck, fn ($q) => $q->deadlineToCheck())
             ->when($search !== '', fn ($q) => $q->where(fn ($inner) => $inner
                 ->where('title', 'like', "%{$search}%")
                 ->orWhere('source_name', 'like', "%{$search}%")))
@@ -57,13 +60,14 @@ class RadarController extends Controller
 
         return Inertia::render('Radar/Index', [
             'items' => $items,
-            'filters' => ['view' => $view, 'category' => $category, 'search' => $search],
+            'filters' => ['view' => $view, 'category' => $category, 'search' => $search, 'deadline_to_check' => $toCheck],
             'categories' => collect(RadarScoring::CATEGORIES)
                 ->mapWithKeys(fn (array $c): array => [$c[0] => $c[1]])
                 ->put('altro', 'Altre misure'),
             'counts' => [
                 'coda' => RadarItem::query()->open()->count(),
                 'nuovi' => RadarItem::query()->whereIn('status', [RadarItem::STATUS_NEW, RadarItem::STATUS_UPDATED])->count(),
+                'da_verificare' => RadarItem::query()->open()->deadlineToCheck()->count(),
                 'in_scadenza' => RadarItem::query()->open()
                     ->whereNotNull('deadline_on')
                     ->whereBetween('deadline_on', [now()->toDateString(), now()->addDays(30)->toDateString()])
@@ -248,6 +252,8 @@ class RadarController extends Controller
             'published_on' => $item->published_on?->toDateString(),
             'deadline_on' => $item->deadline_on?->toDateString(),
             'days_to_deadline' => $item->daysToDeadline(),
+            'until_exhausted' => $item->deadline_type === GrantDeadlineType::UntilExhausted,
+            'needs_deadline_check' => $item->needsDeadlineCheck(),
             'themes' => array_map(fn (string $t): string => RadarScoring::THEME_LABELS[$t] ?? $t, (array) $item->themes),
             'category' => RadarScoring::categoryLabel($item->category),
             'score' => $item->score,

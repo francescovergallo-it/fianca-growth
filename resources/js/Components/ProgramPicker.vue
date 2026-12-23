@@ -38,7 +38,6 @@ const found = computed(() => {
     });
 });
 
-const formatDate = (value) => value.split('-').reverse().join('/');
 const details = (p) =>
     [
         p.edition,
@@ -46,7 +45,7 @@ const details = (p) =>
         p.funding_entity,
         p.territory || 'territorio non indicato',
         p.status_label,
-        p.window_closes_at ? `scade il ${formatDate(p.window_closes_at)}` : 'scadenza non indicata',
+        `scadenza: ${p.deadline_text.toLowerCase()}`,
     ]
         .filter(Boolean)
         .join(' · ');

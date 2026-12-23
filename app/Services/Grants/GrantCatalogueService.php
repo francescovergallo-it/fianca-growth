@@ -3,12 +3,16 @@
 namespace App\Services\Grants;
 
 use App\Enums\AuditAction;
+use App\Enums\GrantDeadlineType;
+use App\Enums\GrantProgramStatus;
 use App\Enums\ValidationState;
 use App\Events\GrantProgramCatalogued;
 use App\Exceptions\DuplicateGrantProgramException;
 use App\Models\GrantApplication;
 use App\Models\GrantProgram;
+use App\Models\GrantProgramChange;
 use App\Models\User;
+use App\Services\Alerts\AlertEngine;
 use App\Services\Audit\AuditLogger;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -33,6 +37,7 @@ class GrantCatalogueService
     public function __construct(
         private readonly AuditLogger $audit,
         private readonly DuplicateGrantFinder $duplicates,
+        private readonly AlertEngine $alerts,
     ) {}
 
     /**
@@ -57,6 +62,9 @@ class GrantCatalogueService
             // Un bando appena inserito non è un dato verificato.
             $program->validation_state = ValidationState::DaValidare;
             $program->save();
+
+            $this->recordWindow($program, [], $actor);
+            $this->alerts->syncProgramDeadline($program);
 
             $this->syncChildren($program, $data);
 
@@ -106,9 +114,7 @@ class GrantCatalogueService
      */
     public function option(GrantProgram $program): array
     {
-        $status = $program->effectiveStatus();
-
-        return [
+        return $program->windowPayload() + [
             'id' => $program->id,
             'name' => $program->name,
             'code' => $program->code,
@@ -116,9 +122,6 @@ class GrantCatalogueService
             'measure' => $program->measure,
             'funding_entity' => $program->funding_entity,
             'territory' => $program->territory,
-            'status' => $status->value,
-            'status_label' => $status->label(),
-            'window_closes_at' => $program->window_closes_at?->toDateString(),
             'requires_cup' => $program->requires_cup_in_payment_reason === true,
             'to_validate' => ! ($program->validation_state?->isValidated() ?? false),
         ];
@@ -130,7 +133,8 @@ class GrantCatalogueService
     public function update(GrantProgram $program, array $data, User $actor): GrantProgram
     {
         return DB::transaction(function () use ($program, $data, $actor): GrantProgram {
-            $program->fill($this->programAttributes($data));
+            $before = $this->windowValues($program);
+            $this->fillKeepingStatus($program, $this->programAttributes($data));
 
             if (array_key_exists('slug', $data) || $program->slug === null) {
                 $program->slug = $this->uniqueSlug(
@@ -151,6 +155,9 @@ class GrantCatalogueService
             }
 
             $program->save();
+
+            $this->recordWindow($program, $before, $actor);
+            $this->alerts->syncProgramDeadline($program);
 
             $this->syncChildren($program, $data);
 
@@ -263,6 +270,10 @@ class GrantCatalogueService
             'cumulation_notes',
             'window_opens_at',
             'window_closes_at',
+            'deadline_type',
+            'window_closes_time',
+            'window_source',
+            'window_note',
             'status',
             'eligible_company_sizes',
             'ateco_included',
@@ -306,7 +317,100 @@ class GrantCatalogueService
             }
         }
 
+        // «Non trovata» e una data insieme si smentirebbero.
+        if (($attributes['deadline_type'] ?? null) === GrantDeadlineType::Unknown->value) {
+            $attributes['window_closes_at'] = null;
+        }
+
+        // Tipo non scelto: lo decide la data, vedi GrantProgram::booted.
+        if (array_key_exists('deadline_type', $attributes) && blank($attributes['deadline_type'])) {
+            unset($attributes['deadline_type']);
+        }
+
         return $attributes;
+    }
+
+    /**
+     * Lo stato scelto da una persona prevale sulle date.
+     *
+     * Il modulo mostra lo stato che vale oggi. Se torna indietro uguale non è
+     * una scelta: resta quello scritto, che le date continuano a far avanzare.
+     * Se è diverso è una scelta, e quando le date la contraddicono si blocca
+     * finché qualcuno non cambia le date o lo stato.
+     *
+     * @param  array<string, mixed>  $attributes
+     */
+    private function fillKeepingStatus(GrantProgram $program, array $attributes): void
+    {
+        $shown = $program->effectiveStatus();
+        $datesBefore = $this->dates($program);
+        $chosen = $attributes['status'] ?? null;
+        $chosen = $chosen instanceof GrantProgramStatus ? $chosen : GrantProgramStatus::tryFrom((string) $chosen);
+
+        if ($chosen === null || $chosen === $shown) {
+            unset($attributes['status']);
+            $program->fill($attributes);
+
+            if ($this->dates($program) !== $datesBefore) {
+                $program->status_locked = false;
+            }
+
+            return;
+        }
+
+        $program->fill($attributes);
+        $program->status_locked = false;
+        $program->status_locked = $program->effectiveStatus() !== $chosen;
+    }
+
+    /**
+     * @return array<int, string|null>
+     */
+    private function dates(GrantProgram $program): array
+    {
+        return [
+            $program->window_opens_at?->toDateString(),
+            $program->window_closes_at?->toDateString(),
+            $program->window_closes_time,
+            $program->deadline_type?->value,
+        ];
+    }
+
+    /**
+     * @return array<string, string|null>
+     */
+    private function windowValues(GrantProgram $program): array
+    {
+        return [
+            'status' => $program->effectiveStatus()->label(),
+            'opens' => $program->window_opens_at?->format('d/m/Y'),
+            'deadline' => $program->deadlineText(),
+        ];
+    }
+
+    /**
+     * Ogni cambio di stato o di date resta scritto, con la fonte e chi l'ha fatto.
+     *
+     * @param  array<string, string|null>  $before
+     */
+    private function recordWindow(GrantProgram $program, array $before, User $actor): void
+    {
+        foreach ($this->windowValues($program) as $field => $value) {
+            if ($value === ($before[$field] ?? null)) {
+                continue;
+            }
+
+            GrantProgramChange::query()->create([
+                'tenant_id' => $program->tenant_id,
+                'grant_program_id' => $program->id,
+                'field' => $field,
+                'old_value' => $before[$field] ?? null,
+                'new_value' => $value,
+                'source' => $program->window_source,
+                'note' => $program->window_note,
+                'user_id' => $actor->id,
+            ]);
+        }
     }
 
     /**

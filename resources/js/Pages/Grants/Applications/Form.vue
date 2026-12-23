@@ -220,6 +220,24 @@ const submit = () => {
                                 per esempio per una pratica già presentata.
                             </p>
                             <p
+                                v-if="selectedProgram?.status === 'suspended'"
+                                class="mt-2 rounded-md bg-amber-50 px-3 py-2 text-xs text-amber-900"
+                            >
+                                Questo bando risulta sospeso: ora non accetta
+                                domande, ma può riaprire.
+                            </p>
+                            <p
+                                v-if="selectedProgram?.needs_deadline_check || selectedProgram?.status === 'to_verify'"
+                                class="mt-2 rounded-md bg-amber-50 px-3 py-2 text-xs text-amber-900"
+                            >
+                                {{
+                                    selectedProgram.needs_deadline_check
+                                        ? `Scadenza: ${selectedProgram.deadline_text}.`
+                                        : 'Lo stato del bando è da verificare.'
+                                }}
+                                Controllala sulla fonte ufficiale.
+                            </p>
+                            <p
                                 v-if="twin"
                                 class="mt-2 rounded-md bg-amber-50 px-3 py-2 text-xs text-amber-900"
                             >
@@ -601,6 +619,7 @@ const submit = () => {
         <QuickProgramModal
             :show="addingProgram"
             :statuses="options.program_statuses"
+            :deadline-types="options.deadline_types"
             @close="addingProgram = false"
             @ready="onProgramReady"
         />

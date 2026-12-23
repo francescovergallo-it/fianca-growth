@@ -23,6 +23,7 @@ const flashError = computed(() => page.props.flash?.error || '');
 
 const search = ref(props.filters.search || '');
 const category = ref(props.filters.category || '');
+const toCheck = ref(props.filters.deadline_to_check);
 const showSources = ref(false);
 
 // --- Il giro a mano -------------------------------------------------------
@@ -97,6 +98,7 @@ const go = (extra = {}) => {
             view: props.filters.view,
             category: category.value || undefined,
             search: search.value || undefined,
+            deadline_to_check: toCheck.value ? 1 : undefined,
             ...extra,
         },
         { preserveState: true, replace: true },
@@ -232,6 +234,15 @@ const noticeClass = (value) => {
                         placeholder="Cerca nel titolo o nella fonte"
                         @keyup.enter="go({ page: undefined })"
                     />
+                    <label class="flex items-center gap-2 text-sm text-gray-700">
+                        <input
+                            v-model="toCheck"
+                            type="checkbox"
+                            class="rounded border-gray-300 text-growth-700"
+                            @change="go({ page: undefined })"
+                        />
+                        Scadenza da verificare ({{ counts.da_verificare }})
+                    </label>
                     <button type="button" class="ml-auto text-sm text-gray-600 underline" @click="showSources = !showSources">
                         {{ showSources ? 'Nascondi le fonti' : `Fonti (${sources.filter((s) => s.active).length} attive)` }}
                     </button>
@@ -353,9 +364,11 @@ const noticeClass = (value) => {
                             </div>
                             <div class="w-28 shrink-0 text-right text-xs">
                                 <div class="text-gray-400">Scadenza</div>
-                                <div :class="deadlineClass(item.days_to_deadline)">
-                                    {{ formatDate(item.deadline_on) }}
+                                <div v-if="item.needs_deadline_check" class="font-semibold text-amber-800">Da verificare, non trovata</div>
+                                <div v-else :class="deadlineClass(item.days_to_deadline)">
+                                    {{ item.deadline_on || !item.until_exhausted ? formatDate(item.deadline_on) : '' }}
                                 </div>
+                                <div v-if="item.until_exhausted" class="text-gray-600">fino a esaurimento</div>
                                 <div v-if="item.days_to_deadline !== null && item.days_to_deadline >= 0" class="text-gray-400">
                                     fra {{ item.days_to_deadline }} giorni
                                 </div>

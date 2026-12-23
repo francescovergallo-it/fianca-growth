@@ -40,7 +40,7 @@ class AlertController extends Controller
 
         $alerts = Alert::query()
             ->visibleTo($user)
-            ->with(['client:id,company_name', 'application:id,code', 'assignee:id,name'])
+            ->with(['client:id,company_name', 'application:id,code', 'program:id,name', 'assignee:id,name'])
             ->when(
                 $status !== '' && array_key_exists($status, Alert::statusOptions()),
                 fn ($query) => $query->where('status', $status),
@@ -169,7 +169,8 @@ class AlertController extends Controller
 
         $visible = $user->visibleClientIds();
 
-        if ($visible !== null) {
+        // Senza azienda: è un avviso dello studio, lo gestisce chi scrive.
+        if ($visible !== null && $alert->client_id !== null) {
             abort_unless(
                 in_array((int) $alert->client_id, array_map('intval', $visible), true),
                 403
@@ -235,6 +236,8 @@ class AlertController extends Controller
             'client_name' => $alert->client?->company_name,
             'application_id' => $alert->grant_application_id,
             'application_code' => $alert->application?->code,
+            'program_id' => $alert->grant_program_id,
+            'program_name' => $alert->program?->name,
 
             'due_date' => $alert->due_date?->toDateString(),
             'is_overdue' => $alert->isOverdue(),

@@ -56,6 +56,9 @@ class SendAlertDigest extends Command
                 // email. E comunque andrebbero al solo incaricato, non a tutti
                 // quelli che vedono il cliente, come fa il riepilogo.
                 ->where('type', '!=', AlertType::WorkAssigned->value)
+                // I bandi senza scadenza si segnalano una volta, in-app: ogni
+                // mattina a tutti nasconderebbero gli avvisi sui clienti.
+                ->where('type', '!=', AlertType::ProgramDeadlineUnverified->value)
                 ->with(['client:id,company_name', 'application:id,code'])
                 ->orderByDesc('severity')
                 ->orderBy('due_date')

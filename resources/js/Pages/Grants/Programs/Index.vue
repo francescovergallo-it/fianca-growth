@@ -9,6 +9,7 @@ const props = defineProps({
     programs: { type: Object, required: true },
     filters: { type: Object, required: true },
     statusOptions: { type: Object, required: true },
+    deadlineToCheckCount: { type: Number, default: 0 },
     can: { type: Object, required: true },
 });
 
@@ -18,16 +19,23 @@ const flashError = computed(() => page.props.flash?.error || '');
 
 const search = ref(props.filters.search || '');
 const status = ref(props.filters.status || '');
+const toCheck = ref(props.filters.deadline_to_check);
 
 const applyFilters = () => {
     router.get(
         route('grant-programs.index'),
-        { search: search.value || undefined, status: status.value || undefined },
+        {
+            search: search.value || undefined,
+            status: status.value || undefined,
+            deadline_to_check: toCheck.value ? 1 : undefined,
+        },
         { preserveState: true, replace: true },
     );
 };
 
 const statusClasses = (value) => {
+    if (value === 'suspended') return 'bg-rose-50 text-rose-700 ring-rose-200';
+    if (value === 'to_verify') return 'bg-amber-50 text-amber-800 ring-amber-200';
     if (value === 'open') return 'bg-emerald-50 text-emerald-700 ring-emerald-200';
     if (value === 'upcoming') return 'bg-sky-50 text-sky-700 ring-sky-200';
     return 'bg-gray-100 text-gray-600 ring-gray-200';
@@ -116,6 +124,15 @@ const formatDate = (value) =>
                                 </option>
                             </select>
                         </div>
+                        <label class="flex items-center gap-2 pb-2 text-sm text-gray-700">
+                            <input
+                                v-model="toCheck"
+                                type="checkbox"
+                                class="rounded border-gray-300 text-growth-700"
+                                @change="applyFilters"
+                            />
+                            Scadenza da verificare ({{ deadlineToCheckCount }})
+                        </label>
                         <PrimaryButton type="submit">Filtra</PrimaryButton>
                     </form>
                 </div>
@@ -201,18 +218,14 @@ const formatDate = (value) =>
                                         >
                                             {{ program.status_label }}
                                         </span>
-                                        <p class="mt-1 text-xs text-gray-500">
-                                            {{
-                                                formatDate(
-                                                    program.window_opens_at,
-                                                )
-                                            }}
-                                            –
-                                            {{
-                                                formatDate(
-                                                    program.window_closes_at,
-                                                )
-                                            }}
+                                        <p v-if="program.window_opens_at" class="mt-1 text-xs text-gray-500">
+                                            Apre il {{ formatDate(program.window_opens_at) }}
+                                        </p>
+                                        <p
+                                            class="mt-1 text-xs"
+                                            :class="program.needs_deadline_check ? 'font-semibold text-amber-800' : 'text-gray-500'"
+                                        >
+                                            Scadenza: {{ program.deadline_text }}
                                         </p>
                                     </td>
                                     <td class="px-4 py-3 text-xs text-gray-600">

@@ -22,9 +22,6 @@ const page = usePage();
 const flashSuccess = computed(() => page.props.flash?.success || '');
 const flashError = computed(() => page.props.flash?.error || '');
 
-const formatDate = (value) =>
-    value ? new Date(value).toLocaleDateString('it-IT') : '—';
-
 // Le proposte si separano per stato: mescolarle farebbe perdere di vista
 // quali sono ancora da decidere.
 const proposals = computed(() =>
@@ -222,15 +219,11 @@ const convert = (id) =>
                                             {{ opportunity.score }}</span
                                         >
                                         <span
-                                            v-if="opportunity.window_closes_at"
+                                            v-if="opportunity.deadline_text"
                                             class="text-xs text-gray-500"
                                         >
-                                            · chiude il
-                                            {{
-                                                formatDate(
-                                                    opportunity.window_closes_at,
-                                                )
-                                            }}
+                                            · scadenza:
+                                            {{ opportunity.deadline_text }}
                                         </span>
                                     </div>
 

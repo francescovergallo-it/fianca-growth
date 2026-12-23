@@ -10,6 +10,8 @@ import { computed } from 'vue';
 const props = defineProps({
     program: { type: Object, required: true },
     workTemplates: { type: Object, required: true },
+    windowHistory: { type: Array, default: () => [] },
+    sourceWarnings: { type: Array, default: () => [] },
     can: { type: Object, required: true },
 });
 
@@ -142,6 +144,27 @@ const destroy = () => {
                     {{ flashError }}
                 </div>
 
+                <div
+                    v-if="program.needs_deadline_check || program.status === 'to_verify' || sourceWarnings.length"
+                    class="rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900"
+                    role="status"
+                >
+                    <h3 class="font-semibold">Scadenza e stato da verificare</h3>
+                    <ul class="mt-1 list-disc space-y-1 pl-5">
+                        <li v-if="program.needs_deadline_check">Scadenza: {{ program.deadline_text }}.</li>
+                        <li v-if="program.status === 'to_verify'">Non si sa se lo sportello accetta domande.</li>
+                        <li v-for="warning in sourceWarnings" :key="warning">{{ warning }}</li>
+                    </ul>
+                    <p class="mt-2">
+                        Controlla sulla fonte ufficiale
+                        <template v-if="can.update">
+                            e
+                            <Link :href="`${route('grant-programs.edit', program.id)}#sportello`" class="font-semibold underline">scrivi scadenza e stato</Link>.
+                        </template>
+                        <template v-else>e segnala il dato a chi amministra il catalogo.</template>
+                    </p>
+                </div>
+
                 <!--
                     L'avviso di validazione sta in cima e non si può non
                     vedere: un massimale non verificato usato come certo è il
@@ -213,19 +236,27 @@ const destroy = () => {
                             <dt class="text-gray-500">Sportello</dt>
                             <dd class="font-medium text-gray-800">
                                 {{ program.status_label }}
-                                <span class="font-normal text-gray-500">
-                                    ({{ formatDate(program.window_opens_at) }} –
-                                    {{ formatDate(program.window_closes_at) }})
+                                <span v-if="program.window_opens_at" class="font-normal text-gray-500">
+                                    (apertura {{ formatDate(program.window_opens_at) }})
                                 </span>
                             </dd>
-                            <dd
-                                v-if="
-                                    program.suggested_status !== program.status
-                                "
-                                class="mt-1 text-xs text-amber-700"
-                            >
-                                Le date suggerirebbero un altro stato: verifica
-                                se lo sportello è stato forzato a mano.
+                            <dd v-if="program.status_locked" class="mt-1 text-xs text-amber-700">
+                                Stato scelto a mano: le date direbbero altro.
+                            </dd>
+                        </div>
+                        <div>
+                            <dt class="text-gray-500">Scadenza</dt>
+                            <dd class="font-medium" :class="program.needs_deadline_check ? 'text-amber-800' : 'text-gray-800'">
+                                {{ program.deadline_text }}
+                            </dd>
+                            <dd v-if="program.window_closes_at && !program.window_closes_time" class="mt-1 text-xs text-gray-500">
+                                Ora non indicata: vale tutto il giorno.
+                            </dd>
+                            <dd v-if="program.window_source" class="mt-1 break-words text-xs text-gray-500">
+                                Fonte: {{ program.window_source }}
+                            </dd>
+                            <dd v-if="program.window_note" class="mt-1 whitespace-pre-line text-xs text-gray-500">
+                                {{ program.window_note }}
                             </dd>
                         </div>
                         <div>
@@ -631,6 +662,25 @@ const destroy = () => {
                         </div>
                     </div>
                 </div>
+
+                <details v-if="windowHistory.length" class="rounded-lg bg-white p-6 shadow-sm">
+                    <summary class="cursor-pointer text-base font-semibold text-gray-800">
+                        Storico di stato e scadenza ({{ windowHistory.length }})
+                    </summary>
+                    <ul class="mt-4 divide-y divide-gray-100 text-sm">
+                        <li v-for="change in windowHistory" :key="change.id" class="py-2">
+                            <p class="text-gray-800">
+                                <strong>{{ change.field }}</strong>:
+                                <template v-if="change.from">{{ change.from }} → </template>{{ change.to || 'tolta' }}
+                            </p>
+                            <p class="break-words text-xs text-gray-500">
+                                {{ change.at }}<template v-if="change.author"> · {{ change.author }}</template>
+                                · {{ change.source ? `fonte: ${change.source}` : 'fonte non indicata' }}
+                            </p>
+                            <p v-if="change.note" class="whitespace-pre-line text-xs text-gray-500">{{ change.note }}</p>
+                        </li>
+                    </ul>
+                </details>
 
                 <div
                     v-if="can.delete"

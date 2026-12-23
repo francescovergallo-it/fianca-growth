@@ -6,6 +6,9 @@
 > alla lunghezza dei nomi degli indici.** Tutto ciò che qui sotto è elencato
 > passava in sviluppo e sarebbe fallito al primo rilascio.
 
+In produzione gira **MariaDB 10.11.14** (letto da HUB il 23/12/2026), non la 11.4
+delle prove qui sotto: per una prova fedele si usa la 10.11.
+
 Verificato il 18/11/2026 su **MariaDB 11.4** con `innodb_default_row_format =
 dynamic`: 70 migrazioni in salita, 70 in discesa, seeder completi, **937 test
 su 937**.

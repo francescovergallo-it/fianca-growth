@@ -2,6 +2,7 @@
 
 namespace App\Services\Radar;
 
+use App\Enums\GrantDeadlineType;
 use App\Models\RadarItem;
 use App\Models\RadarRun;
 use App\Models\RadarSourceHealth;
@@ -103,6 +104,11 @@ class RadarCollector
                     'score_detail' => $classified['detail'],
                     'category' => RadarScoring::category($classified['themes'])[0],
                     'notice_status' => RadarScoring::noticeStatus($item['title'], $item['summary'], $item['body']),
+                    'deadline_type' => match (true) {
+                        RadarScoring::declaresExhaustion($item['title'], $item['summary'], $item['body']) => GrantDeadlineType::UntilExhausted->value,
+                        $item['deadline_on'] !== null => GrantDeadlineType::Fixed->value,
+                        default => GrantDeadlineType::Unknown->value,
+                    },
                 ];
 
                 if ($dryRun) {
@@ -205,9 +211,23 @@ class RadarCollector
     {
         $now = Carbon::now();
         $uid = self::uid($row['source_key'], $row['title'], $row['url']);
-        $hash = self::contentHash($row);
-
         $existing = RadarItem::query()->where('uid', $uid)->first();
+
+        /*
+         * Dal testo si leggono solo date future: passata la scadenza, la
+         * stessa pagina «non ha più» una data. Non è persa, è passata, e la
+         * voce deve uscire dalla coda come scaduta. Se la pagina parla di
+         * proroga la data vecchia non vale più.
+         */
+        if ($existing?->deadline_on !== null
+            && $row['deadline_on'] === null
+            && $row['notice_status'] !== 'prorogato'
+            && $existing->deadline_on->lt(Carbon::today())) {
+            $row['deadline_on'] = $existing->deadline_on->toDateString();
+            $row['deadline_type'] = $existing->deadline_type->value ?? GrantDeadlineType::Fixed->value;
+        }
+
+        $hash = self::contentHash($row);
 
         $attributes = [
             'source_key' => $row['source_key'],
@@ -219,6 +239,7 @@ class RadarCollector
             'body' => $row['body'] !== '' ? $row['body'] : null,
             'published_on' => $row['published_on'],
             'deadline_on' => $row['deadline_on'],
+            'deadline_type' => $row['deadline_type'],
             'themes' => $row['themes'],
             'category' => $row['category'],
             'score' => $row['score'],
@@ -240,7 +261,8 @@ class RadarCollector
         }
 
         if ($existing->content_hash === $hash) {
-            $existing->forceFill(['last_checked_at' => $now])->save();
+            // Il tipo si aggiorna anche qui: le voci di prima non l'hanno.
+            $existing->forceFill(['last_checked_at' => $now, 'deadline_type' => $row['deadline_type']])->save();
 
             return 'unchanged';
         }

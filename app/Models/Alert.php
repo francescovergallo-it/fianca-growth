@@ -22,8 +22,9 @@ use Illuminate\Support\Carbon;
  *
  * @property int $id
  * @property string $tenant_id
- * @property int $client_id
+ * @property int|null $client_id nullo = riguarda lo studio (es. un bando), non un'azienda
  * @property int|null $grant_application_id
+ * @property int|null $grant_program_id
  * @property AlertType $type
  * @property RuleSeverity $severity
  * @property string $staff_message
@@ -55,6 +56,7 @@ class Alert extends Model
         'tenant_id',
         'client_id',
         'grant_application_id',
+        'grant_program_id',
         'type',
         'severity',
         'staff_message',
@@ -90,6 +92,12 @@ class Alert extends Model
     public function application(): BelongsTo
     {
         return $this->belongsTo(GrantApplication::class, 'grant_application_id');
+    }
+
+    /** @return BelongsTo<GrantProgram, $this> */
+    public function program(): BelongsTo
+    {
+        return $this->belongsTo(GrantProgram::class, 'grant_program_id');
     }
 
     /** @return BelongsTo<User, $this> */
@@ -185,7 +193,10 @@ class Alert extends Model
         $visible = $user->visibleClientIds();
 
         if ($visible !== null) {
-            $query->whereIn('client_id', $visible);
+            // Quelli senza azienda riguardano lo studio: li vede chi ci lavora.
+            $query->where(fn (Builder $query) => $query
+                ->whereIn('client_id', $visible)
+                ->orWhereNull('client_id'));
         }
     }
 }

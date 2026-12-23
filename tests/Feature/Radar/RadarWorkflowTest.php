@@ -183,13 +183,13 @@ class RadarWorkflowTest extends TestCase
         $this->assertTrue(AuditLog::query()->where('action', AuditAction::RadarItemPromoted->value)->exists());
     }
 
-    public function test_un_avviso_sospeso_entra_come_chiuso(): void
+    public function test_un_avviso_sospeso_entra_come_sospeso(): void
     {
         $voce = $this->voce(['notice_status' => 'sospeso']);
 
         $this->actingAs($this->admin())->post(route('radar.promote', $voce));
 
-        $this->assertSame(GrantProgramStatus::Closed, GrantProgram::query()->sole()->status);
+        $this->assertSame(GrantProgramStatus::Suspended, GrantProgram::query()->sole()->status);
     }
 
     public function test_una_voce_si_porta_nel_catalogo_una_volta_sola(): void

@@ -5,6 +5,7 @@ namespace App\Services\Alerts;
 use App\Enums\AlertType;
 use App\Enums\ExpenseStatus;
 use App\Enums\GrantApplicationStatus;
+use App\Enums\GrantDeadlineType;
 use App\Enums\GrantProgramStatus;
 use App\Enums\RuleSeverity;
 use App\Jobs\SyncToNotion;
@@ -71,7 +72,7 @@ class AlertEngine
     public function raise(
         AlertType $type,
         string $dedupeKey,
-        int $clientId,
+        ?int $clientId,
         string $staffMessage,
         array $attributes = [],
     ): Alert {
@@ -103,6 +104,7 @@ class AlertEngine
                 'tenant_id' => $attributes['tenant_id'] ?? 'default',
                 'client_id' => $clientId,
                 'grant_application_id' => $attributes['grant_application_id'] ?? null,
+                'grant_program_id' => $attributes['grant_program_id'] ?? null,
                 'type' => $type,
                 'severity' => $attributes['severity'] ?? $type->defaultSeverity(),
                 'staff_message' => $staffMessage,
@@ -1219,9 +1221,17 @@ class AlertEngine
         $leadDays = (int) config('finanza.alerts.lead_days.program_window_closing', 15);
         $keys = [];
 
+        foreach (GrantProgram::query()->deadlineToCheck()->cursor() as $program) {
+            $key = $this->syncProgramDeadline($program);
+
+            if ($key !== null) {
+                $keys[] = $key;
+            }
+        }
+
         $closing = GrantProgram::query()
             ->where('is_active', true)
-            ->where('status', GrantProgramStatus::Open->value)
+            ->withEffectiveStatus(GrantProgramStatus::Open)
             ->whereNotNull('window_closes_at')
             ->whereBetween('window_closes_at', [
                 Carbon::today()->toDateString(),
@@ -1269,6 +1279,52 @@ class AlertEngine
         }
 
         return $keys;
+    }
+
+    /**
+     * «La scadenza di questo bando va verificata»: un avviso solo per bando.
+     *
+     * Interno e senza cliente. Se una persona l'ha già chiuso non rinasce ogni
+     * mattina: il bando resta segnalato nel catalogo finché manca la data.
+     *
+     * @return string|null la chiave, se l'avviso è aperto
+     */
+    public function syncProgramDeadline(GrantProgram $program): ?string
+    {
+        $key = "program_deadline:{$program->id}";
+        $alerts = Alert::query()->where('dedupe_key', $key);
+
+        if (! $program->needsDeadlineCheck()) {
+            $alerts->open()->update([
+                'status' => Alert::STATUS_RESOLVED,
+                'resolution_note' => 'Condizione rientrata: chiuso automaticamente.',
+                'resolved_at' => Carbon::now(),
+            ]);
+
+            return null;
+        }
+
+        $last = $alerts->latest('id')->first();
+
+        if ($last !== null && ! $last->isOpen() && $last->resolved_by !== null) {
+            return null;
+        }
+
+        $this->raise(
+            AlertType::ProgramDeadlineUnverified,
+            $key,
+            null,
+            sprintf('Bando %s: %s.', $program->name, match ($program->deadlineType()) {
+                GrantDeadlineType::Conflicting => 'le fonti indicano scadenze diverse, va verificata quella giusta',
+                default => 'non è stata trovata la scadenza, va cercata sulla fonte ufficiale',
+            }),
+            [
+                'tenant_id' => $program->tenant_id,
+                'grant_program_id' => $program->id,
+            ]
+        );
+
+        return $key;
     }
 
     // ------------------------------------------------------------------

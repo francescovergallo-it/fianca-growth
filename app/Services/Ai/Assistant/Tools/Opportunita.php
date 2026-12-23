@@ -61,7 +61,7 @@ class Opportunita extends BaseTool
 
         $query = GrantOpportunity::query()
             ->visibleTo($user)
-            ->with(['client:id,company_name', 'program:id,name,funding_entity,window_closes_at'])
+            ->with(['client:id,company_name', 'program:id,name,funding_entity,window_closes_at,window_closes_time,deadline_type'])
             ->when(
                 filled($arguments['client_id'] ?? null),
                 fn ($q) => $q->where(
@@ -94,6 +94,7 @@ class Opportunita extends BaseTool
                 'program_name' => $opportunity->program->name ?? null,
                 'funding_entity' => $opportunity->program->funding_entity ?? null,
                 'window_closes_at' => $opportunity->program?->window_closes_at?->toDateString(),
+                'deadline' => $opportunity->program?->deadlineText(),
                 'status' => $opportunity->status->value,
                 'status_label' => $opportunity->status->label(),
                 'score' => $opportunity->score,

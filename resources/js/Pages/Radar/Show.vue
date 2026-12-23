@@ -103,6 +103,14 @@ const formatDateTime = (value) =>
                 </div>
 
                 <div
+                    v-if="item.needs_deadline_check"
+                    class="rounded-md bg-amber-50 px-4 py-3 text-sm text-amber-900 ring-1 ring-amber-300"
+                    role="status"
+                >
+                    <strong>Scadenza da verificare.</strong> La pagina non indica una data: cercala sull'Avviso ufficiale.
+                    Quando porti il bando nel catalogo puoi scriverla con la fonte.
+                </div>
+                <div
                     v-if="item.notice_status === 'sospeso' || item.notice_status === 'chiuso'"
                     class="rounded-md bg-rose-50 px-4 py-3 text-sm text-rose-800 ring-1 ring-rose-200"
                 >
@@ -114,7 +122,11 @@ const formatDateTime = (value) =>
                         <div>
                             <dt class="text-xs uppercase tracking-wide text-gray-500">Scadenza</dt>
                             <dd class="mt-1 font-medium text-gray-900">
-                                {{ formatDate(item.deadline_on) }}
+                                <span v-if="item.needs_deadline_check" class="text-amber-800">Da verificare, non trovata</span>
+                                <template v-else-if="item.until_exhausted">
+                                    Fino a esaurimento delle risorse<template v-if="item.deadline_on">, al massimo il {{ formatDate(item.deadline_on) }}</template>
+                                </template>
+                                <template v-else>{{ formatDate(item.deadline_on) }}</template>
                                 <span v-if="item.days_to_deadline !== null && item.days_to_deadline >= 0" class="font-normal text-gray-500">
                                     (fra {{ item.days_to_deadline }} giorni)
                                 </span>

@@ -61,7 +61,7 @@ class OpportunityController extends Controller
 
         $opportunities = GrantOpportunity::query()
             ->where('client_id', $client->id)
-            ->with(['program:id,name,funding_entity,window_closes_at', 'needs', 'approver:id,name', 'sender:id,name'])
+            ->with(['program:id,name,funding_entity,window_closes_at,window_closes_time,deadline_type', 'needs', 'approver:id,name', 'sender:id,name'])
             ->orderByDesc('score')
             ->get()
             ->map(fn (GrantOpportunity $opportunity): array => $this->payload($opportunity))
@@ -330,6 +330,7 @@ class OpportunityController extends Controller
             'program_name' => $opportunity->program?->name,
             'funding_entity' => $opportunity->program?->funding_entity,
             'window_closes_at' => $opportunity->program?->window_closes_at?->toDateString(),
+            'deadline_text' => $opportunity->program?->deadlineText(),
 
             'score' => $opportunity->score,
             // Il punteggio da solo non convince nessuno: all'operatore serve

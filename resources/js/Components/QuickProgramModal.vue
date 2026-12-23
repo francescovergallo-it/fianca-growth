@@ -11,6 +11,7 @@ import { ref } from 'vue';
 defineProps({
     show: { type: Boolean, default: false },
     statuses: { type: Object, required: true },
+    deadlineTypes: { type: Object, required: true },
 });
 const emit = defineEmits(['close', 'ready']);
 
@@ -23,6 +24,7 @@ const blank = () => ({
     official_url: '',
     status: 'open',
     window_closes_at: '',
+    deadline_type: '',
 });
 
 const data = ref(blank());
@@ -109,6 +111,14 @@ const useExisting = async (duplicate) => {
                         class="mt-1 block w-full"
                     />
                     <InputError class="mt-1" :message="errors[key]?.[0]" />
+                </div>
+                <div>
+                    <InputLabel for="quick_deadline_type" value="Tipo di scadenza" />
+                    <select id="quick_deadline_type" v-model="data.deadline_type" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm">
+                        <option value="">Come dalla data</option>
+                        <option v-for="(label, value) in deadlineTypes" :key="value" :value="value">{{ label }}</option>
+                    </select>
+                    <InputError class="mt-1" :message="errors.deadline_type?.[0]" />
                 </div>
                 <div>
                     <InputLabel for="quick_status" value="Stato dello sportello" />

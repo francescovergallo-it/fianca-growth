@@ -182,11 +182,24 @@ class RadarScoring
 
         return match (true) {
             self::matches('\b(temporaneamente sosp\w+|avviso .{0,40}sosp\w+|sosp\w+ (la |le |l.)?(presentazione|ricezione|acquisizione) delle (istanze|domande)|sospensione dei termini|sosp\w+ per esaurimento (delle )?risors|non e. possibile presentare nuove (istanze|domande))', $field) => 'sospeso',
-            self::matches('\b(sportello chiuso|termini (sono )?scadut|avviso (chiuso|scaduto|revocato|annullato)|chiusura dello sportello|non piu. presentabil|esaurimento (delle )?risorse finanziari)', $field) => 'chiuso',
+            self::matches('\b(sportello chiuso|termini (sono )?scadut|avviso (chiuso|scaduto|revocato|annullato)|chiusura dello sportello(?!\W{0,3}\s*(\w+\W+){0,3}\d{1,2}\W)|non piu. presentabil|esaurimento (delle )?risorse finanziari)', $field) => 'chiuso',
             self::matches('\b(prorog\w+|riapertura (dei )?termini|nuova finestra|riaperto)', $field) => 'prorogato',
             self::matches('\b(bando aperto|avviso aperto|sportello (aperto|attivo)|domande (presentabili|dal)|aperto dal)', $field) => 'aperto',
             default => null,
         };
+    }
+
+    /**
+     * La pagina dichiara che lo sportello finisce con i fondi?
+     *
+     * Allora una scadenza che manca non è un buco: non c'è una data da trovare.
+     */
+    public static function declaresExhaustion(string $title, string $summary = '', string $body = ''): bool
+    {
+        return self::matches(
+            '\b((fino|sino)\s+(ad?|al|all.)\s*|(salvo|salva)\s+)(\w+\s+){0,4}esaurimento\b',
+            $title.' '.$summary.' '.mb_substr($body, 0, 6000)
+        );
     }
 
     /**

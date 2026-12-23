@@ -333,6 +333,12 @@ const refreshAlerts = () =>
                                             >pratica
                                             {{ alert.application_code }}</Link
                                         >
+                                        <Link
+                                            v-if="alert.program_id"
+                                            :href="route('grant-programs.show', alert.program_id)"
+                                            class="text-indigo-600 hover:underline"
+                                            >{{ alert.program_name }}</Link
+                                        >
                                         <span v-if="alert.due_date">
                                             · scadenza
                                             {{ formatDate(alert.due_date) }}
