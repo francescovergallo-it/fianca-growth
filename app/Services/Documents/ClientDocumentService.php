@@ -9,6 +9,7 @@ use App\Models\DocumentType;
 use App\Models\User;
 use App\Services\Audit\AuditLogger;
 use App\Services\Documents\Contracts\FileScanner;
+use App\Services\Drive\DriveCopyService;
 use App\Services\Notifications\ClientNotifier;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\UploadedFile;
@@ -42,6 +43,7 @@ class ClientDocumentService
         private readonly AuditLogger $audit,
         private readonly ClientNotifier $notifier,
         private readonly DocumentRequestService $requests,
+        private readonly DriveCopyService $driveCopies,
     ) {}
 
     /**
@@ -161,6 +163,11 @@ class ClientDocumentService
              * risposto.
              */
             $this->requests->markReceived($document);
+
+            // Un file arrivato dal Drive è già là: si ricorda quale, e basta.
+            filled($data['drive_file_id'] ?? null)
+                ? $this->driveCopies->rememberOrigin($document, (string) $data['drive_file_id'])
+                : $this->driveCopies->request($document);
 
             return $document->fresh() ?? $document;
         });

@@ -5,13 +5,18 @@ namespace App\Services\Drive;
 use App\Models\Client;
 use App\Models\DriveFolder;
 use App\Models\GrantApplication;
+use App\Models\GrantProgram;
 use App\Models\Project;
+use App\Services\Settings\SettingsManager;
+use App\Services\Tenancy\TenantContext;
 use App\Support\SecretSanitizer;
 use App\Support\TlsVerification;
 use Google\Client as GoogleClient;
 use Google\Service\Drive;
 use Google\Service\Drive\DriveFile;
 use GuzzleHttp\Client as GuzzleClient;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use RuntimeException;
 use Throwable;
@@ -54,6 +59,8 @@ class DriveFolderProvisioner
     public function __construct(
         private readonly GoogleDriveContext $context,
         private readonly DriveFolderBlueprint $blueprint,
+        private readonly TenantContext $tenants,
+        private readonly SettingsManager $settings,
     ) {}
 
     /**
@@ -65,8 +72,19 @@ class DriveFolderProvisioner
      */
     public function isReady(): bool
     {
-        return $this->context->usesSharedDrive()
-            && filled(config('services.google_drive.service_account_credentials'));
+        return $this->readinessProblem() === null;
+    }
+
+    /**
+     * Il Drive in uso è davvero di questo studio?
+     *
+     * Uno studio che non ha indicato il suo eredita quello della piattaforma:
+     * scriverci metterebbe i documenti dei suoi clienti nel Drive di un altro.
+     */
+    private function driveBelongsToStudio(): bool
+    {
+        return $this->tenantId() === $this->tenants->defaultTenantId()
+            || $this->settings->hasOwnRow('studio.drive_shared_drive_id');
     }
 
     public function readinessProblem(): ?string
@@ -75,6 +93,10 @@ class DriveFolderProvisioner
             return 'Nessun Drive condiviso configurato (GOOGLE_DRIVE_SHARED_DRIVE_ID). '
                 .'L\'archivio non si crea nel Drive personale di una persona: è la '
                 .'situazione da cui si sta uscendo.';
+        }
+
+        if (! $this->driveBelongsToStudio()) {
+            return 'Lo studio non ha indicato un suo Drive condiviso nelle Impostazioni.';
         }
 
         if (blank(config('services.google_drive.service_account_credentials'))) {
@@ -98,7 +120,7 @@ class DriveFolderProvisioner
      *
      * @return array<int, array{node: string, path: string, exists: bool}>
      */
-    public function plan(?Client $client = null, ?Project $project = null, ?GrantApplication $application = null): array
+    public function plan(?Client $client = null, ?Project $project = null, ?GrantApplication $application = null, ?GrantProgram $program = null): array
     {
         $gruppi = [[
             DriveFolderBlueprint::OWNER_STUDIO,
@@ -136,6 +158,18 @@ class DriveFolderProvisioner
             ];
         }
 
+        if ($program !== null) {
+            $anno = $this->blueprint->programYearOf($program);
+
+            $gruppi[] = [DriveFolderBlueprint::OWNER_STUDIO, 0, $this->blueprint->programYear($anno), []];
+            $gruppi[] = [
+                $program->getMorphClass(),
+                $program->id,
+                $this->blueprint->program($anno),
+                [DriveFolderBlueprint::PROGRAM_ROOT => $this->programFolderName($program)],
+            ];
+        }
+
         /*
          * Una mappa sola per risolvere i percorsi.
          *
@@ -158,9 +192,7 @@ class DriveFolderProvisioner
         $righe = [];
 
         foreach ($gruppi as [$ownerType, $ownerId, $nodi]) {
-            $esistenti = DriveFolder::query()
-                ->where('owner_type', $ownerType)
-                ->where('owner_id', $ownerId)
+            $esistenti = $this->registered($ownerType, $ownerId)
                 ->pluck('drive_folder_id', 'node')
                 ->all();
 
@@ -231,6 +263,7 @@ class DriveFolderProvisioner
      */
     public function ensureForClient(Client $client): array
     {
+        $this->assertOwnTenant($client->tenant_id);
         $studio = $this->ensureStudio();
 
         return $this->ensure(
@@ -295,6 +328,94 @@ class DriveFolderProvisioner
     }
 
     /**
+     * Il ramo di un bando, sotto «00 Studio/Bandi/anno».
+     *
+     * L'anno si decide alla nascita della cartella: se poi la data di apertura
+     * cambia, la cartella resta dov'è.
+     *
+     * @return array<string, string>
+     */
+    public function ensureForProgram(GrantProgram $program): array
+    {
+        $this->assertOwnTenant($program->tenant_id);
+        $year = $this->blueprint->programYearOf($program);
+
+        return $this->ensure(
+            $program->getMorphClass(),
+            $program->id,
+            $this->blueprint->program($year),
+            [DriveFolderBlueprint::PROGRAM_ROOT => $this->programFolderName($program)],
+            function (string $slug) use ($year): string {
+                $studio = $this->ensureStudio();
+
+                return $this->ensure(
+                    DriveFolderBlueprint::OWNER_STUDIO,
+                    0,
+                    $this->blueprint->programYear($year),
+                    [],
+                    fn (string $parent): string => $studio[$parent]
+                )[$slug];
+            }
+        );
+    }
+
+    /**
+     * La cartella del bando già registrata, o null.
+     */
+    public function programFolderId(GrantProgram $program): ?string
+    {
+        return $this->registered($program->getMorphClass(), $program->id)
+            ->where('node', DriveFolderBlueprint::PROGRAM_ROOT)
+            ->value('drive_folder_id');
+    }
+
+    /**
+     * Due bandi con lo stesso nome non condividono la cartella: il secondo
+     * adotterebbe quella del primo.
+     */
+    private function programFolderName(GrantProgram $program): string
+    {
+        $name = $this->blueprint->programFolderName($program);
+
+        $taken = DriveFolder::withoutTenancy()
+            ->where('tenant_id', $this->tenantId())
+            ->where('node', DriveFolderBlueprint::PROGRAM_ROOT)
+            ->where('name', $name)
+            ->where('owner_id', '!=', $program->id)
+            ->exists();
+
+        return $taken ? $name.' — #'.$program->id : $name;
+    }
+
+    private function tenantId(): string
+    {
+        return $this->tenants->tenantId() ?? $this->tenants->defaultTenantId();
+    }
+
+    /**
+     * Il Drive in uso è quello dello studio corrente: predisporre qui
+     * l'archivio di un altro studio metterebbe i suoi documenti nel Drive
+     * sbagliato, senza errori.
+     */
+    private function assertOwnTenant(?string $tenantId): void
+    {
+        if (($tenantId ?? $this->tenants->defaultTenantId()) !== $this->tenantId()) {
+            throw new RuntimeException('L\'archivio appartiene a un altro studio.');
+        }
+    }
+
+    /**
+     * @return Builder<DriveFolder>
+     */
+    private function registered(string $ownerType, int $ownerId): Builder
+    {
+        return DriveFolder::withoutTenancy()
+            ->where('tenant_id', $this->tenantId())
+            ->where('owner_type', $ownerType)
+            ->where('owner_id', $ownerId);
+    }
+
+    /**
      * Il motore: per ogni nodo, riusa, adotta o crea.
      *
      * @param  array<string, array{name: string|null, parent: string|null}>  $nodi
@@ -311,11 +432,29 @@ class DriveFolderProvisioner
         }
 
         /** @var array<string, string> $risolti */
-        $risolti = DriveFolder::query()
-            ->where('owner_type', $ownerType)
-            ->where('owner_id', $ownerId)
-            ->pluck('drive_folder_id', 'node')
-            ->all();
+        $risolti = $this->registered($ownerType, $ownerId)->pluck('drive_folder_id', 'node')->all();
+
+        if (array_diff_key($nodi, $risolti) === []) {
+            return $risolti;
+        }
+
+        // Uno alla volta: due documenti caricati insieme per un'azienda nuova
+        // creerebbero due cartelle uguali.
+        return Cache::lock(sprintf('drive-folders:%s:%s:%d', $this->tenantId(), $ownerType, $ownerId), 300)
+            ->block(120, fn (): array => $this->createMissing($ownerType, $ownerId, $nodi, $nomi, $parentEsterno));
+    }
+
+    /**
+     * @param  array<string, array{name: string|null, parent: string|null}>  $nodi
+     * @param  array<string, string>  $nomi
+     * @param  callable(string): string  $parentEsterno
+     * @return array<string, string>
+     */
+    private function createMissing(string $ownerType, int $ownerId, array $nodi, array $nomi, callable $parentEsterno): array
+    {
+        // Si rilegge: chi aveva il turno prima può averle già create.
+        /** @var array<string, string> $risolti */
+        $risolti = $this->registered($ownerType, $ownerId)->pluck('drive_folder_id', 'node')->all();
 
         foreach ($nodi as $slug => $nodo) {
             if (array_key_exists($slug, $risolti)) {
@@ -337,6 +476,7 @@ class DriveFolderProvisioner
             [$id, $adottata] = $this->findOrCreateFolder($parentId, $nome);
 
             DriveFolder::query()->create([
+                'tenant_id' => $this->tenantId(),
                 'owner_type' => $ownerType,
                 'owner_id' => $ownerId,
                 'node' => $slug,
@@ -387,7 +527,7 @@ class DriveFolderProvisioner
     /**
      * @return array<int, string>
      */
-    private function findFolders(string $parentId, string $name): array
+    protected function findFolders(string $parentId, string $name): array
     {
         $query = sprintf(
             "'%s' in parents and name = '%s' and mimeType = '%s' and trashed = false",
@@ -404,7 +544,7 @@ class DriveFolderProvisioner
             ]))->getFiles();
         } catch (Throwable $exception) {
             throw new RuntimeException(
-                'Lettura del Drive non riuscita. '.$this->readableError($exception),
+                'Lettura del Drive non riuscita. '.self::readableError($exception),
                 0,
                 $exception
             );
@@ -416,7 +556,7 @@ class DriveFolderProvisioner
         )));
     }
 
-    private function createFolder(string $parentId, string $name): string
+    protected function createFolder(string $parentId, string $name): string
     {
         $cartella = new DriveFile([
             'name' => $name,
@@ -432,7 +572,7 @@ class DriveFolderProvisioner
         } catch (Throwable $exception) {
             throw new RuntimeException(
                 sprintf('Creazione della cartella «%s» non riuscita. ', $name)
-                .$this->readableError($exception),
+                .self::readableError($exception),
                 0,
                 $exception
             );
@@ -503,7 +643,7 @@ class DriveFolderProvisioner
             return (string) ($creata->id ?? '') ?: null;
         } catch (Throwable $exception) {
             Log::warning('[Drive] Scorciatoia non creata.', [
-                'motivo' => $this->readableError($exception),
+                'motivo' => self::readableError($exception),
             ]);
 
             return null;
@@ -558,16 +698,16 @@ class DriveFolderProvisioner
         return $this->drive = new Drive($client);
     }
 
-    private function readableError(Throwable $exception): string
+    public static function readableError(Throwable $exception): string
     {
         $messaggio = $exception->getMessage();
 
-        if (str_contains($messaggio, '404') || str_contains($messaggio, 'notFound')) {
+        if ($exception->getCode() === 404 || str_contains($messaggio, '404') || str_contains($messaggio, 'notFound')) {
             return 'Non trovato: il service account è stato aggiunto come membro del '
                 .'Drive condiviso? Senza, ogni cartella risponde «non trovato».';
         }
 
-        if (str_contains($messaggio, '403') || str_contains($messaggio, 'forbidden')) {
+        if ($exception->getCode() === 403 || str_contains($messaggio, '403') || str_contains($messaggio, 'forbidden')) {
             return 'Accesso negato: al service account serve il ruolo Gestore o Autore '
                 .'di contenuti sul Drive condiviso, non Visualizzatore.';
         }

@@ -496,8 +496,7 @@ class DriveArchiveTest extends TestCase
     {
         $this->sharedMode();
 
-        (new ProvisionDriveFolders(ProvisionDriveFolders::TARGET_CLIENT, 999999))
-            ->handle($this->provisioner());
+        app()->call([new ProvisionDriveFolders(ProvisionDriveFolders::TARGET_CLIENT, 999999), 'handle']);
 
         $this->assertSame(0, DriveFolder::query()->count());
     }
@@ -516,8 +515,7 @@ class DriveArchiveTest extends TestCase
         // Credenziali inesistenti: il provisioner solleva, il job no.
         config(['services.google_drive.service_account_credentials' => 'niente/di/reale.json']);
 
-        (new ProvisionDriveFolders(ProvisionDriveFolders::TARGET_CLIENT, $this->client->id))
-            ->handle($this->provisioner());
+        app()->call([new ProvisionDriveFolders(ProvisionDriveFolders::TARGET_CLIENT, $this->client->id), 'handle']);
 
         $this->assertSame(0, DriveFolder::query()->count());
     }

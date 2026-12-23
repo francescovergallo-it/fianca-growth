@@ -52,6 +52,8 @@ class AppServiceProvider extends ServiceProvider
         // Una sola istanza per richiesta: la cache interna delle impostazioni
         // evita di rileggere la tabella a ogni accesso.
         $this->app->singleton(SettingsManager::class);
+        // Uno solo: ricorda i valori di partenza da rimettere al cambio di studio.
+        $this->app->singleton(SettingsApplier::class);
 
         /*
          * Lo studio corrente: UNA istanza per richiesta, obbligatoriamente.

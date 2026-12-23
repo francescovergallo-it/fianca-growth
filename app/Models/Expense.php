@@ -10,6 +10,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\MorphOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
@@ -65,6 +66,7 @@ use Illuminate\Support\Collection;
  * @property-read Supplier|null $supplier
  * @property-read Collection<int, ExpenseLine> $lines
  * @property-read Collection<int, ExpensePayment> $payments
+ * @property-read DriveCopy|null $driveCopy
  */
 class Expense extends Model
 {
@@ -161,6 +163,16 @@ class Expense extends Model
             'confirmed_at' => 'datetime',
             'size_bytes' => 'integer',
         ];
+    }
+
+    /**
+     * La copia su Drive. Non esce mai verso il cliente.
+     *
+     * @return MorphOne<DriveCopy, $this>
+     */
+    public function driveCopy(): MorphOne
+    {
+        return $this->morphOne(DriveCopy::class, 'source');
     }
 
     /** @return BelongsTo<Procurement, $this> */

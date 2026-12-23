@@ -13,6 +13,7 @@ const props = defineProps({
     program: { type: Object, required: true },
     workTemplates: { type: Object, required: true },
     windowHistory: { type: Array, default: () => [] },
+    driveFolderId: { type: String, default: null },
     reportingLabels: { type: Object, required: true },
     sourceWarnings: { type: Array, default: () => [] },
     can: { type: Object, required: true },
@@ -274,6 +275,19 @@ const destroy = () => {
                                     Apri il bando
                                 </a>
                                 <span v-else class="text-gray-800">—</span>
+                            </dd>
+                        </div>
+                        <div v-if="driveFolderId">
+                            <dt class="text-gray-500">Cartella sul Drive</dt>
+                            <dd class="font-medium">
+                                <a
+                                    :href="`https://drive.google.com/drive/folders/${driveFolderId}`"
+                                    target="_blank"
+                                    rel="noopener"
+                                    class="text-indigo-600 hover:underline"
+                                >
+                                    Apri la cartella
+                                </a>
                             </dd>
                         </div>
                     </dl>

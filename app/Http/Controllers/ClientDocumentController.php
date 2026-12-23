@@ -8,6 +8,7 @@ use App\Models\ClientDocument;
 use App\Models\DocumentType;
 use App\Models\GrantApplication;
 use App\Services\Documents\ClientDocumentService;
+use App\Services\Drive\DriveCopyService;
 use App\Services\Grants\GrantApplicationService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -31,6 +32,7 @@ class ClientDocumentController extends Controller
     public function __construct(
         private readonly ClientDocumentService $documents,
         private readonly GrantApplicationService $applications,
+        private readonly DriveCopyService $driveCopies,
     ) {}
 
     public function index(Request $request, Client $client): Response
@@ -40,7 +42,7 @@ class ClientDocumentController extends Controller
 
         $documents = ClientDocument::query()
             ->where('client_id', $client->id)
-            ->with(['documentType', 'uploader:id,name', 'verifier:id,name'])
+            ->with(['documentType', 'uploader:id,name', 'verifier:id,name', 'driveCopy'])
             ->orderByDesc('is_current')
             ->orderBy('document_type_id')
             ->orderByDesc('version')
@@ -193,6 +195,20 @@ class ClientDocumentController extends Controller
         return back()->with('success', 'Documento rifiutato. Il cliente vede il motivo che hai scritto.');
     }
 
+    /**
+     * Rimette in coda la copia sul Drive.
+     */
+    public function copyToDrive(Client $client, ClientDocument $clientDocument): RedirectResponse
+    {
+        Gate::authorize('view', $client);
+        Gate::authorize('verify', $clientDocument);
+        abort_unless((int) $clientDocument->client_id === (int) $client->id, 404);
+
+        return $this->driveCopies->request($clientDocument) === null
+            ? back()->with('error', 'Questo documento non si può copiare sul Drive.')
+            : back()->with('success', 'Copia sul Drive richiesta: parte entro qualche minuto.');
+    }
+
     public function destroy(Request $request, Client $client, ClientDocument $clientDocument): RedirectResponse
     {
         Gate::authorize('view', $client);
@@ -263,6 +279,8 @@ class ClientDocumentController extends Controller
 
             'scan_status' => $document->scan_status,
             'scan_result' => $document->scan_result,
+
+            'drive_copy' => $this->driveCopies->describe($document),
 
             'is_usable' => $document->isUsable(),
             'notes' => $document->notes,

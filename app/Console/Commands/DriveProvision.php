@@ -2,10 +2,13 @@
 
 namespace App\Console\Commands;
 
+use App\Console\Commands\Concerns\RunsPerTenant;
 use App\Models\Client;
 use App\Models\GrantApplication;
+use App\Models\GrantProgram;
 use App\Models\Project;
 use App\Services\Drive\DriveFolderProvisioner;
+use App\Services\Tenancy\TenantRuntime;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
@@ -28,12 +31,16 @@ use Throwable;
     {--client= : Id o partita IVA di una sola azienda}
     {--project= : Id di una commessa}
     {--application= : Id di una pratica}
+    {--program= : Id di un bando}
+    {--all-programs : Tutti i bandi in catalogo che non hanno ancora la cartella}
     {--all-clients : Tutte le aziende (solo con --apply, e dopo averne provata una)}
     {--apply : Crea davvero le cartelle}')]
 #[Description('Crea su Drive la struttura di cartelle dell\'archivio. Senza --apply mostra solo cosa farebbe')]
 class DriveProvision extends Command
 {
-    public function handle(DriveFolderProvisioner $provisioner): int
+    use RunsPerTenant;
+
+    public function handle(DriveFolderProvisioner $provisioner, TenantRuntime $tenants): int
     {
         $client = $this->resolveClient();
 
@@ -44,12 +51,31 @@ class DriveProvision extends Command
         $project = $this->resolveProject();
         $application = $this->resolveApplication();
 
-        if ($project === false || $application === false) {
+        $program = $this->resolveProgram();
+
+        if ($project === false || $application === false || $program === false) {
             return self::FAILURE;
         }
 
+        // Un'azienda, una pratica o un bando dicono già di quale studio si
+        // parla; senza, si lavora su tutti, ognuno nel suo Drive.
+        $modello = $client ?? $project ?? $application ?? $program;
+        $lavoro = fn (): int => $this->esegui($provisioner, $client, $project, $application, $program);
+
+        return $modello === null
+            ? $this->eachTenant($lavoro)
+            : $tenants->forTenant((string) $modello->tenant_id, $lavoro);
+    }
+
+    private function esegui(
+        DriveFolderProvisioner $provisioner,
+        ?Client $client,
+        ?Project $project,
+        ?GrantApplication $application,
+        ?GrantProgram $program,
+    ): int {
         if (! $this->option('apply')) {
-            return $this->mostraPiano($provisioner, $client, $project, $application);
+            return $this->mostraPiano($provisioner, $client, $project, $application, $program);
         }
 
         $problema = $provisioner->readinessProblem();
@@ -60,7 +86,7 @@ class DriveProvision extends Command
             return self::FAILURE;
         }
 
-        return $this->crea($provisioner, $client, $project, $application);
+        return $this->crea($provisioner, $client, $project, $application, $program);
     }
 
     // ------------------------------------------------------------------
@@ -72,8 +98,17 @@ class DriveProvision extends Command
         ?Client $client,
         ?Project $project,
         ?GrantApplication $application,
+        ?GrantProgram $program,
     ): int {
-        $piano = $provisioner->plan($client, $project, $application);
+        $piano = $provisioner->plan($client, $project, $application, $program);
+
+        if ($this->option('all-programs')) {
+            foreach ($this->programsWithoutFolder($provisioner) as $bando) {
+                $piano = [...$piano, ...$provisioner->plan(program: $bando)];
+            }
+
+            $piano = array_values(array_column($piano, null, 'path'));
+        }
 
         $this->line('Prova a vuoto: nessuna cartella viene creata.');
         $this->line('');
@@ -121,6 +156,7 @@ class DriveProvision extends Command
         ?Client $client,
         ?Project $project,
         ?GrantApplication $application,
+        ?GrantProgram $program,
     ): int {
         try {
             $studio = $provisioner->ensureStudio();
@@ -143,6 +179,17 @@ class DriveProvision extends Command
             if ($application !== null) {
                 $cartelle = $provisioner->ensureForApplication($application);
                 $this->info(sprintf('Pratica «%s»: %d nodi.', $application->code, count($cartelle)));
+            }
+
+            if ($program !== null) {
+                $cartelle = $provisioner->ensureForProgram($program);
+                $this->info(sprintf('Bando «%s»: %d nodi.', $program->name, count($cartelle)));
+            }
+
+            if ($this->option('all-programs')) {
+                $bandi = $this->programsWithoutFolder($provisioner);
+                array_walk($bandi, fn (GrantProgram $bando): array => $provisioner->ensureForProgram($bando));
+                $this->info(sprintf('%d bandi predisposti.', count($bandi)));
             }
 
             if ($this->option('all-clients')) {
@@ -238,6 +285,35 @@ class DriveProvision extends Command
         }
 
         return $client;
+    }
+
+    /**
+     * @return array<int, GrantProgram>
+     */
+    private function programsWithoutFolder(DriveFolderProvisioner $provisioner): array
+    {
+        return GrantProgram::query()->orderBy('id')->get()
+            ->reject(fn (GrantProgram $bando): bool => $provisioner->programFolderId($bando) !== null)
+            ->values()->all();
+    }
+
+    private function resolveProgram(): GrantProgram|null|false
+    {
+        $valore = $this->option('program');
+
+        if ($valore === null || trim((string) $valore) === '') {
+            return null;
+        }
+
+        $program = GrantProgram::query()->find((int) $valore);
+
+        if ($program === null) {
+            $this->error('Nessun bando con id '.$valore.'.');
+
+            return false;
+        }
+
+        return $program;
     }
 
     private function resolveProject(): Project|null|false

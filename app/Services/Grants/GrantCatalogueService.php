@@ -8,6 +8,7 @@ use App\Enums\GrantProgramStatus;
 use App\Enums\ValidationState;
 use App\Events\GrantProgramCatalogued;
 use App\Exceptions\DuplicateGrantProgramException;
+use App\Jobs\ProvisionDriveFolders;
 use App\Models\GrantApplication;
 use App\Models\GrantProgram;
 use App\Models\GrantProgramChange;
@@ -84,6 +85,7 @@ class GrantCatalogueService
         });
 
         GrantProgramCatalogued::dispatch($program, $actor);
+        ProvisionDriveFolders::queueFor(ProvisionDriveFolders::TARGET_PROGRAM, $program->id);
 
         return $program;
     }

@@ -66,6 +66,18 @@ class DocumentType extends Model
         self::EXPIRY_NONE => 'Non scade',
     ];
 
+    /**
+     * Documenti che non escono da Growth.
+     *
+     * Sul Drive li aprirebbe chiunque ne sia membro, senza i permessi per
+     * cliente e senza il registro dei download.
+     *
+     * @var array<int, string>
+     */
+    public const RESERVED_CODES = [
+        'documento_identita_legale_rappresentante', 'centrale_rischi', 'estratto_conto',
+    ];
+
     protected $fillable = [
         'code',
         'name',

@@ -4,8 +4,10 @@ namespace App\Jobs;
 
 use App\Models\Client;
 use App\Models\GrantApplication;
+use App\Models\GrantProgram;
 use App\Models\Project;
 use App\Services\Drive\DriveFolderProvisioner;
+use App\Services\Tenancy\TenantRuntime;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Queue\Middleware\WithoutOverlapping;
@@ -34,6 +36,8 @@ class ProvisionDriveFolders implements ShouldQueue
     public const TARGET_PROJECT = 'project';
 
     public const TARGET_APPLICATION = 'application';
+
+    public const TARGET_PROGRAM = 'program';
 
     /**
      * Un tentativo solo.
@@ -71,7 +75,27 @@ class ProvisionDriveFolders implements ShouldQueue
         ];
     }
 
-    public function handle(DriveFolderProvisioner $provisioner): void
+    public function handle(DriveFolderProvisioner $provisioner, TenantRuntime $tenants): void
+    {
+        $tenantId = match ($this->target) {
+            self::TARGET_CLIENT => Client::withoutTenancy()->whereKey($this->modelId)->value('tenant_id'),
+            self::TARGET_PROJECT => Project::withoutTenancy()->whereKey($this->modelId)->value('tenant_id'),
+            self::TARGET_APPLICATION => GrantApplication::withoutTenancy()->whereKey($this->modelId)->value('tenant_id'),
+            self::TARGET_PROGRAM => GrantProgram::withoutTenancy()->whereKey($this->modelId)->value('tenant_id'),
+            default => null,
+        };
+
+        // Record sparito fra l'accodamento e l'esecuzione: non è un errore.
+        if ($tenantId === null) {
+            return;
+        }
+
+        // In coda non c'è uno studio corrente: senza dirlo, l'archivio di
+        // ogni studio nascerebbe nel Drive della piattaforma.
+        $tenants->forTenant((string) $tenantId, fn () => $this->provision($provisioner));
+    }
+
+    private function provision(DriveFolderProvisioner $provisioner): void
     {
         if (! $provisioner->isReady()) {
             return;
@@ -82,6 +106,7 @@ class ProvisionDriveFolders implements ShouldQueue
                 self::TARGET_CLIENT => $this->client($provisioner),
                 self::TARGET_PROJECT => $this->project($provisioner),
                 self::TARGET_APPLICATION => $this->application($provisioner),
+                self::TARGET_PROGRAM => $this->program($provisioner),
                 default => null,
             };
         } catch (Throwable $exception) {
@@ -115,6 +140,13 @@ class ProvisionDriveFolders implements ShouldQueue
         $model === null ?: $provisioner->ensureForApplication($model);
     }
 
+    private function program(DriveFolderProvisioner $provisioner): void
+    {
+        $model = GrantProgram::query()->find($this->modelId);
+
+        $model === null ?: $provisioner->ensureForProgram($model);
+    }
+
     /**
      * Accoda, se l'archivio su Drive è configurato.
      *
@@ -129,6 +161,6 @@ class ProvisionDriveFolders implements ShouldQueue
             return;
         }
 
-        self::dispatch($target, $modelId);
+        self::dispatch($target, $modelId)->afterCommit();
     }
 }

@@ -143,6 +143,7 @@ class DocumentFolderImporter
                             ? sprintf('Importato dal Drive condiviso, cartella %s', $sorgente->label())
                             : sprintf('Importato da cartella: %s', $sorgente->label()),
                         'import_batch_id' => $import?->id,
+                        'drive_file_id' => $file['drive_file_id'] ?? null,
                     ],
                     actor: $attore,
                 );

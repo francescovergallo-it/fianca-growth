@@ -70,6 +70,8 @@ abstract class ClientAreaResource extends JsonResource
             'file_hash',
             'google_drive_folder_id',
             'google_drive_file_id',
+            'drive_copy',
+            'drive_file_id',
 
             // Punteggi e motivazioni del matcher: al cliente arriva il
             // messaggio scritto da una persona, non il punteggio.

@@ -1,5 +1,6 @@
 <script setup>
 import DangerButton from '@/Components/DangerButton.vue';
+import DriveCopyStatus from '@/Components/DriveCopyStatus.vue';
 import InputError from '@/Components/InputError.vue';
 import InputLabel from '@/Components/InputLabel.vue';
 import PrimaryButton from '@/Components/PrimaryButton.vue';
@@ -475,6 +476,17 @@ const previousVersions = computed(() =>
                                         Nessuna scansione antivirus eseguita su
                                         questo file.
                                     </p>
+
+                                    <DriveCopyStatus
+                                        :copy="document.drive_copy"
+                                        :can-retry="can.verify"
+                                        :retry-url="
+                                            route(
+                                                'clients.documents.drive-copy',
+                                                [client.id, document.id],
+                                            )
+                                        "
+                                    />
 
                                     <p
                                         v-if="document.verification_note"

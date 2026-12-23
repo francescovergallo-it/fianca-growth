@@ -1,6 +1,7 @@
 <script setup>
 import Checkbox from '@/Components/Checkbox.vue';
 import DangerButton from '@/Components/DangerButton.vue';
+import DriveCopyStatus from '@/Components/DriveCopyStatus.vue';
 import InputError from '@/Components/InputError.vue';
 import InputLabel from '@/Components/InputLabel.vue';
 import MoneyInput from '@/Components/MoneyInput.vue';
@@ -1060,6 +1061,17 @@ const applyFilter = () => {
                                     >
                                         Nessun pagamento registrato
                                     </p>
+
+                                    <DriveCopyStatus
+                                        :copy="expense.drive_copy"
+                                        :can-retry="can.manage"
+                                        :retry-url="
+                                            route(
+                                                'grant-applications.expenses.drive-copy',
+                                                [application.id, expense.id],
+                                            )
+                                        "
+                                    />
 
                                     <p
                                         v-if="expense.discard_reason"

@@ -932,6 +932,8 @@ Route::middleware('auth')->group(function () {
                 ->name('clients.documents.verify');
             Route::post('/clients/{client}/documenti/{clientDocument}/rifiuta', [ClientDocumentController::class, 'reject'])
                 ->name('clients.documents.reject');
+            Route::post('/clients/{client}/documenti/{clientDocument}/copia-drive', [ClientDocumentController::class, 'copyToDrive'])
+                ->name('clients.documents.drive-copy');
             Route::delete('/clients/{client}/documenti/{clientDocument}', [ClientDocumentController::class, 'destroy'])
                 ->name('clients.documents.destroy');
         });
@@ -1348,6 +1350,8 @@ Route::middleware('auth')->group(function () {
                 ->name('grant-applications.expenses.accept-suggestion');
             Route::post('/pratiche/{grantApplication}/spese/{expense}/pagamenti', [ExpenseController::class, 'addPayment'])
                 ->name('grant-applications.expenses.payments.store');
+            Route::post('/pratiche/{grantApplication}/spese/{expense}/copia-drive', [ExpenseController::class, 'copyToDrive'])
+                ->name('grant-applications.expenses.drive-copy');
         });
 
         Route::middleware('role:write')->group(function () {

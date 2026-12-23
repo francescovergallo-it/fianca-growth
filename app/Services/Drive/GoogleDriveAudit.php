@@ -90,6 +90,11 @@ class GoogleDriveAudit
          * qui un id che non punta a niente, e il prossimo documento finirebbe
          * in un posto che non esiste.
          */
+        'drive_copies' => [
+            'label' => 'Copie dei documenti',
+            'name' => null,
+            'columns' => ['drive_file_id'],
+        ],
         'drive_folders' => [
             'label' => 'Cartelle dell\'archivio',
             'name' => 'name',

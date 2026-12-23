@@ -35,8 +35,8 @@ class Tenants extends Command
         'ai_interactions', 'alerts', 'assistant_conversations', 'assistant_messages',
         'client_area_text_acceptances', 'client_area_texts', 'client_documents',
         'client_financials', 'client_needs', 'client_notes', 'client_notifications',
-        'client_onboardings', 'client_state_aids', 'clients', 'drive_folders',
-        'expenses', 'grant_applications', 'grant_opportunities', 'grant_reports',
+        'client_onboardings', 'client_state_aids', 'clients', 'drive_copies',
+        'drive_folders', 'expenses', 'grant_applications', 'grant_opportunities', 'grant_reports',
         'notion_import_logs', 'notion_sync_links', 'projects', 'project_phases',
         'suppliers', 'technology_partners', 'telegram_links', 'time_entries', 'users',
     ];

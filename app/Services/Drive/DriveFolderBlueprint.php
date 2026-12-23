@@ -4,6 +4,7 @@ namespace App\Services\Drive;
 
 use App\Models\Client;
 use App\Models\GrantApplication;
+use App\Models\GrantProgram;
 use App\Models\Project;
 
 /**
@@ -59,6 +60,16 @@ class DriveFolderBlueprint
 
     public const STUDIO_NORMATIVA = 'studio.normativa';
 
+    public const STUDIO_BANDI = 'studio.bandi';
+
+    public const PROGRAM_ROOT = 'program.root';
+
+    public const PROGRAM_AVVISO = 'program.avviso';
+
+    public const PROGRAM_RETTIFICHE = 'program.rettifiche';
+
+    public const PROGRAM_MODULISTICA = 'program.modulistica';
+
     public const CLIENTS_ROOT = 'studio.clienti';
 
     public const CLIENT_ROOT = 'client.root';
@@ -86,6 +97,10 @@ class DriveFolderBlueprint
     public const PROJECT_ROOT = 'project.root';
 
     public const APPLICATION_ROOT = 'application.root';
+
+    public const APPLICATION_DOMANDA = 'application.domanda';
+
+    public const APPLICATION_SPESE = 'application.spese';
 
     public const APPLICATION_DOMANDA_RICEVUTO = 'application.domanda.ricevuto';
 
@@ -120,12 +135,43 @@ class DriveFolderBlueprint
         return [
             self::STUDIO_ROOT => ['name' => '00 Studio', 'parent' => null],
             self::STUDIO_MODULISTICA => ['name' => 'Modulistica per misura', 'parent' => self::STUDIO_ROOT],
+            self::STUDIO_BANDI => ['name' => 'Bandi', 'parent' => self::STUDIO_ROOT],
             self::STUDIO_MODELLI => ['name' => 'Modelli documenti', 'parent' => self::STUDIO_ROOT],
             self::STUDIO_NORMATIVA => ['name' => 'Normativa e circolari', 'parent' => self::STUDIO_ROOT],
 
             // Le aziende sotto un unico ramo: con cinquanta clienti la radice
             // del Drive diventa illeggibile.
             self::CLIENTS_ROOT => ['name' => 'Clienti', 'parent' => null],
+        ];
+    }
+
+    /**
+     * L'anno sotto «Bandi»: nasce con il primo bando di quell'anno.
+     *
+     * @return array<string, array{name: string, parent: string}>
+     */
+    public function programYear(int $year): array
+    {
+        return [$this->programYearNode($year) => ['name' => (string) $year, 'parent' => self::STUDIO_BANDI]];
+    }
+
+    private function programYearNode(int $year): string
+    {
+        return self::STUDIO_BANDI.'.'.$year;
+    }
+
+    /**
+     * Il ramo di un bando.
+     *
+     * @return array<string, array{name: string|null, parent: string|null}>
+     */
+    public function program(int $year): array
+    {
+        return [
+            self::PROGRAM_ROOT => ['name' => null, 'parent' => $this->programYearNode($year)],
+            self::PROGRAM_AVVISO => ['name' => 'Avviso e allegati', 'parent' => self::PROGRAM_ROOT],
+            self::PROGRAM_RETTIFICHE => ['name' => 'Rettifiche e FAQ', 'parent' => self::PROGRAM_ROOT],
+            self::PROGRAM_MODULISTICA => ['name' => 'Modulistica', 'parent' => self::PROGRAM_ROOT],
         ];
     }
 
@@ -201,8 +247,8 @@ class DriveFolderBlueprint
      */
     public function application(): array
     {
-        $domanda = 'application.domanda';
-        $spese = 'application.spese';
+        $domanda = self::APPLICATION_DOMANDA;
+        $spese = self::APPLICATION_SPESE;
         $rendicontazione = 'application.rendicontazione';
 
         return [
@@ -255,6 +301,27 @@ class DriveFolderBlueprint
         return $this->sanitize(
             $partitaIva !== '' ? $nome.' — '.$partitaIva : $nome.' — #'.$client->id
         );
+    }
+
+    /**
+     * Il nome della cartella di un bando, con l'edizione se non c'è già.
+     */
+    public function programFolderName(GrantProgram $program): string
+    {
+        $nome = trim((string) $program->name) ?: 'Bando #'.$program->id;
+        $edizione = trim((string) $program->edition);
+
+        return $this->sanitize(
+            $edizione !== '' && ! str_contains($nome, $edizione) ? $nome.' — '.$edizione : $nome
+        );
+    }
+
+    /**
+     * L'anno di apertura, o quello di messa a catalogo se non si conosce.
+     */
+    public function programYearOf(GrantProgram $program): int
+    {
+        return (int) ($program->window_opens_at ?? $program->created_at ?? now())->format('Y');
     }
 
     public function projectFolderName(Project $project): string

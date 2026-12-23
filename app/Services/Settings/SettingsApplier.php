@@ -20,6 +20,17 @@ use Throwable;
  */
 class SettingsApplier
 {
+    /**
+     * I valori di partenza delle voci che abbiamo riscritto.
+     *
+     * Senza, passando da uno studio con un Drive suo a uno che non l'ha, il
+     * secondo resterebbe con il Drive del primo: in un processo di coda, che
+     * vive a lungo, i documenti finirebbero nel posto di un altro.
+     *
+     * @var array<string, mixed>
+     */
+    private array $original = [];
+
     public function __construct(private SettingsManager $settings) {}
 
     public function apply(): void
@@ -43,7 +54,16 @@ class SettingsApplier
             // Solo le impostazioni davvero personalizzate sovrascrivono il
             // .env: così una tabella vuota non azzera la configurazione.
             if ($this->settings->rawValue($definition->key) === null) {
+                if (array_key_exists($definition->configPath, $this->original)) {
+                    Config::set($definition->configPath, $this->original[$definition->configPath]);
+                    unset($this->original[$definition->configPath]);
+                }
+
                 continue;
+            }
+
+            if (! array_key_exists($definition->configPath, $this->original)) {
+                $this->original[$definition->configPath] = config($definition->configPath);
             }
 
             Config::set($definition->configPath, $this->settings->get($definition->key));

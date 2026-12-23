@@ -41,6 +41,12 @@ Drive condiviso
 ├── 00 Studio/                          ← non appartiene a un cliente
 │   ├── Modulistica per misura/
 │   │   └── <Bando>/                    ← qui si caricano i moduli ufficiali
+│   ├── Bandi/
+│   │   └── <anno di apertura>/
+│   │       └── <Bando>/
+│   │           ├── Avviso e allegati/
+│   │           ├── Rettifiche e FAQ/
+│   │           └── Modulistica/
 │   ├── Modelli documenti/
 │   └── Normativa e circolari/
 │
@@ -129,6 +135,7 @@ vuote per ogni azienda e nessuno trova più quella che conta.
 | Quando | Cosa nasce |
 | --- | --- |
 | prima volta in assoluto | `00 Studio`, `Clienti` |
+| bando messo a catalogo | `00 Studio/Bandi/<anno>/<bando>` |
 | nuova azienda | il suo ramo con `01`–`03` e `99` |
 | nuova commessa | `04 Metodo 4A/<commessa>` con le quattro A |
 | nuova pratica | `05 Pratiche/<codice> — <bando>` con i cinque rami |
@@ -150,6 +157,9 @@ php artisan fianca:drive-provision --client=12 --application=5
 
 # Crea davvero
 php artisan fianca:drive-provision --client=12 --apply
+
+# I bandi già in catalogo, che non hanno ancora la cartella
+php artisan fianca:drive-provision --all-programs --apply
 
 # Tutte le aziende, dopo averne provata una
 php artisan fianca:drive-provision --all-clients --apply
@@ -190,15 +200,59 @@ nome nella stessa posizione, quindi il caso è reale. Scegliere la prima
 significherebbe mettere i documenti in quella sbagliata una volta su due, e non
 accorgersene: il comando lo dice e chiede di risolvere a mano.
 
-Il vincolo unico su `(owner_type, owner_id, node)` lo garantisce anche a
+Il vincolo unico su `(tenant_id, owner_type, owner_id, node)` lo garantisce anche a
 database: due provisioning in parallelo sulla stessa azienda non registrano due
 «01 Anagrafica». E i nodi dello studio hanno `owner_id = 0` invece di `NULL`
 perché **un indice unico ammette più NULL**, in SQLite come in MariaDB: con una
 chiave nullabile il vincolo non vincolerebbe proprio quelle righe.
 
+### Un Drive per studio
+
+Ogni studio scrive solo nel **suo** Drive condiviso, indicato nelle
+Impostazioni. Uno studio che non l'ha indicato non eredita quello della
+piattaforma: per lui non si creano cartelle e non si copia niente.
+
+### L'anno di un bando
+
+È l'anno di apertura, o quello di messa a catalogo se l'apertura non si conosce.
+Si decide quando nasce la cartella: se poi la data cambia, la cartella resta
+dov'è. «Modulistica per misura» resta com'è: nessun file viene spostato.
+
 ---
 
-## 6. Quando qualcosa si rompe
+## 6. La copia automatica dei file
+
+Un file si carica una volta, in Growth. Circa un minuto dopo parte in coda la
+copia (`CopyFileToDrive`), nella cartella che dipende dal tipo di documento
+(`DriveDocumentRouter`). L'originale resta sul server: se Drive non risponde il
+documento c'è lo stesso.
+
+- **Documenti dell'azienda** → nel ramo dell'azienda. **Documenti di una
+  pratica** → nella pratica, se al momento della copia il documento è collegato
+  a una sola. Senza corrispondenza certa → `99 Altro`.
+- **Fatture** → `3 Spese/Fatture` della pratica.
+- **Restano solo in Growth**: documento d'identità, Centrale dei Rischi,
+  estratto conto (deciso il 23/12/2026), i moduli con timbro e firma, i file
+  segnalati dall'antivirus. Un documento riservato caricato con un altro tipo
+  («Altro») viene copiato: conta il tipo scelto.
+- **I file importati dal Drive** non si ricopiano: si ricorda l'originale.
+- **Stato** accanto al documento e alla spesa: in attesa, copiato, non riuscito
+  con il motivo e «Riprova». Tre tentativi automatici. Il cliente non vede nulla.
+- **Niente doppioni**: sul file di Drive resta scritta l'impronta del contenuto,
+  e prima di caricare si cerca quella. Una nuova versione è un file nuovo.
+- **Eliminare un documento in Growth non elimina la copia sul Drive.** Va tolta
+  a mano, per esempio se il cliente chiede la cancellazione dei suoi dati.
+
+I documenti che erano già in archivio si copiano solo con un comando:
+
+```bash
+php artisan fianca:drive-copy-existing            # dice quanti sono
+php artisan fianca:drive-copy-existing --apply    # li mette in coda
+```
+
+---
+
+## 7. Quando qualcosa si rompe
 
 ```bash
 php artisan fianca:drive-check --full
@@ -215,7 +269,7 @@ esattamente il tipo di errore che nessuno verificherebbe.
 
 ---
 
-## 7. Dove guardare nel codice
+## 8. Dove guardare nel codice
 
 | File | Cosa |
 | --- | --- |
@@ -224,7 +278,10 @@ esattamente il tipo di errore che nessuno verificherebbe.
 | `app/Services/Drive/GoogleDriveContext.php` | Drive condiviso o personale, e le opzioni per l'API |
 | `app/Services/Drive/GoogleDriveAudit.php` | i riferimenti salvati e la loro verifica |
 | `app/Models/DriveFolder.php` | il registro: un id per (proprietario, nodo) |
-| `app/Jobs/ProvisionDriveFolders.php` | l'accodamento alla creazione di azienda, commessa, pratica |
+| `app/Jobs/ProvisionDriveFolders.php` | l'accodamento alla creazione di azienda, commessa, pratica, bando |
+| `app/Services/Drive/DriveCopyService.php` | la copia dei file: chi parte, chi no, a che punto è |
+| `app/Services/Drive/DriveDocumentRouter.php` | tipo di documento → cartella |
+| `tests/Feature/Drive/DriveCopyTest.php` | bandi, copia, studi separati: tutti offline |
 | `tests/Feature/Drive/DriveArchiveTest.php` | 24 test sulla struttura, tutti offline |
 
 Fra i test ce ne sono due che non verificano un percorso ma una **regola**:

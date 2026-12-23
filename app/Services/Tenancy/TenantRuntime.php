@@ -41,18 +41,20 @@ class TenantRuntime
      */
     public function forTenant(string $tenantId, callable $callback): mixed
     {
-        return $this->context->runAs($tenantId, function () use ($callback): mixed {
-            // La cache delle impostazioni è per studio, ma la configurazione a
-            // runtime è una sola: va riscritta entrando e uscendo.
-            $this->settings->flush();
-            $this->applier->apply();
-
-            try {
-                return $callback();
-            } finally {
+        try {
+            return $this->context->runAs($tenantId, function () use ($callback): mixed {
+                // La cache delle impostazioni è per studio, ma la configurazione
+                // a runtime è una sola: va riscritta entrando e uscendo.
                 $this->settings->flush();
                 $this->applier->apply();
-            }
-        });
+
+                return $callback();
+            });
+        } finally {
+            // Fuori da `runAs()`: dentro, lo studio sarebbe ancora quello
+            // appena lasciato e la sua configurazione resterebbe accesa.
+            $this->settings->flush();
+            $this->applier->apply();
+        }
     }
 }

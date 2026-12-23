@@ -8,6 +8,7 @@ use App\Models\ExpensePayment;
 use App\Models\GrantApplication;
 use App\Models\Supplier;
 use App\Rules\FourDigitYear;
+use App\Services\Drive\DriveCopyService;
 use App\Services\Grants\CompassService;
 use App\Services\Grants\ExpenseCategorySuggester;
 use App\Services\Grants\ExpenseService;
@@ -36,6 +37,7 @@ class ExpenseController extends Controller
         private readonly CompassService $compass,
         private readonly InvoiceImporter $importer,
         private readonly ExpenseCategorySuggester $suggester,
+        private readonly DriveCopyService $driveCopies,
     ) {}
 
     public function index(Request $request, GrantApplication $grantApplication): Response
@@ -49,7 +51,7 @@ class ExpenseController extends Controller
         $grantApplication->load(['client:id,company_name', 'program']);
 
         $expenses = $grantApplication->expenses()
-            ->with(['category', 'suggestedCategory', 'supplier', 'payments', 'lines', 'confirmer:id,name', 'planItem'])
+            ->with(['category', 'suggestedCategory', 'supplier', 'payments', 'lines', 'confirmer:id,name', 'planItem', 'driveCopy'])
             ->when(
                 ExpenseStatus::tryFrom($status) !== null,
                 fn ($query) => $query->where('status', $status)
@@ -341,6 +343,19 @@ class ExpenseController extends Controller
     }
 
     /**
+     * Rimette in coda la copia della fattura sul Drive.
+     */
+    public function copyToDrive(GrantApplication $grantApplication, Expense $expense): RedirectResponse
+    {
+        Gate::authorize('update', $grantApplication);
+        abort_unless((int) $expense->grant_application_id === (int) $grantApplication->id, 404);
+
+        return $this->driveCopies->request($expense) === null
+            ? back()->with('error', 'Questa fattura non si può copiare sul Drive.')
+            : back()->with('success', 'Copia sul Drive richiesta: parte entro qualche minuto.');
+    }
+
+    /**
      * @return array<string, mixed>
      */
     private function validatePayload(
@@ -442,6 +457,7 @@ class ExpenseController extends Controller
             'source' => $expense->source,
             'original_filename' => $expense->original_filename,
             'has_file' => $expense->path !== null,
+            'drive_copy' => $expense->path !== null ? $this->driveCopies->describe($expense) : null,
 
             'total_paid' => round($expense->totalPaid(), 2),
             'awaiting_verification' => round($expense->awaitingVerificationPaid(), 2),

@@ -20,6 +20,7 @@ use App\Models\GrantDocumentRequirement;
 use App\Models\GrantProgram;
 use App\Models\GrantProgramChange;
 use App\Rules\FourDigitYear;
+use App\Services\Drive\DriveFolderProvisioner;
 use App\Services\Grants\GrantCatalogueService;
 use App\Services\Grants\GrantRuleReview;
 use App\Services\Work\WorkItemTemplateService;
@@ -194,6 +195,7 @@ class GrantProgramController extends Controller
         return Inertia::render('Grants/Programs/Show', [
             'program' => $this->programPayload($grantProgram),
             'windowHistory' => $this->windowHistory($grantProgram),
+            'driveFolderId' => app(DriveFolderProvisioner::class)->programFolderId($grantProgram),
             'sourceWarnings' => $this->sourceWarnings($grantProgram),
 
             /*

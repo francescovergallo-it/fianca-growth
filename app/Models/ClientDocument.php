@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\MorphOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Carbon;
 
@@ -51,6 +52,7 @@ use Illuminate\Support\Carbon;
  * @property string|null $notes
  * @property-read Client|null $client
  * @property-read DocumentType|null $documentType
+ * @property-read DriveCopy|null $driveCopy
  */
 class ClientDocument extends Model
 {
@@ -151,6 +153,16 @@ class ClientDocument extends Model
             'version' => 'integer',
             'size_bytes' => 'integer',
         ];
+    }
+
+    /**
+     * La copia su Drive. Non esce mai verso il cliente.
+     *
+     * @return MorphOne<DriveCopy, $this>
+     */
+    public function driveCopy(): MorphOne
+    {
+        return $this->morphOne(DriveCopy::class, 'source');
     }
 
     /** @return BelongsTo<Client, $this> */

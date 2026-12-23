@@ -9,6 +9,7 @@ use App\Models\ExpensePayment;
 use App\Models\GrantApplication;
 use App\Models\User;
 use App\Services\Audit\AuditLogger;
+use App\Services\Drive\DriveCopyService;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -31,6 +32,7 @@ class ExpenseService
     public function __construct(
         private readonly ExpenseCategorySuggester $suggester,
         private readonly AuditLogger $audit,
+        private readonly DriveCopyService $driveCopies,
     ) {}
 
     /**
@@ -110,6 +112,8 @@ class ExpenseService
                 actor: $actor,
                 clientId: $application->client_id,
             );
+
+            $this->driveCopies->request($expense);
 
             return $expense->refresh();
         });

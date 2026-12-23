@@ -132,7 +132,7 @@ class DriveFolderSource implements ImportSource
 
             $this->temporanei[] = $temporaneo;
 
-            yield ['name' => $nome, 'path' => $temporaneo];
+            yield ['name' => $nome, 'path' => $temporaneo, 'drive_file_id' => (string) $voce['id']];
         }
     }
 
