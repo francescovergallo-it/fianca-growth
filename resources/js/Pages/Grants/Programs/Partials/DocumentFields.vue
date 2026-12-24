@@ -11,11 +11,15 @@ import DocumentPicker from './DocumentPicker.vue';
 const props = defineProps({
     form: { type: Object, required: true },
     options: { type: Object, required: true },
+    suggested: { type: Array, default: () => [] },
 });
 
 const types = ref([...props.options.document_types]);
 const phase = ref('application');
 const opened = ref(new Set());
+
+// La lettura dei PDF cerca i documenti da allegare alla domanda, non gli altri.
+const suggestedHere = computed(() => (phase.value === 'application' ? props.suggested : []));
 
 const typeOf = (row) => types.value.find((type) => type.id === row.document_type_id);
 
@@ -46,7 +50,7 @@ const errors = computed(() => [
 ]);
 
 const add = (ids) => {
-    addTypes(props.form.document_rows, ids, phase.value);
+    addTypes(props.form.document_rows, ids, phase.value, suggestedHere.value);
     props.form.phases_without_documents = props.form.phases_without_documents.filter((key) => key !== phase.value);
 };
 
@@ -125,7 +129,7 @@ const toggle = (row) => {
             :types="types"
             :phases="phases"
             :rows="form.document_rows"
-            :suggested="options.suggested_document_types ?? []"
+            :suggested="suggestedHere.map((item) => item.id)"
             @add="add"
             @type-created="types.push($event)"
         />

@@ -187,13 +187,19 @@ class AiGateway
      * Le richieste che non riguardano un'azienda — la scheda di un bando, le
      * domande dello staff all'assistente — non hanno un consenso da
      * controllare. Un documento invece lo richiede sempre, anche quando non
-     * si sa di chi è.
+     * si sa di chi è. Unica eccezione, dichiarata da chi chiama: i documenti
+     * pubblicati da un ente (`publicDocument`), se la richiesta non riguarda
+     * nessuna azienda.
      */
     private function assertClientAuthorisedAi(AiRequest $request): void
     {
         $client = $request->resolveClient();
 
         if ($client === null && ! $request->hasDocuments()) {
+            return;
+        }
+
+        if ($request->publicDocument && $client === null && $request->project === null) {
             return;
         }
 

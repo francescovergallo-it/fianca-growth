@@ -7,6 +7,7 @@ use App\Models\ClientDocument;
 use App\Models\DocumentType;
 use App\Models\DriveCopy;
 use App\Models\Expense;
+use App\Models\GrantProgramDocument;
 use App\Services\Tenancy\TenantContext;
 use App\Services\Tenancy\TenantRuntime;
 use Illuminate\Support\Carbon;
@@ -16,7 +17,8 @@ use RuntimeException;
 use Throwable;
 
 /**
- * Copia su Drive i file caricati in Growth: documenti dei clienti e fatture.
+ * Copia su Drive i file di Growth: documenti dei clienti, fatture e documenti
+ * ufficiali dei bandi.
  *
  * Si carica una volta sola, in piattaforma. La copia parte dopo, in coda: se
  * Drive non risponde il documento è comunque salvo, e si riprova.
@@ -38,7 +40,7 @@ class DriveCopyService
      * Mette in coda la copia. Non solleva mai: il salvataggio del documento
      * non dipende da Drive.
      */
-    public function request(ClientDocument|Expense $source): ?DriveCopy
+    public function request(ClientDocument|Expense|GrantProgramDocument $source): ?DriveCopy
     {
         try {
             if ($this->exclusion($source) !== null || ! $this->isReadyFor((string) $source->tenant_id)) {
@@ -142,13 +144,14 @@ class DriveCopyService
     /**
      * Perché questo file non si copia, o null se si può copiare.
      */
-    public function exclusion(ClientDocument|Expense $source): ?string
+    public function exclusion(ClientDocument|Expense|GrantProgramDocument $source): ?string
     {
         if (blank($source->path)) {
             return 'Nessun file da copiare.';
         }
 
-        if ($source instanceof Expense) {
+        // Un documento pubblico: quello infetto non viene nemmeno archiviato.
+        if ($source instanceof Expense || $source instanceof GrantProgramDocument) {
             return null;
         }
 
@@ -166,7 +169,7 @@ class DriveCopyService
      *
      * @return array{status: string, label: string, error: string|null, url: string|null, can_retry: bool}|null
      */
-    public function describe(ClientDocument|Expense $source): ?array
+    public function describe(ClientDocument|Expense|GrantProgramDocument $source): ?array
     {
         $copy = $source->driveCopy;
         $row = fn (string $status, string $label, ?string $error = null, ?string $url = null, bool $retry = false): array => [
@@ -210,7 +213,7 @@ class DriveCopyService
             : $this->runtime->forTenant($tenantId, fn (): bool => $this->folders->isReady());
     }
 
-    private function find(ClientDocument|Expense $source): ?DriveCopy
+    private function find(ClientDocument|Expense|GrantProgramDocument $source): ?DriveCopy
     {
         return DriveCopy::query()->withoutGlobalScopes()
             ->where('source_type', $source->getMorphClass())
@@ -218,7 +221,7 @@ class DriveCopyService
             ->first();
     }
 
-    private function newCopy(ClientDocument|Expense $source): DriveCopy
+    private function newCopy(ClientDocument|Expense|GrantProgramDocument $source): DriveCopy
     {
         return new DriveCopy([
             'tenant_id' => $source->tenant_id,
@@ -227,8 +230,18 @@ class DriveCopyService
         ]);
     }
 
-    private function folderFor(ClientDocument|Expense $source): string
+    private function folderFor(ClientDocument|Expense|GrantProgramDocument $source): string
     {
+        if ($source instanceof GrantProgramDocument) {
+            $program = $source->program ?? throw new RuntimeException('Il bando non c\'è più.');
+
+            return $this->folders->ensureForProgram($program)[match ($source->kind) {
+                GrantProgramDocument::RETTIFICA, GrantProgramDocument::FAQ => DriveFolderBlueprint::PROGRAM_RETTIFICHE,
+                GrantProgramDocument::MODULISTICA, GrantProgramDocument::LIBERATORIA => DriveFolderBlueprint::PROGRAM_MODULISTICA,
+                default => DriveFolderBlueprint::PROGRAM_AVVISO,
+            }];
+        }
+
         if ($source instanceof Expense) {
             $application = $source->application ?? throw new RuntimeException('La spesa non ha più una pratica.');
 
@@ -249,7 +262,7 @@ class DriveCopyService
     /**
      * Il nome sul Drive: il titolo che si legge in Growth, non «scan_0012».
      */
-    private function nameFor(ClientDocument|Expense $source): string
+    private function nameFor(ClientDocument|Expense|GrantProgramDocument $source): string
     {
         $original = (string) $source->original_filename;
 

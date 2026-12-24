@@ -16,6 +16,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 
@@ -76,6 +77,15 @@ use Illuminate\Support\Collection;
  * @property array<int, string>|null $ateco_excluded
  * @property array<int, string>|null $need_categories
  * @property array<int, string>|null $tags
+ * @property string|null $territory_level
+ * @property string|null $selection_mode
+ * @property string|null $beneficiaries
+ * @property float|null $total_budget
+ * @property float|null $min_investment_amount
+ * @property float|null $max_investment_amount
+ * @property string|null $excluded_expenses
+ * @property string|null $reporting_rules
+ * @property bool|null $requires_cig
  * @property string|null $notes
  *                              Puo' essere null quando il modello e' stato caricato con un sottoinsieme
  *                              di colonne: il codice che la legge deve trattarla come assente, non come
@@ -116,6 +126,20 @@ class GrantProgram extends Model
         self::APPRAISAL_REQUIRED => 'Richiesta',
         self::APPRAISAL_NOT_REQUIRED => 'Non richiesta',
         self::APPRAISAL_CONDITIONAL => 'Solo in certi casi',
+    ];
+
+    public const TERRITORY_LEVELS = [
+        'nazionale' => 'Nazionale',
+        'regionale' => 'Regionale',
+        'provinciale' => 'Provinciale',
+        'comunale' => 'Comunale',
+    ];
+
+    /** Come l'ente sceglie le domande: vuoto = nessuno l'ha letto sull'Avviso. */
+    public const SELECTION_MODES = [
+        'sportello' => 'A sportello',
+        'graduatoria' => 'A graduatoria',
+        'click_day' => 'Click day',
     ];
 
     /** Le regole di rendicontazione che possono citare la fonte nel bando. */
@@ -226,6 +250,15 @@ class GrantProgram extends Model
         'sworn_appraisal',
         'sworn_appraisal_condition',
         'reporting_sources',
+        'territory_level',
+        'selection_mode',
+        'beneficiaries',
+        'total_budget',
+        'min_investment_amount',
+        'max_investment_amount',
+        'excluded_expenses',
+        'reporting_rules',
+        'requires_cig',
         'window_opens_at',
         'window_closes_at',
         'deadline_type',
@@ -267,6 +300,10 @@ class GrantProgram extends Model
             'integration_response_days' => 'integer',
             'requires_supplier_release' => 'boolean',
             'max_aid_amount' => 'float',
+            'total_budget' => 'float',
+            'min_investment_amount' => 'float',
+            'max_investment_amount' => 'float',
+            'requires_cig' => 'boolean',
             'requires_cup_in_invoice' => 'boolean',
             'reporting_sources' => 'array',
             'requires_sworn_appraisal_related' => 'boolean',
@@ -324,6 +361,24 @@ class GrantProgram extends Model
     public function documentRequirements(): HasMany
     {
         return $this->hasMany(GrantDocumentRequirement::class)->orderBy('sort_order')->orderBy('id');
+    }
+
+    /** @return HasMany<GrantProgramDocument, $this> */
+    public function officialDocuments(): HasMany
+    {
+        return $this->hasMany(GrantProgramDocument::class)->orderByDesc('is_current')->orderBy('id');
+    }
+
+    /** @return HasOne<GrantProgramReading, $this> */
+    public function reading(): HasOne
+    {
+        return $this->hasOne(GrantProgramReading::class);
+    }
+
+    /** @return HasMany<GrantProgramField, $this> */
+    public function readFields(): HasMany
+    {
+        return $this->hasMany(GrantProgramField::class);
     }
 
     /** @return BelongsTo<User, $this> */

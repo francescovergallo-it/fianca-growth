@@ -16,12 +16,14 @@ import { toRequirements, toRows } from '@/utils/documentRows';
 import ChapterFields from './Partials/ChapterFields.vue';
 import DocumentFields from './Partials/DocumentFields.vue';
 import ReportingFields from './Partials/ReportingFields.vue';
+import ProgramSheetFields from './Partials/ProgramSheetFields.vue';
 import RuleFields from './Partials/RuleFields.vue';
 import { ruleFromForm } from './Partials/ruleFromForm';
 
 const props = defineProps({
     program: { type: Object, default: null },
     options: { type: Object, required: true },
+    suggestedDocuments: { type: Array, default: () => [] },
 });
 
 const isEdit = computed(() => props.program !== null);
@@ -68,13 +70,22 @@ const form = useForm({
     eligible_company_sizes: props.program?.eligible_company_sizes ?? [],
     ateco_included: (props.program?.ateco_included ?? []).join(', '),
     ateco_excluded: (props.program?.ateco_excluded ?? []).join(', '),
-    need_categories: (props.program?.need_categories ?? []).join(', '),
+    need_categories: [...(props.program?.need_categories ?? [])],
     tags: (props.program?.tags ?? []).join(', '),
     notes: props.program?.notes ?? '',
     google_drive_folder_id: props.program?.google_drive_folder_id ?? '',
     is_active: props.program?.is_active ?? true,
 
     max_aid_amount: props.program?.max_aid_amount ?? '',
+    territory_level: props.program?.territory_level ?? '',
+    selection_mode: props.program?.selection_mode ?? '',
+    beneficiaries: props.program?.beneficiaries ?? '',
+    total_budget: props.program?.total_budget ?? '',
+    min_investment_amount: props.program?.min_investment_amount ?? '',
+    max_investment_amount: props.program?.max_investment_amount ?? '',
+    excluded_expenses: props.program?.excluded_expenses ?? '',
+    reporting_rules: props.program?.reporting_rules ?? '',
+    requires_cig: triState(props.program?.requires_cig),
     requires_cup_in_invoice: triState(props.program?.requires_cup_in_invoice),
     sworn_appraisal: props.program?.sworn_appraisal ?? '',
     sworn_appraisal_condition: props.program?.sworn_appraisal_condition ?? '',
@@ -141,6 +152,17 @@ const form = useForm({
     document_rows: toRows(props.program?.document_requirements ?? []),
 });
 
+// Le parole scritte a mano prima dell'elenco restano, e si possono togliere.
+const needOptions = {
+    ...props.options.needs,
+    ...Object.fromEntries(
+        (props.program?.need_categories ?? [])
+            .filter((need) => !(need in props.options.needs))
+            .map((need) => [need, `${need} (fuori elenco)`]),
+    ),
+};
+const needError = computed(() => Object.entries(form.errors).find(([key]) => key.startsWith('need_categories'))?.[1]);
+
 // «Non trovata» non ha una data; una data scritta dopo «Non trovata» sì.
 const onDeadlineType = () => {
     if (form.deadline_type === 'unknown') {
@@ -181,7 +203,6 @@ const submit = () => {
             ...data,
             ateco_included: splitList(data.ateco_included),
             ateco_excluded: splitList(data.ateco_excluded),
-            need_categories: splitList(data.need_categories),
             tags: splitList(data.tags),
 
             expense_categories: data.expense_categories.map((c, index) => ({
@@ -539,28 +560,34 @@ const submit = () => {
                         </div>
                         <div>
                             <InputLabel
-                                for="need_categories"
-                                value="Categorie di bisogno (per l'abbinamento)"
-                            />
-                            <TextInput
-                                id="need_categories"
-                                v-model="form.need_categories"
-                                class="mt-1 block w-full"
-                                placeholder="macchinari, digitalizzazione"
-                            />
-                        </div>
-                        <div>
-                            <InputLabel
                                 for="tags"
-                                value="Tag (esg, economia circolare, crisi)"
+                                value="Tag (separati da virgola)"
                             />
                             <TextInput
                                 id="tags"
                                 v-model="form.tags"
                                 class="mt-1 block w-full"
                             />
+                            <p v-if="options.tags.length" class="mt-1 text-xs text-gray-500">
+                                Già in uso: {{ options.tags.join(', ') }}
+                            </p>
                         </div>
                     </div>
+
+                    <fieldset>
+                        <legend class="text-sm font-medium text-gray-700">
+                            Bisogni a cui risponde (per l'abbinamento con le aziende)
+                        </legend>
+                        <div class="mt-2 flex flex-wrap gap-x-4 gap-y-2">
+                            <label v-for="(label, value) in needOptions" :key="value" class="flex items-center gap-2 text-sm">
+                                <Checkbox v-model:checked="form.need_categories" :value="value" />
+                                {{ label }}
+                            </label>
+                        </div>
+                        <InputError class="mt-2" :message="needError" />
+                    </fieldset>
+
+                    <ProgramSheetFields :form="form" :options="options" />
 
                     <div>
                         <InputLabel for="description" value="Descrizione" />
@@ -757,7 +784,7 @@ const submit = () => {
 
                 <RuleFields :form="form" :options="options" />
 
-                <DocumentFields :form="form" :options="options" />
+                <DocumentFields :form="form" :options="options" :suggested="suggestedDocuments" />
 
                 <div class="flex items-center justify-end gap-3">
                     <Link :href="route('grant-programs.index')">

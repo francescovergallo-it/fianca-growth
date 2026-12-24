@@ -9,6 +9,7 @@ use App\Enums\GrantDeadlineType;
 use App\Enums\GrantPhase;
 use App\Enums\GrantProgramStatus;
 use App\Enums\GrantRuleType;
+use App\Enums\NeedCategory;
 use App\Enums\RuleSeverity;
 use App\Enums\SpendingConstraint;
 use App\Exceptions\DuplicateGrantProgramException;
@@ -25,6 +26,8 @@ use App\Services\Grants\GrantCatalogueService;
 use App\Services\Grants\GrantPhaseConversion;
 use App\Services\Grants\GrantPhaseService;
 use App\Services\Grants\GrantRuleReview;
+use App\Services\Grants\Reading\GrantFieldCatalog;
+use App\Services\Grants\Reading\GrantReadingService;
 use App\Services\Work\WorkItemTemplateService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -202,6 +205,7 @@ class GrantProgramController extends Controller
             'windowHistory' => $this->windowHistory($grantProgram),
             'driveFolderId' => app(DriveFolderProvisioner::class)->programFolderId($grantProgram),
             'sourceWarnings' => $this->sourceWarnings($grantProgram),
+            'reading' => GrantReadingController::state($grantProgram),
 
             /*
              * Le attività dell'istruttoria di questo bando.
@@ -247,6 +251,7 @@ class GrantProgramController extends Controller
 
         return Inertia::render('Grants/Programs/Form', [
             'program' => $this->programPayload($grantProgram),
+            'suggestedDocuments' => app(GrantReadingService::class)->suggestedDocuments($grantProgram),
             ...$this->formOptions(),
         ]);
     }
@@ -374,6 +379,17 @@ class GrantProgramController extends Controller
             'supplier_release_url' => $program->supplier_release_url,
             'supplier_release_file_name' => $program->supplier_release_file_name,
             'max_aid_amount' => $program->max_aid_amount,
+            'territory_level' => $program->territory_level,
+            'territory_level_label' => GrantProgram::TERRITORY_LEVELS[$program->territory_level] ?? null,
+            'selection_mode' => $program->selection_mode,
+            'selection_mode_label' => GrantProgram::SELECTION_MODES[$program->selection_mode] ?? null,
+            'beneficiaries' => $program->beneficiaries,
+            'total_budget' => $program->total_budget,
+            'min_investment_amount' => $program->min_investment_amount,
+            'max_investment_amount' => $program->max_investment_amount,
+            'excluded_expenses' => $program->excluded_expenses,
+            'reporting_rules' => $program->reporting_rules,
+            'requires_cig' => $program->requires_cig,
             'reporting_sources' => (object) ($program->reporting_sources ?? []),
             'is_in_use' => $program->isInUse(),
             'rule_issues' => $this->ruleReview->issues($program),
@@ -524,6 +540,10 @@ class GrantProgramController extends Controller
                 'statuses' => GrantProgramStatus::options(),
                 'deadline_types' => GrantDeadlineType::options(),
                 'company_sizes' => CompanySizeClass::options(),
+                'territory_levels' => GrantProgram::TERRITORY_LEVELS,
+                'selection_modes' => GrantProgram::SELECTION_MODES,
+                'needs' => NeedCategory::options(),
+                'tags' => app(GrantFieldCatalog::class)->platformTags(),
                 'rule_types' => GrantRuleType::options(),
                 'rule_required_params' => collect(GrantRuleType::cases())
                     ->mapWithKeys(fn (GrantRuleType $type): array => [

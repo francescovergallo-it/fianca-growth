@@ -25,6 +25,7 @@ use App\Services\Drive\GoogleDriveUploader;
 use App\Services\Grants\ExpenseService;
 use App\Services\Grants\GrantApplicationService;
 use App\Services\Grants\GrantCatalogueService;
+use App\Services\Grants\Reading\GrantDocumentStore;
 use App\Services\Settings\SettingsManager;
 use App\Services\Tenancy\TenantRuntime;
 use Closure;
@@ -78,6 +79,64 @@ class DriveCopyTest extends TestCase
 
         $this->admin = User::factory()->admin()->create(['must_change_password' => false]);
         $this->client = $this->makeClient();
+    }
+
+    public function test_i_documenti_ufficiali_vanno_nella_cartella_del_bando(): void
+    {
+        $program = GrantProgram::factory()->create(['official_url' => null]);
+
+        foreach (['avviso' => DriveFolderBlueprint::PROGRAM_AVVISO, 'rettifica' => DriveFolderBlueprint::PROGRAM_RETTIFICHE] as $kind => $node) {
+            $document = app(GrantDocumentStore::class)->upload(
+                $program, UploadedFile::fake()->createWithContent($kind.'.pdf', "%PDF-1.4\n".$kind), $kind, $this->admin
+            );
+            $copy = $document->driveCopy()->firstOrFail();
+            app()->call([new CopyFileToDrive($copy->id), 'handle']);
+
+            $this->assertSame(DriveCopy::COPIED, $copy->refresh()->status);
+            $this->assertSame($this->node($node), collect(FakeDrive::$files)->last()['folder'] ?? null);
+        }
+    }
+
+    public function test_i_pdf_dei_bandi_restano_sul_drive_anche_se_il_bando_si_elimina(): void
+    {
+        $program = GrantProgram::factory()->create(['official_url' => null]);
+        $content = "%PDF-1.4\navviso";
+        $document = app(GrantDocumentStore::class)->upload(
+            $program, UploadedFile::fake()->createWithContent('avviso.pdf', $content), 'avviso', $this->admin
+        );
+        $copy = $document->driveCopy()->firstOrFail();
+        app()->call([new CopyFileToDrive($copy->id), 'handle']);
+        $file = $copy->refresh()->drive_file_id;
+
+        // Lo stesso avviso, archiviato anche fra i documenti di un'azienda.
+        $twin = $this->upload();
+        Storage::disk('local')->put((string) $twin->path, $content);
+        $twinCopy = $this->runCopy($twin);
+
+        $this->actingAs($this->admin)->delete(route('grant-programs.destroy', $program))->assertSessionHas('success');
+        $this->assertModelMissing($document);
+        $this->artisan('fianca:drive-remove-deleted', ['--apply' => true])->assertSuccessful();
+        Queue::assertNotPushed(RemoveFileFromDrive::class);
+
+        $twin->delete();
+        $this->runRemoval($twinCopy->refresh());
+        $this->assertNotContains($file, FakeDrive::$trash);
+        $this->assertArrayHasKey((string) $file, FakeDrive::$files);
+        $this->assertSame(DriveCopy::COPIED, $copy->refresh()->status);
+    }
+
+    public function test_anche_i_documenti_dei_bandi_gia_in_archivio_si_copiano(): void
+    {
+        $program = GrantProgram::factory()->create(['official_url' => null]);
+        $document = app(GrantDocumentStore::class)->upload(
+            $program, UploadedFile::fake()->createWithContent('a.pdf', "%PDF-1.4\nvecchio"), 'avviso', $this->admin
+        );
+        DriveCopy::query()->delete();
+
+        $this->artisan('fianca:drive-copy-existing', ['--apply' => true, '--client' => $this->client->id])->assertSuccessful();
+        $this->assertNull($document->driveCopy()->first());
+        $this->artisan('fianca:drive-copy-existing', ['--apply' => true])->assertSuccessful();
+        $this->assertSame(DriveCopy::PENDING, $document->driveCopy()->firstOrFail()->status);
     }
 
     private function makeClient(string $tenant = 'default'): Client

@@ -55,6 +55,15 @@ class AiRequest
          * accendere la lettura della visura non accende l'assistente.
          */
         public bool $clientOwnDocument = false,
+
+        /**
+         * I documenti allegati sono pubblici: li ha pubblicati un ente.
+         *
+         * L'avviso di un bando non è di nessuna azienda, quindi non c'è un
+         * consenso da chiedere. Vale solo se la richiesta non cita né un
+         * cliente né una commessa: vedi AiGateway::assertClientAuthorisedAi.
+         */
+        public bool $publicDocument = false,
     ) {}
 
     public function hasDocuments(): bool

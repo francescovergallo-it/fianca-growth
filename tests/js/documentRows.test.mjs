@@ -36,6 +36,17 @@ test('dieci documenti si aggiungono insieme, con una riga ciascuno', () => {
     assert.equal(toRequirements(rows).length, 10);
 });
 
+test('un documento suggerito porta condizioni e obbligo letti dal bando', () => {
+    const rows = [];
+    const suggested = [{ id: 7, is_mandatory: false, client_instructions: 'Solo per le società.' }];
+    addTypes(rows, [7, 8], 'application', suggested);
+
+    assert.equal(rows[0].is_mandatory, false);
+    assert.equal(rows[0].client_instructions, 'Solo per le società.');
+    assert.equal('id' in rows[0], false);
+    assert.equal(rows[1].is_mandatory, true);
+});
+
 test('un documento già presente prende la nuova fase e tiene le istruzioni', () => {
     const rows = toRows([requirement()]);
     addTypes(rows, [1], 'final_report');

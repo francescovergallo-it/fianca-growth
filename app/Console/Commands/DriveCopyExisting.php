@@ -5,6 +5,7 @@ namespace App\Console\Commands;
 use App\Console\Commands\Concerns\RunsPerTenant;
 use App\Models\ClientDocument;
 use App\Models\Expense;
+use App\Models\GrantProgramDocument;
 use App\Services\Drive\DriveCopyService;
 use App\Services\Drive\DriveFolderProvisioner;
 use Illuminate\Console\Attributes\Description;
@@ -53,9 +54,15 @@ class DriveCopyExisting extends Command
                 ->when($clientId, fn ($query) => $query
                     ->whereHas('application', fn ($inner) => $inner->where('client_id', (int) $clientId)));
 
+            // I documenti dei bandi non sono di un'azienda.
+            $official = GrantProgramDocument::query()
+                ->with('driveCopy')
+                ->where('tenant_id', $tenant)
+                ->when($clientId, fn ($query) => $query->whereRaw('1 = 0'));
+
             $count = ['da copiare' => 0, 'già sul Drive o in attesa' => 0, 'esclusi' => 0];
 
-            foreach ([$documents, $expenses] as $query) {
+            foreach ([$documents, $expenses, $official] as $query) {
                 foreach ($query->lazyById(100) as $source) {
                     $copy = $source->driveCopy;
 

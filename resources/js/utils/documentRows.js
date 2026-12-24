@@ -69,13 +69,19 @@ export const toRequirements = (rows) =>
 
 /**
  * Aggiunge i documenti scelti a una fase, sulla riga che già c'è se è una sola.
+ *
+ * Un documento suggerito dalla lettura porta con sé quello che dice il bando:
+ * se è facoltativo e a quali condizioni.
  */
-export const addTypes = (rows, typeIds, phase) => {
+export const addTypes = (rows, typeIds, phase, suggested = []) => {
     typeIds.forEach((typeId) => {
         const same = rows.filter((row) => row.document_type_id === typeId);
 
         if (same.some((row) => row.phases.includes(phase))) return;
         if (same.length === 1) same[0].phases.push(phase);
-        else rows.push(newRow(typeId, phase));
+        else {
+            const { id, ...found } = suggested.find((item) => item.id === typeId) ?? {};
+            rows.push({ ...newRow(typeId, phase), ...found });
+        }
     });
 };

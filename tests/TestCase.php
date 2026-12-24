@@ -25,6 +25,18 @@ abstract class TestCase extends BaseTestCase
     protected bool $assumeTwoFactorCompleted = true;
 
     /**
+     * Mettere un bando in catalogo fa partire scaricamento e lettura: nei test
+     * la coda è immediata, e ogni bando di prova uscirebbe su Internet. Chi
+     * prova la lettura la riaccende, con le risposte simulate.
+     */
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        config(['fianca.grant_reading.enabled' => false]);
+    }
+
+    /**
      * Autentica un utente, completando il secondo fattore se serve.
      *
      * L'override sta qui e non in un trait da ricordarsi di usare: un test

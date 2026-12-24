@@ -9,6 +9,7 @@ use App\Enums\GrantDeadlineType;
 use App\Enums\GrantPhase;
 use App\Enums\GrantProgramStatus;
 use App\Enums\GrantRuleType;
+use App\Enums\NeedCategory;
 use App\Enums\RuleSeverity;
 use App\Enums\SpendingConstraint;
 use App\Http\Requests\Concerns\NormalizesItalianInput;
@@ -41,6 +42,9 @@ class StoreGrantProgramRequest extends FormRequest
      */
     private const MONEY_FIELDS = [
         'max_aid_amount',
+        'total_budget',
+        'min_investment_amount',
+        'max_investment_amount',
         'expense_categories.*.min_amount',
         'expense_categories.*.max_amount',
         'aid_intensities.*.max_amount',
@@ -119,6 +123,15 @@ class StoreGrantProgramRequest extends FormRequest
             ],
             'supplier_release_url' => ['nullable', 'url:http,https', 'max:500'],
             'max_aid_amount' => ['nullable', 'numeric', 'min:0'],
+            'territory_level' => ['nullable', Rule::in(array_keys(GrantProgram::TERRITORY_LEVELS))],
+            'selection_mode' => ['nullable', Rule::in(array_keys(GrantProgram::SELECTION_MODES))],
+            'beneficiaries' => ['nullable', 'string', 'max:5000'],
+            'total_budget' => ['nullable', 'numeric', 'min:0', 'max:999999999999'],
+            'min_investment_amount' => ['nullable', 'numeric', 'min:0', 'max:99999999999'],
+            'max_investment_amount' => ['nullable', 'numeric', 'min:0', 'max:99999999999'],
+            'excluded_expenses' => ['nullable', 'string', 'max:5000'],
+            'reporting_rules' => ['nullable', 'string', 'max:5000'],
+            'requires_cig' => ['nullable', 'boolean'],
             'reporting_sources' => ['nullable', 'array:'.implode(',', array_keys(GrantProgram::REPORTING_RULES))],
             'reporting_sources.*' => ['array:source,note'],
             'reporting_sources.*.source' => ['nullable', 'string', 'max:500'],
@@ -148,7 +161,9 @@ class StoreGrantProgramRequest extends FormRequest
             'ateco_excluded' => ['nullable', 'array'],
             'ateco_excluded.*' => ['string', 'max:20'],
             'need_categories' => ['nullable', 'array'],
-            'need_categories.*' => ['string', 'max:60'],
+            // Dall'elenco della piattaforma: una parola scritta a mano non si
+            // abbinerebbe a nessuna azienda. Quelle già salvate si possono tenere.
+            'need_categories.*' => ['string', Rule::in([...NeedCategory::values(), ...$this->savedNeeds()])],
             'tags' => ['nullable', 'array'],
             'tags.*' => ['string', 'max:60'],
 
@@ -219,6 +234,14 @@ class StoreGrantProgramRequest extends FormRequest
         ];
     }
 
+    /** @return array<int, string> */
+    private function savedNeeds(): array
+    {
+        $program = $this->route('grantProgram');
+
+        return $program instanceof GrantProgram ? ($program->need_categories ?? []) : [];
+    }
+
     public function withValidator(Validator $validator): void
     {
         $validator->after(function (Validator $validator): void {
@@ -241,6 +264,13 @@ class StoreGrantProgramRequest extends FormRequest
                 'window_closes_at',
                 'La chiusura dello sportello non può precedere l\'apertura.'
             );
+        }
+
+        $min = $this->input('min_investment_amount');
+        $max = $this->input('max_investment_amount');
+
+        if (is_numeric($min) && is_numeric($max) && (float) $min > (float) $max) {
+            $validator->errors()->add('max_investment_amount', 'L\'investimento massimo non può essere inferiore al minimo.');
         }
     }
 

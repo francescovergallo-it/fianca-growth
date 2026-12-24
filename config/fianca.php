@@ -206,6 +206,16 @@ return [
     ],
 
     /*
+     * Lettura dei documenti ufficiali di un bando. `enabled` la fa partire da
+     * sola quando un bando entra in catalogo; `ai_enabled` spento scarica e
+     * archivia soltanto. Ogni lettura sono due chiamate AI, di chi la chiede.
+     */
+    'grant_reading' => [
+        'enabled' => (bool) env('FIANCA_GRANT_READING_ENABLED', true),
+        'ai_enabled' => (bool) env('FIANCA_GRANT_READING_AI_ENABLED', true),
+    ],
+
+    /*
      * Lettura della visura caricata dal cliente in «La mia azienda».
      * Serve sempre il consenso dell'azienda; spenta, il cliente compila a mano.
      */

@@ -93,7 +93,8 @@ const created = (type) => {
         </div>
 
         <p v-if="suggestedHere.length" class="text-sm text-gray-700">
-            La lettura dei PDF suggerisce {{ suggestedHere.length }} documenti.
+            La lettura dei PDF suggerisce
+            {{ suggestedHere.length === 1 ? '1 documento' : `${suggestedHere.length} documenti` }}.
             <button type="button" class="font-medium text-growth-700 underline" @click="selected.push(...suggestedHere)">
                 Seleziona i suggeriti
             </button>

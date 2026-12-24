@@ -43,6 +43,7 @@ use App\Http\Controllers\GrantApplicationController;
 use App\Http\Controllers\GrantDashboardController;
 use App\Http\Controllers\GrantPhaseConversionController;
 use App\Http\Controllers\GrantProgramController;
+use App\Http\Controllers\GrantReadingController;
 use App\Http\Controllers\GrantReportController;
 use App\Http\Controllers\IntegrationsController;
 use App\Http\Controllers\InterventionController;
@@ -862,6 +863,10 @@ Route::middleware('auth')->group(function () {
             ->name('grant-programs.show');
         Route::get('/bandi/{grantProgram}/modello-liberatoria', [GrantProgramController::class, 'downloadReleaseModel'])
             ->name('grant-programs.release-model.download');
+        Route::get('/bandi/{grantProgram}/lettura', [GrantReadingController::class, 'show'])
+            ->name('grant-programs.reading');
+        Route::get('/bandi/{grantProgram}/documenti-ufficiali/{document}', [GrantReadingController::class, 'document'])
+            ->name('grant-programs.documents.show');
     });
 
     Route::middleware('role:admin')->group(function () {
@@ -877,6 +882,22 @@ Route::middleware('auth')->group(function () {
             ->name('grant-programs.release-model.store');
         Route::delete('/bandi/{grantProgram}/modello-liberatoria', [GrantProgramController::class, 'removeReleaseModel'])
             ->name('grant-programs.release-model.destroy');
+
+        // I dati letti dai documenti ufficiali.
+        Route::post('/bandi/{grantProgram}/lettura', [GrantReadingController::class, 'start'])
+            ->name('grant-programs.reading.start');
+        Route::post('/bandi/{grantProgram}/documenti-ufficiali', [GrantReadingController::class, 'upload'])
+            ->name('grant-programs.documents.store');
+        Route::post('/bandi/{grantProgram}/documenti-ufficiali/{document}/drive', [GrantReadingController::class, 'copyToDrive'])
+            ->name('grant-programs.documents.drive-copy');
+        Route::post('/bandi/{grantProgram}/lettura/conferma', [GrantReadingController::class, 'confirm'])
+            ->name('grant-programs.reading.confirm');
+        Route::post('/bandi/{grantProgram}/lettura/conferma-chiari', [GrantReadingController::class, 'confirmClear'])
+            ->name('grant-programs.reading.confirm-clear');
+        Route::post('/bandi/{grantProgram}/lettura/correggi', [GrantReadingController::class, 'correct'])
+            ->name('grant-programs.reading.correct');
+        Route::post('/bandi/{grantProgram}/lettura/mantieni', [GrantReadingController::class, 'keep'])
+            ->name('grant-programs.reading.keep');
     });
 
     /*

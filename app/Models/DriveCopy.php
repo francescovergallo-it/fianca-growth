@@ -86,18 +86,29 @@ class DriveCopy extends Model
             && $this->updated_at?->gte(Carbon::now()->subMinutes(self::STALE_MINUTES));
     }
 
-    public function sourceWithTrashed(): ClientDocument|Expense|null
+    public function sourceWithTrashed(): ClientDocument|Expense|GrantProgramDocument|null
     {
         $class = Relation::getMorphedModel($this->source_type) ?? $this->source_type;
 
-        return in_array($class, [ClientDocument::class, Expense::class], true)
+        return in_array($class, [ClientDocument::class, Expense::class, GrantProgramDocument::class], true)
             ? $class::query()->withoutGlobalScopes()->find($this->source_id)
             : null;
+    }
+
+    /** Un documento ufficiale di un bando: non appartiene a nessuna azienda. */
+    public function isOfProgram(): bool
+    {
+        return $this->source_type === (new GrantProgramDocument)->getMorphClass();
     }
 
     public function clientWithTrashed(): ?Client
     {
         $source = $this->sourceWithTrashed();
+
+        if ($source instanceof GrantProgramDocument) {
+            return null;
+        }
+
         $clientId = $source instanceof Expense
             ? $this->applicationOf($source)?->client_id
             : $source?->client_id;
@@ -106,13 +117,19 @@ class DriveCopy extends Model
     }
 
     /**
-     * Il file non c'è più in Growth: eliminato lui, la sua pratica o l'azienda.
+     * La copia va tolta: in Growth è stato eliminato il file, la sua pratica o
+     * l'azienda.
      */
     public function isOrphan(): bool
     {
+        // I PDF dei bandi restano sempre sul Drive, anche se il bando si elimina.
+        if ($this->isOfProgram()) {
+            return false;
+        }
+
         $source = $this->sourceWithTrashed();
 
-        if ($source === null || $source->trashed()) {
+        if (! ($source instanceof ClientDocument || $source instanceof Expense) || $source->trashed()) {
             return true;
         }
 

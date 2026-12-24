@@ -7,6 +7,7 @@ import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import { Head, Link, router, usePage } from '@inertiajs/vue3';
 import { chapterLabel, chapterLimits, ruleConsequence, ruleStatement } from '@/utils/grantRules';
 import { computed } from 'vue';
+import ReadingNotice from './Partials/ReadingNotice.vue';
 import ReportingSummary from './Partials/ReportingSummary.vue';
 
 const props = defineProps({
@@ -16,6 +17,7 @@ const props = defineProps({
     driveFolderId: { type: String, default: null },
     reportingLabels: { type: Object, required: true },
     sourceWarnings: { type: Array, default: () => [] },
+    reading: { type: Object, default: null },
     can: { type: Object, required: true },
 });
 
@@ -36,6 +38,23 @@ const formatAmount = (value) =>
 
 const formatPercent = (value) =>
     value === null || value === undefined ? '—' : `${value}%`;
+
+// Solo i dati che qualcuno ha letto: una riga vuota non dice niente.
+const sheet = computed(() => {
+    const p = props.program;
+    const amount = (value) => (value === null ? null : formatAmount(value));
+
+    return [
+        { label: 'Modalità', value: p.selection_mode_label },
+        { label: 'Dotazione', value: amount(p.total_budget) },
+        { label: 'Investimento minimo', value: amount(p.min_investment_amount) },
+        { label: 'Investimento massimo', value: amount(p.max_investment_amount) },
+        { label: 'CIG richiesto', value: p.requires_cig === null ? null : p.requires_cig ? 'Sì' : 'No' },
+        { label: 'Beneficiari', value: p.beneficiaries, long: true },
+        { label: 'Spese non ammesse', value: p.excluded_expenses, long: true },
+        { label: 'Regole di rendicontazione', value: p.reporting_rules, long: true },
+    ].filter((row) => row.value);
+});
 
 // Le fasi si presentano in ordine, con i documenti raggruppati: è l'ordine in
 // cui l'operatore li chiede al cliente.
@@ -147,6 +166,8 @@ const destroy = () => {
                     </p>
                 </div>
 
+                <ReadingNotice :program-id="program.id" :reading="reading" :can-update="can.update" />
+
                 <!--
                     L'avviso di validazione sta in cima e non si può non
                     vedere: un massimale non verificato usato come certo è il
@@ -196,6 +217,7 @@ const destroy = () => {
                             <dt class="text-gray-500">Territorio</dt>
                             <dd class="font-medium text-gray-800">
                                 {{ program.territory || '—' }}
+                                <span v-if="program.territory_level_label" class="font-normal text-gray-500">({{ program.territory_level_label }})</span>
                             </dd>
                         </div>
                         <div>
@@ -280,6 +302,13 @@ const destroy = () => {
                                     Apri la cartella
                                 </a>
                             </dd>
+                        </div>
+                    </dl>
+
+                    <dl v-if="sheet.length" class="mt-4 grid grid-cols-1 gap-4 text-sm sm:grid-cols-2 lg:grid-cols-3">
+                        <div v-for="row in sheet" :key="row.label" :class="row.long ? 'sm:col-span-2 lg:col-span-3' : ''">
+                            <dt class="text-gray-500">{{ row.label }}</dt>
+                            <dd class="whitespace-pre-line text-gray-800" :class="row.long ? '' : 'font-medium'">{{ row.value }}</dd>
                         </div>
                     </dl>
 
