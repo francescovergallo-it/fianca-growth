@@ -6,6 +6,7 @@ use App\Enums\AlertType;
 use App\Enums\ExpenseStatus;
 use App\Enums\GrantApplicationStatus;
 use App\Enums\GrantDeadlineType;
+use App\Enums\GrantPhase;
 use App\Enums\GrantProgramStatus;
 use App\Enums\RuleSeverity;
 use App\Jobs\SyncToNotion;
@@ -1058,8 +1059,9 @@ class AlertEngine
         $phase = $application->status->documentPhase();
 
         if ($phase !== null) {
-            $missing = $application->documents
-                ->where('phase', $phase)
+            // Solo fasi aperte: il testo dell'avviso arriva anche al cliente.
+            $missing = $application->openDocuments()->with(['documentType', 'requirement.documentType'])->get()
+                ->filter(fn (GrantApplicationDocument $document): bool => $document->phase->current() === $phase)
                 ->where('is_mandatory', true)
                 ->filter(fn (GrantApplicationDocument $document): bool => ! $document->isSatisfied());
 
@@ -1229,6 +1231,14 @@ class AlertEngine
             }
         }
 
+        $withPhases = GrantProgram::query()
+            ->with('documentRequirements')
+            ->whereIn('id', GrantApplication::query()->whereHas('phases')->select('grant_program_id'));
+
+        foreach ($withPhases->cursor() as $program) {
+            $keys = [...$keys, ...$this->syncProgramPhases($program)];
+        }
+
         $closing = GrantProgram::query()
             ->where('is_active', true)
             ->withEffectiveStatus(GrantProgramStatus::Open)
@@ -1276,6 +1286,69 @@ class AlertEngine
 
                 $keys[] = $key;
             }
+        }
+
+        return $keys;
+    }
+
+    /**
+     * «I documenti di questa fase sono da configurare»: uno per bando e fase.
+     *
+     * Nasce con la prima pratica che entra in una fase vuota e va a chi ha
+     * lavorato per ultimo sul bando. Si chiude da solo appena la fase è pronta.
+     *
+     * @return array<int, string> le chiavi degli avvisi aperti
+     */
+    public function syncProgramPhases(GrantProgram $program): array
+    {
+        $keys = [];
+
+        foreach ($program->documentPhases() as $phase) {
+            $key = "program_phase:{$program->id}:{$phase->value}";
+            $alerts = Alert::query()->where('dedupe_key', $key);
+
+            $waiting = $phase === GrantPhase::Application || $program->isPhaseConfigured($phase) ? 0 : GrantApplication::query()
+                ->where('grant_program_id', $program->id)
+                ->whereNotIn('status', array_map(fn (GrantApplicationStatus $s): string => $s->value, GrantApplicationStatus::terminal()))
+                ->whereHas('phases', fn ($query) => $query->where('phase', $phase->value))
+                ->count();
+
+            if ($waiting === 0) {
+                $alerts->open()->update([
+                    'status' => Alert::STATUS_RESOLVED,
+                    'resolution_note' => 'Condizione rientrata: chiuso automaticamente.',
+                    'resolved_at' => Carbon::now(),
+                ]);
+
+                continue;
+            }
+
+            $last = $alerts->latest('id')->first();
+
+            // Chiuso da una persona: non rinasce ogni mattina.
+            if ($last !== null && ! $last->isOpen() && $last->resolved_by !== null) {
+                continue;
+            }
+
+            $this->raise(
+                AlertType::ProgramPhaseToConfigure,
+                $key,
+                null,
+                sprintf(
+                    'Bando %s: i documenti della fase «%s» sono da configurare. %s.',
+                    $program->name,
+                    $phase->label(),
+                    $waiting === 1 ? 'Una pratica li aspetta' : $waiting.' pratiche li aspettano'
+                ),
+                [
+                    'tenant_id' => $program->tenant_id,
+                    'grant_program_id' => $program->id,
+                    'assigned_to' => $program->updated_by ?? $program->created_by,
+                    'context' => ['phase' => $phase->value],
+                ]
+            );
+
+            $keys[] = $key;
         }
 
         return $keys;

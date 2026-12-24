@@ -39,21 +39,12 @@ const formatPercent = (value) =>
 
 // Le fasi si presentano in ordine, con i documenti raggruppati: è l'ordine in
 // cui l'operatore li chiede al cliente.
-const requirementsByPhase = computed(() => {
-    const groups = new Map();
-
-    props.program.document_requirements.forEach((requirement) => {
-        if (!groups.has(requirement.phase)) {
-            groups.set(requirement.phase, {
-                label: requirement.phase_label,
-                items: [],
-            });
-        }
-        groups.get(requirement.phase).items.push(requirement);
-    });
-
-    return [...groups.values()];
-});
+const requirementsByPhase = computed(() =>
+    props.program.document_phases.map((phase) => ({
+        ...phase,
+        items: props.program.document_requirements.filter((requirement) => requirement.phase === phase.key),
+    })),
+);
 
 const thresholdGroups = computed(() => {
     const groups = new Map();
@@ -545,13 +536,16 @@ const destroy = () => {
                     <div class="mt-4 space-y-5">
                         <div
                             v-for="group in requirementsByPhase"
-                            :key="group.label"
+                            :key="group.key"
                         >
                             <h4
                                 class="text-sm font-semibold uppercase tracking-wide text-gray-600"
                             >
                                 {{ group.label }}
                             </h4>
+                            <p v-if="!group.items.length" class="mt-1 text-sm" :class="group.configured ? 'text-gray-600' : 'text-amber-800'">
+                                {{ group.configured ? 'In questa fase non servono documenti.' : 'Da configurare. Il bando si può già usare.' }}
+                            </p>
                             <ul class="mt-2 space-y-2">
                                 <li
                                     v-for="requirement in group.items"
@@ -585,15 +579,15 @@ const destroy = () => {
                                         Testo per il cliente:
                                         {{ requirement.client_instructions }}
                                     </p>
+                                    <p v-if="requirement.internal_notes" class="mt-1 whitespace-pre-line text-xs text-gray-600">
+                                        Nota interna, il cliente non la vede: {{ requirement.internal_notes }}
+                                    </p>
+                                    <p v-if="requirement.needs_review" class="mt-1 text-xs font-medium text-amber-800">
+                                        Da rivedere: la fase non era certa. Si conferma dalla modifica del bando.
+                                    </p>
                                 </li>
                             </ul>
                         </div>
-                        <p
-                            v-if="requirementsByPhase.length === 0"
-                            class="py-6 text-center text-sm text-gray-500"
-                        >
-                            Nessun documento configurato.
-                        </p>
                     </div>
                 </div>
 

@@ -23,7 +23,10 @@ use App\Services\Mandates\MandateService;
  */
 class GrantApplicationStateMachine
 {
-    public function __construct(private readonly CompassService $compass) {}
+    public function __construct(
+        private readonly CompassService $compass,
+        private readonly GrantPhaseService $phases,
+    ) {}
 
     /**
      * Mappa delle transizioni ammesse.
@@ -234,6 +237,14 @@ class GrantApplicationStateMachine
     {
         $blockers = [];
 
+        // A fase chiusa i documenti non sono ancora stati chiesti: senza questo
+        // controllo la pratica passerebbe come se non mancasse niente.
+        if (! $this->phases->isOpen($application, GrantPhase::FinalReport)
+            && $application->program?->requirementsForPhase(GrantPhase::FinalReport)->isNotEmpty()) {
+            $blockers[] = 'Apri prima la fase «Rendicontazione finale» nella sezione Documenti: '
+                .'il bando chiede dei documenti che il cliente non ha ancora visto.';
+        }
+
         $missing = $this->missingMandatoryDocuments($application, GrantPhase::FinalReport);
 
         if ($missing !== []) {
@@ -310,6 +321,9 @@ class GrantApplicationStateMachine
                 'client_label' => $target->clientLabel(),
                 'allowed' => $blockers === [],
                 'blockers' => $blockers,
+
+                // Data, importo e provvedimento si scrivono nel passaggio.
+                'needs_grant' => $target === Status::Ammessa,
             ];
         }
 

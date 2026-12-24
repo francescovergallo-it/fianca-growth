@@ -24,6 +24,9 @@ enum AlertType: string
     /* Del bando, non di un cliente: solo interno, senza `client_id`. */
     case ProgramDeadlineUnverified = 'program_deadline_unverified';
 
+    /* Una pratica è entrata in una fase che il bando non ha ancora configurato. */
+    case ProgramPhaseToConfigure = 'program_phase_to_configure';
+
     // Stato della pratica (schedulati)
     case StaleApplication = 'stale_application';
     case MissingMandatoryDocuments = 'missing_mandatory_documents';
@@ -173,6 +176,7 @@ enum AlertType: string
             self::ApplicationDeadline => 'Scadenza di pratica',
             self::ProgramWindowClosing => 'Sportello in chiusura',
             self::ProgramDeadlineUnverified => 'Scadenza del bando da verificare',
+            self::ProgramPhaseToConfigure => 'Documenti del bando da configurare',
             self::StaleApplication => 'Pratica ferma',
             self::MissingMandatoryDocuments => 'Documenti obbligatori mancanti',
             self::GrantRuleViolated => 'Regola del bando non rispettata',
@@ -216,6 +220,7 @@ enum AlertType: string
             self::ApplicationDeadline,
             self::ProgramWindowClosing,
             self::ProgramDeadlineUnverified,
+            self::ProgramPhaseToConfigure,
             self::StaleApplication,
             self::MissingMandatoryDocuments,
             self::GrantRuleViolated,
@@ -279,6 +284,7 @@ enum AlertType: string
             self::ApplicationDeadline,
             self::ProgramWindowClosing,
             self::ProgramDeadlineUnverified,
+            self::ProgramPhaseToConfigure,
             self::StaleApplication,
             self::MissingMandatoryDocuments,
             self::DeMinimisNearCeiling,

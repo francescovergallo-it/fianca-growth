@@ -10,6 +10,7 @@ const props = defineProps({
     filters: { type: Object, required: true },
     statusOptions: { type: Object, required: true },
     deadlineToCheckCount: { type: Number, default: 0 },
+    phasesToConvert: { type: Boolean, default: false },
     can: { type: Object, required: true },
 });
 
@@ -84,6 +85,11 @@ const formatDate = (value) =>
                 >
                     {{ flashError }}
                 </div>
+
+                <p v-if="phasesToConvert" class="rounded-md bg-amber-50 px-4 py-3 text-sm text-amber-900 ring-1 ring-amber-200">
+                    I documenti dei bandi ora si dividono per fase. Quelli già scritti vanno convertiti una volta:
+                    <Link :href="route('grant-programs.phases.preview')" class="font-medium underline">guarda l'anteprima</Link>.
+                </p>
 
                 <div class="rounded-lg bg-white p-4 shadow-sm">
                     <form

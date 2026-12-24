@@ -86,6 +86,7 @@ class DriveDocumentRouter
         $ids = collect()
             ->merge(DB::table('import_batches')->where('id', $document->import_batch_id)->pluck('grant_application_id'))
             ->merge(DB::table('grant_application_documents')->where('client_document_id', $document->id)->pluck('grant_application_id'))
+            ->merge(DB::table('grant_applications')->where('grant_document_id', $document->id)->pluck('id'))
             ->merge(DB::table('document_requests')->where('fulfilled_document_id', $document->id)->pluck('grant_application_id'))
             ->merge(DB::table('procurement_documents')
                 ->join('procurements', 'procurements.id', '=', 'procurement_documents.procurement_id')

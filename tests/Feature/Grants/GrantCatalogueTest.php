@@ -372,7 +372,7 @@ class GrantCatalogueTest extends TestCase
             'document_requirements' => [
                 [
                     'document_type_id' => $type->id,
-                    'phase' => GrantPhase::Evaluation->value,
+                    'phase' => GrantPhase::FinalReport->value,
                     'is_mandatory' => true,
                     'scope' => GrantDocumentRequirement::SCOPE_BASE,
                     'client_instructions' => 'Serve la visura aggiornata.',
@@ -395,9 +395,9 @@ class GrantCatalogueTest extends TestCase
 
         // Lo stesso documento in due fasi diverse sono due requisiti distinti.
         $this->assertSame(2, $program->documentRequirements()->count());
-        $this->assertCount(1, $program->requirementsForPhase(GrantPhase::Evaluation));
+        $this->assertCount(1, $program->requirementsForPhase(GrantPhase::Application));
         $this->assertTrue(
-            $program->requirementsForPhase(GrantPhase::Evaluation)->first()->isReusableFromArchive()
+            $program->requirementsForPhase(GrantPhase::FinalReport)->first()->isReusableFromArchive()
         );
     }
 

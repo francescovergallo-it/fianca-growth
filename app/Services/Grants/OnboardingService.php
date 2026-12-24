@@ -85,6 +85,9 @@ class OnboardingService
         $types = DocumentType::query()
             ->active()
             ->base()
+            // Un tipo aggiunto per un bando non diventa un documento che si
+            // chiede a ogni nuovo cliente.
+            ->where('tenant_id', DocumentType::PLATFORM)
             ->orderBy('sort_order')
             ->orderBy('name')
             ->get();

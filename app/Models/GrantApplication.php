@@ -71,6 +71,15 @@ class GrantApplication extends Model
     use SoftDeletes;
     use SyncsDriveCopies;
 
+    /**
+     * Il default della colonna, visibile anche subito dopo `create()`.
+     *
+     * @var array<string, mixed>
+     */
+    protected $attributes = [
+        'status' => 'richiesta',
+    ];
+
     protected $fillable = [
         'tenant_id',
         'client_id',
@@ -99,6 +108,7 @@ class GrantApplication extends Model
         'disbursed_aid_amount',
         'status',
         'internal_notes',
+        'grant_document_id',
         'created_by',
         'updated_by',
     ];
@@ -175,6 +185,32 @@ class GrantApplication extends Model
         return $this->hasMany(GrantApplicationDocument::class)
             ->orderBy('sort_order')
             ->orderBy('id');
+    }
+
+    /**
+     * I documenti che il cliente può vedere: solo quelli delle fasi aperte.
+     *
+     * @return HasMany<GrantApplicationDocument, $this>
+     */
+    public function openDocuments(): HasMany
+    {
+        return $this->documents()->inOpenPhases();
+    }
+
+    /**
+     * Il provvedimento di concessione.
+     *
+     * @return BelongsTo<ClientDocument, $this>
+     */
+    public function grantDocument(): BelongsTo
+    {
+        return $this->belongsTo(ClientDocument::class, 'grant_document_id');
+    }
+
+    /** @return HasMany<GrantApplicationPhase, $this> */
+    public function phases(): HasMany
+    {
+        return $this->hasMany(GrantApplicationPhase::class);
     }
 
     /** @return HasMany<GrantApplicationCumulation, $this> */

@@ -14,6 +14,7 @@ use App\Enums\SpendingConstraint;
 use App\Http\Requests\Concerns\NormalizesItalianInput;
 use App\Models\GrantDocumentRequirement;
 use App\Models\GrantProgram;
+use App\Rules\AvailableDocumentType;
 use App\Rules\FourDigitYear;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -194,16 +195,22 @@ class StoreGrantProgramRequest extends FormRequest
             'rules.*.is_active' => ['boolean'],
             'rules.*.sort_order' => ['nullable', 'integer', 'min:0'],
 
-            // Documenti richiesti.
+            // Fasi e documenti richiesti.
+            'has_interim_reports' => ['sometimes', 'boolean'],
+            'phases_without_documents' => ['sometimes', 'array'],
+            'phases_without_documents.*' => [Rule::in(array_keys(GrantPhase::options()))],
             'document_requirements' => ['array'],
-            'document_requirements.*.document_type_id' => ['required', 'integer', 'exists:document_types,id'],
+            'document_requirements.*.document_type_id' => ['required', 'integer', new AvailableDocumentType],
             'document_requirements.*.phase' => ['required', Rule::enum(GrantPhase::class)],
             'document_requirements.*.is_mandatory' => ['boolean'],
+            // Lo decide il tipo di documento: si accetta e non si usa.
             'document_requirements.*.scope' => [
-                'required',
+                'nullable',
                 Rule::in([GrantDocumentRequirement::SCOPE_BASE, GrantDocumentRequirement::SCOPE_SPECIFIC]),
             ],
             'document_requirements.*.client_instructions' => ['nullable', 'string', 'max:2000'],
+            'document_requirements.*.internal_notes' => ['nullable', 'string', 'max:5000'],
+            'document_requirements.*.needs_review' => ['boolean'],
             'document_requirements.*.min_investment_amount' => ['nullable', 'numeric', 'min:0'],
             'document_requirements.*.template_path' => ['nullable', 'string', 'max:500'],
             'document_requirements.*.template_url' => ['nullable', 'url', 'max:500'],

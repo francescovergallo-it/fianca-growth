@@ -12,7 +12,9 @@ import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import { Head, Link, useForm } from '@inertiajs/vue3';
 import { ruleStatement } from '@/utils/grantRules';
 import { computed } from 'vue';
+import { toRequirements, toRows } from '@/utils/documentRows';
 import ChapterFields from './Partials/ChapterFields.vue';
+import DocumentFields from './Partials/DocumentFields.vue';
 import ReportingFields from './Partials/ReportingFields.vue';
 import RuleFields from './Partials/RuleFields.vue';
 import { ruleFromForm } from './Partials/ruleFromForm';
@@ -134,18 +136,9 @@ const form = useForm({
         is_active: r.is_active,
     })),
 
-    document_requirements: (props.program?.document_requirements ?? []).map(
-        (d) => ({
-            document_type_id: d.document_type_id,
-            phase: d.phase,
-            is_mandatory: d.is_mandatory,
-            scope: d.scope,
-            client_instructions: d.client_instructions ?? '',
-            min_investment_amount: d.min_investment_amount ?? '',
-            template_url: d.template_url ?? '',
-            is_active: d.is_active,
-        }),
-    ),
+    has_interim_reports: props.program?.has_interim_reports ?? false,
+    phases_without_documents: [...(props.program?.phases_without_documents ?? [])],
+    document_rows: toRows(props.program?.document_requirements ?? []),
 });
 
 // «Non trovata» non ha una data; una data scritta dopo «Non trovata» sì.
@@ -163,19 +156,6 @@ const addIntensity = () => {
         percentage: '',
         max_amount: '',
         notes: '',
-    });
-};
-
-const addRequirement = () => {
-    form.document_requirements.push({
-        document_type_id: '',
-        phase: 'application',
-        is_mandatory: true,
-        scope: 'specific',
-        client_instructions: '',
-        min_investment_amount: '',
-        template_url: '',
-        is_active: true,
     });
 };
 
@@ -239,13 +219,8 @@ const submit = () => {
                 };
             }),
 
-            document_requirements: data.document_requirements.map(
-                (d, index) => ({
-                    ...d,
-                    template_url: nullIfBlank(d.template_url),
-                    sort_order: index,
-                }),
-            ),
+            document_rows: undefined,
+            document_requirements: toRequirements(data.document_rows),
         }))
         [isEdit.value ? 'put' : 'post'](
             isEdit.value
@@ -782,150 +757,7 @@ const submit = () => {
 
                 <RuleFields :form="form" :options="options" />
 
-                <!-- Documenti richiesti -->
-                <div class="space-y-4 rounded-lg bg-white p-6 shadow-sm">
-                    <div class="flex items-center justify-between">
-                        <div>
-                            <h3 class="text-base font-semibold text-gray-800">
-                                Documenti richiesti
-                            </h3>
-                            <p class="text-sm text-gray-500">
-                                Le istruzioni che scrivi qui sono quelle che
-                                legge il cliente nella sua area.
-                            </p>
-                        </div>
-                        <SecondaryButton type="button" @click="addRequirement">
-                            Aggiungi documento
-                        </SecondaryButton>
-                    </div>
-
-                    <div
-                        v-for="(requirement, index) in form.document_requirements"
-                        :key="index"
-                        class="space-y-3 rounded-md border border-gray-200 p-4"
-                    >
-                        <div class="grid grid-cols-1 gap-3 sm:grid-cols-4">
-                            <div>
-                                <InputLabel
-                                    :for="`req_type_${index}`"
-                                    value="Tipo di documento"
-                                />
-                                <select
-                                    :id="`req_type_${index}`"
-                                    v-model="requirement.document_type_id"
-                                    class="mt-1 block w-full rounded-md border-gray-300 shadow-sm text-sm"
-                                >
-                                    <option value="">Seleziona</option>
-                                    <option
-                                        v-for="type in options.document_types"
-                                        :key="type.id"
-                                        :value="type.id"
-                                    >
-                                        {{ type.name }}
-                                    </option>
-                                </select>
-                                <InputError
-                                    class="mt-1"
-                                    :message="
-                                        form.errors[
-                                            `document_requirements.${index}.document_type_id`
-                                        ]
-                                    "
-                                />
-                            </div>
-                            <div>
-                                <InputLabel
-                                    :for="`req_phase_${index}`"
-                                    value="Fase"
-                                />
-                                <select
-                                    :id="`req_phase_${index}`"
-                                    v-model="requirement.phase"
-                                    class="mt-1 block w-full rounded-md border-gray-300 shadow-sm text-sm"
-                                >
-                                    <option
-                                        v-for="(label, value) in options.phases"
-                                        :key="value"
-                                        :value="value"
-                                    >
-                                        {{ label }}
-                                    </option>
-                                </select>
-                            </div>
-                            <div>
-                                <InputLabel
-                                    :for="`req_scope_${index}`"
-                                    value="Ambito"
-                                />
-                                <select
-                                    :id="`req_scope_${index}`"
-                                    v-model="requirement.scope"
-                                    class="mt-1 block w-full rounded-md border-gray-300 shadow-sm text-sm"
-                                >
-                                    <option
-                                        v-for="(
-                                            label, value
-                                        ) in options.requirement_scopes"
-                                        :key="value"
-                                        :value="value"
-                                    >
-                                        {{ label }}
-                                    </option>
-                                </select>
-                            </div>
-                            <div class="flex flex-col justify-center gap-2 pt-5">
-                                <label class="flex items-center gap-2 text-sm">
-                                    <Checkbox
-                                        v-model:checked="requirement.is_mandatory"
-                                    />
-                                    Obbligatorio
-                                </label>
-                                <label class="flex items-center gap-2 text-sm">
-                                    <Checkbox
-                                        v-model:checked="requirement.is_active"
-                                    />
-                                    Attivo
-                                </label>
-                            </div>
-                        </div>
-
-                        <div>
-                            <InputLabel
-                                :for="`req_instr_${index}`"
-                                value="Istruzioni per il cliente"
-                            />
-                            <textarea
-                                :id="`req_instr_${index}`"
-                                v-model="requirement.client_instructions"
-                                rows="2"
-                                class="mt-1 block w-full rounded-md border-gray-300 shadow-sm"
-                                placeholder="Serve la visura camerale aggiornata. Possiamo richiederla noi se preferite."
-                            ></textarea>
-                        </div>
-
-                        <div>
-                            <InputLabel
-                                :for="`req_threshold_${index}`"
-                                value="Richiesto solo sopra un investimento di (€)"
-                            />
-                            <MoneyInput
-                                :id="`req_threshold_${index}`"
-                                v-model="requirement.min_investment_amount"
-                            />
-                            <p class="mt-1 text-xs text-gray-500">
-                                Vuoto = sempre richiesto. Con la soglia, sotto non si chiede e
-                                senza investimento noto si chiede comunque.
-                            </p>
-                        </div>
-
-                        <DangerButton
-                            type="button"
-                            @click="form.document_requirements.splice(index, 1)"
-                        >
-                            Rimuovi documento
-                        </DangerButton>
-                    </div>
-                </div>
+                <DocumentFields :form="form" :options="options" />
 
                 <div class="flex items-center justify-end gap-3">
                     <Link :href="route('grant-programs.index')">

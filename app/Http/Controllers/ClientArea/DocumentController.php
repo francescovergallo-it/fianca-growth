@@ -7,6 +7,7 @@ use App\Models\ClientDocument;
 use App\Models\DocumentType;
 use App\Models\GrantApplicationDocument;
 use App\Models\SignatureAsset;
+use App\Rules\AvailableDocumentType;
 use App\Rules\FourDigitYear;
 use App\Services\Documents\ClientDocumentService;
 use Illuminate\Http\RedirectResponse;
@@ -141,7 +142,7 @@ class DocumentController extends Controller
         $maxKb = (int) config('finanza.documents.max_file_size_kb', 20480);
 
         $validated = $request->validate([
-            'document_type_id' => ['required', 'integer', 'exists:document_types,id'],
+            'document_type_id' => ['required', 'integer', new AvailableDocumentType],
             'file' => ['required', 'file', 'max:'.$maxKb],
             'title' => ['nullable', 'string', 'max:255'],
             'reference_year' => ['nullable', 'integer', 'min:1900', 'max:2100'],
@@ -156,6 +157,9 @@ class DocumentController extends Controller
         $type = DocumentType::query()->findOrFail($validated['document_type_id']);
         $this->assertExpiryIsKnown($type, $validated);
 
+        // Prima di salvare: un file per una fase chiusa non deve entrare.
+        $requirement = $this->requirementFor($request, $type);
+
         try {
             $document = $this->documents->store(
                 client: $client,
@@ -169,7 +173,13 @@ class DocumentController extends Controller
             return back()->with('error', $exception->getMessage());
         }
 
-        $this->linkToRequirement($request, $document);
+        // `provided` e non `verified`: lo stato verificato lo assegna lo
+        // studio, dopo aver guardato il file.
+        $requirement?->update([
+            'client_document_id' => $document->id,
+            'status' => GrantApplicationDocument::STATUS_PROVIDED,
+            'delivered_at' => now()->toDateString(),
+        ]);
 
         return back()->with(
             'success',
@@ -235,18 +245,18 @@ class DocumentController extends Controller
     }
 
     /**
-     * Collega il documento appena caricato al requisito della pratica.
+     * Il requisito della pratica a cui il file risponde.
      *
-     * Il requisito deve appartenere a una pratica DI QUESTO cliente: senza il
-     * controllo, un id manipolato collegherebbe un documento alla pratica di
-     * un'altra azienda.
+     * Deve essere di una pratica DI QUESTO cliente, in una fase aperta e dello
+     * stesso tipo. Per un id manipolato la risposta è sempre la stessa: non
+     * deve far capire se quel documento esiste altrove o in una fase futura.
      */
-    private function linkToRequirement(Request $request, ClientDocument $document): void
+    private function requirementFor(Request $request, DocumentType $type): ?GrantApplicationDocument
     {
         $requirementId = $request->integer('requirement_id');
 
         if ($requirementId <= 0) {
-            return;
+            return null;
         }
 
         $requirement = GrantApplicationDocument::query()
@@ -255,19 +265,17 @@ class DocumentController extends Controller
                 'application',
                 fn ($query) => $query->where('client_id', $request->user()->client_id)
             )
+            ->inOpenPhases()
+            ->where(fn ($query) => $query->whereNull('document_type_id')->orWhere('document_type_id', $type->id))
             ->first();
 
         if ($requirement === null) {
-            return;
+            throw ValidationException::withMessages([
+                'file' => 'Questo documento non è fra quelli richiesti adesso. Ricaricate la pagina e riprovate.',
+            ]);
         }
 
-        $requirement->update([
-            'client_document_id' => $document->id,
-            // `provided` e non `verified`: lo stato verificato lo assegna lo
-            // studio, dopo aver guardato il file.
-            'status' => GrantApplicationDocument::STATUS_PROVIDED,
-            'delivered_at' => now()->toDateString(),
-        ]);
+        return $requirement;
     }
 
     private function statusLabel(ClientDocument $document): string

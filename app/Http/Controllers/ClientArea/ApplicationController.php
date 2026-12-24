@@ -11,6 +11,7 @@ use App\Services\ClientArea\ClientClassificationService;
 use App\Services\ClientArea\ClientReportingView;
 use App\Services\Grants\CompassService;
 use App\Services\Grants\GrantApplicationService;
+use App\Services\Grants\GrantPhaseService;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -30,6 +31,7 @@ class ApplicationController extends Controller
         private readonly GrantApplicationService $applications,
         private readonly ClientReportingView $reporting,
         private readonly ClientClassificationService $classification,
+        private readonly GrantPhaseService $phases,
     ) {}
 
     public function show(Request $request, int $application): Response
@@ -49,9 +51,6 @@ class ApplicationController extends Controller
             ->whereKey($application)
             ->with([
                 'program:id,name,funding_entity',
-                'documents.documentType',
-                'documents.clientDocument',
-                'documents.requirement',
                 'statusHistory',
             ])
             ->firstOrFail();
@@ -60,7 +59,13 @@ class ApplicationController extends Controller
         // pratica: ricontrollarle qui evita di dire al cliente che un
         // requisito è a posto quando la visura è scaduta ieri.
         $this->applications->refreshDocumentStatuses($model);
-        $model->load(['documents.documentType', 'documents.clientDocument', 'documents.requirement']);
+
+        // Da qui in poi la pratica ha SOLO i documenti delle fasi aperte: tutto
+        // quello che la pagina legge passa da questa relazione.
+        $model->setRelation(
+            'documents',
+            $model->openDocuments()->with(['documentType', 'clientDocument', 'requirement'])->get()
+        );
 
         return Inertia::render('ClientArea/Application', [
             'application' => (new ApplicationSummaryResource($model))->resolve(),
@@ -77,6 +82,8 @@ class ApplicationController extends Controller
                 ->all(),
 
             'documents' => RequiredDocumentResource::collection($model->documents)->resolve(),
+
+            'phases' => $this->openPhases($model),
 
             'compass' => (new CompassResource($this->compass->forApplication($model)))->resolve(),
 
@@ -116,6 +123,33 @@ class ApplicationController extends Controller
 
             'nextStep' => $this->nextStep($model),
         ]);
+    }
+
+    /**
+     * Le fasi aperte, senza nominare quelle future.
+     *
+     * Una fase ancora vuota si dice, invece di lasciare la pagina muta: il
+     * cliente non deve chiedersi se gli manca qualcosa.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    private function openPhases(GrantApplication $application): array
+    {
+        return collect($this->phases->overview($application))
+            ->where('open', true)
+            ->map(fn (array $phase): array => [
+                'label' => $phase['label'],
+                'description' => $phase['client_description'],
+                'mandatory' => $phase['mandatory'],
+                'mandatory_satisfied' => $phase['mandatory_satisfied'],
+                'message' => match (true) {
+                    $phase['total'] > 0 => null,
+                    $phase['configured'] => 'Per questa fase non servono documenti da parte vostra.',
+                    default => 'Stiamo preparando l\'elenco dei documenti di questa fase. Per ora non dovete fare niente.',
+                },
+            ])
+            ->values()
+            ->all();
     }
 
     /**

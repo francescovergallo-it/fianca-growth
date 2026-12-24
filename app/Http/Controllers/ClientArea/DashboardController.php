@@ -202,6 +202,7 @@ class DashboardController extends Controller
                 'application',
                 fn ($query) => $query->where('client_id', $clientId)
             )
+            ->inOpenPhases()
             ->mandatory()
             ->outstanding()
             ->with(['application:id,code', 'documentType', 'requirement'])

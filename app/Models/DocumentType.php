@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Services\Tenancy\TenantContext;
 use Illuminate\Database\Eloquent\Attributes\Scope;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -15,7 +16,11 @@ use Illuminate\Support\Carbon;
  * possono prevedere, e l'operatore deve poterne aggiungere uno senza aspettare
  * un rilascio.
  *
+ * Comune a tutti gli studi (`'*'`), o aggiunto da uno solo. Non usa
+ * `BelongsToTenant`: quel filtro nasconderebbe i tipi comuni.
+ *
  * @property int $id
+ * @property string $tenant_id
  * @property string $code
  * @property string $name
  * @property string|null $description
@@ -29,6 +34,9 @@ use Illuminate\Support\Carbon;
 class DocumentType extends Model
 {
     use HasFactory;
+
+    /** I tipi comuni a tutti gli studi, come in `NormativeReference`. */
+    public const PLATFORM = '*';
 
     /** Scade N giorni dopo la data del documento: visura, DURC. */
     public const EXPIRY_FIXED_DAYS = 'fixed_days';
@@ -78,7 +86,17 @@ class DocumentType extends Model
         'documento_identita_legale_rappresentante', 'centrale_rischi', 'estratto_conto',
     ];
 
+    /**
+     * Documenti che nascono con la spesa: prima della concessione non esistono.
+     *
+     * @var array<int, string>
+     */
+    public const SPENDING_CODES = [
+        'fattura', 'fattura_accompagnatoria', 'quietanza', 'ddt', 'contabile_bonifico', 'liberatoria_fornitore',
+    ];
+
     protected $fillable = [
+        'tenant_id',
         'code',
         'name',
         'description',
@@ -97,6 +115,7 @@ class DocumentType extends Model
      * @var array<string, mixed>
      */
     protected $attributes = [
+        'tenant_id' => self::PLATFORM,
         'is_versioned' => true,
     ];
 
@@ -121,6 +140,22 @@ class DocumentType extends Model
         'perizia_giurata_collegate', 'bilancio_collegata', 'cv_consulente',
         'altro',
     ];
+
+    /**
+     * Ogni studio vede i tipi comuni e i suoi. Fuori da una richiesta (code,
+     * comandi) e per il superadmin non si filtra, come per le altre tabelle.
+     */
+    protected static function booted(): void
+    {
+        static::addGlobalScope('tenant', function (Builder $query): void {
+            $context = app(TenantContext::class);
+            $tenantId = $context->tenantId();
+
+            if ($tenantId !== null && ! $context->bypassesScope()) {
+                $query->whereIn('document_types.tenant_id', [self::PLATFORM, $tenantId]);
+            }
+        });
+    }
 
     protected function casts(): array
     {
@@ -195,6 +230,14 @@ class DocumentType extends Model
     public function isPerApplication(): bool
     {
         return $this->expirySource() === self::EXPIRY_PER_APPLICATION;
+    }
+
+    /**
+     * @return array{id: int, name: string, is_base_document: bool}
+     */
+    public function option(): array
+    {
+        return ['id' => $this->id, 'name' => $this->name, 'is_base_document' => $this->is_base_document];
     }
 
     public function expirySourceLabel(): string

@@ -61,6 +61,8 @@ class DocumentiMancanti extends BaseTool
              */
             ->whereIn('grant_application_id', $this->visibleApplications($user)->select('id'))
             ->outstanding()
+            // Le fasi chiuse non mancano: non sono ancora state chieste.
+            ->inOpenPhases()
             ->when($soloObbligatori, fn ($q) => $q->mandatory())
             ->when(
                 filled($arguments['grant_application_id'] ?? null),
@@ -101,7 +103,7 @@ class DocumentiMancanti extends BaseTool
                 'application_id' => $document->grant_application_id,
                 'application_code' => $document->application->code ?? null,
                 'title' => $document->displayTitle(),
-                'phase' => $document->phase->label(),
+                'phase' => $document->phaseLabel(),
                 'is_mandatory' => $document->is_mandatory,
                 'blocks_progress' => $document->blocksProgress(),
                 'status' => $document->status,

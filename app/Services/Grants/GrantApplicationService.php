@@ -4,6 +4,7 @@ namespace App\Services\Grants;
 
 use App\Enums\AuditAction;
 use App\Enums\GrantApplicationStatus;
+use App\Enums\GrantPhase;
 use App\Jobs\ProvisionDriveFolders;
 use App\Jobs\SyncToNotion;
 use App\Models\Client;
@@ -11,10 +12,12 @@ use App\Models\ClientDocument;
 use App\Models\DocumentType;
 use App\Models\GrantApplication;
 use App\Models\GrantApplicationDocument;
+use App\Models\GrantApplicationPhase;
 use App\Models\GrantDocumentRequirement;
 use App\Models\GrantProgram;
 use App\Models\NotionSyncLink;
 use App\Models\User;
+use App\Services\Alerts\AlertEngine;
 use App\Services\Audit\AuditLogger;
 use App\Services\Mandates\BillingLedger;
 use App\Services\Mandates\MandateService;
@@ -58,6 +61,8 @@ class GrantApplicationService
         private readonly BillingLedger $billing,
         private readonly UserProvisioningService $provisioning,
         private readonly WorkAssignmentAlerts $assignmentAlerts,
+        private readonly GrantPhaseService $phases,
+        private readonly AlertEngine $alerts,
     ) {}
 
     /**
@@ -87,6 +92,13 @@ class GrantApplicationService
                 $actor,
                 'Pratica creata.'
             );
+
+            // Alla nascita è aperta solo la «Domanda».
+            $application->phases()->create([
+                'phase' => GrantPhase::Application,
+                'opened_by' => $actor->id,
+                'opened_at' => Carbon::now(),
+            ]);
 
             $this->syncRequiredDocuments($application, $actor);
             $this->grantOwnerAccess($application, $actor);
@@ -193,6 +205,8 @@ class GrantApplicationService
     /**
      * Fa avanzare la pratica, se le precondizioni sono soddisfatte.
      *
+     * @param  array<string, mixed>  $grant  data e importi della concessione, scritti nel passaggio ad «Ammessa»
+     *
      * @throws RuntimeException con i motivi, quando la transizione è bloccata
      */
     public function transition(
@@ -200,7 +214,16 @@ class GrantApplicationService
         GrantApplicationStatus $to,
         User $actor,
         ?string $note = null,
+        array $grant = [],
     ): GrantApplication {
+        // In memoria: si salvano solo se il passaggio riesce.
+        if ($to === GrantApplicationStatus::Ammessa) {
+            $application->fill(array_filter(
+                array_intersect_key($grant, array_flip(['granted_at', 'granted_aid_amount', 'admitted_investment_amount'])),
+                fn (mixed $value): bool => filled($value)
+            ));
+        }
+
         $blockers = $this->stateMachine->blockers($application, $to);
 
         if ($blockers !== []) {
@@ -209,6 +232,9 @@ class GrantApplicationService
 
         $updated = DB::transaction(function () use ($application, $to, $actor, $note): GrantApplication {
             $from = $application->status;
+
+            // Prima del cambio: le fasi di una vecchia pratica dipendono dallo stato.
+            $this->phases->materialize($application);
 
             $application->status = $to;
             $application->updated_by = $actor->id;
@@ -222,6 +248,12 @@ class GrantApplicationService
             $application->save();
 
             $this->recordStatusChange($application, $from, $to, $actor, $note);
+
+            if ($to === GrantApplicationStatus::Ammessa) {
+                $this->phases->openAfterGrant($application, $actor);
+            } elseif ($to === GrantApplicationStatus::SalInCorso) {
+                $this->phases->openForInterimReport($application, $actor);
+            }
 
             // Entrando in una fase nuova, i documenti di quella fase vanno
             // chiesti: se l'elenco arrivasse solo alla creazione, i documenti
@@ -252,6 +284,7 @@ class GrantApplicationService
          * disfarlo. Il notifier non solleva, ma non deve nemmeno poterlo.
          */
         $this->notifier->applicationStatusChanged($updated);
+        $this->syncPhaseAlerts($updated);
 
         // Stato terminale (chiusa, archiviata, rinunciata, non ammessa): non
         // c'è più lavoro da seguire, i fili di avvisi si chiudono con lei.
@@ -306,6 +339,37 @@ class GrantApplicationService
     }
 
     /**
+     * Apre una fase dei documenti su questa pratica soltanto.
+     *
+     * @throws RuntimeException se quella fase non si può aprire adesso
+     */
+    public function openPhase(GrantApplication $application, GrantPhase $phase, User $actor): GrantApplicationPhase
+    {
+        $opened = DB::transaction(function () use ($application, $phase, $actor): GrantApplicationPhase {
+            // Due clic insieme non devono aprire due SAL.
+            GrantApplication::query()->whereKey($application->id)->lockForUpdate()->first();
+
+            $row = $this->phases->openByOperator($application, $phase, $actor);
+            $this->syncRequiredDocuments($application, $actor);
+
+            return $row;
+        });
+
+        $this->syncPhaseAlerts($application);
+
+        return $opened;
+    }
+
+    private function syncPhaseAlerts(GrantApplication $application): void
+    {
+        $program = $application->program()->first();
+
+        if ($program !== null) {
+            $this->alerts->syncProgramPhases($program);
+        }
+    }
+
+    /**
      * Che cosa succede ai requisiti documentali passando a un altro bando.
      *
      * Un requisito è lo stesso se chiede lo stesso tipo di documento nella
@@ -322,9 +386,10 @@ class GrantApplicationService
     public function programChangePlan(GrantApplication $application, GrantProgram $program): array
     {
         $investimento = $this->plannedInvestment($application);
-        $chiave = fn (GrantDocumentRequirement|GrantApplicationDocument $riga): string => $riga->document_type_id.'|'.$riga->phase->value;
+        $chiave = fn (GrantDocumentRequirement|GrantApplicationDocument $riga): string => $riga->document_type_id.'|'.$riga->phase->current()->value;
 
         $nuovi = $program->documentRequirements()->where('is_active', true)->with('documentType')->get()->keyBy($chiave);
+        $aperte = $this->phases->open($application)->map(fn (array $p): string => $p['phase']->value);
         $righe = $application->documents()->whereNotNull('grant_document_requirement_id')
             ->with(['documentType', 'requirement'])->get();
 
@@ -347,6 +412,8 @@ class GrantApplicationService
         $presenti = $kept->map(fn (array $k): string => $chiave($k['document']))->all();
 
         $added = $nuovi->reject(fn (GrantDocumentRequirement $r): bool => in_array($chiave($r), $presenti, true)
+            // Una fase ancora chiusa si popolerà quando si apre.
+            || ! $aperte->contains($r->phase->current()->value)
             || ($r->min_investment_amount !== null && $investimento !== null && $investimento < (float) $r->min_investment_amount)
         )->values();
 
@@ -422,6 +489,9 @@ class GrantApplicationService
     /**
      * Allinea l'elenco dei documenti della pratica ai requisiti del bando.
      *
+     * Solo per le fasi aperte. L'elenco dei SAL è uno nel bando e si ripete
+     * per ogni SAL aperto, con righe e file separati.
+     *
      * Idempotente e non distruttiva: aggiunge i requisiti mancanti, non
      * rimuove righe già collegate a un documento. Un requisito sparito dal
      * catalogo lascia la sua riga, perché il documento potrebbe essere già
@@ -442,18 +512,27 @@ class GrantApplicationService
             ->with('documentType')
             ->get();
 
-        $existingRequirementIds = $application->documents()
+        $open = $this->phases->open($application);
+
+        $existing = $application->documents()
             ->whereNotNull('grant_document_requirement_id')
-            ->pluck('grant_document_requirement_id')
-            ->map(fn ($id): int => (int) $id)
+            ->get(['grant_document_requirement_id', 'phase_number'])
+            ->map(fn (GrantApplicationDocument $d): string => $d->grant_document_requirement_id.'|'.$d->phase_number)
             ->all();
 
         $created = 0;
 
         $investimento = $this->plannedInvestment($application);
 
-        foreach ($requirements as $requirement) {
-            if (in_array((int) $requirement->id, $existingRequirementIds, true)) {
+        // Un requisito per ogni volta che la sua fase è aperta.
+        $due = $requirements->flatMap(fn (GrantDocumentRequirement $r): array => $open
+            ->filter(fn (array $p): bool => $p['phase'] === $r->phase->current())
+            ->map(fn (array $p): array => [$r, $p['number']])
+            ->values()
+            ->all());
+
+        foreach ($due as [$requirement, $number]) {
+            if (in_array($requirement->id.'|'.$number, $existing, true)) {
                 continue;
             }
 
@@ -494,6 +573,7 @@ class GrantApplicationService
                 'grant_document_requirement_id' => $requirement->id,
                 'document_type_id' => $requirement->document_type_id,
                 'phase' => $requirement->phase->value,
+                'phase_number' => $number,
                 'is_mandatory' => $requirement->is_mandatory,
                 'status' => GrantApplicationDocument::STATUS_MISSING,
                 'title' => $requirement->documentType?->name,
@@ -632,49 +712,6 @@ class GrantApplicationService
         }
 
         return $updated;
-    }
-
-    /**
-     * Stato di completezza documentale, per fase.
-     *
-     * @return array<string, array<string, mixed>>
-     */
-    public function documentCompleteness(GrantApplication $application): array
-    {
-        $summary = [];
-
-        foreach ($application->documents as $document) {
-            $phase = $document->phase->value;
-
-            if (! isset($summary[$phase])) {
-                $summary[$phase] = [
-                    'label' => $document->phase->label(),
-                    'total' => 0,
-                    'mandatory' => 0,
-                    'satisfied' => 0,
-                    'mandatory_satisfied' => 0,
-                    'missing_mandatory' => [],
-                ];
-            }
-
-            $summary[$phase]['total']++;
-
-            if ($document->isSatisfied()) {
-                $summary[$phase]['satisfied']++;
-            }
-
-            if ($document->is_mandatory) {
-                $summary[$phase]['mandatory']++;
-
-                if ($document->isSatisfied()) {
-                    $summary[$phase]['mandatory_satisfied']++;
-                } else {
-                    $summary[$phase]['missing_mandatory'][] = $document->displayTitle();
-                }
-            }
-        }
-
-        return $summary;
     }
 
     /**

@@ -249,11 +249,11 @@ class MiniPiaExampleSeeder extends Seeder
         $typeIds = DocumentType::query()->pluck('id', 'code')->all();
 
         $requirements = [
-            ['visura_camerale', GrantPhase::Evaluation, true, GrantDocumentRequirement::SCOPE_BASE,
+            ['visura_camerale', GrantPhase::Application, true, GrantDocumentRequirement::SCOPE_BASE,
                 'Serve la visura camerale aggiornata. Possiamo richiederla noi se preferite.'],
-            ['bilancio', GrantPhase::Evaluation, true, GrantDocumentRequirement::SCOPE_BASE,
+            ['bilancio', GrantPhase::Application, true, GrantDocumentRequirement::SCOPE_BASE,
                 'Gli ultimi due bilanci depositati, in PDF.'],
-            ['dichiarazione_dimensione_impresa', GrantPhase::Evaluation, true, GrantDocumentRequirement::SCOPE_BASE,
+            ['dichiarazione_dimensione_impresa', GrantPhase::Application, true, GrantDocumentRequirement::SCOPE_BASE,
                 'Dichiarazione della dimensione aziendale: vi inviamo noi il modulo da firmare.'],
             ['documento_identita_legale_rappresentante', GrantPhase::Application, true, GrantDocumentRequirement::SCOPE_BASE,
                 'Carta d\'identità o passaporto del legale rappresentante, fronte e retro, in corso di validità.'],

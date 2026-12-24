@@ -4,12 +4,14 @@ namespace App\Http\Controllers;
 
 use App\Enums\GrantApplicationStatus;
 use App\Enums\GrantDeadlineType;
+use App\Enums\GrantPhase;
 use App\Enums\GrantProgramStatus;
 use App\Enums\UserRole;
 use App\Http\Requests\StoreGrantApplicationRequest;
 use App\Http\Requests\TransitionGrantApplicationRequest;
 use App\Http\Requests\UpdateGrantApplicationRequest;
 use App\Models\Client;
+use App\Models\DocumentType;
 use App\Models\GrantApplication;
 use App\Models\GrantApplicationDocument;
 use App\Models\GrantDocumentRequirement;
@@ -19,10 +21,12 @@ use App\Models\GrantRuleOverride;
 use App\Models\Project;
 use App\Models\User;
 use App\Rules\InOwnCatalogue;
+use App\Services\Documents\ClientDocumentService;
 use App\Services\Grants\CompassService;
 use App\Services\Grants\GrantApplicationService;
 use App\Services\Grants\GrantApplicationStateMachine;
 use App\Services\Grants\GrantCatalogueService;
+use App\Services\Grants\GrantPhaseService;
 use App\Services\Grants\GrantProgramDates;
 use App\Services\Grants\GrantRuleOverrideService;
 use App\Services\Work\WorkAssignmentAlerts;
@@ -31,7 +35,9 @@ use App\Services\Work\WorkloadService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
 use RuntimeException;
@@ -55,6 +61,8 @@ class GrantApplicationController extends Controller
         private readonly GrantCatalogueService $catalogue,
         private readonly CompassService $compass,
         private readonly GrantRuleOverrideService $ruleOverrides,
+        private readonly GrantPhaseService $phases,
+        private readonly ClientDocumentService $clientDocuments,
     ) {}
 
     public function index(Request $request): Response
@@ -307,8 +315,13 @@ class GrantApplicationController extends Controller
 
         return Inertia::render('Grants/Applications/Show', [
             'application' => $this->payload($grantApplication),
-            'completeness' => $this->applications->documentCompleteness($grantApplication),
             'transitions' => $this->stateMachine->availableTransitions($grantApplication),
+            'phases' => $this->phases->overview($grantApplication),
+            'openablePhases' => $this->phases->openable($grantApplication),
+            'grantDocument' => $grantApplication->grantDocument === null ? null : [
+                'title' => $grantApplication->grantDocument->title,
+                'url' => route('clients.documents.download', [$grantApplication->client_id, $grantApplication->grantDocument->id]),
+            ],
 
             /*
              * Il lavoro della pratica: attivita', avanzamento in peso, e come
@@ -410,17 +423,114 @@ class GrantApplicationController extends Controller
         Gate::authorize('transition', $grantApplication);
 
         try {
-            $this->applications->transition(
+            $updated = $this->applications->transition(
                 $grantApplication,
                 $request->targetStatus(),
                 $request->user(),
-                $request->input('note')
+                $request->input('note'),
+                $request->safe()->only(['granted_at', 'granted_aid_amount', 'admitted_investment_amount']),
             );
         } catch (RuntimeException $exception) {
             return back()->with('error', $exception->getMessage());
         }
 
-        return back()->with('success', 'Stato della pratica aggiornato.');
+        $message = 'Stato della pratica aggiornato.';
+
+        if ($request->targetStatus() === GrantApplicationStatus::Ammessa) {
+            $message = 'Concessione registrata.'.$this->phaseNotice($updated);
+
+            // Dopo il passaggio: se il file non va, la concessione resta scritta.
+            if ($request->hasFile('grant_document')
+                && ! $this->storeGrantDocument($updated, $request->file('grant_document'), $request->user())) {
+                return back()->with('error', $message.' Il provvedimento però non è stato salvato: caricalo dall\'archivio del cliente.');
+            }
+        }
+
+        return back()->with('success', $message);
+    }
+
+    /**
+     * Apre un altro SAL o la rendicontazione finale, su questa pratica.
+     */
+    public function openPhase(Request $request, GrantApplication $grantApplication): RedirectResponse
+    {
+        Gate::authorize('transition', $grantApplication);
+
+        $data = $request->validate(['phase' => ['required', Rule::in(array_keys(GrantPhase::options()))]]);
+
+        try {
+            $opened = $this->applications->openPhase($grantApplication, GrantPhase::from($data['phase']), $request->user());
+        } catch (RuntimeException $exception) {
+            return back()->with('error', $exception->getMessage());
+        }
+
+        return back()->with('success', sprintf(
+            'Fase «%s» aperta.%s',
+            $opened->phase->label($opened->number),
+            $this->phaseNotice($grantApplication->refresh(), $opened->phase)
+        ));
+    }
+
+    /**
+     * La fase di un documento «da rivedere», confermata da una persona.
+     */
+    public function reviewDocument(Request $request, GrantApplication $grantApplication, int $document): RedirectResponse
+    {
+        Gate::authorize('update', $grantApplication);
+
+        $row = $grantApplication->documents()->whereKey($document)->where('needs_review', true)->firstOrFail();
+        $phases = $this->phases->overview($grantApplication);
+        $data = $request->validate(['phase' => ['required', Rule::in(array_column($phases, 'key'))]]);
+
+        [$phase, $number] = array_pad(explode(':', $data['phase']), 2, '1');
+        $row->update(['phase' => $phase, 'phase_number' => (int) $number, 'needs_review' => false]);
+
+        return back()->with('success', 'Fase del documento confermata.');
+    }
+
+    /**
+     * Se la fase è vuota nel bando lo si dice subito, a chi ha aperto la fase.
+     */
+    private function phaseNotice(GrantApplication $application, ?GrantPhase $phase = null): string
+    {
+        $phase ??= $this->phases->open($application)->last()['phase'] ?? null;
+
+        if ($phase === null || $application->program === null || $application->program->isPhaseConfigured($phase)) {
+            return $phase === null ? '' : ' Ora il cliente vede i documenti della fase «'.$phase->label().'».';
+        }
+
+        return ' I documenti della fase «'.$phase->label().'» sono ancora da configurare nel bando: '
+            .'abbiamo avvisato chi lo gestisce.';
+    }
+
+    private function storeGrantDocument(GrantApplication $application, UploadedFile $file, User $actor): bool
+    {
+        $type = DocumentType::query()->where('code', 'provvedimento_concessione')->first();
+        $client = $application->client;
+
+        if ($type === null || $client === null) {
+            return false;
+        }
+
+        try {
+            $document = $this->clientDocuments->store(
+                client: $client,
+                type: $type,
+                file: $file,
+                data: [
+                    'title' => trim('Provvedimento di concessione '.$application->code),
+                    'document_date' => $application->granted_at?->toDateString(),
+                ],
+                actor: $actor,
+            );
+        } catch (RuntimeException) {
+            return false;
+        }
+
+        // Resta attaccato alla pratica, fuori dall'elenco dei documenti da chiedere.
+        $application->update(['grant_document_id' => $document->id]);
+
+        return true;
     }
 
     /**
@@ -582,8 +692,10 @@ class GrantApplicationController extends Controller
             'documents' => $application->documents->map(fn ($document): array => [
                 'id' => $document->id,
                 'title' => $document->displayTitle(),
-                'phase' => $document->phase->value,
-                'phase_label' => $document->phase->label(),
+                'phase' => $document->phaseKey(),
+                'phase_label' => $document->phaseLabel(),
+                'needs_review' => $document->needs_review,
+                'internal_notes' => $document->requirement?->internal_notes,
                 'is_mandatory' => $document->is_mandatory,
                 'status' => $document->status,
                 // Lo staff e il cliente leggono due vocabolari distinti: «Rifiutato»

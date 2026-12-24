@@ -7,11 +7,15 @@ import TextInput from '@/Components/TextInput.vue';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import { Head, Link, router, useForm, usePage } from '@inertiajs/vue3';
 import { computed, ref } from 'vue';
+import GrantForm from './Partials/GrantForm.vue';
+import PhaseDocuments from './Partials/PhaseDocuments.vue';
 import RuleBlocks from './Partials/RuleBlocks.vue';
 
 const props = defineProps({
     application: { type: Object, required: true },
-    completeness: { type: Object, required: true },
+    phases: { type: Array, default: () => [] },
+    openablePhases: { type: Array, default: () => [] },
+    grantDocument: { type: Object, default: null },
     transitions: { type: Array, required: true },
     work: { type: Object, default: () => ({ items: [], progress: {}, split: [] }) },
     assignees: { type: Array, default: () => [] },
@@ -26,6 +30,7 @@ const flashSuccess = computed(() => page.props.flash?.success || '');
 const flashError = computed(() => page.props.flash?.error || '');
 
 const transitionNote = ref('');
+const registeringGrant = ref(false);
 
 // ------------------------------------------------------------------ lavoro
 
@@ -120,23 +125,6 @@ const formatAmount = (value) =>
 
 const formatDate = (value) =>
     value ? new Date(value).toLocaleDateString('it-IT') : '—';
-
-const documentsByPhase = computed(() => {
-    const groups = new Map();
-
-    props.application.documents.forEach((document) => {
-        if (!groups.has(document.phase)) {
-            groups.set(document.phase, {
-                key: document.phase,
-                label: document.phase_label,
-                items: [],
-            });
-        }
-        groups.get(document.phase).items.push(document);
-    });
-
-    return [...groups.values()];
-});
 
 const documentStatusClasses = (status) => {
     if (status === 'verified') return 'bg-emerald-50 text-emerald-700 ring-emerald-200';
@@ -350,6 +338,11 @@ const destroy = () => {
                         </div>
                     </div>
 
+                    <p v-if="grantDocument" class="mt-4 text-sm text-gray-700">
+                        Provvedimento di concessione:
+                        <a :href="grantDocument.url" class="font-medium text-growth-700 underline">{{ grantDocument.title }}</a>
+                    </p>
+
                     <div v-if="can.transition" class="mt-5 border-t pt-5">
                         <h4 class="text-sm font-semibold text-gray-700">
                             Passa a
@@ -380,7 +373,16 @@ const destroy = () => {
                                     a chiedersi perché.
                                 -->
                                 <button
-                                    v-if="transition.allowed"
+                                    v-if="transition.needs_grant"
+                                    type="button"
+                                    class="rounded-md bg-indigo-600 px-3 py-2 text-sm font-medium text-white hover:bg-indigo-700"
+                                    :aria-expanded="registeringGrant"
+                                    @click="registeringGrant = !registeringGrant"
+                                >
+                                    Registra la concessione
+                                </button>
+                                <button
+                                    v-else-if="transition.allowed"
                                     type="button"
                                     class="rounded-md bg-indigo-600 px-3 py-2 text-sm font-medium text-white hover:bg-indigo-700"
                                     @click="applyTransition(transition.status)"
@@ -406,6 +408,12 @@ const destroy = () => {
                                 passaggi successivi.
                             </p>
                         </div>
+                        <GrantForm
+                            v-if="registeringGrant && transitions.some((t) => t.needs_grant)"
+                            :application="application"
+                            :note="transitionNote"
+                            @close="registeringGrant = false"
+                        />
                     </div>
                 </div>
 
@@ -907,106 +915,14 @@ const destroy = () => {
                         </div>
                     </div>
 
-                    <div class="mt-4 space-y-5">
-                        <div
-                            v-for="group in documentsByPhase"
-                            :key="group.key"
-                        >
-                            <div class="flex items-center justify-between">
-                                <h4
-                                    class="text-sm font-semibold uppercase tracking-wide text-gray-600"
-                                >
-                                    {{ group.label }}
-                                </h4>
-                                <p
-                                    v-if="completeness[group.key]"
-                                    class="text-xs text-gray-500"
-                                >
-                                    obbligatori:
-                                    {{
-                                        completeness[group.key]
-                                            .mandatory_satisfied
-                                    }}/{{ completeness[group.key].mandatory }}
-                                </p>
-                            </div>
-
-                            <ul class="mt-2 space-y-2">
-                                <li
-                                    v-for="document in group.items"
-                                    :key="document.id"
-                                    class="rounded-md border border-gray-200 p-3 text-sm"
-                                >
-                                    <div
-                                        class="flex flex-wrap items-center gap-2"
-                                    >
-                                        <span class="font-medium text-gray-800">
-                                            {{ document.title }}
-                                        </span>
-                                        <span
-                                            class="inline-flex rounded-full px-2 py-0.5 text-xs font-medium ring-1"
-                                            :class="
-                                                documentStatusClasses(
-                                                    document.status,
-                                                )
-                                            "
-                                        >
-                                            {{ document.status_label }}
-                                        </span>
-                                        <span
-                                            v-if="document.is_mandatory"
-                                            class="text-xs text-gray-500"
-                                            >obbligatorio</span
-                                        >
-                                        <span
-                                            v-if="document.is_reusable"
-                                            class="inline-flex rounded-full bg-sky-50 px-2 py-0.5 text-xs text-sky-700 ring-1 ring-sky-200"
-                                            >aziendale</span
-                                        >
-                                    </div>
-
-                                    <p
-                                        v-if="document.client_document_title"
-                                        class="mt-1 text-xs text-gray-600"
-                                    >
-                                        Collegato:
-                                        {{ document.client_document_title }}
-                                        <span v-if="document.expires_at">
-                                            · scade il
-                                            {{ formatDate(document.expires_at) }}
-                                        </span>
-                                    </p>
-                                    <p
-                                        v-if="document.google_drive_file_url"
-                                        class="mt-1 text-xs"
-                                    >
-                                        <a
-                                            :href="
-                                                document.google_drive_file_url
-                                            "
-                                            target="_blank"
-                                            rel="noopener"
-                                            class="text-indigo-600 hover:underline"
-                                            >Apri su Drive</a
-                                        >
-                                    </p>
-                                    <p
-                                        v-if="document.note"
-                                        class="mt-1 whitespace-pre-line text-xs text-gray-500"
-                                    >
-                                        {{ document.note }}
-                                    </p>
-                                </li>
-                            </ul>
-                        </div>
-
-                        <p
-                            v-if="documentsByPhase.length === 0"
-                            class="py-6 text-center text-sm text-gray-500"
-                        >
-                            Nessun documento richiesto. Il bando non ne ha
-                            configurati, oppure va allineato.
-                        </p>
-                    </div>
+                    <PhaseDocuments
+                        :application="application"
+                        :phases="phases"
+                        :openable="openablePhases"
+                        :can-update="can.update"
+                        :can-open="can.transition"
+                        :status-classes="documentStatusClasses"
+                    />
                 </div>
 
                 <!-- Cumulo -->

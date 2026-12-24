@@ -60,7 +60,7 @@ class CosaDevoMandare extends BaseClientTool
 
         $query = $this->ownApplications($user)
             ->open()
-            ->with(['program:id,name', 'documents.documentType', 'documents.clientDocument', 'documents.requirement']);
+            ->with(['program:id,name']);
 
         if (filled($riferimento)) {
             $pratica = $this->ownApplication($user, $riferimento);
@@ -84,9 +84,9 @@ class CosaDevoMandare extends BaseClientTool
             // Come nella pagina della pratica: le scadenze passano senza che
             // nessuno tocchi niente.
             $this->applications->refreshDocumentStatuses($pratica);
-            $pratica->load(['documents.documentType', 'documents.clientDocument', 'documents.requirement']);
 
-            $documenti = $pratica->documents
+            // Solo le fasi aperte: delle future l'assistente non sa niente.
+            $documenti = $pratica->openDocuments()->with(['documentType', 'clientDocument', 'requirement'])->get()
                 ->when($soloMancanti, fn ($collection) => $collection->filter(
                     fn ($documento): bool => ! $documento->isSatisfied()
                 ))

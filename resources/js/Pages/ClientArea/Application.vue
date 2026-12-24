@@ -17,6 +17,8 @@ const props = defineProps({
     application: { type: Object, required: true },
     timeline: { type: Array, default: () => [] },
     documents: { type: Array, default: () => [] },
+    // Solo le fasi aperte: di quelle future la pagina non sa niente.
+    phases: { type: Array, default: () => [] },
     compass: { type: Object, required: true },
     expenses: { type: Array, default: () => [] },
     canUploadInvoices: { type: Boolean, default: false },
@@ -232,6 +234,22 @@ const submitInvoices = () => {
                         </dd>
                     </div>
                 </dl>
+            </section>
+
+            <!-- A che punto sono i documenti, fase per fase -->
+            <section v-if="phases.length" class="rounded-xl border border-gray-200 bg-white p-4 sm:p-5">
+                <h2 class="text-base font-semibold text-gray-900">I vostri documenti</h2>
+                <ul class="mt-2 divide-y divide-gray-100 text-sm">
+                    <li v-for="phase in phases" :key="phase.label" class="py-2">
+                        <p class="flex flex-wrap justify-between gap-x-4">
+                            <span class="font-medium text-gray-900">{{ phase.label }}</span>
+                            <span v-if="phase.mandatory" class="text-gray-700">
+                                {{ phase.mandatory_satisfied }} di {{ phase.mandatory }} documenti obbligatori
+                            </span>
+                        </p>
+                        <p class="text-gray-600">{{ phase.message ?? phase.description }}</p>
+                    </li>
+                </ul>
             </section>
 
             <!-- I documenti che mancano -->

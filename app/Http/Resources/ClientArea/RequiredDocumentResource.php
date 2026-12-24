@@ -27,7 +27,7 @@ class RequiredDocumentResource extends ClientAreaResource
         return [
             'id' => $document->id,
             'title' => $document->displayTitle(),
-            'phase_label' => $document->phase->label(),
+            'phase_label' => $document->phaseLabel(),
             'phase_description' => $document->phase->clientDescription(),
             'is_mandatory' => $document->is_mandatory,
 

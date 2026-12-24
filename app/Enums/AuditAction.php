@@ -55,6 +55,9 @@ enum AuditAction: string
     case GrantApplicationUpdated = 'grant_application.updated';
     case GrantApplicationProgramChanged = 'grant_application.program_changed';
     case GrantApplicationStatusChanged = 'grant_application.status_changed';
+    case GrantApplicationPhaseOpened = 'grant_application.phase_opened';
+    case GrantPhasesConverted = 'grant_program.phases_converted';
+    case DocumentTypeCreated = 'document_type.created';
     case GrantRuleOverridden = 'grant_rule.overridden';
     case GrantRuleOverrideRevoked = 'grant_rule.override_revoked';
     case GrantApplicationDeleted = 'grant_application.deleted';
@@ -143,6 +146,9 @@ enum AuditAction: string
             self::GrantApplicationUpdated => 'Pratica modificata',
             self::GrantApplicationProgramChanged => 'Bando della pratica cambiato',
             self::GrantApplicationStatusChanged => 'Stato pratica modificato',
+            self::GrantApplicationPhaseOpened => 'Fase dei documenti aperta',
+            self::GrantPhasesConverted => 'Documenti convertiti per fase',
+            self::DocumentTypeCreated => 'Tipo di documento aggiunto',
             self::GrantRuleOverridden => 'Blocco del bando superato',
             self::GrantRuleOverrideRevoked => 'Superamento del blocco revocato',
             self::GrantApplicationDeleted => 'Pratica eliminata',
@@ -198,15 +204,18 @@ enum AuditAction: string
             self::InvitationRevoked => 'Inviti',
 
             self::DocumentUploaded, self::DocumentDownloaded,
+            self::DocumentTypeCreated,
             self::DocumentDeleted => 'Documenti',
 
             self::GrantProgramCreated, self::GrantProgramUpdated,
             self::GrantProgramValidated, self::GrantProgramDeleted,
+            self::GrantPhasesConverted,
             self::RadarItemPromoted, self::RadarItemDiscarded => 'Catalogo bandi',
 
             self::GrantApplicationCreated, self::GrantApplicationUpdated,
             self::GrantApplicationProgramChanged,
             self::GrantApplicationStatusChanged,
+            self::GrantApplicationPhaseOpened,
             self::GrantRuleOverridden,
             self::GrantRuleOverrideRevoked,
             self::GrantApplicationDeleted => 'Pratiche',

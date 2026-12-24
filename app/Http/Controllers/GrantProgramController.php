@@ -22,6 +22,8 @@ use App\Models\GrantProgramChange;
 use App\Rules\FourDigitYear;
 use App\Services\Drive\DriveFolderProvisioner;
 use App\Services\Grants\GrantCatalogueService;
+use App\Services\Grants\GrantPhaseConversion;
+use App\Services\Grants\GrantPhaseService;
 use App\Services\Grants\GrantRuleReview;
 use App\Services\Work\WorkItemTemplateService;
 use Illuminate\Http\JsonResponse;
@@ -47,6 +49,7 @@ class GrantProgramController extends Controller
         private readonly GrantCatalogueService $catalogue,
         private readonly WorkItemTemplateService $workTemplates,
         private readonly GrantRuleReview $ruleReview,
+        private readonly GrantPhaseService $phases,
     ) {}
 
     public function index(Request $request): Response
@@ -99,6 +102,8 @@ class GrantProgramController extends Controller
             'filters' => ['search' => $search, 'status' => $status, 'deadline_to_check' => $toCheck],
             'deadlineToCheckCount' => GrantProgram::query()->deadlineToCheck()->count(),
             'statusOptions' => GrantProgramStatus::options(),
+            'phasesToConvert' => Gate::allows('create', GrantProgram::class)
+                && app(GrantPhaseConversion::class)->isPending((string) $request->user()->tenant_id),
             'can' => [
                 'create' => Gate::allows('create', GrantProgram::class),
             ],
@@ -429,15 +434,21 @@ class GrantProgramController extends Controller
                 'is_incomplete' => $rule->isIncomplete(),
             ])->values()->all(),
 
-            'document_requirements' => $program->documentRequirements->map(fn ($requirement): array => [
+            'has_interim_reports' => $program->has_interim_reports,
+            'phases_without_documents' => $program->phases_without_documents ?? [],
+            'document_phases' => $this->phases->forProgram($program),
+
+            'document_requirements' => $program->documentRequirements->reject(fn (GrantDocumentRequirement $r): bool => ! $r->is_active && $r->phase === GrantPhase::Evaluation)->map(fn ($requirement): array => [
                 'id' => $requirement->id,
                 'document_type_id' => $requirement->document_type_id,
                 'document_type_name' => $requirement->documentType?->name,
-                'phase' => $requirement->phase->value,
+                'phase' => $requirement->phase->current()->value,
                 'phase_label' => $requirement->phase->label(),
                 'is_mandatory' => $requirement->is_mandatory,
                 'scope' => $requirement->scope,
                 'client_instructions' => $requirement->client_instructions,
+                'internal_notes' => $requirement->internal_notes,
+                'needs_review' => $requirement->needs_review,
                 'min_investment_amount' => $requirement->min_investment_amount === null ? null : (float) $requirement->min_investment_amount,
                 'template_path' => $requirement->template_path,
                 'template_url' => $requirement->template_url,
@@ -524,12 +535,11 @@ class GrantProgramController extends Controller
                 'reporting_rules' => GrantProgram::REPORTING_RULES,
                 'incentive_events' => GrantProgram::INCENTIVE_EVENTS,
                 'phases' => GrantPhase::options(),
-                'requirement_scopes' => GrantDocumentRequirement::scopeOptions(),
                 'document_types' => DocumentType::query()
                     ->active()
-                    ->orderBy('sort_order')
                     ->orderBy('name')
-                    ->get(['id', 'name', 'is_base_document', 'default_validity_days'])
+                    ->get()
+                    ->map(fn (DocumentType $type): array => $type->option())
                     ->all(),
             ],
         ];

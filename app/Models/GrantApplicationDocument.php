@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\GrantApplicationStatus;
 use App\Enums\GrantPhase;
 use Illuminate\Database\Eloquent\Attributes\Scope;
 use Illuminate\Database\Eloquent\Builder;
@@ -36,6 +37,8 @@ use Illuminate\Support\Carbon;
  * @property string|null $google_drive_file_url
  * @property int|null $migrated_from_checklist_id
  * @property int $sort_order
+ * @property int $phase_number
+ * @property bool $needs_review
  * @property-read GrantApplication|null $application
  * @property-read ClientDocument|null $clientDocument
  * @property-read DocumentType|null $documentType
@@ -66,6 +69,10 @@ class GrantApplicationDocument extends Model
         'client_document_id',
         'document_type_id',
         'phase',
+
+        // Il numero del SAL; nelle altre fasi è sempre 1.
+        'phase_number',
+        'needs_review',
         'is_mandatory',
         'status',
         'title',
@@ -79,10 +86,21 @@ class GrantApplicationDocument extends Model
         'sort_order',
     ];
 
+    /**
+     * Il default della colonna, visibile anche subito dopo `create()`.
+     *
+     * @var array<string, mixed>
+     */
+    protected $attributes = [
+        'phase_number' => 1,
+    ];
+
     protected function casts(): array
     {
         return [
             'phase' => GrantPhase::class,
+            'phase_number' => 'integer',
+            'needs_review' => 'boolean',
             'is_mandatory' => 'boolean',
             'due_date' => 'date',
             'delivered_at' => 'date',
@@ -156,6 +174,54 @@ class GrantApplicationDocument extends Model
             ?? $this->documentType->name
             ?? $this->requirement->documentType->name
             ?? 'Documento';
+    }
+
+    public function phaseKey(): string
+    {
+        return $this->phase->key($this->phase_number);
+    }
+
+    public function phaseLabel(): string
+    {
+        return $this->phase->label($this->phase_number);
+    }
+
+    /**
+     * Solo i documenti delle fasi aperte.
+     *
+     * È il filtro UNICO di tutto quello che arriva al cliente: Home, pagina
+     * della pratica, assistente, caricamento, avvisi. Una pratica senza righe
+     * di fase è nata prima delle fasi: vale la regola di `beforePhases()`.
+     *
+     * @param  Builder<GrantApplicationDocument>  $query
+     */
+    #[Scope]
+    protected function inOpenPhases(Builder $query): void
+    {
+        $table = $this->getTable();
+        $application = [GrantPhase::Application->value, GrantPhase::Evaluation->value];
+
+        $query->where(function (Builder $q) use ($table, $application): void {
+            $q->whereExists(fn ($p) => $p->selectRaw('1')
+                ->from('grant_application_phases as gap')
+                ->whereColumn('gap.grant_application_id', $table.'.grant_application_id')
+                ->whereColumn('gap.number', $table.'.phase_number')
+                ->where(fn ($w) => $w
+                    ->whereColumn('gap.phase', $table.'.phase')
+                    ->orWhere(fn ($v) => $v
+                        ->where($table.'.phase', GrantPhase::Evaluation->value)
+                        ->where('gap.phase', GrantPhase::Application->value))))
+                ->orWhere(fn (Builder $old) => $old
+                    ->whereNotExists(fn ($p) => $p->selectRaw('1')
+                        ->from('grant_application_phases as gap')
+                        ->whereColumn('gap.grant_application_id', $table.'.grant_application_id'))
+                    ->where(fn (Builder $w) => $w
+                        ->whereIn($table.'.phase', $application)
+                        ->orWhereExists(fn ($a) => $a->selectRaw('1')
+                            ->from('grant_applications as ga')
+                            ->whereColumn('ga.id', $table.'.grant_application_id')
+                            ->whereIn('ga.status', GrantApplicationStatus::grantedValues()))));
+        });
     }
 
     /**

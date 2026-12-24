@@ -3,13 +3,17 @@
 namespace App\Services\Grants;
 
 use App\Enums\AuditAction;
+use App\Enums\GrantApplicationStatus;
 use App\Enums\GrantDeadlineType;
+use App\Enums\GrantPhase;
 use App\Enums\GrantProgramStatus;
 use App\Enums\ValidationState;
 use App\Events\GrantProgramCatalogued;
 use App\Exceptions\DuplicateGrantProgramException;
 use App\Jobs\ProvisionDriveFolders;
+use App\Models\DocumentType;
 use App\Models\GrantApplication;
+use App\Models\GrantDocumentRequirement;
 use App\Models\GrantProgram;
 use App\Models\GrantProgramChange;
 use App\Models\User;
@@ -41,6 +45,7 @@ class GrantCatalogueService
         private readonly AuditLogger $audit,
         private readonly DuplicateGrantFinder $duplicates,
         private readonly AlertEngine $alerts,
+        private readonly GrantApplicationService $applications,
     ) {}
 
     /**
@@ -163,7 +168,9 @@ class GrantCatalogueService
             $this->recordWindow($program, $before, $actor);
             $this->alerts->syncProgramDeadline($program);
 
+            $missing = $this->phasesToConfigure($program);
             $this->syncChildren($program, $data);
+            $this->fillConfiguredPhases($program, $missing, $actor);
 
             $this->audit->log(
                 action: AuditAction::GrantProgramUpdated,
@@ -176,6 +183,44 @@ class GrantCatalogueService
 
             return $program->fresh() ?? $program;
         });
+    }
+
+    /**
+     * @return array<int, GrantPhase>
+     */
+    private function phasesToConfigure(GrantProgram $program): array
+    {
+        $program->load('documentRequirements');
+
+        return array_values(array_filter(
+            [GrantPhase::Application, GrantPhase::InterimReport, GrantPhase::FinalReport],
+            fn (GrantPhase $phase): bool => $program->requirementsForPhase($phase)->isEmpty()
+        ));
+    }
+
+    /**
+     * Una fase appena configurata vale per tutte le pratiche che la aspettavano.
+     *
+     * Solo la PRIMA configurazione: aggiungere poi un documento a una fase già
+     * pronta non lo porta da solo sulle pratiche in corso.
+     *
+     * @param  array<int, GrantPhase>  $missing  le fasi vuote prima del salvataggio
+     */
+    private function fillConfiguredPhases(GrantProgram $program, array $missing, User $actor): void
+    {
+        $still = $this->phasesToConfigure($program);
+        $ready = array_filter($missing, fn (GrantPhase $phase): bool => ! in_array($phase, $still, true));
+
+        if ($ready !== []) {
+            GrantApplication::query()
+                ->where('grant_program_id', $program->id)
+                ->whereNotIn('status', array_map(fn (GrantApplicationStatus $s): string => $s->value, GrantApplicationStatus::terminal()))
+                ->whereHas('phases', fn ($query) => $query->whereIn('phase', array_map(fn (GrantPhase $p): string => $p->value, $ready)))
+                ->get()
+                ->each(fn (GrantApplication $application): int => $this->applications->syncRequiredDocuments($application, $actor));
+        }
+
+        $this->alerts->syncProgramPhases($program);
     }
 
     /**
@@ -289,6 +334,8 @@ class GrantCatalogueService
             'awarded_practice_drive_file_id',
             'closed_practice_drive_file_id',
             'is_active',
+            'has_interim_reports',
+            'phases_without_documents',
 
             /*
              * La durata del vincolo e i dati della rendicontazione.
@@ -686,45 +733,76 @@ class GrantCatalogueService
     }
 
     /**
+     * I documenti si riconoscono da tipo e fase.
+     *
+     * Il gruppo (aziendale o specifico) lo dà il tipo. Una riga già scritta
+     * tiene il suo finché non si converte: i cambi si vedono nell'anteprima,
+     * non salvando il bando per un altro motivo.
+     *
      * @param  array<int, array<string, mixed>>  $rows
      */
     private function syncDocumentRequirements(GrantProgram $program, array $rows): void
     {
         $keptIds = [];
+        $existing = $program->documentRequirements()->get();
+        $types = DocumentType::query()->whereKey(array_column($rows, 'document_type_id'))->get()->keyBy('id');
 
         foreach (array_values($rows) as $index => $row) {
             $documentTypeId = isset($row['document_type_id']) ? (int) $row['document_type_id'] : 0;
-            $phase = (string) ($row['phase'] ?? '');
+            $phase = GrantPhase::tryFrom((string) ($row['phase'] ?? ''))?->current();
 
-            if ($documentTypeId <= 0 || $phase === '') {
+            if ($documentTypeId <= 0 || $phase === null) {
                 continue;
             }
 
-            $requirement = $program->documentRequirements()->updateOrCreate(
-                [
+            // Una riga della vecchia «Valutazione» è la stessa riga di «Domanda».
+            $same = $existing->filter(fn (GrantDocumentRequirement $r): bool => (int) $r->document_type_id === $documentTypeId
+                && $r->phase->current() === $phase);
+            $keptIds = [...$keptIds, ...$same->pluck('id')->all()];
+
+            $requirement = $same->firstWhere('phase', $phase) ?? $same->first()
+                ?? $program->documentRequirements()->make([
                     'document_type_id' => $documentTypeId,
                     'phase' => $phase,
-                ],
+                    'scope' => GrantDocumentRequirement::scopeFor($types->get($documentTypeId)),
+                ]);
+
+            $requirement->fill(
                 [
                     'is_mandatory' => (bool) ($row['is_mandatory'] ?? true),
-                    'scope' => (string) ($row['scope'] ?? 'specific'),
                     'client_instructions' => $this->nullableString($row['client_instructions'] ?? null),
+                    'internal_notes' => array_key_exists('internal_notes', $row)
+                        ? $this->nullableString($row['internal_notes'])
+                        : $requirement->internal_notes,
+                    'needs_review' => (bool) ($row['needs_review'] ?? false),
 
                     // Richiesto solo sopra questa soglia d'investimento (es. DNSH).
                     'min_investment_amount' => isset($row['min_investment_amount']) && $row['min_investment_amount'] !== ''
                         ? (float) $row['min_investment_amount']
                         : null,
-                    'template_path' => $this->nullableString($row['template_path'] ?? null),
+                    'template_path' => array_key_exists('template_path', $row)
+                        ? $this->nullableString($row['template_path'])
+                        : $requirement->template_path,
                     'template_url' => $this->nullableString($row['template_url'] ?? null),
                     'sort_order' => (int) ($row['sort_order'] ?? $index),
                     'is_active' => (bool) ($row['is_active'] ?? true),
                 ]
-            );
+            )->save();
 
+            // Due righe uguali nello stesso salvataggio sono una riga sola.
+            $existing->push($requirement);
             $keptIds[] = (int) $requirement->id;
+
+            // Chi chiede documenti di SAL prevede i SAL.
+            if ($phase === GrantPhase::InterimReport && ! $program->has_interim_reports) {
+                $program->update(['has_interim_reports' => true]);
+            }
         }
 
+        // Le vecchie righe di «Valutazione» già unite non arrivano al modulo:
+        // non vederle non è toglierle.
         $program->documentRequirements()
+            ->where(fn ($query) => $query->where('is_active', true)->orWhere('phase', '!=', GrantPhase::Evaluation->value))
             ->when($keptIds !== [], fn ($query) => $query->whereNotIn('id', $keptIds))
             ->delete();
     }

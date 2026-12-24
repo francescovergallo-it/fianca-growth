@@ -3,6 +3,7 @@
 namespace App\Http\Requests;
 
 use App\Models\DocumentType;
+use App\Rules\AvailableDocumentType;
 use App\Rules\FourDigitYear;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Validator;
@@ -46,7 +47,7 @@ class StoreClientDocumentRequest extends FormRequest
         $maxKb = (int) config('finanza.documents.max_file_size_kb', 20480);
 
         return [
-            'document_type_id' => ['required', 'integer', 'exists:document_types,id'],
+            'document_type_id' => ['required', 'integer', new AvailableDocumentType],
             'file' => ['required', 'file', 'max:'.$maxKb],
             'title' => ['nullable', 'string', 'max:255'],
             'reference_year' => ['nullable', 'integer', 'min:1900', 'max:2100'],

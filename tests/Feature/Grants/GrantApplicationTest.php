@@ -495,6 +495,9 @@ class GrantApplicationTest extends TestCase
         $this->assertSame(1, $application->documents()->count());
 
         // Nuovo requisito aggiunto al bando dopo l'apertura della pratica.
+        $this->requireDocument('statuto', GrantPhase::Application);
+
+        // La rendicontazione è una fase chiusa: non arriva adesso.
         $this->requireDocument('quietanza', GrantPhase::FinalReport);
 
         $created = $this->service()->syncRequiredDocuments($application->fresh(), $this->admin);

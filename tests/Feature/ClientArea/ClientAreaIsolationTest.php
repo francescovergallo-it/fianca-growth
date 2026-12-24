@@ -682,11 +682,11 @@ class ClientAreaIsolationTest extends TestCase
                 'file' => UploadedFile::fake()->create('preventivo.pdf', 10, 'application/pdf'),
                 'requirement_id' => $otherRequirement->id,
             ])
-            ->assertRedirect();
+            ->assertSessionHasErrors('file');
 
-        // Il documento è stato salvato, ma il requisito dell'altra pratica è
-        // rimasto intonso.
-        $this->assertDatabaseHas('client_documents', ['client_id' => $this->mine->id]);
+        // Rifiutato prima di salvare: non resta un file senza il suo posto, e
+        // il requisito dell'altra pratica è intonso.
+        $this->assertDatabaseMissing('client_documents', ['client_id' => $this->mine->id]);
         $this->assertNull($otherRequirement->refresh()->client_document_id);
     }
 

@@ -108,8 +108,7 @@ enum GrantApplicationStatus: string
     public function documentPhase(): ?GrantPhase
     {
         return match ($this) {
-            self::Richiesta, self::ValutazionePreliminare => GrantPhase::Evaluation,
-            self::InPreparazione => GrantPhase::Application,
+            self::Richiesta, self::ValutazionePreliminare, self::InPreparazione => GrantPhase::Application,
             self::SalInCorso => GrantPhase::InterimReport,
             self::RendicontazioneFinale => GrantPhase::FinalReport,
             default => null,
@@ -162,14 +161,24 @@ enum GrantApplicationStatus: string
      */
     public function isGranted(): bool
     {
-        return in_array($this, [
+        return in_array($this->value, self::grantedValues(), true);
+    }
+
+    /**
+     * Gli stessi stati, per le query.
+     *
+     * @return array<int, string>
+     */
+    public static function grantedValues(): array
+    {
+        return array_map(fn (self $status): string => $status->value, [
             self::Ammessa,
             self::InRealizzazione,
             self::SalInCorso,
             self::RendicontazioneFinale,
             self::Erogata,
             self::Chiusa,
-        ], true);
+        ]);
     }
 
     /**

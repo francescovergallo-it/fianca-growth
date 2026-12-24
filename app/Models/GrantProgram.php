@@ -87,6 +87,8 @@ use Illuminate\Support\Collection;
  * @property string|null $awarded_practice_drive_file_id
  * @property string|null $closed_practice_drive_file_id
  * @property bool $is_active
+ * @property bool $has_interim_reports
+ * @property array<int, string>|null $phases_without_documents
  * @property-read Collection<int, GrantExpenseCategory> $expenseCategories
  * @property-read Collection<int, GrantAidIntensity> $aidIntensities
  * @property-read Collection<int, GrantRule> $rules
@@ -241,6 +243,11 @@ class GrantProgram extends Model
         'validation_state',
         'validated_by',
         'validated_at',
+
+        // «SAL» è facoltativa; `phases_without_documents` sono le fasi per cui
+        // qualcuno ha dichiarato che non serve nessun documento.
+        'has_interim_reports',
+        'phases_without_documents',
         'google_drive_folder_id',
         'awarded_practice_drive_file_id',
         'closed_practice_drive_file_id',
@@ -265,6 +272,8 @@ class GrantProgram extends Model
             'requires_sworn_appraisal_related' => 'boolean',
             'incentive_reference_date' => 'date',
             'aid_forms' => 'array',
+            'has_interim_reports' => 'boolean',
+            'phases_without_documents' => 'array',
             'status' => GrantProgramStatus::class,
             'status_locked' => 'boolean',
             'deadline_type' => GrantDeadlineType::class,
@@ -346,8 +355,37 @@ class GrantProgram extends Model
     {
         return $this->documentRequirements
             ->where('is_active', true)
-            ->where('phase', $phase)
+            ->filter(fn (GrantDocumentRequirement $r): bool => $r->phase->current() === $phase->current())
             ->values();
+    }
+
+    /**
+     * Le fasi di questo bando, in ordine.
+     *
+     * @return array<int, GrantPhase>
+     */
+    public function documentPhases(): array
+    {
+        return $this->has_interim_reports
+            ? [GrantPhase::Application, GrantPhase::InterimReport, GrantPhase::FinalReport]
+            : [GrantPhase::Application, GrantPhase::FinalReport];
+    }
+
+    /**
+     * La fase che si apre quando l'ente concede.
+     */
+    public function phaseAfterGrant(): GrantPhase
+    {
+        return $this->has_interim_reports ? GrantPhase::InterimReport : GrantPhase::FinalReport;
+    }
+
+    /**
+     * Configurata: ha documenti, o qualcuno ha dichiarato che non ne servono.
+     */
+    public function isPhaseConfigured(GrantPhase $phase): bool
+    {
+        return $this->requirementsForPhase($phase)->isNotEmpty()
+            || in_array($phase->current()->value, $this->phases_without_documents ?? [], true);
     }
 
     /**

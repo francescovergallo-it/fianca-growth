@@ -24,6 +24,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property bool $is_mandatory
  * @property string $scope
  * @property string|null $client_instructions
+ * @property string|null $internal_notes
+ * @property bool $needs_review
  * @property string|null $template_path
  * @property string|null $template_url
  * @property int $sort_order
@@ -52,6 +54,12 @@ class GrantDocumentRequirement extends Model
         'min_investment_amount',
         'scope',
         'client_instructions',
+
+        // Solo per lo studio: non va mai nelle risorse dell'Area Cliente.
+        'internal_notes',
+
+        // La fase non era certa quando i bandi sono stati convertiti.
+        'needs_review',
         'template_path',
         'template_url',
         'sort_order',
@@ -63,6 +71,7 @@ class GrantDocumentRequirement extends Model
         return [
             'phase' => GrantPhase::class,
             'is_mandatory' => 'boolean',
+            'needs_review' => 'boolean',
             'min_investment_amount' => 'decimal:2',
             'is_active' => 'boolean',
         ];
@@ -98,6 +107,14 @@ class GrantDocumentRequirement extends Model
         }
 
         return $this->scope === self::SCOPE_BASE;
+    }
+
+    /**
+     * Il gruppo segue il tipo di documento: nessuno lo sceglie riga per riga.
+     */
+    public static function scopeFor(?DocumentType $type): string
+    {
+        return $type?->is_base_document === true ? self::SCOPE_BASE : self::SCOPE_SPECIFIC;
     }
 
     /**

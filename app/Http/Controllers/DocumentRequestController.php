@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Client;
 use App\Models\DocumentRequest;
 use App\Models\GrantApplication;
+use App\Rules\AvailableDocumentType;
 use App\Rules\FourDigitYear;
 use App\Services\Documents\DocumentRequestService;
 use Illuminate\Http\RedirectResponse;
@@ -31,7 +32,7 @@ class DocumentRequestController extends Controller
 
         $validated = $request->validate([
             'title' => ['nullable', 'string', 'max:255'],
-            'document_type_id' => ['nullable', 'integer', 'exists:document_types,id'],
+            'document_type_id' => ['nullable', 'integer', new AvailableDocumentType],
             'grant_application_id' => [
                 'nullable',
                 'integer',

@@ -31,6 +31,7 @@ use App\Http\Controllers\ComplianceController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DigitalChannelController;
 use App\Http\Controllers\DocumentRequestController;
+use App\Http\Controllers\DocumentTypeController;
 use App\Http\Controllers\DossierImportController;
 use App\Http\Controllers\DossierVariationController;
 use App\Http\Controllers\DriveRemovalController;
@@ -40,6 +41,7 @@ use App\Http\Controllers\ExpenseTaxonomyController;
 use App\Http\Controllers\GoogleWorkspaceController;
 use App\Http\Controllers\GrantApplicationController;
 use App\Http\Controllers\GrantDashboardController;
+use App\Http\Controllers\GrantPhaseConversionController;
 use App\Http\Controllers\GrantProgramController;
 use App\Http\Controllers\GrantReportController;
 use App\Http\Controllers\IntegrationsController;
@@ -843,6 +845,12 @@ Route::middleware('auth')->group(function () {
     Route::middleware('role:admin')->group(function () {
         Route::get('/bandi/crea', [GrantProgramController::class, 'create'])
             ->name('grant-programs.create');
+        Route::get('/bandi/documenti-per-fase', [GrantPhaseConversionController::class, 'show'])
+            ->name('grant-programs.phases.preview');
+        Route::post('/bandi/documenti-per-fase', [GrantPhaseConversionController::class, 'store'])
+            ->name('grant-programs.phases.apply');
+        Route::post('/bandi/tipi-documento', DocumentTypeController::class)
+            ->name('document-types.store');
         Route::post('/bandi', [GrantProgramController::class, 'store'])
             ->name('grant-programs.store');
     });
@@ -1426,6 +1434,11 @@ Route::middleware('auth')->group(function () {
                 ->name('grant-applications.destroy');
             Route::post('/pratiche/{grantApplication}/stato', [GrantApplicationController::class, 'transition'])
                 ->name('grant-applications.transition');
+            Route::post('/pratiche/{grantApplication}/fasi', [GrantApplicationController::class, 'openPhase'])
+                ->name('grant-applications.phases.store');
+            Route::post('/pratiche/{grantApplication}/documenti/{document}/fase', [GrantApplicationController::class, 'reviewDocument'])
+                ->whereNumber('document')
+                ->name('grant-applications.documents.review');
             Route::post('/pratiche/{grantApplication}/blocchi/{grantRule}', [GrantApplicationController::class, 'overrideRule'])
                 ->withoutScopedBindings()
                 ->name('grant-applications.rule-overrides.store');

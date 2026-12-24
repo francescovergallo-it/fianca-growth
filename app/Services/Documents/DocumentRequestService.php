@@ -9,6 +9,7 @@ use App\Models\DocumentType;
 use App\Models\GrantApplication;
 use App\Models\GrantDocumentRequirement;
 use App\Models\User;
+use App\Services\Grants\GrantPhaseService;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -123,12 +124,16 @@ class DocumentRequestService
             return collect();
         }
 
+        $aperte = app(GrantPhaseService::class)->open($application)->map(fn (array $p): string => $p['phase']->value);
+
         $requisiti = GrantDocumentRequirement::query()
             ->where('grant_program_id', $application->grant_program_id)
             ->where('is_active', true)
             ->where('is_mandatory', true)
             ->with('documentType')
-            ->get();
+            ->get()
+            // Solo le fasi aperte: il cliente non deve sapere di quelle future.
+            ->filter(fn (GrantDocumentRequirement $r): bool => $aperte->contains($r->phase->current()->value));
 
         $presenti = ClientDocument::query()
             ->where('client_id', $client->id)
