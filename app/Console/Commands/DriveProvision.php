@@ -134,7 +134,9 @@ class DriveProvision extends Command
             $this->line('Aggiungi --client=<id o partita IVA> per vedere anche il ramo di un\'azienda.');
         }
 
-        $problema = $provisioner->readinessProblem();
+        $problema = $client !== null || $project !== null || $application !== null || $this->option('all-clients')
+            ? $provisioner->clientDocumentsProblem()
+            : $provisioner->readinessProblem();
 
         if ($problema !== null) {
             $this->line('');
@@ -209,6 +211,14 @@ class DriveProvision extends Command
 
     private function creaPerTutti(DriveFolderProvisioner $provisioner): int
     {
+        $problema = $provisioner->clientDocumentsProblem();
+
+        if ($problema !== null) {
+            $this->error($problema);
+
+            return self::FAILURE;
+        }
+
         $clienti = Client::query()->orderBy('company_name')->get();
 
         $this->line('');

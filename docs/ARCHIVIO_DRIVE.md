@@ -240,8 +240,17 @@ documento c'è lo stesso.
   con il motivo e «Riprova». Tre tentativi automatici. Il cliente non vede nulla.
 - **Niente doppioni**: sul file di Drive resta scritta l'impronta del contenuto,
   e prima di caricare si cerca quella. Una nuova versione è un file nuovo.
-- **Eliminare un documento in Growth non elimina la copia sul Drive.** Va tolta
-  a mano, per esempio se il cliente chiede la cancellazione dei suoi dati.
+- **Eliminare un documento o una fattura in Growth mette nel cestino la copia.**
+  I PDF dei bandi invece restano sempre sul Drive, anche se il bando si elimina.
+- **I documenti dei clienti partono solo se lo studio lo accende** in
+  Configurazioni, nei dati dello studio («Copia sul Drive anche i documenti dei clienti»). È
+  spento all'inizio e ogni studio sceglie per sé. Spento, sul Drive vanno solo i
+  PDF ufficiali dei bandi: niente file né cartelle con il nome di un cliente.
+  Spegnerlo non toglie quello che è già stato copiato; le eliminazioni
+  continuano a funzionare. Accenderlo vale per i file nuovi: quelli già in
+  archivio partono con `fianca:drive-copy-existing --apply`. Vale anche per le
+  copie già in coda, che si fermano senza errori. Accensione e spegnimento
+  restano nel registro delle operazioni.
 
 I documenti che erano già in archivio si copiano solo con un comando:
 

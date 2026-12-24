@@ -54,6 +54,8 @@ class DriveFolderProvisioner
 
     private const SHORTCUT_MIME = 'application/vnd.google-apps.shortcut';
 
+    public const CLIENTS_OFF = 'La copia dei documenti dei clienti sul Drive è spenta nelle Configurazioni.';
+
     private ?Drive $drive = null;
 
     public function __construct(
@@ -85,6 +87,28 @@ class DriveFolderProvisioner
     {
         return $this->tenantId() === $this->tenants->defaultTenantId()
             || $this->settings->hasOwnRow('studio.drive_shared_drive_id');
+    }
+
+    /**
+     * Lo studio ha acceso la copia dei dati dei suoi clienti?
+     *
+     * Conta solo la scelta dello studio stesso: non si eredita da nessuno.
+     */
+    public function allowsClientDocuments(): bool
+    {
+        return $this->settings->hasOwnRow('studio.drive_client_documents')
+            && $this->settings->get('studio.drive_client_documents') === true;
+    }
+
+    /**
+     * Come `readinessProblem()`, per tutto ciò che riguarda un cliente: file,
+     * ma anche cartelle, che ne portano il nome.
+     */
+    public function clientDocumentsProblem(): ?string
+    {
+        return $this->readinessProblem() ?? ($this->allowsClientDocuments()
+            ? null
+            : self::CLIENTS_OFF);
     }
 
     public function readinessProblem(): ?string
@@ -264,6 +288,14 @@ class DriveFolderProvisioner
     public function ensureForClient(Client $client): array
     {
         $this->assertOwnTenant($client->tenant_id);
+
+        // Qui passano anche commesse e pratiche: è il punto che nessuna strada salta.
+        $problema = $this->clientDocumentsProblem();
+
+        if ($problema !== null) {
+            throw new RuntimeException($problema);
+        }
+
         $studio = $this->ensureStudio();
 
         return $this->ensure(
@@ -605,7 +637,8 @@ class DriveFolderProvisioner
      */
     public function linkFileInto(string $targetFileId, string $folderId, string $name): ?string
     {
-        if ($targetFileId === '' || $folderId === '') {
+        // Il nome della scorciatoia è quello di un documento del cliente.
+        if ($targetFileId === '' || $folderId === '' || ! $this->allowsClientDocuments()) {
             return null;
         }
 

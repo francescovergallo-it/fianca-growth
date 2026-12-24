@@ -19,6 +19,7 @@ use App\Models\ProjectEmailLog;
 use App\Models\ProjectGrantChecklist;
 use App\Models\User;
 use App\Rules\FourDigitYear;
+use App\Services\Drive\DriveFolderProvisioner;
 use App\Services\Drive\GoogleDriveBrowser;
 use App\Services\Drive\GoogleDriveUploader;
 use App\Services\Gemini\GeminiContractPlannerService;
@@ -828,9 +829,14 @@ class ProjectController extends Controller
         Request $request,
         Project $project,
         ProjectGrantChecklist $checklist,
-        GoogleDriveUploader $uploader
+        GoogleDriveUploader $uploader,
+        DriveFolderProvisioner $drive
     ) {
         abort_if($checklist->project_id !== $project->id, 404);
+
+        if (! $drive->allowsClientDocuments()) {
+            return back()->with('error', DriveFolderProvisioner::CLIENTS_OFF);
+        }
 
         $validated = $request->validate([
             'document' => ['required', 'file', 'max:20480'],

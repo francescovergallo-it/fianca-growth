@@ -43,7 +43,7 @@ class DriveCopyService
     public function request(ClientDocument|Expense|GrantProgramDocument $source): ?DriveCopy
     {
         try {
-            if ($this->exclusion($source) !== null || ! $this->isReadyFor((string) $source->tenant_id)) {
+            if ($this->exclusion($source) !== null || ! $this->isReadyFor($source)) {
                 return null;
             }
 
@@ -93,6 +93,17 @@ class DriveCopyService
         $source = $copy->sourceWithTrashed();
 
         if ($source === null) {
+            return;
+        }
+
+        // Spento mentre era in coda: non è un guasto, quindi si ferma senza
+        // riprovare. Se si riaccende, la riprende `drive-copy-existing`.
+        if ($this->isSwitchedOff($source)) {
+            DriveCopy::query()->withoutGlobalScopes()->whereKey($copy->id)
+                ->where('status', DriveCopy::PENDING)
+                ->update(['status' => DriveCopy::FAILED, 'error' => DriveFolderProvisioner::CLIENTS_OFF]);
+            $copy->refresh();
+
             return;
         }
 
@@ -184,9 +195,10 @@ class DriveCopyService
             );
         }
 
-        $ready = $this->isReadyFor((string) $source->tenant_id);
+        $ready = $this->isReadyFor($source);
 
-        if ($copy === null && ! $ready) {
+        // Da spento non si parla di Drive accanto ai documenti dei clienti.
+        if ((! $ready && $copy === null) || $this->isSwitchedOff($source)) {
             return null;
         }
 
@@ -204,13 +216,30 @@ class DriveCopyService
     }
 
     /**
-     * Lo studio ha un Drive condiviso utilizzabile?
+     * Lo studio ha un Drive condiviso utilizzabile per questo file? Per quelli
+     * dei clienti serve anche che lo studio abbia acceso la copia.
      */
-    public function isReadyFor(string $tenantId): bool
+    private function isReadyFor(ClientDocument|Expense|GrantProgramDocument $source): bool
     {
-        return $this->tenants->tenantId() === $tenantId
-            ? $this->folders->isReady()
-            : $this->runtime->forTenant($tenantId, fn (): bool => $this->folders->isReady());
+        return $this->inStudioOf($source, fn (): bool => ($source instanceof GrantProgramDocument
+            ? $this->folders->readinessProblem()
+            : $this->folders->clientDocumentsProblem()) === null);
+    }
+
+    private function isSwitchedOff(ClientDocument|Expense|GrantProgramDocument $source): bool
+    {
+        return ! $source instanceof GrantProgramDocument
+            && ! $this->inStudioOf($source, fn (): bool => $this->folders->allowsClientDocuments());
+    }
+
+    /**
+     * @param  callable(): bool  $check
+     */
+    private function inStudioOf(ClientDocument|Expense|GrantProgramDocument $source, callable $check): bool
+    {
+        $tenantId = (string) $source->tenant_id;
+
+        return $this->tenants->tenantId() === $tenantId ? $check() : $this->runtime->forTenant($tenantId, $check);
     }
 
     private function find(ClientDocument|Expense|GrantProgramDocument $source): ?DriveCopy

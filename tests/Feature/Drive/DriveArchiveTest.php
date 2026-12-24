@@ -12,6 +12,8 @@ use App\Models\User;
 use App\Services\Drive\DriveFolderBlueprint;
 use App\Services\Drive\DriveFolderProvisioner;
 use App\Services\Grants\GrantApplicationService;
+use App\Services\Settings\SettingsManager;
+use App\Services\Tenancy\TenantRuntime;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Artisan;
@@ -74,6 +76,10 @@ class DriveArchiveTest extends TestCase
             'services.google_drive.impersonated_user' => null,
             'services.google_drive.service_account_credentials' => 'storage/app/private/google/finto.json',
         ]);
+        app(TenantRuntime::class)->forTenant('default', fn () => app(SettingsManager::class)
+            ->setMany(['studio.drive_client_documents' => true]));
+        // Lasciando lo studio la configurazione si riscrive.
+        config(['services.google_drive.shared_drive_id' => self::DRIVE_ID]);
     }
 
     /**
@@ -466,7 +472,7 @@ class DriveArchiveTest extends TestCase
         $this->sharedMode();
         Queue::fake();
 
-        $this->makeApplication();
+        app(TenantRuntime::class)->forTenant('default', fn () => $this->makeApplication());
 
         Queue::assertPushed(
             ProvisionDriveFolders::class,

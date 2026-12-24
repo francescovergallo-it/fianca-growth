@@ -13,6 +13,7 @@ use App\Models\GrantApplicationDocument;
 use App\Models\GrantDocumentRequirement;
 use App\Models\GrantProgram;
 use App\Models\Project;
+use App\Models\Tenant;
 use App\Models\User;
 use App\Services\Grants\GrantApplicationService;
 use App\Services\Grants\GrantApplicationStateMachine;
@@ -743,6 +744,7 @@ class GrantApplicationTest extends TestCase
     public function test_non_si_nomina_responsabile_una_persona_di_un_altro_studio(): void
     {
         $application = $this->makeApplication();
+        Tenant::query()->firstOrCreate(['id' => 'altro-studio'], ['name' => 'Altro studio']);
         $altroStudio = User::factory()->editor()->create(['tenant_id' => 'altro-studio']);
 
         $this->actingAs($this->admin)

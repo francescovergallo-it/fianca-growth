@@ -84,6 +84,11 @@ class SettingsController extends Controller
         $payload = [];
 
         foreach ($definitions as $key => $definition) {
+            // Assente perché non gli compete, non perché l'abbia spenta.
+            if (! $definition->isTenantScoped() && ! ($request->user()?->isSuperadmin() ?? false)) {
+                continue;
+            }
+
             if ($definition->isBoolean()) {
                 // Una checkbox non spuntata non viene spedita dal browser:
                 // l'assenza del campo significa "disattivata".

@@ -97,7 +97,7 @@ class ProvisionDriveFolders implements ShouldQueue
 
     private function provision(DriveFolderProvisioner $provisioner): void
     {
-        if (! $provisioner->isReady()) {
+        if (self::problem($provisioner, $this->target) !== null) {
             return;
         }
 
@@ -157,10 +157,15 @@ class ProvisionDriveFolders implements ShouldQueue
      */
     public static function queueFor(string $target, int $modelId): void
     {
-        if (! app(DriveFolderProvisioner::class)->isReady()) {
+        if (self::problem(app(DriveFolderProvisioner::class), $target) !== null) {
             return;
         }
 
         self::dispatch($target, $modelId)->afterCommit();
+    }
+
+    private static function problem(DriveFolderProvisioner $provisioner, string $target): ?string
+    {
+        return $target === self::TARGET_PROGRAM ? $provisioner->readinessProblem() : $provisioner->clientDocumentsProblem();
     }
 }

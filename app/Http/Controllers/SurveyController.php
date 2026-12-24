@@ -7,6 +7,7 @@ use App\Models\AiInteraction;
 use App\Models\Project;
 use App\Models\SurveyArea;
 use App\Models\SurveyResponse;
+use App\Services\Drive\DriveFolderProvisioner;
 use App\Services\Drive\GoogleDriveUploader;
 use App\Services\Gemini\GeminiSurveyReportService;
 use Barryvdh\DomPDF\Facade\Pdf;
@@ -119,6 +120,7 @@ class SurveyController extends Controller
     public function finalize(
         Project $project,
         GoogleDriveUploader $driveUploader,
+        DriveFolderProvisioner $drive,
         GeminiSurveyReportService $surveyReportService
     ) {
         $project->load([
@@ -172,7 +174,8 @@ class SurveyController extends Controller
         );
 
         $driveUpload = null;
-        if ($driveFolderId !== '') {
+        $driveAllowed = $drive->allowsClientDocuments();
+        if ($driveAllowed && $driveFolderId !== '') {
             $driveUpload = $driveUploader->uploadContentToFolder(
                 $driveFolderId,
                 $pdfName,
@@ -199,9 +202,12 @@ class SurveyController extends Controller
             'model_used' => (string) (is_array($analysis) ? ($analysis['_model'] ?? config('services.gemini.model', 'gemini-2.5-flash')) : config('services.gemini.model', 'gemini-2.5-flash')),
         ]);
 
-        $driveMessage = $driveUpload
-            ? 'PDF salvato su Google Drive con successo.'
-            : ($driveFolderId === '' ? 'PDF generato ma cartella Drive non configurata.' : 'PDF generato ma upload Drive non riuscito.');
+        $driveMessage = match (true) {
+            $driveUpload !== null => 'PDF salvato su Google Drive con successo.',
+            ! $driveAllowed => 'PDF generato e non copiato sul Drive: la copia dei documenti dei clienti è spenta.',
+            $driveFolderId === '' => 'PDF generato ma cartella Drive non configurata.',
+            default => 'PDF generato ma upload Drive non riuscito.',
+        };
 
         return redirect()
             ->route('projects.ascolto', $project)

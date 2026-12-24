@@ -197,6 +197,18 @@ class SettingsRegistry
                     .'la piattaforma non lo vede. Vuoto = si usa quello della piattaforma.',
                 placeholder: '0A...',
             ),
+            new SettingDefinition(
+                key: 'studio.drive_client_documents',
+                group: 'studio',
+                label: 'Copia sul Drive anche i documenti dei clienti',
+                type: 'boolean',
+                rules: ['nullable', 'boolean'],
+                configPath: 'services.google_drive.client_documents',
+                help: 'Accendere solo dopo aver pubblicato l\'informativa privacy che cita Google. Spento, sul '
+                    .'Drive vanno solo i bandi. Acceso, vanno anche cartelle, documenti e fatture dei clienti: '
+                    .'solo i file nuovi, quelli già in archivio si copiano a parte. Spegnerlo ferma le copie '
+                    .'nuove ma non cancella dal Drive quelle già fatte.',
+            ),
         ];
     }
 

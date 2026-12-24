@@ -64,8 +64,27 @@ const sourceClass = (item) => {
     return 'text-amber-700';
 };
 
+const DRIVE_CLIENTS = 'studio.drive_client_documents';
+
 const submit = () => {
-    form.put(route('settings.update'), {
+    const saved = props.settings.find((item) => item.key === DRIVE_CLIENTS)?.value;
+
+    if (
+        form[DRIVE_CLIENTS] &&
+        !saved &&
+        !confirm(
+            'Da ora cartelle, documenti e fatture dei clienti andranno anche su Google Drive.\n\n'
+            + "Continua solo se hai già pubblicato l'informativa privacy che cita Google.",
+        )
+    ) {
+        return;
+    }
+
+    // Le chiavi contengono punti e `useForm` le spedirebbe annidate
+    // ({ mail: { host } }): il server, che le legge piatte, non salverebbe niente.
+    form.transform(() =>
+        Object.fromEntries(visibleSettings.value.map((item) => [item.key, form[item.key]])),
+    ).put(route('settings.update'), {
         preserveScroll: true,
         onSuccess: () => {
             // Ripulisce solo i campi segreti: i valori salvati restano a video.

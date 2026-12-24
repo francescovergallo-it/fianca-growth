@@ -2,10 +2,14 @@
 
 namespace Tests\Feature\Drive;
 
+use App\Enums\AuditAction;
+use App\Enums\GrantApplicationStatus;
 use App\Enums\GrantPhase;
 use App\Jobs\CopyFileToDrive;
 use App\Jobs\ProvisionDriveFolders;
 use App\Jobs\RemoveFileFromDrive;
+use App\Models\AppSetting;
+use App\Models\AuditLog;
 use App\Models\Client;
 use App\Models\ClientDocument;
 use App\Models\DocumentType;
@@ -14,6 +18,11 @@ use App\Models\DriveFolder;
 use App\Models\Expense;
 use App\Models\GrantApplication;
 use App\Models\GrantProgram;
+use App\Models\Project;
+use App\Models\ProjectGrantChecklist;
+use App\Models\SurveyArea;
+use App\Models\SurveyQuestion;
+use App\Models\SurveyResponse;
 use App\Models\Tenant;
 use App\Models\User;
 use App\Services\Documents\ClientDocumentService;
@@ -22,6 +31,7 @@ use App\Services\Drive\DriveFolderBlueprint;
 use App\Services\Drive\DriveFolderProvisioner;
 use App\Services\Drive\GoogleDriveContext;
 use App\Services\Drive\GoogleDriveUploader;
+use App\Services\Gemini\GeminiSurveyReportService;
 use App\Services\Grants\ExpenseService;
 use App\Services\Grants\GrantApplicationService;
 use App\Services\Grants\GrantCatalogueService;
@@ -41,6 +51,7 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
+use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
 use Tests\TestCase;
 
@@ -79,6 +90,197 @@ class DriveCopyTest extends TestCase
 
         $this->admin = User::factory()->admin()->create(['must_change_password' => false]);
         $this->client = $this->makeClient();
+        $this->clientCopies(true);
+    }
+
+    private function clientCopies(bool $on, string $tenant = 'default'): void
+    {
+        app(TenantRuntime::class)->forTenant($tenant, fn () => app(SettingsManager::class)
+            ->setMany(['studio.drive_client_documents' => $on], $this->admin));
+    }
+
+    public function test_da_spento_partono_solo_i_pdf_dei_bandi(): void
+    {
+        $this->clientCopies(false);
+        $program = GrantProgram::factory()->create(['official_url' => null]);
+        $official = app(GrantDocumentStore::class)->upload(
+            $program, UploadedFile::fake()->createWithContent('a.pdf', "%PDF-1.4\navviso"), 'avviso', $this->admin
+        );
+        $document = $this->upload();
+        $expense = $this->expense($this->application());
+        ProvisionDriveFolders::queueFor(ProvisionDriveFolders::TARGET_CLIENT, $this->client->id);
+        $this->artisan('fianca:drive-copy-existing', ['--apply' => true])->assertSuccessful();
+
+        $this->assertSame([$official->id], DriveCopy::query()->pluck('source_id')->all());
+        $this->assertNull($document->driveCopy()->first());
+        $this->assertNull($expense->driveCopy()->first());
+        Queue::assertNotPushed(ProvisionDriveFolders::class, fn ($job): bool => $job->target !== ProvisionDriveFolders::TARGET_PROGRAM);
+
+        // Nemmeno la cartella, che porta il nome dell'azienda.
+        app()->call([new ProvisionDriveFolders(ProvisionDriveFolders::TARGET_CLIENT, $this->client->id), 'handle']);
+        $this->artisan('fianca:drive-provision', ['--all-clients' => true, '--apply' => true])->assertFailed();
+        app()->call([new CopyFileToDrive($official->driveCopy()->firstOrFail()->id), 'handle']);
+        $this->assertCount(1, FakeDrive::$files);
+        $this->assertStringNotContainsString('Azienda default', (string) json_encode(FakeDrive::$folders));
+    }
+
+    public function test_da_spento_nemmeno_questionario_e_checklist_vanno_sul_drive(): void
+    {
+        $project = Project::query()->create([
+            'tenant_id' => 'default', 'client_id' => $this->client->id, 'name' => 'Commessa', 'google_drive_folder_id' => 'cartella-a-mano',
+            'grant_reference_id' => GrantProgram::factory()->create(['google_drive_folder_id' => 'cartella-bando'])->id,
+        ]);
+        $checklist = ProjectGrantChecklist::query()->create(['project_id' => $project->id, 'document_name' => 'Doc', 'status' => 'todo']);
+        $area = SurveyArea::query()->create(['code' => 'prova', 'name' => 'Area', 'sort_order' => 1]);
+        $question = SurveyQuestion::query()->create(['area_id' => $area->id, 'code' => 'P1', 'question_text' => 'Domanda?', 'question_type' => 'text', 'sort_order' => 1]);
+        SurveyResponse::query()->create(['project_id' => $project->id, 'question_id' => $question->id, 'response_value' => 'Risposta']);
+        $report = $this->mock(GeminiSurveyReportService::class);
+        $report->shouldReceive('forProject')->andReturnSelf();
+        $report->shouldReceive('analyzeSurveyPdf')->andReturn([]);
+        $this->actingAs($this->admin);
+        $send = function () use ($project, $checklist): void {
+            $this->post(route('projects.survey.finalize', $project))->assertSessionHas('success');
+            $this->post(route('projects.grant-checklists.upload-drive', [$project, $checklist]), [
+                'document' => UploadedFile::fake()->create('doc.pdf', 10, 'application/pdf'),
+            ])->assertRedirect();
+        };
+
+        $sent = ['id' => 'x', 'name' => 'x', 'webViewLink' => null];
+        $uploader = $this->mock(GoogleDriveUploader::class);
+        $uploader->shouldReceive('uploadContentToFolder')->once()->andReturn($sent);
+        $uploader->shouldReceive('uploadToFolder')->once()->andReturn($sent);
+        $send();
+
+        // Da spento non si aggiunge nessun invio a quelli di prima.
+        $this->clientCopies(false);
+        $send();
+    }
+
+    public function test_spegnere_ferma_le_copie_in_coda_ma_non_le_eliminazioni(): void
+    {
+        $document = $this->upload();
+        $copied = $this->runCopy($document);
+        $waiting = $this->copyOf($this->upload('durc'));
+        $this->clientCopies(false);
+
+        // Nessun errore: non è un guasto. E accanto al documento non si legge niente.
+        $this->runCopy($waiting->source);
+        $this->assertCount(1, FakeDrive::$files);
+        $this->assertNull(app(DriveCopyService::class)->describe($waiting->source->fresh()));
+
+        // Riacceso, riparte solo con il comando.
+        $this->clientCopies(true);
+        $this->assertSame(DriveCopy::FAILED, $waiting->refresh()->status);
+        $this->artisan('fianca:drive-copy-existing', ['--apply' => true])->assertSuccessful();
+        $this->assertSame(DriveCopy::PENDING, $waiting->refresh()->status);
+        $this->clientCopies(false);
+
+        $document->delete();
+        $this->assertSame(DriveCopy::REMOVED, $this->runRemoval($copied->refresh())->status);
+        $this->assertCount(1, FakeDrive::$trash);
+    }
+
+    /** @return array<string, array{bool}> */
+    public static function switchPositions(): array
+    {
+        return ['acceso' => [true], 'spento' => [false]];
+    }
+
+    #[DataProvider('switchPositions')]
+    public function test_ogni_strada_verso_il_drive_rispetta_l_interruttore(bool $on): void
+    {
+        $this->clientCopies($on);
+        $this->actingAs($this->admin);
+        $copies = fn (): int => DriveCopy::query()->count();
+        $folderJobs = fn (string $target): int => Queue::pushed(ProvisionDriveFolders::class, fn ($job): bool => $job->target === $target)->count();
+        $expected = $on ? 1 : 0;
+
+        // Azienda, commessa e pratica nuove, dalle pagine o dal servizio.
+        $this->post(route('clients.store'), ['company_name' => 'Nuova Srl', 'company_size' => 'micro'])->assertRedirect();
+        $this->assertSame($expected, $folderJobs(ProvisionDriveFolders::TARGET_CLIENT));
+        $project = Project::query()->create(['tenant_id' => 'default', 'client_id' => $this->client->id, 'name' => 'Commessa']);
+        ProvisionDriveFolders::queueFor(ProvisionDriveFolders::TARGET_PROJECT, $project->id);
+        $this->assertSame($expected, $folderJobs(ProvisionDriveFolders::TARGET_PROJECT));
+        $application = $this->application();
+        $this->assertSame($expected, $folderJobs(ProvisionDriveFolders::TARGET_APPLICATION));
+
+        // Documento, fattura e provvedimento di concessione.
+        $document = $this->upload();
+        $this->assertSame($expected, $copies());
+        $expense = $this->expense($application);
+        $this->assertSame($expected * 2, $copies());
+        $application->forceFill(['status' => GrantApplicationStatus::Presentata])->save();
+        $this->post(route('grant-applications.transition', $application), [
+            'status' => 'ammessa', 'granted_aid_amount' => '100', 'granted_at' => '2026-12-01',
+            'grant_document' => UploadedFile::fake()->create('decreto.pdf', 10, 'application/pdf'),
+        ])->assertSessionHas('success');
+        $this->assertNotNull($application->refresh()->grant_document_id);
+        $this->assertSame($expected * 3, $copies());
+
+        // «Riprova» e lo stato accanto ai file.
+        DriveCopy::query()->update(['status' => DriveCopy::FAILED]);
+        $this->post(route('clients.documents.drive-copy', [$this->client, $document]))->assertSessionHas($on ? 'success' : 'error');
+        $this->post(route('grant-applications.expenses.drive-copy', [$application, $expense]))->assertSessionHas($on ? 'success' : 'error');
+        $this->assertSame($on, app(DriveCopyService::class)->describe($document->fresh()) !== null);
+
+        // Eliminare e ripristinare.
+        $document->delete();
+        $document->restore();
+        $this->assertSame($expected * 3, $copies());
+
+        // I comandi, uno per uno.
+        foreach (['--client' => $this->client->id, '--project' => $project->id, '--application' => $application->id, '--all-clients' => true] as $option => $value) {
+            $command = $this->artisan('fianca:drive-provision', [$option => $value, '--apply' => true]);
+            $on ? $command->assertSuccessful() : $command->assertFailed();
+        }
+
+        // I lavori già in coda ricontrollano da soli.
+        foreach ([[ProvisionDriveFolders::TARGET_CLIENT, $this->client->id], [ProvisionDriveFolders::TARGET_PROJECT, $project->id], [ProvisionDriveFolders::TARGET_APPLICATION, $application->id]] as [$target, $id]) {
+            app()->call([new ProvisionDriveFolders($target, $id), 'handle']);
+        }
+
+        $this->assertSame($on, str_contains((string) json_encode(FakeDrive::$folders), 'Azienda default'));
+        $this->assertSame([], FakeDrive::$files);
+    }
+
+    public function test_senza_una_scelta_salvata_e_spento_anche_se_la_configurazione_dice_altro(): void
+    {
+        AppSetting::query()->where('key', 'studio.drive_client_documents')->delete();
+        app(SettingsManager::class)->flush();
+        config(['services.google_drive.client_documents' => true]);
+
+        $this->assertNull($this->upload()->driveCopy()->first());
+    }
+
+    public function test_accendere_e_spegnere_resta_nel_registro(): void
+    {
+        $this->clientCopies(false);
+        $this->actingAs($this->admin);
+        $meta = fn (): array => AuditLog::query()->where('action', AuditAction::SettingsUpdated)->latest('id')->firstOrFail()->meta;
+
+        $this->put(route('settings.update'), ['studio.drive_client_documents' => true])->assertSessionHasNoErrors();
+        $this->assertSame(['studio.drive_client_documents'], $meta()['attivate']);
+
+        $this->post(route('settings.reset'), ['key' => 'studio.drive_client_documents'])->assertSessionHas('success');
+        $this->assertSame(['studio.drive_client_documents'], $meta()['ripristinate']);
+        $this->assertNull($this->upload()->driveCopy()->first());
+    }
+
+    public function test_ogni_studio_sceglie_per_se_e_solo_un_amministratore_puo_accendere(): void
+    {
+        // Lo studio B ha il suo Drive, ma non ha acceso la copia: quella di A non vale.
+        $this->studio('studio-b', 'drive-b');
+        $this->clientCopies(false, 'studio-b');
+        $this->assertNull($this->upload(client: $this->makeClient('studio-b'))->driveCopy()->first());
+        $this->assertNotNull($this->upload()->driveCopy()->first());
+
+        $this->clientCopies(false);
+        $supervisor = User::factory()->create(['role' => 'supervisor', 'must_change_password' => false]);
+        $this->actingAs($supervisor)->put(route('settings.update'), ['studio.drive_client_documents' => true])->assertForbidden();
+        $this->assertNull($this->upload()->driveCopy()->first());
+
+        $this->actingAs($this->admin)->put(route('settings.update'), ['studio.drive_client_documents' => true])->assertSessionHasNoErrors();
+        $this->assertNotNull($this->upload()->driveCopy()->first());
     }
 
     public function test_i_documenti_ufficiali_vanno_nella_cartella_del_bando(): void
@@ -200,6 +402,7 @@ class DriveCopyTest extends TestCase
         if ($driveId !== null) {
             app(TenantRuntime::class)->forTenant($id, fn () => app(SettingsManager::class)
                 ->setMany(['studio.drive_shared_drive_id' => $driveId], $this->admin));
+            $this->clientCopies(true, $id);
         }
     }
 

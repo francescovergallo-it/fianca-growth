@@ -118,6 +118,13 @@ return [
         'impersonated_user' => env('GOOGLE_DRIVE_IMPERSONATED_USER'),
 
         'browser_root_folder_id' => env('GOOGLE_DRIVE_BROWSER_ROOT_FOLDER_ID'),
+
+        /*
+         * Dati dei clienti sul Drive: spento finché lo studio non lo accende
+         * dalle Impostazioni. Non è nel `.env` di proposito: è una scelta di
+         * ogni studio sui dati dei suoi clienti, non della piattaforma.
+         */
+        'client_documents' => false,
     ],
 
     /*

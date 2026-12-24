@@ -40,6 +40,13 @@ class DriveCopyExisting extends Command
                 return self::SUCCESS;
             }
 
+            // Spenta la copia dei documenti dei clienti, restano quelli dei bandi.
+            $clientProblem = $folders->clientDocumentsProblem();
+
+            if ($clientProblem !== null) {
+                $this->warn('Solo documenti dei bandi. '.$clientProblem);
+            }
+
             $documents = ClientDocument::query()
                 ->with(['documentType', 'driveCopy'])
                 ->where('tenant_id', $tenant)
@@ -62,7 +69,7 @@ class DriveCopyExisting extends Command
 
             $count = ['da copiare' => 0, 'già sul Drive o in attesa' => 0, 'esclusi' => 0];
 
-            foreach ([$documents, $expenses, $official] as $query) {
+            foreach ($clientProblem === null ? [$documents, $expenses, $official] : [$official] as $query) {
                 foreach ($query->lazyById(100) as $source) {
                     $copy = $source->driveCopy;
 

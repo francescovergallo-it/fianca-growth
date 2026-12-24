@@ -190,6 +190,34 @@ class TenantSettingsTest extends TestCase
         $this->assertDatabaseMissing('app_settings', ['key' => 'ai.claude.api_key']);
     }
 
+    public function test_il_salvataggio_di_uno_studio_non_spegne_gli_interruttori_della_piattaforma(): void
+    {
+        $superadmin = User::factory()->superadmin()->create(['tenant_id' => 'studio-a']);
+        app(SettingsManager::class)->setMany(['access.registration_enabled' => true], $superadmin);
+
+        $this->actingAs($this->adminOf($this->studioB))
+            ->put(route('settings.update'), ['studio.name' => 'Studio B S.r.l.'])
+            ->assertRedirect();
+
+        app(SettingsManager::class)->flush();
+        $this->assertTrue(app(SettingsManager::class)->get('access.registration_enabled'));
+    }
+
+    public function test_risalvare_la_pagina_senza_cambiare_non_cancella_le_voci_di_piattaforma(): void
+    {
+        $superadmin = User::factory()->superadmin()->create(['tenant_id' => 'studio-a']);
+
+        foreach ([1, 2, 3] as $volta) {
+            $this->actingAs($superadmin)
+                ->put(route('settings.update'), ['ai.region' => 'regione-scelta', 'studio.name' => 'Studio A S.r.l.'])
+                ->assertSessionHasNoErrors();
+
+            foreach (['ai.region', 'studio.name'] as $key) {
+                $this->assertDatabaseHas('app_settings', ['key' => $key]);
+            }
+        }
+    }
+
     public function test_un_admin_di_studio_non_ripristina_una_voce_di_piattaforma(): void
     {
         app(SettingsManager::class)->setMany(

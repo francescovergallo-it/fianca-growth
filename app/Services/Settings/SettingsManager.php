@@ -215,7 +215,7 @@ class SettingsManager
             // Si registra QUALI chiavi sono cambiate, mai il loro valore.
             $this->audit->log(
                 action: AuditAction::SettingsUpdated,
-                meta: ['keys' => $changed],
+                meta: ['keys' => $changed, ...$this->switchesIn($changed)],
                 actor: $actor,
             );
         }
@@ -239,12 +239,35 @@ class SettingsManager
             ? $this->currentTenant()
             : $this->targetTenantFor($definition);
 
-        AppSetting::query()
+        $deleted = AppSetting::query()
             ->where('tenant_id', $tenant)
             ->where('key', $key)
             ->delete();
 
         $this->flush();
+
+        if ($deleted > 0) {
+            $this->audit->log(
+                action: AuditAction::SettingsUpdated,
+                meta: ['keys' => [$key], 'ripristinate' => [$key]],
+            );
+        }
+    }
+
+    /**
+     * Di un interruttore il registro dice anche se è stato acceso o spento.
+     *
+     * @param  array<int, string>  $changed
+     * @return array<string, array<int, string>>
+     */
+    private function switchesIn(array $changed): array
+    {
+        $switches = array_filter($changed, fn (string $key): bool => SettingsRegistry::find($key)?->isBoolean() ?? false);
+
+        return array_filter([
+            'attivate' => array_values(array_filter($switches, fn (string $key): bool => $this->rawValue($key) === '1')),
+            'disattivate' => array_values(array_filter($switches, fn (string $key): bool => $this->rawValue($key) !== '1')),
+        ]);
     }
 
     public function flush(): void
@@ -354,6 +377,12 @@ class SettingsManager
         $tenant = $this->targetTenantFor($definition);
         $current = $this->decode($this->rowsFor($tenant)[$definition->key] ?? null, $definition->key);
 
+        // Prima di ogni altra cosa: il valore salvato è già in `config()`, quindi
+        // confrontato con la riserva sembrerebbe superfluo e verrebbe cancellato.
+        if ($current === $normalized) {
+            return false;
+        }
+
         // Un valore vuoto, o uguale alla riserva già in vigore, non viene
         // salvato: la tabella contiene solo le vere personalizzazioni e
         // «ripristina» resta lo stato naturale.
@@ -368,10 +397,6 @@ class SettingsManager
                 ->delete();
 
             return true;
-        }
-
-        if ($current === $normalized) {
-            return false;
         }
 
         AppSetting::query()->updateOrCreate(
