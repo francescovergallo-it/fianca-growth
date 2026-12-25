@@ -221,6 +221,7 @@ class GrantReadingController extends Controller
                 $reading->status === GrantProgramReading::TO_CONFIRM && $pending === 0 => 'Tutto confermato',
                 default => GrantProgramReading::LABELS[$reading->status],
             },
+            'step_at' => $running ? $reading->updated_at?->toIso8601String() : null,
             'error' => $lost ? 'La lettura si è fermata prima di finire.' : $reading->error,
             'problems' => $reading->problems ?? [],
             'approve_up_to' => $toApprove && $reading->estimated_cost <= GrantReadingPlanner::HUB_MAX_EUR

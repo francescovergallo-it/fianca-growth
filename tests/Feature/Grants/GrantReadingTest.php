@@ -3,6 +3,7 @@
 namespace Tests\Feature\Grants;
 
 use App\Enums\UserRole;
+use App\Http\Controllers\GrantReadingController;
 use App\Jobs\ReadGrantProgram;
 use App\Models\AiInteraction;
 use App\Models\Client;
@@ -797,5 +798,16 @@ class GrantReadingTest extends TestCase
             'riduzione' => '<p>Determina di prova: la dotazione è stata ridotta di 1.000.000 euro con atto precedente.</p>',
             'rettifica' => '<p>Rettifica del 10 febbraio 2027 dell\'avviso pubblico di prova: il termine è prorogato al 30 aprile 2027.</p>',
         ][$which])->output();
+    }
+
+    public function test_mentre_legge_la_pagina_sa_da_quando(): void
+    {
+        $program = GrantProgram::factory()->create();
+        $reading = GrantProgramReading::query()->create(['tenant_id' => 'default', 'grant_program_id' => $program->id, 'status' => GrantProgramReading::READING]);
+
+        $this->assertSame($reading->refresh()->updated_at?->toIso8601String(), GrantReadingController::state($program)['step_at'] ?? null);
+
+        $reading->update(['status' => GrantProgramReading::TO_CONFIRM]);
+        $this->assertNull(GrantReadingController::state($program)['step_at'] ?? null);
     }
 }

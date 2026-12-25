@@ -7,6 +7,7 @@ import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import { Head, Link, router, useForm, usePage } from '@inertiajs/vue3';
 import { computed, ref } from 'vue';
 import ReadingField from './Partials/ReadingField.vue';
+import ReadingProgress from './Partials/ReadingProgress.vue';
 import { useReadingRefresh } from './Partials/useReadingRefresh';
 
 const props = defineProps({
@@ -97,6 +98,7 @@ const formatDate = (value) => (value ? new Date(value).toLocaleDateString('it-IT
                             <p v-else class="mt-1 text-sm text-gray-600">
                                 {{ program.official_url ? 'Scarico l\'avviso dalla pagina ufficiale e propongo i dati.' : 'Il bando non ha il link ufficiale: carica qui sotto l\'avviso.' }}
                             </p>
+                            <ReadingProgress v-if="running" :since="reading.step_at" />
                         </div>
                         <PrimaryButton
                             v-if="can.update && reading?.approve_up_to"
@@ -110,9 +112,10 @@ const formatDate = (value) => (value ? new Date(value).toLocaleDateString('it-IT
                             v-else-if="can.update && (program.official_url || documents.length)"
                             type="button"
                             :disabled="sending || running"
+                            :class="{ 'cursor-not-allowed opacity-50': running }"
                             @click="post('grant-programs.reading.start')"
                         >
-                            {{ !reading ? 'Leggi i documenti' : reading.status === 'errore' ? 'Riprova' : 'Leggi di nuovo' }}
+                            {{ running ? 'Lettura in corso…' : !reading ? 'Leggi i documenti' : reading.status === 'errore' ? 'Riprova' : 'Leggi di nuovo' }}
                         </PrimaryButton>
                     </div>
 

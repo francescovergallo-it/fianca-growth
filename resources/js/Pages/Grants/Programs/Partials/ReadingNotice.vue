@@ -2,6 +2,7 @@
 // A che punto è la lettura dei documenti, sulla pagina del bando.
 import { Link, router } from '@inertiajs/vue3';
 import { computed, ref } from 'vue';
+import ReadingProgress from './ReadingProgress.vue';
 import { useReadingRefresh } from './useReadingRefresh';
 
 const props = defineProps({
@@ -63,6 +64,7 @@ const button =
     <div v-if="reading || canUpdate" class="rounded-lg border p-4 text-sm" :class="tone" role="status">
         <h3 class="font-semibold">Dati dai documenti ufficiali<template v-if="reading">: {{ reading.label.toLowerCase() }}</template></h3>
         <p class="mt-1">{{ text }}</p>
+        <ReadingProgress v-if="reading?.running" :since="reading.step_at" />
         <div class="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">
             <button v-if="action?.kind === 'start'" type="button" :class="button" :disabled="sending" @click="start">
                 {{ sending ? 'Avvio la lettura…' : action.label }}
