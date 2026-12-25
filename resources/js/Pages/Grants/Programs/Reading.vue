@@ -39,9 +39,9 @@ const sections = computed(() =>
         .filter((section) => section.fields.length),
 );
 
-const post = (name) => {
+const post = (name, data = {}) => {
     sending.value = true;
-    router.post(route(name, props.program.id), {}, { preserveScroll: true, onFinish: () => (sending.value = false) });
+    router.post(route(name, props.program.id), data, { preserveScroll: true, onFinish: () => (sending.value = false) });
 };
 
 const input = ref(null);
@@ -99,7 +99,15 @@ const formatDate = (value) => (value ? new Date(value).toLocaleDateString('it-IT
                             </p>
                         </div>
                         <PrimaryButton
-                            v-if="can.update && (program.official_url || documents.length)"
+                            v-if="can.update && reading?.approve_up_to"
+                            type="button"
+                            :disabled="sending"
+                            @click="post('grant-programs.reading.start', { approve: true })"
+                        >
+                            Leggi, fino a {{ reading.approve_up_to }} €
+                        </PrimaryButton>
+                        <PrimaryButton
+                            v-else-if="can.update && (program.official_url || documents.length)"
                             type="button"
                             :disabled="sending || running"
                             @click="post('grant-programs.reading.start')"

@@ -25,11 +25,11 @@ class PdfText
     private const MIN_PASSAGE = 8;
 
     /**
-     * @return array{status: string, pages: array<int, string>, count: int|null} pagine numerate da 1, testo già ridotto
+     * @return array{status: string, pages: array<int, string>, texts: array<int, string>, count: int|null} pagine numerate da 1: `pages` ridotte per il confronto, `texts` come sono scritte
      */
     public function read(string $content): array
     {
-        $unknown = ['status' => GrantProgramDocument::TEXT_UNKNOWN, 'pages' => [], 'count' => null];
+        $unknown = ['status' => GrantProgramDocument::TEXT_UNKNOWN, 'pages' => [], 'texts' => [], 'count' => null];
 
         if (strlen($content) > self::MAX_BYTES) {
             return $unknown;
@@ -39,11 +39,14 @@ class PdfText
             $config = new Config;
             $config->setRetainImageContent(false);
             $pages = [];
+            $texts = [];
 
             foreach (array_values((new Parser([], $config))->parseContent($content)->getPages()) as $index => $page) {
                 try {
-                    $pages[$index + 1] = $this->reduce($page->getText());
+                    $texts[$index + 1] = trim(mb_scrub($page->getText()));
+                    $pages[$index + 1] = $this->reduce($texts[$index + 1]);
                 } catch (Throwable) {
+                    $texts[$index + 1] = '';
                     $pages[$index + 1] = '';
                 }
             }
@@ -60,8 +63,29 @@ class PdfText
         return [
             'status' => $average < self::MIN_CHARS_PER_PAGE ? GrantProgramDocument::TEXT_SCAN : GrantProgramDocument::TEXT_READABLE,
             'pages' => $pages,
+            'texts' => $texts,
             'count' => count($pages),
         ];
+    }
+
+    /**
+     * Il testo può sostituire il PDF? No se qualche pagina è una fotografia, o
+     * se le parole escono attaccate o illeggibili.
+     *
+     * @param  array{status: string, pages: array<int, string>, texts: array<int, string>}  $read
+     */
+    public function isReliable(array $read): bool
+    {
+        if ($read['status'] !== GrantProgramDocument::TEXT_READABLE) {
+            return false;
+        }
+
+        $empty = count(array_filter($read['pages'], fn (string $page): bool => strlen($page) < self::MIN_CHARS_PER_PAGE));
+        $text = implode(' ', $read['texts']);
+        $words = preg_match_all('/\S+/u', $text);
+        $common = preg_match_all('/(*UCP)\b(di|del|della|dei|delle|il|la|le|per|e|in|a|con)\b/iu', $text);
+
+        return $empty <= max(1, intdiv(count($read['pages']), 10)) && $common >= $words * 0.05;
     }
 
     /** Il testo com'è scritto, per leggerci date e frasi. Null se non si estrae. */

@@ -19,6 +19,11 @@ test('lettura non riuscita: si riprova', () => {
     assert.equal(readingAction(reading({ status: 'errore' }), { canUpdate: true, canStart: false }).kind, 'upload');
 });
 
+test('spesa sopra il limite: prima si decide, non si riprova', () => {
+    assert.equal(readingAction(reading({ status: 'errore', approve_up_to: 4 }), editor).kind, 'approve');
+    assert.equal(readingAction(reading({ status: 'errore', approve_up_to: 4 }), { canUpdate: false, canStart: true }), null);
+});
+
 test('niente pulsante se è tutto controllato, se sta leggendo o se non si può modificare', () => {
     assert.equal(readingAction(reading(), editor), null);
     assert.equal(readingAction(reading({ status: 'lettura', running: true }), editor), null);

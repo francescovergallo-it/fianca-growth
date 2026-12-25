@@ -26,14 +26,14 @@ class ReadGrantProgram implements ShouldBeEncrypted, ShouldQueue
 
     public int $timeout = 1800;
 
-    public function __construct(public readonly int $programId, public readonly bool $download = true) {}
+    public function __construct(public readonly int $programId, public readonly bool $download = true, public readonly ?float $limit = null) {}
 
     public function handle(GrantReadingService $readings, TenantRuntime $tenants): void
     {
         $program = GrantProgram::query()->withoutGlobalScopes()->find($this->programId);
 
         if ($program !== null) {
-            $tenants->forTenant($program->tenant_id, fn () => $readings->run($program, $this->download));
+            $tenants->forTenant($program->tenant_id, fn () => $readings->run($program, $this->download, $this->limit ?? GrantReadingService::defaultLimit()));
         }
     }
 

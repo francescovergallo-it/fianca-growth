@@ -9,6 +9,7 @@ use App\Services\Drive\DriveCopyService;
 use App\Services\Grants\Documents\DocumentChangeApproval;
 use App\Services\Grants\Reading\GrantDocumentStore;
 use App\Services\Grants\Reading\GrantFieldCatalog;
+use App\Services\Grants\Reading\GrantReadingPlanner;
 use App\Services\Grants\Reading\GrantReadingService;
 use Closure;
 use Illuminate\Http\RedirectResponse;
@@ -71,7 +72,10 @@ class GrantReadingController extends Controller
     {
         Gate::authorize('update', $grantProgram);
 
-        return $this->readings->start($grantProgram, $request->user())
+        // La cifra è quella stimata dal server e mostrata a chi preme, non una che arriva dalla pagina.
+        $cost = $request->boolean('approve') ? $grantProgram->reading()->first()?->estimated_cost : null;
+
+        return $this->readings->start($grantProgram, $request->user(), limit: $cost === null ? null : GrantReadingPlanner::limitFor($cost))
             ? back()->with('success', 'Lettura avviata: scarico i documenti e li leggo. La pagina si aggiorna da sola.')
             : back()->with('error', 'Una lettura è già in corso: aspetta che finisca.');
     }
@@ -206,17 +210,21 @@ class GrantReadingController extends Controller
 
         $running = $reading->isRunning();
         $lost = ! $running && in_array($reading->status, GrantProgramReading::RUNNING, true);
+        $toApprove = $reading->status === GrantProgramReading::FAILED && $reading->estimated_cost !== null;
         $pending = $program->readFields()->where(fn ($query) => $query->where('status', 'proposto')->orWhereNotNull('new_candidates'))->count();
 
         return [
             'status' => $lost ? GrantProgramReading::FAILED : $reading->status,
             'label' => match (true) {
                 $lost => GrantProgramReading::LABELS[GrantProgramReading::FAILED],
+                $toApprove => 'Lettura da autorizzare',
                 $reading->status === GrantProgramReading::TO_CONFIRM && $pending === 0 => 'Tutto confermato',
                 default => GrantProgramReading::LABELS[$reading->status],
             },
             'error' => $lost ? 'La lettura si è fermata prima di finire.' : $reading->error,
             'problems' => $reading->problems ?? [],
+            'approve_up_to' => $toApprove && $reading->estimated_cost <= GrantReadingPlanner::HUB_MAX_EUR
+                ? GrantReadingPlanner::limitFor($reading->estimated_cost) : null,
             'running' => $running,
             'pending' => $pending,
             'finished_at' => $reading->finished_at?->toDateTimeString(),

@@ -18,9 +18,12 @@ use App\Services\Ai\AiRequest;
 use App\Services\Ai\Exceptions\AiGatewayException;
 use App\Services\Grants\GrantApplicationService;
 use App\Services\Grants\GrantCatalogueService;
+use App\Services\Grants\Reading\GrantDocumentReader;
 use App\Services\Grants\Reading\GrantFieldCatalog;
+use App\Services\Grants\Reading\GrantReadingPlanner;
 use App\Services\Grants\Reading\GrantReadingService;
 use App\Services\Grants\Reading\PublicFileClient;
+use App\Services\Hub\HubAiDelegation;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request as ClientRequest;
@@ -556,17 +559,125 @@ class GrantReadingTest extends TestCase
         $this->assertSame(['parola vecchia', 'macchinari'], $program->refresh()->need_categories);
     }
 
-    public function test_si_dice_quali_documenti_non_sono_stati_letti(): void
+    public function test_si_leggono_anche_allegati_e_moduli_e_si_dice_che_cosa_resta_fuori(): void
     {
+        DocumentType::factory()->create(['code' => 'statuto_prova', 'name' => 'Statuto', 'is_active' => true]);
         $this->site[self::PAGE] .= '<a href="/files/a4.pdf">Allegato 4 - Modulistica istanza</a><a href="/files/tabella.docx">Allegato 6</a>';
         $this->site['https://ente.example/files/a4.pdf'] = $this->pdf('modulo');
         $this->site['https://ente.example/files/tabella.docx'] = 'contenuto word';
+        $this->answer = [
+            $this->found('document_requirements', ['title' => 'Statuto', 'type' => 'statuto_prova'], 1, 'ALLEGA: atto costitutivo e statuto', 'D2'),
+            $this->found('requires_cup_in_invoice', true, 1, 'Su tutte le fatture è obbligatoria l\'apposizione del CUP', 'D2'),
+        ];
         $program = $this->read();
 
-        $problems = array_column($program->reading->problems, 'reason', 'title');
-        $this->assertEqualsCanonicalizing(['Allegato 4 - Modulistica istanza', 'Allegato 6'], array_keys($problems));
-        $this->assertStringContainsString('controllali a mano', $problems['Allegato 4 - Modulistica istanza']);
-        $this->assertStringContainsString('Non è un PDF', $problems['Allegato 6']);
+        $form = GrantProgramDocument::query()->where('kind', 'modulistica')->sole();
+        $this->assertSame($form->id, $this->field($program, 'document_requirements')->candidates[0]['document_id']);
+        $this->assertTrue($this->field($program, 'requires_cup_in_invoice')->candidates[0]['found']);
+        $this->assertSame(['Allegato 6'], array_column($program->reading->problems, 'title'));
+        $this->assertStringContainsString('non l\'ho letto', $program->reading->problems[0]['reason']);
+    }
+
+    public function test_parte_il_testo_con_le_pagine_e_il_pdf_solo_per_gli_importi_o_le_scansioni(): void
+    {
+        $this->read();
+        $calls = $this->modelCalls();
+
+        $this->assertCount(3, $calls);
+        foreach ($calls as [$prompt, $types, $texts]) {
+            $amounts = str_contains($prompt, '- total_budget (');
+            $this->assertSame($amounts ? ['text/plain', 'application/pdf'] : ['text/plain'], $types);
+            $this->assertStringContainsString($amounts ? 'Il PDF che segue è D1' : "[D1 pagina 2]\nArticolo 5. Il contributo massimo", $texts);
+        }
+
+        $this->site['https://ente.example/files/avviso.pdf'] = Pdf::loadHTML('<div style="width:100px;height:100px;background:#ccc"></div>')->output();
+        $this->read();
+        foreach (array_slice($this->modelCalls(), 3) as [, $types]) {
+            $this->assertSame(['text/plain', 'application/pdf'], $types);
+        }
+    }
+
+    public function test_una_lettura_troppo_cara_si_ferma_prima_di_spendere_e_riparte_solo_se_autorizzata(): void
+    {
+        $long = Pdf::loadHTML(str_repeat('<p style="page-break-after: always">'.str_repeat('Il beneficiario presenta la domanda di contributo per le spese del progetto. ', 47).'</p>', 21))->output();
+        $this->site[self::PAGE] = '';
+        foreach (range(1, 9) as $n) {
+            $this->site[self::PAGE] .= "<a href=\"/files/{$n}.pdf\">Allegato {$n}</a>";
+            $this->site["https://ente.example/files/{$n}.pdf"] = $long."\n%{$n}";
+        }
+        $program = $this->read();
+
+        $this->assertSame(9, GrantProgramDocument::query()->count());
+        $this->assertGreaterThanOrEqual(189, GrantProgramDocument::query()->sum('pages'));
+        $this->assertCount(0, $this->modelCalls(), 'Sopra il limite non parte nemmeno una chiamata.');
+        $this->assertSame(0, $program->readFields()->count());
+        $this->assertStringContainsString('non ho speso niente', (string) $program->reading->error);
+        $cost = (float) $program->reading->estimated_cost;
+        $this->assertTrue($cost > 2.0 && $cost < 4.0, "Stima: {$cost}");
+
+        $limit = GrantReadingPlanner::limitFor($cost);
+        $this->actingAs($this->admin)->get(route('grant-programs.reading', $program))
+            ->assertInertia(fn (AssertableInertia $page) => $page->where('reading.approve_up_to', fn ($value): bool => (float) $value === $limit)->where('reading.label', 'Lettura da autorizzare'));
+
+        // «Riprova» senza sì: si ferma ancora. Una cifra mandata dalla pagina non conta.
+        $this->post(route('grant-programs.reading.start', $program), ['limit' => 20]);
+        $this->assertCount(0, $this->modelCalls());
+
+        $this->post(route('grant-programs.reading.start', $program), ['approve' => true])->assertSessionHas('success');
+        $asked = array_column($this->modelCalls(), 0);
+        foreach (['name', 'total_budget', 'document_requirements'] as $key) {
+            $this->assertNotEmpty(array_filter($asked, fn (string $prompt): bool => str_contains($prompt, "- {$key} (")), $key);
+        }
+        $this->assertSame(GrantProgramReading::TO_CONFIRM, $program->reading()->first()?->status);
+        $this->assertNull($program->reading()->first()?->estimated_cost);
+    }
+
+    public function test_il_tetto_autorizzato_e_quello_chiesto_all_hub(): void
+    {
+        Queue::fake([ReadGrantProgram::class]);
+        $asked = [];
+        $this->mock(HubAiDelegation::class)->shouldReceive('richiedi')->andReturnUsing(function (int $ore = 4, float $tettoEur = 2.0) use (&$asked): string {
+            $asked[] = $tettoEur;
+
+            return 'delega';
+        });
+        $program = GrantProgram::factory()->create(['official_url' => self::PAGE]);
+        $start = fn (array $data = []) => $this->actingAs($this->admin)->post(route('grant-programs.reading.start', $program), $data);
+
+        $start(['approve' => true]);
+        $program->reading()->update(['status' => 'errore', 'estimated_cost' => 2.9]);
+        $start(['approve' => true]);
+
+        $this->assertSame([2.0, 4.0], $asked);
+        Queue::assertPushed(ReadGrantProgram::class, fn (ReadGrantProgram $job): bool => $job->limit === 4.0);
+    }
+
+    public function test_se_il_tetto_ferma_la_lettura_a_meta_si_dice_che_cosa_manca_e_non_si_insiste(): void
+    {
+        $this->mock(GrantDocumentReader::class)->shouldReceive('read')->twice()
+            ->andReturnUsing(fn (): array => ['documents' => [], 'fields' => []], fn () => throw AiGatewayException::hubCapReached(true));
+        $program = $this->read();
+
+        $this->assertSame(GrantProgramReading::FAILED, $program->reading->status);
+        $this->assertStringContainsString('tetto di spesa', (string) $program->reading->error);
+        $this->assertStringContainsString('Parti non lette: importi e intensità, spese, documenti per la domanda, rendicontazione.', (string) $program->reading->error);
+        $this->assertSame(GrantProgramField::NOT_FOUND, $this->field($program, 'beneficiaries')->status);
+        $this->assertSame(0, $program->readFields()->whereIn('field', ['total_budget', 'document_requirements'])->count(), 'Non letto non è «non trovato».');
+    }
+
+    /** @return array<int, array{0: string, 1: array<int, string>, 2: string}> richiesta, tipi dei file e testi mandati al modello */
+    private function modelCalls(): array
+    {
+        return Http::recorded(fn (ClientRequest $request): bool => str_contains($request->url(), 'generativelanguage'))
+            ->map(function (array $pair): array {
+                $files = collect((array) data_get($pair[0]->data(), 'contents.0.parts'))->pluck('inlineData')->filter();
+
+                return [
+                    (string) data_get($pair[0]->data(), 'contents.0.parts.0.text'),
+                    $files->pluck('mimeType')->values()->all(),
+                    $files->where('mimeType', 'text/plain')->map(fn (array $file): string => (string) base64_decode($file['data']))->implode("\n"),
+                ];
+            })->values()->all();
     }
 
     public function test_il_silenzio_non_diventa_un_no(): void

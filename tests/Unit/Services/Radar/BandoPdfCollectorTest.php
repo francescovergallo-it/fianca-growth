@@ -65,6 +65,15 @@ class BandoPdfCollectorTest extends TestCase
         $this->assertArrayHasKey('allegato', $byKind);
     }
 
+    public function test_un_allegato_numerato_non_e_un_modulo(): void
+    {
+        $links = $this->collector->findAttachmentLinks(
+            '<a href="/1.pdf">Allegato 2</a><a href="/2.pdf">Allegato 4 - Modulistica istanza</a><a href="/3.pdf">Nota informativa</a>', 'https://x.it/p'
+        );
+
+        $this->assertSame(['allegato', 'modulistica', 'allegato'], array_column($links, 'kind'));
+    }
+
     public function test_altri_formati_sono_allegati_ma_non_pdf(): void
     {
         $html = <<<'HTML'
@@ -126,7 +135,7 @@ class BandoPdfCollectorTest extends TestCase
 
         $links = $this->collector->findAttachmentLinks($html, 'https://x.it/p');
 
-        $this->assertSame(['rettifica', 'rettifica', 'rettifica', 'avviso', 'modulistica'], array_column($links, 'kind'));
+        $this->assertSame(['rettifica', 'rettifica', 'rettifica', 'avviso', 'allegato'], array_column($links, 'kind'));
     }
 
     public function test_pagina_senza_allegati(): void

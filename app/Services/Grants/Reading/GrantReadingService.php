@@ -16,7 +16,6 @@ use App\Support\SecretSanitizer;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use RuntimeException;
@@ -31,17 +30,14 @@ use Throwable;
  */
 class GrantReadingService
 {
-    /** Sotto i 20 MB per richiesta che accetta l'hub. */
-    private const BATCH_BYTES = 18 * 1024 * 1024;
+    /** Fermano anche le domande dopo: riprovarle subito non serve. */
+    private const STOPS = ['hub_cap_reached', 'hub_credit_exhausted', 'hub_not_enabled', 'hub_delegation_invalid', 'hub_no_person', 'not_configured'];
 
-    private const BATCH_FILES = 8;
-
-    private const MAX_BATCHES = 3;
-
-    /** Due domande invece di una: la risposta ha una lunghezza massima. */
+    /** Tre domande invece di una: la risposta ha una lunghezza massima. */
     private const QUESTIONS = [
         ['generale', 'tempi', 'destinatari', 'classificazione'],
-        ['importi', 'spese', 'documenti', 'rendicontazione'],
+        ['importi', 'spese'],
+        ['documenti', 'rendicontazione'],
     ];
 
     public function __construct(
@@ -50,15 +46,18 @@ class GrantReadingService
         private readonly GrantFieldCatalog $fields,
         private readonly GrantFieldApplier $applier,
         private readonly PdfText $text,
+        private readonly GrantReadingPlanner $planner,
     ) {}
 
     /**
      * Mette in coda la lettura, a nome di chi la chiede.
      *
+     * @param  float|null  $limit  euro autorizzati da chi la chiede; altrimenti vale il limite di sempre
      * @return bool falso se ce n'è già una in corso
      */
-    public function start(GrantProgram $program, User $actor, bool $download = true): bool
+    public function start(GrantProgram $program, User $actor, bool $download = true, ?float $limit = null): bool
     {
+        $limit ??= self::defaultLimit();
         $started = DB::transaction(function () use ($program, $actor): bool {
             GrantProgram::query()->withoutGlobalScopes()->whereKey($program->id)->lockForUpdate()->first();
             $reading = $this->readingOf($program->id);
@@ -68,7 +67,7 @@ class GrantReadingService
             }
 
             $reading ??= new GrantProgramReading(['tenant_id' => $program->tenant_id, 'grant_program_id' => $program->id]);
-            $reading->fill(['status' => GrantProgramReading::QUEUED, 'error' => null, 'problems' => null, 'requested_by' => $actor->id, 'finished_at' => null]);
+            $reading->fill(['status' => GrantProgramReading::QUEUED, 'error' => null, 'problems' => null, 'estimated_cost' => null, 'requested_by' => $actor->id, 'finished_at' => null]);
             $reading->updated_at = Carbon::now();
             $reading->save();
 
@@ -76,14 +75,24 @@ class GrantReadingService
         });
 
         if ($started) {
-            dispatch((new ReadGrantProgram($program->id, $download))->conAiDiChiLoChiede());
+            dispatch((new ReadGrantProgram($program->id, $download, $limit))->conAiDiChiLoChiede($limit));
         }
 
         return $started;
     }
 
+    public static function defaultLimit(): float
+    {
+        return (float) config('fianca.grant_reading.max_eur', 2.0);
+    }
+
+    private static function euro(float $value): string
+    {
+        return number_format($value, 2, ',', '.');
+    }
+
     /** Il lavoro in coda. Va chiamato nello studio del bando. */
-    public function run(GrantProgram $program, bool $download): void
+    public function run(GrantProgram $program, bool $download, float $limit): void
     {
         $reading = $this->readingOf($program->id);
 
@@ -100,7 +109,7 @@ class GrantReadingService
                 $reading->update(['problems' => $problems]);
             }
 
-            $this->read($program, $reading, $problems);
+            $this->read($program, $reading, $problems, $limit);
         } catch (Throwable $exception) {
             $this->fail($program->id, match (true) {
                 $exception instanceof AiGatewayException => $exception->userMessage(),
@@ -362,15 +371,13 @@ class GrantReadingService
     /**
      * @param  array<int, array{title: string, url?: string|null, reason: string}>  $problems
      */
-    private function read(GrantProgram $program, GrantProgramReading $reading, array $problems): void
+    private function read(GrantProgram $program, GrantProgramReading $reading, array $problems, float $limit): void
     {
         [$documents, $unread] = $program->officialDocuments()->where('is_current', true)->get()
             ->partition(fn (GrantProgramDocument $document): bool => $document->isWorthReading());
 
         foreach ($unread as $document) {
-            $problems[] = ['title' => $document->label(), 'url' => $document->source_url, 'reason' => $document->isPdf()
-                ? 'È un modulo o un allegato: è in archivio ma non l\'ho letto. Se contiene regole o elenchi, controllali a mano.'
-                : 'Non è un PDF: è in archivio ma non l\'ho letto. Se contiene regole, caricalo in PDF.'];
+            $problems[] = ['title' => $document->label(), 'url' => $document->source_url, 'reason' => 'Non è un PDF: è in archivio ma non l\'ho letto. Se contiene regole, caricalo in PDF.'];
         }
 
         $reading->update(['problems' => $problems]);
@@ -384,32 +391,50 @@ class GrantReadingService
         }
 
         $reading->update(['status' => GrantProgramReading::READING]);
-        ['batches' => $batches, 'contents' => $contents, 'left' => $left] = $this->batches($documents);
-        $problems = [...$problems, ...$left];
+        ['questions' => $questions, 'pages' => $pages, 'left' => $left, 'cost' => $cost] = $this->planner->plan($documents, self::QUESTIONS);
+        $reading->update(['problems' => [...$problems, ...$left]]);
 
-        if ($batches === []) {
-            $reading->update(['problems' => $problems]);
-
+        if ($pages === []) {
             throw new RuntimeException('Nessuno dei documenti si può leggere: guarda qui sotto il motivo.');
         }
 
-        $pages = array_map(fn (string $content): array => $this->text->read($content), $contents);
-        $failure = null;
+        // Prima di spendere: una lettura fermata a metà dal tetto si paga e non serve.
+        if ($cost > $limit) {
+            $reading->update(['estimated_cost' => $cost]);
 
-        foreach (self::QUESTIONS as $groups) {
+            throw new RuntimeException(sprintf(
+                'Non ho ancora letto niente e non ho speso niente: i documenti sono molti e la lettura costerebbe circa %s €, oltre il limite di %s €.%s',
+                self::euro($cost), self::euro($limit),
+                $cost > GrantReadingPlanner::HUB_MAX_EUR ? ' È troppo per una lettura sola: i dati si scrivono a mano.' : ' Decidi tu se avviarla.'
+            ));
+        }
+
+        $failure = null;
+        $missed = [];
+
+        foreach ($questions as ['groups' => $groups, 'batches' => $batches]) {
             $keys = $this->fields->keys(...$groups);
             $found = [];
 
             try {
+                if ($failure instanceof AiGatewayException && in_array($failure->reason(), self::STOPS, true)) {
+                    throw $failure;
+                }
+
+                if ($batches === []) {
+                    throw new RuntimeException('Nessun documento si può leggere per intero.');
+                }
+
                 foreach ($batches as $batch) {
-                    $answer = $this->reader->read($program, $batch, $contents, $keys, $reading->requester);
-                    $this->rememberDates($batch, $answer['documents']);
+                    $answer = $this->reader->read($program, $batch['documents'], $batch['contents'], $keys, $reading->requester);
+                    $this->rememberDates($batch['documents'], $answer['documents']);
                     $found = [...$found, ...$answer['fields']];
                     $reading->touch();
                 }
             } catch (AiGatewayException|RuntimeException $exception) {
                 // Una domanda persa non butta l'altra. I suoi campi non sono «non trovati»: non si sa.
                 $failure = $exception;
+                $missed = [...$missed, ...array_intersect_key(GrantFieldCatalog::GROUPS, array_flip($groups))];
 
                 continue;
             }
@@ -417,62 +442,13 @@ class GrantReadingService
             $this->propose($program, $keys, $found, $documents->keyBy('id'), $pages);
         }
 
-        $reading->update(['problems' => $problems]);
-
         if ($failure !== null) {
-            throw $failure;
+            $why = $failure instanceof AiGatewayException ? $failure->userMessage() : $failure->getMessage();
+
+            throw new RuntimeException($why.' Parti non lette: '.mb_strtolower(implode(', ', $missed)).'.');
         }
 
         $reading->update(['status' => GrantProgramReading::TO_CONFIRM, 'error' => null, 'finished_at' => Carbon::now()]);
-    }
-
-    /**
-     * @param  Collection<int, GrantProgramDocument>  $documents
-     * @return array{batches: array<int, Collection<int, GrantProgramDocument>>, contents: array<int, string>, left: array<int, array{title: string, reason: string}>}
-     */
-    private function batches(Collection $documents): array
-    {
-        $rank = array_flip(array_keys(GrantProgramDocument::KINDS));
-        $batches = [];
-        $contents = [];
-        $left = [];
-        $bytes = 0;
-
-        foreach ($documents->sortBy(fn (GrantProgramDocument $document): int => $rank[$document->kind] ?? 9) as $document) {
-            if ($document->size > self::BATCH_BYTES) {
-                $left[] = ['title' => $document->label(), 'reason' => 'Troppo grande per la lettura automatica: resta in archivio, va letto a mano.'];
-
-                continue;
-            }
-
-            $last = array_key_last($batches);
-
-            if ($last === null || $bytes + $document->size > self::BATCH_BYTES || $batches[$last]->count() >= self::BATCH_FILES) {
-                if (count($batches) >= self::MAX_BATCHES) {
-                    $left[] = ['title' => $document->label(), 'reason' => 'I documenti sono troppi per una lettura sola: questo non è stato letto.'];
-
-                    continue;
-                }
-
-                $last = count($batches);
-                $batches[$last] = collect();
-                $bytes = 0;
-            }
-
-            $content = Storage::disk($document->disk)->get($document->path);
-
-            if ($content === null) {
-                $left[] = ['title' => $document->label(), 'reason' => 'Il file non è più sul server: caricalo di nuovo.'];
-
-                continue;
-            }
-
-            $batches[$last]->push($document);
-            $contents[$document->id] = $content;
-            $bytes += $document->size;
-        }
-
-        return ['batches' => array_values(array_filter($batches, fn (Collection $batch): bool => $batch->isNotEmpty())), 'contents' => $contents, 'left' => $left];
     }
 
     /**

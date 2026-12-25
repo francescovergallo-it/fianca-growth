@@ -21,9 +21,9 @@ trait UsesHubAiDelegation
     public ?string $aiDelega = null;
 
     /** Da chiamare prima di mettere in coda, dentro la richiesta della persona. */
-    public function conAiDiChiLoChiede(): static
+    public function conAiDiChiLoChiede(float $tettoEur = 2.0): static
     {
-        $this->aiDelega = app(HubAiDelegation::class)->richiedi();
+        $this->aiDelega = app(HubAiDelegation::class)->richiedi(tettoEur: $tettoEur);
 
         return $this;
     }

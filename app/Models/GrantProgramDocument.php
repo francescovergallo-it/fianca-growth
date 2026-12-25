@@ -104,10 +104,13 @@ class GrantProgramDocument extends Model
         return $this->mime_type === 'application/pdf';
     }
 
-    /** La modulistica è vuota: si archivia, non si legge. */
+    /**
+     * Ogni PDF, anche la modulistica: l'elenco dei documenti da allegare sta
+     * spesso solo nel modulo di domanda, e il tipo viene dal testo di un link.
+     */
     public function isWorthReading(): bool
     {
-        return $this->isPdf() && ! in_array($this->kind, [self::MODULISTICA, self::LIBERATORIA], true);
+        return $this->isPdf();
     }
 
     public function label(): string

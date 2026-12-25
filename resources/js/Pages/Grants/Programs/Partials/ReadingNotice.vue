@@ -38,7 +38,7 @@ const text = computed(() => {
 });
 
 const tone = computed(() =>
-    props.reading?.status === 'errore'
+    props.reading?.status === 'errore' && !props.reading.approve_up_to
         ? 'border-rose-200 bg-rose-50 text-rose-900'
         : props.action
           ? 'border-amber-300 bg-amber-50 text-amber-900'

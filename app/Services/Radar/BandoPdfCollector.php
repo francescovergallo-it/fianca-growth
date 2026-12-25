@@ -111,7 +111,9 @@ class BandoPdfCollector
 
     /**
      * Che tipo di allegato è, da quello che dice il testo del link o il nome
-     * del file. Serve a ordinare la cartella e a sapere cosa dare al modello.
+     * del file. Serve a ordinare la cartella e a dare peso alle fonti.
+     *
+     * «Allegato 2» da solo non è un modulo: spesso è una parte dell'avviso.
      */
     private function classify(string $label, string $url): string
     {
@@ -123,7 +125,7 @@ class BandoPdfCollector
             (bool) preg_match('/(*UCP)\b(avviso|bando)\b/u', $hay) => 'avviso',
             (bool) preg_match('/(*UCP)(liberatoria)/u', $hay) => 'liberatoria',
             (bool) preg_match('/(*UCP)\b(faq|domande\s+frequenti)\b/u', $hay) => 'faq',
-            (bool) preg_match('/(*UCP)(modulistica|modulo|domanda|allegato|modell|fac.?simile|dichiarazione|format)/u', $hay) => 'modulistica',
+            (bool) preg_match('/(*UCP)(modulistica|modulo|domanda|modell|fac.?simile|dichiarazione|\bformat\b)/u', $hay) => 'modulistica',
             default => 'allegato',
         };
     }

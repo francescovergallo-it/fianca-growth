@@ -8,6 +8,9 @@ export function readingAction(reading, { canUpdate, canStart }) {
     if (!canUpdate || reading?.running) {
         return null;
     }
+    if (reading?.approve_up_to) {
+        return { kind: 'approve', label: 'Decidi se leggere' };
+    }
     if (!reading || reading.status === 'errore') {
         if (!canStart) {
             return { kind: 'upload', label: 'Carica i documenti' };

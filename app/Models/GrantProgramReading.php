@@ -16,6 +16,7 @@ use Illuminate\Support\Carbon;
  * @property string $status
  * @property string|null $error
  * @property array<int, array{title: string, url?: string|null, reason: string}>|null $problems
+ * @property float|null $estimated_cost spesa stimata, solo se la lettura aspetta un sì
  * @property int|null $requested_by
  * @property Carbon|null $finished_at
  * @property Carbon|null $updated_at
@@ -49,12 +50,12 @@ class GrantProgramReading extends Model
     public const STALE_MINUTES = 45;
 
     protected $fillable = [
-        'tenant_id', 'grant_program_id', 'status', 'error', 'problems', 'requested_by', 'finished_at',
+        'tenant_id', 'grant_program_id', 'status', 'error', 'problems', 'estimated_cost', 'requested_by', 'finished_at',
     ];
 
     protected function casts(): array
     {
-        return ['problems' => 'array', 'finished_at' => 'datetime'];
+        return ['problems' => 'array', 'estimated_cost' => 'float', 'finished_at' => 'datetime'];
     }
 
     /** @return BelongsTo<User, $this> */
