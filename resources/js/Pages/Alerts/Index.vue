@@ -340,6 +340,12 @@ const refreshAlerts = () =>
                                             >Apri i bandi da validare</Link
                                         >
                                         <Link
+                                            v-if="alert.type === 'documents_to_recognize'"
+                                            :href="route('document-intakes.index')"
+                                            class="text-indigo-600 hover:underline"
+                                            >Apri i documenti da riconoscere</Link
+                                        >
+                                        <Link
                                             v-if="alert.program_id"
                                             :href="route('grant-programs.show', alert.program_id)"
                                             class="text-indigo-600 hover:underline"

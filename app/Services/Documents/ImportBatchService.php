@@ -223,6 +223,7 @@ class ImportBatchService
             'grant_application_technical_requirements' => 'usato in un titolo tecnico',
             'lease_instalments' => 'fonte del piano canoni',
             'supplier_releases' => 'usato in una liberatoria',
+            'document_intake_files' => 'confermato da «Documenti da riconoscere»',
             'mandates', 'delegations' => 'usato in un mandato o una delega',
             default => 'usato in «'.$tabella.'»',
         };

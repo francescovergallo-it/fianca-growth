@@ -2,31 +2,26 @@
 
 namespace Tests\Feature\Grants;
 
-use App\Jobs\ImportDriveFolder;
+use App\Jobs\ProcessDocumentIntake;
 use App\Models\Client;
-use App\Models\ClientDocument;
+use App\Models\DocumentIntake;
 use App\Models\GrantApplication;
 use App\Models\GrantProgram;
 use App\Models\ImportBatch;
 use App\Models\User;
-use App\Services\Documents\Import\DocumentFolderImporter;
 use App\Services\Documents\ImportBatchService;
-use App\Services\Drive\GoogleDriveBrowser;
-use App\Services\Drive\GoogleDriveVisuraFetcher;
-use App\Services\Tenancy\TenantRuntime;
 use Database\Seeders\DocumentTypeSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 use Inertia\Testing\AssertableInertia as Assert;
-use Mockery;
 use Tests\TestCase;
 
 /**
  * La scheda «Import» del dossier.
  *
- * Dal Drive l'import si avvia dalla pagina e gira in coda: una cartella con
- * decine di file scadrebbe a metà in una richiesta web. Conferma e
+ * Dal Drive si passa da «Documenti da riconoscere»: in archivio non entra
+ * niente senza conferma (vedi DocumentIntakeTest). Conferma e
  * annullamento valgono per qualunque import, e solo su quelli della pratica.
  */
 class DossierImportPageTest extends TestCase
@@ -62,22 +57,25 @@ class DossierImportPageTest extends TestCase
         ]);
     }
 
-    public function test_il_link_della_cartella_avvia_l_import_in_coda(): void
+    public function test_il_link_della_cartella_apre_un_lotto_da_confermare(): void
     {
         Queue::fake();
+        config([
+            'services.google_drive.shared_drive_id' => 'drive-di-prova',
+            'services.google_drive.service_account_credentials' => 'finto.json',
+        ]);
 
         $this->actingAs($this->admin)
             ->post(route('grant-applications.dossier.import.drive', $this->pratica), [
                 'folder' => 'https://drive.google.com/drive/folders/1AbCdEfGhIjKlMnOp?usp=sharing',
             ])
-            ->assertSessionHas('success');
+            ->assertRedirect();
 
-        Queue::assertPushed(
-            ImportDriveFolder::class,
-            fn (ImportDriveFolder $job): bool => $job->folderId === '1AbCdEfGhIjKlMnOp'
-                && $job->grantApplicationId === $this->pratica->id
-                && $job->userId === $this->admin->id
-        );
+        $lotto = DocumentIntake::query()->sole();
+        $this->assertSame('1AbCdEfGhIjKlMnOp', $lotto->drive_folder_id);
+        $this->assertSame($this->pratica->id, $lotto->grant_application_id);
+        $this->assertSame($this->admin->id, $lotto->created_by);
+        Queue::assertPushed(ProcessDocumentIntake::class, fn (ProcessDocumentIntake $job): bool => $job->intakeId === $lotto->id);
     }
 
     public function test_un_link_che_non_e_una_cartella_lo_dice(): void
@@ -103,29 +101,6 @@ class DossierImportPageTest extends TestCase
             ->assertForbidden();
 
         Queue::assertNothingPushed();
-    }
-
-    public function test_il_job_importa_dal_drive_e_registra_l_import(): void
-    {
-        $browser = Mockery::mock(GoogleDriveBrowser::class);
-        $browser->shouldReceive('browse')->andReturn([
-            ['id' => 'f1', 'name' => 'Visura camerale.pdf', 'is_folder' => false],
-        ]);
-
-        $fetcher = Mockery::mock(GoogleDriveVisuraFetcher::class);
-        $fetcher->shouldReceive('fetchDocumentByFileId')->andReturn(['content' => "%PDF-1.4\nprova\n%%EOF\n"]);
-
-        $this->instance(GoogleDriveBrowser::class, $browser);
-        $this->instance(GoogleDriveVisuraFetcher::class, $fetcher);
-
-        (new ImportDriveFolder($this->pratica->id, 'CARTELLA', $this->admin->id))
-            ->handle(app(DocumentFolderImporter::class), app(TenantRuntime::class));
-
-        $import = ImportBatch::query()->firstOrFail();
-
-        $this->assertSame(ImportBatch::SOURCE_DRIVE, $import->source);
-        $this->assertSame($this->admin->id, $import->created_by);
-        $this->assertSame(1, ClientDocument::query()->where('import_batch_id', $import->id)->count());
     }
 
     public function test_la_pagina_elenca_gli_import_e_dice_che_cosa_e_usato(): void

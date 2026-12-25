@@ -62,6 +62,7 @@ class SendAlertDigest extends Command
                 ->where('type', '!=', AlertType::ProgramDeadlineUnverified->value)
                 // Stessa ragione: è una coda di lavoro, si guarda nel catalogo.
                 ->where('type', '!=', AlertType::ProgramsToValidate->value)
+                ->where('type', '!=', AlertType::DocumentsToRecognize->value)
                 ->where('type', '!=', AlertType::ProgramSourceDiffers->value)
                 // Una riapertura può durare pochi giorni: entra nel riepilogo,
                 // ma una volta sola, quella dopo che è stata trovata.

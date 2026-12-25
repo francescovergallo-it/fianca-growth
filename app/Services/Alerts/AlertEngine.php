@@ -15,6 +15,8 @@ use App\Models\Alert;
 use App\Models\Client;
 use App\Models\ClientDocument;
 use App\Models\ClientPerson;
+use App\Models\DocumentIntake;
+use App\Models\DocumentIntakeFile;
 use App\Models\DocumentRequest;
 use App\Models\GrantApplication;
 use App\Models\GrantApplicationDocument;
@@ -206,6 +208,13 @@ class AlertEngine
         foreach ($this->forPrograms() as $key) {
             $validKeys[] = $key;
             $raised++;
+        }
+
+        foreach (DocumentIntake::query()->distinct()->pluck('tenant_id') as $tenantId) {
+            foreach ($this->syncDocumentsToRecognize((string) $tenantId) as $key) {
+                $validKeys[] = $key;
+                $raised++;
+            }
         }
 
         $closed = $this->closeResolved($validKeys);
@@ -1592,6 +1601,58 @@ class AlertEngine
         );
 
         return $key;
+    }
+
+    /**
+     * «Ci sono documenti da riconoscere»: un avviso per chi ha portato i file.
+     *
+     * Chiuso da una persona, torna quando ne arrivano altri.
+     *
+     * @return list<string> le chiavi degli avvisi aperti
+     */
+    public function syncDocumentsToRecognize(string $tenantId): array
+    {
+        $waiting = DocumentIntakeFile::query()->withoutGlobalScopes()
+            ->join('document_intakes', 'document_intakes.id', '=', 'document_intake_files.document_intake_id')
+            ->where('document_intake_files.tenant_id', $tenantId)
+            ->where('document_intake_files.status', DocumentIntakeFile::UNSURE)
+            ->selectRaw('document_intakes.created_by as person, count(*) as files, max(document_intake_files.id) as last_file')
+            ->groupBy('document_intakes.created_by')
+            ->toBase()->get();
+        $keys = [];
+
+        foreach ($waiting as $row) {
+            $key = "documents_to_recognize:{$tenantId}:".($row->person ?? 'studio');
+            $last = Alert::query()->withoutGlobalScopes()->where('dedupe_key', $key)->latest('id')->first();
+
+            if ($last !== null && ! $last->isOpen() && $last->resolved_by !== null
+                && (int) $row->last_file <= (int) ($last->context['last_file'] ?? 0)) {
+                continue;
+            }
+
+            $this->raise(
+                AlertType::DocumentsToRecognize,
+                $key,
+                null,
+                ((int) $row->files === 1 ? 'Un file da riconoscere' : $row->files.' file da riconoscere')
+                    .': scegli azienda e tipo di documento, poi conferma.',
+                ['tenant_id' => $tenantId, 'assigned_to' => $row->person, 'context' => ['last_file' => (int) $row->last_file]]
+            );
+            $keys[] = $key;
+        }
+
+        Alert::query()->withoutGlobalScopes()
+            ->where('tenant_id', $tenantId)
+            ->where('type', AlertType::DocumentsToRecognize->value)
+            ->whereNotIn('dedupe_key', $keys)
+            ->open()
+            ->update([
+                'status' => Alert::STATUS_RESOLVED,
+                'resolution_note' => 'Condizione rientrata: chiuso automaticamente.',
+                'resolved_at' => Carbon::now(),
+            ]);
+
+        return $keys;
     }
 
     // ------------------------------------------------------------------

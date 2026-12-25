@@ -100,6 +100,16 @@ class GoogleDriveAudit
             'name' => 'name',
             'columns' => ['drive_folder_id'],
         ],
+        'document_intakes' => [
+            'label' => 'Cartelle da cui si sono presi documenti',
+            'name' => 'label',
+            'columns' => ['drive_folder_id'],
+        ],
+        'document_intake_files' => [
+            'label' => 'Documenti da riconoscere',
+            'name' => 'filename',
+            'columns' => ['drive_file_id'],
+        ],
     ];
 
     public function __construct(private readonly GoogleDriveContext $context) {}

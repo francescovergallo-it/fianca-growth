@@ -42,33 +42,10 @@ class DocumentFolderImporter
      */
     public const ESTENSIONI = ['pdf', 'xml', 'p7m', 'jpg', 'jpeg', 'png', 'docx', 'xlsx', 'doc', 'xls'];
 
-    /**
-     * Il tipo di documento riconosciuto dal nome del file.
-     *
-     * @var array<string, array<int, string>>
-     */
-    private const INDIZI = [
-        'visura_camerale' => ['visura'],
-        'durc' => ['durc'],
-        'bilancio' => ['bilancio'],
-        'contratto' => ['contratto'],
-        'preventivo' => ['preventivo', 'offerta'],
-        'accettazione_preventivo' => ['accettazione', 'preventivo firmato'],
-        'conferma_ordine' => ['conferma ordine', 'conferma d ordine', 'ordine'],
-        'ddt' => ['ddt', 'bolla', 'documento di trasporto'],
-        'fattura' => ['fattura', 'ft '],
-        'contabile_bonifico' => ['contabile', 'bonifico', 'cro'],
-        'estratto_conto' => ['estratto conto', 'estrattoconto'],
-        'liberatoria_fornitore' => ['liberatoria'],
-        'contratto_leasing' => ['leasing'],
-        'perizia_giurata_collegate' => ['perizia'],
-        'domanda_presentata' => ['domanda'],
-        'provvedimento_concessione' => ['concessione', 'determina', 'provvedimento'],
-    ];
-
     public function __construct(
         private readonly ClientDocumentService $documents,
         private readonly ImportBatchService $imports,
+        private readonly DocumentTypeHints $hints,
     ) {}
 
     /**
@@ -182,29 +159,9 @@ class DocumentFolderImporter
         ];
     }
 
-    /**
-     * Il tipo riconosciuto dal nome del file, o `altro`.
-     *
-     * Confronto su parola intera: «ordine» dentro «straordinario» non è una
-     * conferma d'ordine, e un riconoscimento falso in un import massivo passa
-     * inosservato.
-     */
+    /** Il tipo riconosciuto dal nome del file, o `altro`. */
     public function tipoRiconosciuto(string $nome): string
     {
-        $normalizzato = mb_strtolower(
-            (string) preg_replace('/[_\-.]+/', ' ', pathinfo($nome, PATHINFO_FILENAME))
-        );
-
-        foreach (self::INDIZI as $codice => $parole) {
-            foreach ($parole as $parola) {
-                $pattern = '/(?<![\p{L}\p{N}])'.preg_quote($parola, '/').'(?![\p{L}\p{N}])/u';
-
-                if (preg_match($pattern, $normalizzato) === 1) {
-                    return $codice;
-                }
-            }
-        }
-
-        return 'altro';
+        return $this->hints->fromName($nome)[0] ?? 'altro';
     }
 }

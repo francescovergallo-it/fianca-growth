@@ -94,6 +94,10 @@ class ClientDocumentService
             // lo richiede) smette di essere quello corrente, ma resta.
             $previous = $this->currentFor($client, $type, $data['reference_year'] ?? null);
 
+            // Una versione vecchia, arrivata dopo: si conserva, ma non prende
+            // il posto di quella che c'è.
+            $isPast = $previous !== null && ($data['past_version'] ?? false) === true;
+
             $document = ClientDocument::query()->create([
                 'tenant_id' => $client->tenant_id ?? 'default',
                 'client_id' => $client->id,
@@ -119,8 +123,8 @@ class ClientDocumentService
                     : $type->expiryFor($documentDate),
 
                 'version' => ($previous->version ?? 0) + 1,
-                'supersedes_id' => $previous?->id,
-                'is_current' => true,
+                'supersedes_id' => $isPast ? null : $previous?->id,
+                'is_current' => ! $isPast,
 
                 'disk' => $disk,
                 'path' => $path,
@@ -140,7 +144,9 @@ class ClientDocumentService
                 'notes' => $data['notes'] ?? null,
             ]);
 
-            $previous?->update(['is_current' => false]);
+            if (! $isPast) {
+                $previous?->update(['is_current' => false]);
+            }
 
             $this->runScan($document);
 
@@ -162,7 +168,9 @@ class ClientDocumentService
              * il documento e' arrivato fa sollecitare un cliente che ha gia'
              * risposto.
              */
-            $this->requests->markReceived($document);
+            if (! $isPast) {
+                $this->requests->markReceived($document);
+            }
 
             // Un file arrivato dal Drive è già là: si ricorda quale, e basta.
             filled($data['drive_file_id'] ?? null)

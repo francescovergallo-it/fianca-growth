@@ -18,6 +18,7 @@ use Illuminate\Support\Carbon;
  * @property string $status
  * @property int $files_imported
  * @property int $files_skipped
+ * @property int|null $document_intake_id
  * @property ?int $created_by
  * @property ?Carbon $confirmed_at
  * @property ?Carbon $cancelled_at
@@ -46,6 +47,7 @@ class ImportBatch extends Model
     protected $fillable = [
         'tenant_id',
         'grant_application_id',
+        'document_intake_id',
         'source',
         'source_label',
         'status',

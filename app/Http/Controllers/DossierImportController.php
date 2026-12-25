@@ -2,13 +2,14 @@
 
 namespace App\Http\Controllers;
 
-use App\Jobs\ImportDriveFolder;
 use App\Models\ClientDocument;
 use App\Models\DocumentType;
 use App\Models\GrantApplication;
 use App\Models\ImportBatch;
 use App\Services\Documents\Import\PracticeImportProgress;
 use App\Services\Documents\ImportBatchService;
+use App\Services\Documents\Intake\DocumentIntakeService;
+use App\Services\Documents\Intake\DriveFolderLister;
 use App\Services\Grants\ApplicationReadingService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -130,7 +131,11 @@ class DossierImportController extends Controller
         return back()->with('success', 'Domanda letta: '.implode(', ', $parti).'. La bozza non vale finché non la confermi dalla pagina del piano.');
     }
 
-    public function fromDrive(Request $request, GrantApplication $grantApplication): RedirectResponse
+    /**
+     * I file di una cartella del Drive, da confermare uno per uno o insieme:
+     * in archivio non entra niente finché una persona non conferma.
+     */
+    public function fromDrive(Request $request, GrantApplication $grantApplication, DocumentIntakeService $intakes): RedirectResponse
     {
         Gate::authorize('update', $grantApplication);
 
@@ -140,18 +145,19 @@ class DossierImportController extends Controller
             'folder.required' => 'Incolla il link della cartella del Drive, o il suo id.',
         ]);
 
-        $id = $this->idCartella($dati['folder']);
+        $id = DriveFolderLister::folderId($dati['folder']);
 
         if ($id === null) {
             return back()->with('error', 'Non riconosco l\'id della cartella: incolla il link «Condividi» della cartella del Drive.');
         }
 
-        ImportDriveFolder::dispatch($grantApplication->id, $id, (int) $request->user()->id);
+        try {
+            $lotto = $intakes->openDrive($request->user(), $id, application: $grantApplication);
+        } catch (RuntimeException $e) {
+            return back()->with('error', $e->getMessage());
+        }
 
-        return back()->with(
-            'success',
-            'Import avviato: lo trovi qui sotto appena parte. Al termine controlla il resoconto, poi conferma o annulla.'
-        );
+        return redirect()->route('document-intakes.show', $lotto);
     }
 
     public function confirm(Request $request, GrantApplication $grantApplication, ImportBatch $importBatch): RedirectResponse
@@ -184,23 +190,5 @@ class DossierImportController extends Controller
         }
 
         return back()->with('success', sprintf('Import annullato: %d documenti tolti dall\'archivio (recuperabili dal cestino).', $eliminati));
-    }
-
-    /**
-     * L'id della cartella, da un link del Drive o dall'id stesso.
-     */
-    private function idCartella(string $valore): ?string
-    {
-        $valore = trim($valore);
-
-        if (preg_match('~/folders/([A-Za-z0-9_-]{10,})~', $valore, $m) === 1) {
-            return $m[1];
-        }
-
-        if (preg_match('~[?&]id=([A-Za-z0-9_-]{10,})~', $valore, $m) === 1) {
-            return $m[1];
-        }
-
-        return preg_match('~^[A-Za-z0-9_-]{10,}$~', $valore) === 1 ? $valore : null;
     }
 }

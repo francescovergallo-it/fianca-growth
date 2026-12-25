@@ -30,6 +30,7 @@ use App\Http\Controllers\CompanyProfileController;
 use App\Http\Controllers\ComplianceController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DigitalChannelController;
+use App\Http\Controllers\DocumentIntakeController;
 use App\Http\Controllers\DocumentRequestController;
 use App\Http\Controllers\DocumentTypeController;
 use App\Http\Controllers\DocumentValidityController;
@@ -1214,6 +1215,22 @@ Route::middleware('auth')->group(function () {
         Route::post('/pratiche', [GrantApplicationController::class, 'store'])
             ->name('grant-applications.store');
     });
+
+    // I file portati in blocco: in archivio entrano solo dopo la conferma.
+    Route::middleware('role:write')->prefix('documenti-da-riconoscere')->name('document-intakes.')
+        ->controller(DocumentIntakeController::class)->group(function () {
+            Route::get('/', 'index')->name('index');
+            Route::post('/', 'store')->name('store');
+            Route::get('/{documentIntake}', 'show')->name('show');
+            Route::post('/{documentIntake}/avvia', 'start')->name('start');
+            Route::post('/{documentIntake}/file', 'upload')->name('upload');
+            Route::get('/{documentIntake}/file/{file}', 'view')->name('view');
+            Route::patch('/{documentIntake}/file/{file}', 'update')->name('update');
+            Route::post('/{documentIntake}/assegna', 'assign')->name('assign');
+            Route::post('/{documentIntake}/conferma', 'confirm')->name('confirm');
+            Route::post('/{documentIntake}/scarta', 'discard')->name('discard');
+            Route::post('/{documentIntake}/leggi', 'readWithAi')->name('read');
+        });
 
     Route::middleware('role:staff')->group(function () {
         /*

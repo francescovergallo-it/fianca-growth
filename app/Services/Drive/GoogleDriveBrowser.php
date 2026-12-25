@@ -7,12 +7,14 @@ use App\Support\SecretSanitizer;
 use App\Support\TlsVerification;
 use Google\Client as GoogleClient;
 use Google\Service\Drive;
-use Google\Service\Exception as GoogleServiceException;
 use GuzzleHttp\Client as GuzzleClient;
 use Illuminate\Support\Facades\Log;
+use RuntimeException;
 
 class GoogleDriveBrowser
 {
+    private const FOLDER = 'application/vnd.google-apps.folder';
+
     private const COMPUTERS_ROOT_ID = '__computers_root__';
 
     public function __construct(private readonly GoogleDriveContext $context) {}
@@ -166,7 +168,7 @@ class GoogleDriveBrowser
             }
 
             return $items->all();
-        } catch (GoogleServiceException|\Throwable $exception) {
+        } catch (\Throwable $exception) {
             Log::warning('Errore browse Google Drive', [
                 'message' => SecretSanitizer::sanitize($exception->getMessage()),
             ]);
@@ -175,7 +177,105 @@ class GoogleDriveBrowser
         }
     }
 
-    private function resolveClient(?User $user): ?GoogleClient
+    /**
+     * Tutto quello che c'è in una cartella, a pagine, con l'accesso di Growth.
+     *
+     * A differenza di `browse()` un errore è un'eccezione: una cartella che
+     * non si legge non deve sembrare vuota.
+     *
+     * @return list<array{id: string, name: string, mime_type: string, folder_id: string|null, stamp: string, size: int}>
+     *
+     * @throws RuntimeException con un motivo leggibile
+     */
+    public function listFolder(string $folderId): array
+    {
+        $client = $this->resolveClient(null);
+
+        if ($client === null) {
+            throw new RuntimeException('Il Drive non è collegato: lo collega un amministratore.');
+        }
+
+        $items = [];
+        $page = null;
+
+        try {
+            $files = (new Drive($client))->files;
+
+            do {
+                $result = $files->listFiles($this->context->listOptions(array_filter([
+                    'q' => sprintf("'%s' in parents and trashed = false", addslashes($folderId)),
+                    'orderBy' => 'folder,name',
+                    'pageSize' => 1000,
+                    'pageToken' => $page,
+                    'fields' => 'nextPageToken,files(id,name,mimeType,size,md5Checksum,modifiedTime,shortcutDetails(targetId,targetMimeType))',
+                ])));
+
+                foreach ($result->getFiles() as $file) {
+                    $isFolder = $file->getMimeType() === self::FOLDER;
+                    $shortcut = $file->getShortcutDetails();
+
+                    $items[] = [
+                        'id' => (string) $file->getId(),
+                        'name' => (string) $file->getName(),
+                        'mime_type' => (string) $file->getMimeType(),
+                        'folder_id' => match (true) {
+                            $isFolder => (string) $file->getId(),
+                            $shortcut?->getTargetMimeType() === self::FOLDER => (string) $shortcut->getTargetId(),
+                            default => null,
+                        },
+                        'stamp' => (string) ($file->getMd5Checksum() ?: $file->getModifiedTime()),
+                        'size' => (int) $file->getSize(),
+                    ];
+                }
+
+                $page = $result->getNextPageToken();
+            } while (filled($page));
+        } catch (\Throwable $exception) {
+            throw $this->unreadable($exception);
+        }
+
+        return $items;
+    }
+
+    /**
+     * Il nome di una cartella. Chiesto prima di elencarla: per il Drive una
+     * cartella che non esiste è una cartella vuota.
+     *
+     * @throws RuntimeException con un motivo leggibile
+     */
+    public function folderName(string $folderId): string
+    {
+        $client = $this->resolveClient(null);
+
+        if ($client === null) {
+            throw new RuntimeException('Il Drive non è collegato: lo collega un amministratore.');
+        }
+
+        try {
+            $folder = (new Drive($client))->files->get($folderId, $this->context->fileOptions(['fields' => 'id,name,mimeType']));
+        } catch (\Throwable $exception) {
+            throw $this->unreadable($exception);
+        }
+
+        if ($folder->getMimeType() !== self::FOLDER) {
+            throw new RuntimeException('Il link non porta a una cartella.');
+        }
+
+        return (string) $folder->getName();
+    }
+
+    private function unreadable(\Throwable $exception): RuntimeException
+    {
+        Log::warning('Cartella Google Drive non letta', [
+            'message' => SecretSanitizer::sanitize($exception->getMessage()),
+        ]);
+
+        return new RuntimeException($exception->getCode() === 404
+            ? 'Growth non trova questa cartella: controlla il link, e che stia nel Drive condiviso dello studio.'
+            : 'Il Drive non risponde. Riprova fra qualche minuto.', previous: $exception);
+    }
+
+    protected function resolveClient(?User $user): ?GoogleClient
     {
         if ($user && is_array($user->google_workspace_token)) {
             $oauthClient = new GoogleClient;

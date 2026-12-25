@@ -30,6 +30,9 @@ enum AlertType: string
     /* Bandi che aspettano una validazione: uno per studio, solo a chi può validare. */
     case ProgramsToValidate = 'programs_to_validate';
 
+    /** File caricati in blocco che Growth non ha saputo riconoscere. Uno per persona. */
+    case DocumentsToRecognize = 'documents_to_recognize';
+
     /* Un bando chiuso o sospeso sembra riaprire: lo dice una fonte, lo conferma una persona. */
     case ProgramReopening = 'program_reopening';
 
@@ -190,6 +193,7 @@ enum AlertType: string
             self::ProgramDeadlineUnverified => 'Scadenza del bando da verificare',
             self::ProgramPhaseToConfigure => 'Documenti del bando da configurare',
             self::ProgramsToValidate => 'Bandi da validare',
+            self::DocumentsToRecognize => 'Documenti da riconoscere',
             self::ProgramReopening => 'Possibile riapertura',
             self::ProgramSourceDiffers => 'Novità sulle fonti del bando',
             self::StaleApplication => 'Pratica ferma',
@@ -238,6 +242,7 @@ enum AlertType: string
             self::ProgramDeadlineUnverified,
             self::ProgramPhaseToConfigure,
             self::ProgramsToValidate,
+            self::DocumentsToRecognize,
             self::ProgramReopening,
             self::ProgramSourceDiffers,
             self::StaleApplication,
@@ -306,6 +311,7 @@ enum AlertType: string
             self::ProgramDeadlineUnverified,
             self::ProgramPhaseToConfigure,
             self::ProgramsToValidate,
+            self::DocumentsToRecognize,
             self::ProgramReopening,
             self::ProgramSourceDiffers,
             self::StaleApplication,

@@ -197,6 +197,11 @@ class Alert extends Model
         $visible = $user->visibleClientIds();
 
         if ($visible !== null) {
+            // I file in attesa li vede chi li ha caricati, e chi vede tutte le aziende.
+            $query->where(fn (Builder $query) => $query
+                ->where('type', '!=', AlertType::DocumentsToRecognize->value)
+                ->orWhere('assigned_to', $user->id));
+
             // Quelli senza azienda riguardano lo studio: li vede chi ci lavora.
             $query->where(fn (Builder $query) => $query
                 ->whereIn('client_id', $visible)

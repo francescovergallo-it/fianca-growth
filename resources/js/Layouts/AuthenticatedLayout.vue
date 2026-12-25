@@ -38,10 +38,11 @@ const grantsMenu = computed(() =>
               { label: 'Cruscotto', route: 'grants.dashboard', active: 'grants.dashboard' },
               { label: 'Pratiche', route: 'grant-applications.index', active: 'grant-applications.*' },
               { label: 'Bandi', route: 'grant-programs.index', active: 'grant-programs.*' },
+              can.value.manage && { label: 'Documenti da riconoscere', route: 'document-intakes.index', active: 'document-intakes.*' },
               { label: 'Radar bandi', route: 'radar.index', active: 'radar.*' },
               // Su cosa si sta spendendo: la domanda che le altre non coprono.
               { label: 'Capitoli di spesa', route: 'grants.expense-chapters', active: 'grants.expense-chapters' },
-          ]
+          ].filter(Boolean)
         : [],
 );
 

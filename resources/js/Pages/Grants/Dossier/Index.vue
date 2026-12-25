@@ -1455,11 +1455,13 @@ const cancelImport = (id) =>
                             Importa da una cartella del Drive condiviso
                         </h3>
                         <p class="mt-1 text-xs text-gray-500">
-                            Il tipo si riconosce dal nome del file; quello che
-                            non si riconosce entra come «Altro documento». Nessun
-                            documento viene abbinato a un acquisto. Per una
-                            cartella copiata dal NAS si usa il comando
-                            <code>fianca:import-folder</code>.
+                            Growth propone che cosa è ogni file; in archivio entra
+                            solo quello che confermi. Per i file sul computer c'è
+                            <Link
+                                :href="route('document-intakes.index', { pratica: application.id })"
+                                class="text-indigo-700 hover:underline"
+                                >Porta molti file insieme</Link
+                            >.
                         </p>
                         <div class="mt-3 flex flex-wrap items-end gap-2">
                             <div class="min-w-[18rem] flex-1">
@@ -1468,7 +1470,7 @@ const cancelImport = (id) =>
                                 <InputError :message="driveForm.errors.folder" />
                             </div>
                             <PrimaryButton :disabled="driveForm.processing">
-                                Avvia l'import
+                                Leggi la cartella
                             </PrimaryButton>
                         </div>
                     </form>
