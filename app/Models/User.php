@@ -33,6 +33,7 @@ use Illuminate\Support\Carbon;
  * @property bool $must_change_password
  * @property bool $can_validate_grants
  * @property bool $email_digest_enabled
+ * @property bool $grant_notices_enabled
  * @property string|null $two_factor_secret
  * @property array<int, string>|null $two_factor_recovery_codes
  * @property Carbon|null $two_factor_confirmed_at
@@ -55,6 +56,7 @@ use Illuminate\Support\Carbon;
     'client_sub_role',
     'must_change_password',
     'email_digest_enabled',
+    'grant_notices_enabled',
     'dashboard_filters_preset',
     'actions_board_filters_preset',
     'grant_filters_preset',
@@ -96,6 +98,7 @@ class User extends Authenticatable
      */
     protected $attributes = [
         'email_digest_enabled' => true,
+        'grant_notices_enabled' => true,
     ];
 
     /**
@@ -115,6 +118,7 @@ class User extends Authenticatable
             'must_change_password' => 'boolean',
             'sessioni_valide_da' => 'datetime',
             'email_digest_enabled' => 'boolean',
+            'grant_notices_enabled' => 'boolean',
 
             /*
              * Il segreto TOTP e i codici di recupero sono cifrati con la

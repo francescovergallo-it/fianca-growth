@@ -60,10 +60,13 @@ class GrantFieldCatalog
         'total_budget' => ['Dotazione', 'importi', 'money', 'risorse totali del bando, NON l\'importo per impresa'],
         'min_investment_amount' => ['Investimento minimo', 'importi', 'money', 'spesa o investimento minimo del progetto, NON il contributo'],
         'max_investment_amount' => ['Investimento massimo', 'importi', 'money', 'spesa o investimento massimo del progetto, NON il contributo'],
+        'min_aid_amount' => ['Contributo minimo', 'importi', 'money', 'agevolazione minima per impresa o domanda, NON la spesa minima; ometti se non è scritta'],
         'max_aid_amount' => ['Contributo massimo', 'importi', 'money', 'agevolazione massima per impresa o domanda, NON la spesa ammissibile'],
         'aid_intensities' => ['Intensità', 'importi', 'intensities', 'una voce per ogni percentuale di aiuto: {"percentage": numero|null, "max_amount": euro|null, "company_size": "micro|piccola|media|grande"|null, "chapter": "nome del capitolo di spesa a cui si limita"|null, "notes": "condizioni"|null}'],
 
         'expense_categories' => ['Capitoli di spesa', 'spese', 'chapters', 'una voce per ogni categoria di spesa ammissibile: {"name": "...", "description": "..."|null, "min_share_percent": numero|null, "max_share_percent": numero|null, "min_amount": euro|null, "max_amount": euro|null}'],
+        'cumulation_notes' => ['Cumulabilità', 'importi', 'text', 'se e con quali altri aiuti si può cumulare, SOLO se il testo lo dice'],
+
         'excluded_expenses' => ['Spese non ammesse', 'spese', 'text', 'spese escluse, in elenco breve'],
 
         'document_requirements' => ['Documenti richiesti', 'documenti', 'requirements', 'una voce per ogni documento da allegare alla domanda: {"title": "nome del documento", "type": "codice dall\'elenco TIPI DOCUMENTO"|null, "mandatory": true|false, "notes": "condizioni"|null}'],

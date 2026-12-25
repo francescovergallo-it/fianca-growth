@@ -1,5 +1,6 @@
 <script setup>
 import DuplicatePrograms from '@/Components/DuplicatePrograms.vue';
+import FitCount from '@/Components/FitCount.vue';
 import DangerButton from '@/Components/DangerButton.vue';
 import PrimaryButton from '@/Components/PrimaryButton.vue';
 import SecondaryButton from '@/Components/SecondaryButton.vue';
@@ -9,6 +10,8 @@ import { computed, ref } from 'vue';
 
 const props = defineProps({
     item: { type: Object, required: true },
+    stages: { type: Object, required: true },
+    fit: { type: Object, default: null },
     draft: { type: Object, default: null },
     can: { type: Object, required: true },
 });
@@ -21,6 +24,13 @@ const promoteForm = useForm({ confirm_duplicate: false });
 const duplicates = computed(() => page.props.flash?.duplicates ?? []);
 const discardForm = useForm({ reason: '' });
 const actionForm = useForm({});
+
+// «Segui» è solo un segno: niente bando, cartelle o file.
+const following = ref(false);
+const followStages = Object.entries(props.stages).filter(([key]) => key !== 'scartato');
+const followForm = useForm({ stage: props.item.follow?.stage ?? 'interessante', note: props.item.follow?.note ?? '' });
+const follow = () => followForm.post(route('radar.follow', props.item.id), { preserveScroll: true, onSuccess: () => { following.value = false; } });
+const unfollow = () => actionForm.delete(route('radar.unfollow', props.item.id), { preserveScroll: true });
 const askDiscard = ref(false);
 
 const promote = () => {
@@ -156,6 +166,15 @@ const formatDateTime = (value) =>
 
                 <DuplicatePrograms v-if="duplicates.length && isOpen" :duplicates="duplicates" @confirm="promoteAnyway" />
 
+                <div class="rounded-lg bg-white p-5 text-sm shadow-sm">
+                    <h3 class="text-base font-semibold text-gray-900">Quali aziende potrebbero partecipare</h3>
+                    <p class="mt-1"><FitCount :fit="fit" :href="route('radar.fit', item.id)" /></p>
+                    <p class="mt-1 text-gray-700">
+                        Dotazione: {{ item.budget || 'non indicata' }}.
+                        <template v-if="fit">Anteprima dai dati della pagina, ancora da controllare sull'Avviso.</template>
+                    </p>
+                </div>
+
                 <!-- Azioni -->
                 <div v-if="can.review || can.promote" class="flex flex-wrap items-center gap-3 rounded-lg bg-white p-4 shadow-sm">
                     <template v-if="item.status === 'promosso'">
@@ -171,6 +190,9 @@ const formatDateTime = (value) =>
                         <SecondaryButton v-if="can.review && !sheet" :disabled="actionForm.processing" @click="enrich">
                             Chiedi la scheda al modello
                         </SecondaryButton>
+                        <SecondaryButton v-if="can.review && !following" type="button" @click="following = true">
+                            {{ item.follow ? 'Cambia' : 'Segui' }}
+                        </SecondaryButton>
                         <DangerButton v-if="can.review && !askDiscard" @click="askDiscard = true">Scarta</DangerButton>
                     </template>
                     <SecondaryButton v-else-if="item.status === 'scartato' && can.review" :disabled="actionForm.processing" @click="restore">
@@ -181,16 +203,40 @@ const formatDateTime = (value) =>
                         Scartato da {{ item.reviewer || '—' }} il {{ formatDateTime(item.reviewed_at) }}: {{ item.discard_reason }}
                     </p>
 
+                    <p v-if="isOpen && item.follow && !following" class="w-full text-sm text-gray-700">
+                        Lo segui: <strong>{{ item.follow.label }}</strong><template v-if="item.follow.note">. {{ item.follow.note }}</template>
+                        <button v-if="can.review" type="button" class="ml-2 underline" :disabled="actionForm.processing" @click="unfollow">Non seguire più</button>
+                    </p>
+
+                    <form v-if="following" class="flex w-full flex-wrap items-end gap-3" @submit.prevent="follow">
+                        <label class="text-sm text-gray-800">
+                            Per la riunione
+                            <select v-model="followForm.stage" class="mt-1 block rounded-md border-gray-300 text-sm shadow-sm">
+                                <option v-for="[key, label] in followStages" :key="key" :value="key">{{ label }}</option>
+                            </select>
+                        </label>
+                        <label class="min-w-[14rem] flex-1 text-sm text-gray-800">
+                            Appunto (facoltativo)
+                            <input v-model="followForm.note" type="text" maxlength="1000" class="mt-1 block w-full rounded-md border-gray-300 text-sm shadow-sm" />
+                        </label>
+                        <PrimaryButton :disabled="followForm.processing">Salva</PrimaryButton>
+                        <SecondaryButton type="button" @click="following = false">Annulla</SecondaryButton>
+                        <p class="w-full text-xs text-gray-600">Seguire un avviso non crea il bando, né cartelle, e non scarica niente.</p>
+                    </form>
+
                     <form v-if="askDiscard" class="flex w-full flex-wrap items-center gap-2" @submit.prevent="discard">
                         <input
                             v-model="discardForm.reason"
                             type="text"
                             maxlength="1000"
                             class="flex-1 rounded-md border-gray-300 text-sm shadow-sm"
-                            placeholder="Perché (facoltativo): non è per imprese, fuori territorio, già nel catalogo…"
+                            required
+                            aria-label="Perché lo scarti"
+                            placeholder="Perché: non è per imprese, fuori territorio, già nel catalogo…"
                         />
                         <DangerButton :disabled="discardForm.processing">Conferma scarto</DangerButton>
                         <SecondaryButton type="button" @click="askDiscard = false">Annulla</SecondaryButton>
+                        <p v-if="discardForm.errors.reason" class="w-full text-sm text-rose-700">{{ discardForm.errors.reason }}</p>
                     </form>
 
                     <p v-if="isOpen && can.promote" class="w-full text-xs text-gray-500">

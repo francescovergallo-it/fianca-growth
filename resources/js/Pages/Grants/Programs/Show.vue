@@ -7,6 +7,7 @@ import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import { Head, Link, router, usePage } from '@inertiajs/vue3';
 import { chapterLabel, chapterLimits, ruleConsequence, ruleStatement } from '@/utils/grantRules';
 import { computed } from 'vue';
+import FundableProjects from './Partials/FundableProjects.vue';
 import ReadingNotice from './Partials/ReadingNotice.vue';
 import ReportingSummary from './Partials/ReportingSummary.vue';
 import { readingAction } from '@/utils/readingAction';
@@ -16,6 +17,7 @@ import ValidationPanel from './Partials/ValidationPanel.vue';
 const props = defineProps({
     program: { type: Object, required: true },
     workTemplates: { type: Object, required: true },
+    projects: { type: Object, required: true },
     windowHistory: { type: Array, default: () => [] },
     driveFolderId: { type: String, default: null },
     reportingLabels: { type: Object, required: true },
@@ -123,6 +125,9 @@ const destroy = () => {
                     <Link :href="route('grant-programs.index')">
                         <SecondaryButton>Torna al catalogo</SecondaryButton>
                     </Link>
+                    <Link :href="route('grant-programs.fit', program.id)">
+                        <SecondaryButton>Aziende adatte</SecondaryButton>
+                    </Link>
                     <Link
                         v-if="can.apply && !validation.blocks"
                         :href="route('grant-applications.create', { grant_program_id: program.id })"
@@ -184,6 +189,8 @@ const destroy = () => {
 
                 <!-- In cima: un massimale non controllato usato come certo fa sbagliare una pratica. -->
                 <ValidationPanel :program="program" :validation="validation" :can-validate="can.validate" />
+
+                <FundableProjects :program-id="program.id" :projects="projects" :can-update="can.update" />
 
                 <!-- Anagrafica del bando -->
                 <div class="rounded-lg bg-white p-6 shadow-sm">
@@ -304,6 +311,9 @@ const destroy = () => {
                         <p class="mt-1 whitespace-pre-line text-sm text-gray-700">
                             {{ program.cumulation_notes }}
                         </p>
+                        <p class="mt-1 break-words text-sm" :class="program.cumulation_source ? 'text-gray-600' : 'font-medium text-amber-900'">
+                            {{ program.cumulation_source ? `Fonte: ${program.cumulation_source}` : 'Da verificare: manca la fonte.' }}
+                        </p>
                     </div>
 
                     <div v-if="program.notes" class="mt-4">
@@ -423,6 +433,9 @@ const destroy = () => {
                     <h3 class="text-base font-semibold text-gray-800">
                         Intensità di aiuto: quanto contributo spetta
                     </h3>
+                    <p v-if="program.min_aid_amount !== null" class="mt-1 text-sm text-gray-700">
+                        Contributo minimo per progetto: {{ formatAmount(program.min_aid_amount) }}
+                    </p>
                     <p v-if="program.max_aid_amount !== null" class="mt-1 text-sm text-gray-700">
                         Contributo massimo per progetto: {{ formatAmount(program.max_aid_amount) }}
                     </p>

@@ -145,6 +145,9 @@ const convert = (id) =>
                     <Link :href="route('clients.profile.show', client.id)">
                         <SecondaryButton>Scheda azienda</SecondaryButton>
                     </Link>
+                    <Link :href="route('grant-programs.compare', { azienda: client.id })">
+                        <SecondaryButton>Confronta bandi</SecondaryButton>
+                    </Link>
                     <PrimaryButton
                         v-if="can.manage"
                         type="button"

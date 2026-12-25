@@ -1,4 +1,5 @@
 <script setup>
+import FitCount from '@/Components/FitCount.vue';
 import DangerButton from '@/Components/DangerButton.vue';
 import PrimaryButton from '@/Components/PrimaryButton.vue';
 import TextInput from '@/Components/TextInput.vue';
@@ -10,6 +11,8 @@ const props = defineProps({
     items: { type: Object, required: true },
     filters: { type: Object, required: true },
     categories: { type: Object, required: true },
+    stages: { type: Object, required: true },
+    stageCounts: { type: Object, required: true },
     counts: { type: Object, required: true },
     lastRun: { type: Object, default: null },
     runningSince: { type: String, default: null },
@@ -72,7 +75,7 @@ const bulk = (action) => {
     }
     router.post(
         route('radar.bulk'),
-        { action, ids: selected.value, reason: action === 'discard' ? discardReason.value || null : null },
+        { action, ids: selected.value, reason: action === 'discard' ? discardReason.value : null },
         {
             preserveScroll: true,
             onSuccess: () => {
@@ -86,6 +89,7 @@ const bulk = (action) => {
 
 const views = [
     ['coda', 'Da guardare'],
+    ['riunione', 'Per la riunione'],
     ['promossi', 'Nel catalogo'],
     ['scartati', 'Scartati'],
     ['scaduti', 'Scaduti'],
@@ -99,11 +103,16 @@ const go = (extra = {}) => {
             category: category.value || undefined,
             search: search.value || undefined,
             deadline_to_check: toCheck.value ? 1 : undefined,
+            stage: props.filters.stage || undefined,
             ...extra,
         },
         { preserveState: true, replace: true },
     );
 };
+
+// In riunione si cambia posto a un avviso senza aprirlo.
+const move = (item, stage) =>
+    router.post(route('radar.follow', item.id), { stage, note: item.follow?.note }, { preserveScroll: true });
 
 const failing = computed(() => props.sources.filter((s) => s.active && s.failures >= 3));
 
@@ -207,14 +216,14 @@ const noticeClass = (value) => {
                 </div>
 
                 <div class="flex flex-wrap items-center gap-3 rounded-lg bg-white p-4 shadow-sm">
-                    <nav class="flex gap-1">
+                    <nav class="flex flex-wrap gap-1">
                         <button
                             v-for="[key, label] in views"
                             :key="key"
                             type="button"
                             class="rounded-md px-3 py-1.5 text-sm"
                             :class="filters.view === key ? 'bg-gray-900 text-white' : 'text-gray-600 hover:bg-gray-100'"
-                            @click="go({ view: key, page: undefined })"
+                            @click="go({ view: key, stage: undefined, page: undefined })"
                         >
                             {{ label }}
                         </button>
@@ -275,6 +284,18 @@ const noticeClass = (value) => {
                     </table>
                 </div>
 
+                <nav v-if="filters.view === 'riunione'" class="flex flex-wrap gap-2" aria-label="Scelte della riunione">
+                    <button
+                        v-for="[key, label] in [['', 'Tutti quelli seguiti'], ...Object.entries(stages)]"
+                        :key="key"
+                        type="button"
+                        class="rounded-md px-3 py-1.5 text-sm ring-1 ring-gray-300"
+                        :class="filters.stage === key ? 'bg-gray-900 text-white' : 'bg-white text-gray-700'"
+                        :aria-pressed="filters.stage === key"
+                        @click="go({ stage: key || undefined, page: undefined })"
+                    >{{ label }}<template v-if="key"> ({{ stageCounts[key] || 0 }})</template></button>
+                </nav>
+
                 <div class="overflow-hidden rounded-lg bg-white shadow-sm">
                     <!-- La barra delle scelte: compare nella coda, per chi decide. -->
                     <div
@@ -299,7 +320,9 @@ const noticeClass = (value) => {
                                     type="text"
                                     maxlength="1000"
                                     class="min-w-[16rem] flex-1 rounded-md border-gray-300 text-sm shadow-sm"
-                                    placeholder="Perché (facoltativo, vale per tutti i selezionati)"
+                                    required
+                                    aria-label="Perché li scarti"
+                                    placeholder="Perché: vale per tutti i selezionati"
                                 >
                                 <DangerButton>Conferma lo scarto</DangerButton>
                                 <button type="button" class="text-gray-600 underline" @click="askDiscard = false">Annulla</button>
@@ -314,6 +337,7 @@ const noticeClass = (value) => {
                             <template v-else>Il primo giro automatico è alle 06:40 (ora italiana).</template>
                         </template>
                         <template v-else-if="runningSince">Giro in corso: gli avvisi compaiono qui quando ha finito.</template>
+                        <template v-else-if="filters.view === 'riunione'">Nessun avviso qui. Apri un avviso e premi «Segui» per portarlo in riunione.</template>
                         <template v-else>Nessun avviso in questa vista.</template>
                     </div>
                     <ul v-else class="divide-y divide-gray-100">
@@ -361,9 +385,29 @@ const noticeClass = (value) => {
                                         class="text-emerald-700 underline"
                                     >nel catalogo: {{ item.grant_program_name }}</Link>
                                 </div>
+                                <div v-if="filters.view === 'riunione'" class="mt-2 space-y-1 text-sm">
+                                    <p><FitCount :fit="item.fit" :href="route('radar.fit', item.id)" /></p>
+                                    <p class="text-gray-700">Dotazione: {{ item.budget || 'non indicata' }}</p>
+                                    <p class="text-gray-700">
+                                        <strong>{{ item.follow.label }}</strong><template v-if="item.follow.by">, {{ item.follow.by }} il {{ formatDate(item.follow.at) }}</template>.
+                                        <template v-if="item.follow.note">{{ item.follow.stage === 'scartato' ? 'Motivo: ' : '' }}{{ item.follow.note }}</template>
+                                        <template v-else-if="item.follow.stage === 'scartato'">Motivo non scritto.</template>
+                                    </p>
+                                    <label v-if="can.review && item.follow.stage !== 'scartato'" class="flex items-center gap-2 text-gray-700">
+                                        Sposta in
+                                        <select
+                                            :value="item.follow.stage"
+                                            class="rounded-md border-gray-300 py-1 text-sm shadow-sm"
+                                            :aria-label="`Sposta ${item.title}`"
+                                            @change="move(item, $event.target.value)"
+                                        >
+                                            <option v-for="[key, label] in Object.entries(stages).filter(([key]) => key !== 'scartato')" :key="key" :value="key">{{ label }}</option>
+                                        </select>
+                                    </label>
+                                </div>
                             </div>
                             <div class="w-28 shrink-0 text-right text-xs">
-                                <div class="text-gray-400">Scadenza</div>
+                                <div class="text-gray-600">Scadenza</div>
                                 <div v-if="item.needs_deadline_check" class="font-semibold text-amber-800">Da verificare, non trovata</div>
                                 <div v-else :class="deadlineClass(item.days_to_deadline)">
                                     {{ item.deadline_on || !item.until_exhausted ? formatDate(item.deadline_on) : '' }}

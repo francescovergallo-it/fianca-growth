@@ -54,6 +54,11 @@ class ClientNotifier
     ): int {
         $recipients = $this->recipients($client);
 
+        // Chi ha disattivato gli avvisi sui bandi non ne riceve, da qualunque parte arrivino.
+        if ($type === ClientNotificationType::Opportunita) {
+            $recipients = $recipients->where('grant_notices_enabled', true);
+        }
+
         if ($recipients->isEmpty()) {
             // Nessun utente cliente abilitato: non è un errore. Molte
             // aziende sono seguite senza che nessuno entri in piattaforma.
@@ -305,8 +310,20 @@ class ClientNotifier
     /**
      * Un bando è stato proposto al cliente.
      */
-    public function opportunitySent(Client $client, int $opportunityId, string $programName, bool $email = true): int
+    public function opportunitySent(Client $client, int $opportunityId, string $programName, bool $email = true, ?array $news = null): int
     {
+        if ($news !== null) {
+            return $this->notify(
+                client: $client,
+                type: ClientNotificationType::Opportunita,
+                title: 'Novità su un bando',
+                body: "{$programName}: {$news['text']} Trovate i dettagli nella home e due bottoni per dirci se vi interessa.",
+                // La novità è un fatto a sé: la chiave di prima la nasconderebbe.
+                dedupeKey: "opportunity:{$opportunityId}:novita:{$news['id']}",
+                context: ['route' => 'client-area.index', 'digested' => ! $email],
+            );
+        }
+
         return $this->notify(
             client: $client,
             type: ClientNotificationType::Opportunita,
@@ -431,6 +448,33 @@ class ClientNotifier
             ->whereHas('companies', fn ($query) => $query->whereKey($client->id))
             ->where('role', UserRole::Client->value)
             ->get();
+    }
+
+    /**
+     * Quante persone entrano nell'area di ogni azienda, e quante vogliono gli
+     * avvisi sui bandi.
+     *
+     * @param  array<int, int>  $clientIds
+     * @return array<int, array{0: int, 1: int}>
+     */
+    public function grantAudience(array $clientIds): array
+    {
+        $audience = [];
+
+        $people = User::query()
+            ->where('role', UserRole::Client->value)
+            ->whereHas('companies', fn ($query) => $query->whereKey($clientIds))
+            ->with('companies:id')
+            ->get();
+
+        foreach ($people as $person) {
+            foreach ($person->companies as $company) {
+                [$all, $listening] = $audience[$company->id] ?? [0, 0];
+                $audience[$company->id] = [$all + 1, $listening + ($person->grant_notices_enabled ? 1 : 0)];
+            }
+        }
+
+        return $audience;
     }
 
     /**

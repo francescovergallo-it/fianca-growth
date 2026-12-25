@@ -11,6 +11,7 @@ use App\Models\GrantOpportunity;
 use App\Services\Grants\GrantApplicationService;
 use App\Services\Grants\OpportunityMatcher;
 use App\Services\Grants\OpportunityService;
+use App\Services\Notifications\ClientNotifier;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -264,7 +265,12 @@ class OpportunityController extends Controller
             return back()->with('error', $exception->getMessage());
         }
 
-        return back()->with('success', 'Opportunità inviata al cliente.');
+        [$people, $listening] = app(ClientNotifier::class)->grantAudience([$client->id])[$client->id] ?? [0, 0];
+
+        // Chi ha disattivato gli avvisi non la riceve: chi invia deve saperlo.
+        return back()->with('success', $people > 0 && $listening === 0
+            ? 'Opportunità messa nell\'area cliente, ma senza avviso: l\'azienda ha disattivato gli avvisi sui bandi.'
+            : 'Opportunità inviata al cliente.');
     }
 
     /**

@@ -48,6 +48,7 @@ const form = useForm({
     aid_scheme: props.program?.aid_scheme ?? 'not_applicable',
     aid_forms: props.program?.aid_forms ?? [],
     cumulation_notes: props.program?.cumulation_notes ?? '',
+    cumulation_source: props.program?.cumulation_source ?? '',
     retention_months: props.program?.retention_months ?? '',
 
     // Rendicontazione. I sì/no sono tre stati: '' = «nessuno l'ha letto».
@@ -79,6 +80,7 @@ const form = useForm({
     is_active: props.program?.is_active ?? true,
 
     max_aid_amount: props.program?.max_aid_amount ?? '',
+    min_aid_amount: props.program?.min_aid_amount ?? '',
     territory_level: props.program?.territory_level ?? '',
     selection_mode: props.program?.selection_mode ?? '',
     beneficiaries: props.program?.beneficiaries ?? '',
@@ -618,9 +620,16 @@ const submit = (approval = {}) => {
                             rows="3"
                             class="mt-1 block w-full rounded-md border-gray-300 shadow-sm"
                         ></textarea>
-                        <p class="mt-1 text-xs text-gray-500">
-                            Testo libero: la cumulabilità è materia da leggere,
-                            non da calcolare.
+                        <InputLabel for="cumulation_source" value="Dove è scritto" class="mt-3" />
+                        <TextInput
+                            id="cumulation_source"
+                            v-model="form.cumulation_source"
+                            class="mt-1 block w-full"
+                            placeholder="Documento e pagina, oppure il link"
+                        />
+                        <InputError class="mt-2" :message="form.errors.cumulation_source" />
+                        <p class="mt-1 text-xs text-gray-600">
+                            Senza una fonte il confronto fra bandi mostra «Da verificare».
                         </p>
                     </div>
 
@@ -688,14 +697,15 @@ const submit = (approval = {}) => {
 
                 <!-- Intensità -->
                 <div class="space-y-4 rounded-lg bg-white p-6 shadow-sm">
-                    <div>
-                        <InputLabel for="max_aid_amount" value="Contributo massimo per progetto, in euro" />
-                        <MoneyInput
-                            id="max_aid_amount"
-                            v-model="form.max_aid_amount"
-                            class="sm:max-w-md"
-                            :error="form.errors.max_aid_amount"
-                        />
+                    <div class="grid gap-4 sm:grid-cols-2">
+                        <div>
+                            <InputLabel for="min_aid_amount" value="Contributo minimo per progetto, in euro" />
+                            <MoneyInput id="min_aid_amount" v-model="form.min_aid_amount" :error="form.errors.min_aid_amount" />
+                        </div>
+                        <div>
+                            <InputLabel for="max_aid_amount" value="Contributo massimo per progetto, in euro" />
+                            <MoneyInput id="max_aid_amount" v-model="form.max_aid_amount" :error="form.errors.max_aid_amount" />
+                        </div>
                     </div>
                     <div class="flex items-center justify-between">
                         <div class="max-w-3xl">

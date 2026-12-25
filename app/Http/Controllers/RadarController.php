@@ -5,15 +5,21 @@ namespace App\Http\Controllers;
 use App\Enums\GrantDeadlineType;
 use App\Exceptions\DuplicateGrantProgramException;
 use App\Jobs\RadarCollectJob;
+use App\Models\Client;
+use App\Models\RadarFollow;
 use App\Models\RadarItem;
 use App\Models\RadarRun;
 use App\Models\RadarSourceHealth;
+use App\Models\User;
+use App\Services\Grants\Fit\EligibilityCheck;
+use App\Services\Grants\Fit\GrantRequirements;
 use App\Services\Radar\RadarEnricher;
 use App\Services\Radar\RadarPromotionService;
 use App\Services\Radar\RadarRunner;
 use App\Services\Radar\RadarScoring;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
@@ -26,7 +32,15 @@ use RuntimeException;
  */
 class RadarController extends Controller
 {
-    public function __construct(private readonly RadarPromotionService $promotion) {}
+    /** @var Collection<int, Client>|null */
+    private ?Collection $clients = null;
+
+    private const REASON_NEEDED = 'Scrivi perché lo scarti: in riunione qualcuno lo chiederà.';
+
+    public function __construct(
+        private readonly RadarPromotionService $promotion,
+        private readonly EligibilityCheck $eligibility,
+    ) {}
 
     public function index(Request $request): Response
     {
@@ -36,13 +50,17 @@ class RadarController extends Controller
         $category = (string) $request->query('category', '');
         $search = trim((string) $request->query('search', ''));
         $toCheck = $request->boolean('deadline_to_check');
+        $stage = array_key_exists((string) $request->query('stage'), RadarFollow::STAGES) ? (string) $request->query('stage') : '';
 
         $items = RadarItem::query()
-            ->when($view === 'coda', fn ($q) => $q->open())
+            // Chi è già stato scelto per la riunione è uscito dalla coda.
+            ->when($view === 'coda', fn ($q) => $q->open()->whereDoesntHave('follow'))
+            ->when($view === 'riunione', fn ($q) => $q->whereDoesntHave('cataloguedProgram')
+                ->whereHas('follow', fn ($f) => $f->when($stage !== '', fn ($s) => $s->where('stage', $stage), fn ($s) => $s->where('stage', '!=', RadarFollow::DISCARDED))))
             ->when($view === 'promossi', fn ($q) => $q->whereHas('cataloguedProgram'))
             ->when($view === 'scartati', fn ($q) => $q->where('status', RadarItem::STATUS_DISCARDED)->whereDoesntHave('cataloguedProgram'))
             ->when($view === 'scaduti', fn ($q) => $q->where('status', RadarItem::STATUS_EXPIRED)->whereDoesntHave('cataloguedProgram'))
-            ->with('cataloguedProgram')
+            ->with(['cataloguedProgram', 'follow.decider:id,name'])
             ->when($category !== '', fn ($q) => $q->where('category', $category))
             ->when($toCheck, fn ($q) => $q->deadlineToCheck())
             ->when($search !== '', fn ($q) => $q->where(fn ($inner) => $inner
@@ -54,18 +72,23 @@ class RadarController extends Controller
             ->orderBy('deadline_on')
             ->paginate(25)
             ->withQueryString()
-            ->through(fn (RadarItem $item): array => $this->row($item));
+            // Il confronto con le aziende solo in riunione: è lì che serve per scegliere.
+            ->through(fn (RadarItem $item): array => $this->row($item) + ['fit' => $view === 'riunione' ? $this->fit($item, $request->user()) : null]);
 
         $user = $request->user();
 
         return Inertia::render('Radar/Index', [
             'items' => $items,
-            'filters' => ['view' => $view, 'category' => $category, 'search' => $search, 'deadline_to_check' => $toCheck],
+            'filters' => ['view' => $view, 'category' => $category, 'search' => $search, 'deadline_to_check' => $toCheck, 'stage' => $stage],
+            'stages' => RadarFollow::STAGES,
+            'stageCounts' => (object) RadarFollow::query()
+                ->whereHas('radarItem', fn ($q) => $q->whereDoesntHave('cataloguedProgram'))
+                ->selectRaw('stage, count(*) as n')->groupBy('stage')->pluck('n', 'stage')->all(),
             'categories' => collect(RadarScoring::CATEGORIES)
                 ->mapWithKeys(fn (array $c): array => [$c[0] => $c[1]])
                 ->put('altro', 'Altre misure'),
             'counts' => [
-                'coda' => RadarItem::query()->open()->count(),
+                'coda' => RadarItem::query()->open()->whereDoesntHave('follow')->count(),
                 'nuovi' => RadarItem::query()->whereIn('status', [RadarItem::STATUS_NEW, RadarItem::STATUS_UPDATED])->count(),
                 'da_verificare' => RadarItem::query()->open()->deadlineToCheck()->count(),
                 'in_scadenza' => RadarItem::query()->open()
@@ -99,7 +122,7 @@ class RadarController extends Controller
         }
 
         return Inertia::render('Radar/Show', [
-            'item' => $this->row($radarItem->fresh(['cataloguedProgram', 'reviewer']) ?? $radarItem) + [
+            'item' => $this->row($radarItem->fresh(['cataloguedProgram', 'reviewer', 'follow.decider']) ?? $radarItem) + [
                 'summary' => $radarItem->summary,
                 'body_excerpt' => $radarItem->body !== null ? mb_substr($radarItem->body, 0, 3000) : null,
                 'score_detail' => $radarItem->score_detail,
@@ -111,6 +134,8 @@ class RadarController extends Controller
                 'first_seen_at' => $radarItem->first_seen_at?->toDateTimeString(),
                 'last_changed_at' => $radarItem->last_changed_at?->toDateTimeString(),
             ],
+            'stages' => RadarFollow::STAGES,
+            'fit' => $this->fit($radarItem, request()->user()),
             'draft' => $radarItem->statusHere() === RadarItem::STATUS_PROMOTED ? null : $this->promotion->draft($radarItem),
             'can' => [
                 'review' => Gate::allows('review', $radarItem),
@@ -166,8 +191,8 @@ class RadarController extends Controller
             'action' => ['required', 'in:promote,discard'],
             'ids' => ['required', 'array', 'min:1', 'max:100'],
             'ids.*' => ['integer'],
-            'reason' => ['nullable', 'string', 'max:1000'],
-        ]);
+            'reason' => ['required_if:action,discard', 'nullable', 'string', 'max:1000'],
+        ], ['reason.required_if' => self::REASON_NEEDED]);
 
         $items = RadarItem::query()->whereIn('id', $data['ids'])->get();
         $done = 0;
@@ -200,10 +225,10 @@ class RadarController extends Controller
     {
         Gate::authorize('review', $radarItem);
 
-        $data = $request->validate(['reason' => ['nullable', 'string', 'max:1000']]);
+        $data = $request->validate(['reason' => ['required', 'string', 'max:1000']], ['reason.required' => self::REASON_NEEDED]);
 
         try {
-            $this->promotion->discard($radarItem, $request->user(), $data['reason'] ?? null);
+            $this->promotion->discard($radarItem, $request->user(), $data['reason']);
         } catch (RuntimeException $e) {
             return back()->with('error', $e->getMessage());
         }
@@ -222,6 +247,51 @@ class RadarController extends Controller
         }
 
         return back()->with('success', 'Avviso rimesso in coda.');
+    }
+
+    /** «Segui»: conserva l'avviso, e dice a che punto è per la riunione. */
+    public function follow(Request $request, RadarItem $radarItem): RedirectResponse
+    {
+        Gate::authorize('review', $radarItem);
+
+        $data = $request->validate([
+            // Lo scarto ha la sua strada, con il motivo obbligatorio.
+            'stage' => ['required', 'in:'.implode(',', array_diff(array_keys(RadarFollow::STAGES), [RadarFollow::DISCARDED]))],
+            'note' => ['nullable', 'string', 'max:1000'],
+        ]);
+
+        try {
+            $this->promotion->follow($radarItem, $data['stage'], $data['note'] ?? null, $request->user());
+        } catch (RuntimeException $e) {
+            return back()->with('error', $e->getMessage());
+        }
+
+        return back()->with('success', 'Avviso seguito: lo trovi in «Per la riunione», alla voce «'.RadarFollow::STAGES[$data['stage']].'».');
+    }
+
+    public function unfollow(RadarItem $radarItem): RedirectResponse
+    {
+        Gate::authorize('review', $radarItem);
+
+        $this->promotion->unfollow($radarItem);
+
+        return back()->with('success', 'Non lo segui più: l\'avviso torna fra quelli da guardare.');
+    }
+
+    /**
+     * Quante aziende dello studio potrebbero partecipare. Nullo se della
+     * pagina non si è ancora letto nessun requisito.
+     *
+     * @return array<string, int>|null
+     */
+    private function fit(RadarItem $item, User $user): ?array
+    {
+        $requirements = $item->cataloguedProgram !== null
+            ? GrantRequirements::fromProgram($item->cataloguedProgram)
+            : GrantRequirements::fromRadar($item);
+
+        // Le stesse aziende per tutte le righe della pagina.
+        return $requirements === null ? null : $this->eligibility->count($this->clients ??= $this->eligibility->clientsFor($user), $requirements);
     }
 
     /**
@@ -259,6 +329,14 @@ class RadarController extends Controller
             'score' => $item->score,
             'notice_status' => $item->notice_status,
             'status' => $item->statusHere(),
+            'budget' => is_array($item->sheet) && is_scalar($item->sheet['dotazione_finanziaria'] ?? null) ? (string) $item->sheet['dotazione_finanziaria'] : null,
+            'follow' => $item->follow === null ? null : [
+                'stage' => $item->follow->stage,
+                'label' => RadarFollow::STAGES[$item->follow->stage] ?? $item->follow->stage,
+                'note' => $item->follow->note,
+                'by' => $item->follow->decider?->name,
+                'at' => $item->follow->updated_at?->toDateString(),
+            ],
             'has_sheet' => $item->sheet_generated_at !== null && ! isset($item->sheet['errore']),
             'grant_program_id' => $item->cataloguedProgram?->id,
             'grant_program_name' => $item->cataloguedProgram?->name,

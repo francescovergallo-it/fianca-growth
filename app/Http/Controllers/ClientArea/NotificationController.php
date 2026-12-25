@@ -40,6 +40,7 @@ class NotificationController extends Controller
             'companyName' => $user->client->company_name ?? null,
             'notifications' => NotificationResource::collection($notifications)->resolve(),
             'emailDigestEnabled' => (bool) $user->email_digest_enabled,
+            'grantNoticesEnabled' => (bool) $user->grant_notices_enabled,
         ]);
     }
 
@@ -106,5 +107,17 @@ class NotificationController extends Controller
                 ? 'Riceverete il riepilogo giornaliero, quando c\'è qualcosa da dire.'
                 : 'Riepilogo disattivato. Le notifiche restano qui in piattaforma.'
         );
+    }
+
+    /** Attiva o disattiva gli avvisi sui nuovi bandi, per la sola persona che lo chiede. */
+    public function updateGrantPreference(Request $request): RedirectResponse
+    {
+        $enabled = (bool) $request->validate(['grant_notices_enabled' => ['required', 'boolean']])['grant_notices_enabled'];
+
+        $request->user()->update(['grant_notices_enabled' => $enabled]);
+
+        return back()->with('success', $enabled
+            ? 'Vi avviseremo quando troviamo un bando adatto.'
+            : 'Non riceverete più avvisi sui nuovi bandi. Quelli già segnalati restano nella home.');
     }
 }

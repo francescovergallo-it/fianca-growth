@@ -42,6 +42,7 @@ class StoreGrantProgramRequest extends FormRequest
      */
     private const MONEY_FIELDS = [
         'max_aid_amount',
+        'min_aid_amount',
         'total_budget',
         'min_investment_amount',
         'max_investment_amount',
@@ -87,6 +88,7 @@ class StoreGrantProgramRequest extends FormRequest
             'aid_forms' => ['nullable', 'array'],
             'aid_forms.*' => [Rule::enum(AidForm::class)],
             'cumulation_notes' => ['nullable', 'string', 'max:5000'],
+            'cumulation_source' => ['nullable', 'string', 'max:500'],
 
             /*
              * Durata del vincolo dopo la fine dell'investimento.
@@ -123,6 +125,7 @@ class StoreGrantProgramRequest extends FormRequest
             ],
             'supplier_release_url' => ['nullable', 'url:http,https', 'max:500'],
             'max_aid_amount' => ['nullable', 'numeric', 'min:0'],
+            'min_aid_amount' => ['nullable', 'numeric', 'min:0', 'max:99999999999'],
             'territory_level' => ['nullable', Rule::in(array_keys(GrantProgram::TERRITORY_LEVELS))],
             'selection_mode' => ['nullable', Rule::in(array_keys(GrantProgram::SELECTION_MODES))],
             'beneficiaries' => ['nullable', 'string', 'max:5000'],
@@ -272,6 +275,12 @@ class StoreGrantProgramRequest extends FormRequest
 
         if (is_numeric($min) && is_numeric($max) && (float) $min > (float) $max) {
             $validator->errors()->add('max_investment_amount', 'L\'investimento massimo non può essere inferiore al minimo.');
+        }
+
+        [$min, $max] = [$this->input('min_aid_amount'), $this->input('max_aid_amount')];
+
+        if (is_numeric($min) && is_numeric($max) && (float) $min > (float) $max) {
+            $validator->errors()->add('min_aid_amount', 'Il contributo minimo non può superare il massimo.');
         }
     }
 
@@ -475,6 +484,8 @@ class StoreGrantProgramRequest extends FormRequest
             'sworn_appraisal_condition' => 'casi in cui serve la perizia',
             'supplier_release_url' => 'link al modello di liberatoria',
             'max_aid_amount' => 'contributo massimo',
+            'min_aid_amount' => 'contributo minimo',
+            'cumulation_source' => 'fonte della cumulabilità',
         ];
     }
 }

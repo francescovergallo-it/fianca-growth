@@ -8,6 +8,7 @@ use App\Models\Client;
 use App\Models\ClientNeed;
 use App\Models\GrantOpportunity;
 use App\Models\GrantProgram;
+use App\Services\Grants\Fit\CompanyTraits;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
@@ -39,6 +40,8 @@ class OpportunityMatcher
      * debole in mezzo a quelle buone le fa sembrare tutte approssimative.
      */
     private const MIN_SCORE = 2.0;
+
+    public function __construct(private readonly CompanyTraits $traits) {}
 
     /**
      * Calcola le opportunità per un'azienda.
@@ -187,7 +190,7 @@ class OpportunityMatcher
         }
 
         // --- Territorio ---
-        if ($this->territoryMatches($client, $program)) {
+        if ($this->traits->placeIn($client, $program->territory) !== null) {
             $score += 1.0;
             $reasons[] = [
                 'kind' => 'territory',
@@ -196,7 +199,7 @@ class OpportunityMatcher
         }
 
         // --- Dimensione d'impresa ---
-        $size = $this->effectiveCompanySize($client);
+        $size = $this->traits->size($client);
 
         if ($size !== null && $this->sizeIsEligible($size, $program)) {
             $score += 1.0;
@@ -207,15 +210,13 @@ class OpportunityMatcher
         }
 
         // --- ATECO ---
-        if ($this->atecoIsIncluded($client, $program)) {
+        $code = $this->traits->matchingAteco($client, $program->ateco_included ?? []);
+
+        if ($code !== null) {
             $score += 1.5;
             $reasons[] = [
                 'kind' => 'ateco',
-                'text' => sprintf(
-                    'Codice ATECO %s fra quelli ammessi.',
-                    $this->matchingAtecoCode($client, $program->ateco_included ?? [])
-                        ?? (string) $client->ateco_code
-                ),
+                'text' => sprintf('Codice ATECO %s fra quelli ammessi.', $code),
             ];
         }
 
@@ -241,6 +242,15 @@ class OpportunityMatcher
                 'kind' => 'deadline',
                 'text' => 'Scadenza del bando da verificare prima di proporlo.',
             ];
+        }
+
+        // Un dato che manca non esclude, ma chi valuta deve trovarlo scritto.
+        if (($program->ateco_included ?? []) !== [] && $this->traits->atecoCodes($client) === []) {
+            $reasons[] = ['kind' => 'check', 'text' => 'Da verificare: manca il codice ATECO dell\'azienda.'];
+        }
+
+        if ($size === null && ($program->eligible_company_sizes ?? []) !== []) {
+            $reasons[] = ['kind' => 'check', 'text' => 'Da verificare: manca la dimensione dell\'azienda.'];
         }
 
         if ($score < self::MIN_SCORE) {
@@ -281,7 +291,7 @@ class OpportunityMatcher
          * non corrisponde, il bando resta in elenco e l'operatore legge.
          */
 
-        $size = $this->effectiveCompanySize($client);
+        $size = $this->traits->size($client);
 
         if (
             $size !== null
@@ -291,12 +301,10 @@ class OpportunityMatcher
             return sprintf('Dimensione d\'impresa non ammessa: l\'azienda è %s.', $size->label());
         }
 
-        if ($this->atecoIsExcluded($client, $program)) {
-            return sprintf(
-                'Codice ATECO %s fra quelli esclusi dal bando.',
-                $this->matchingAtecoCode($client, $program->ateco_excluded ?? [])
-                    ?? (string) $client->ateco_code
-            );
+        $excluded = $this->traits->matchingAteco($client, $program->ateco_excluded ?? []);
+
+        if ($excluded !== null) {
+            return sprintf('Codice ATECO %s fra quelli esclusi dal bando.', $excluded);
         }
 
         // Un bando con ATECO ammessi dichiarati e un'azienda fuori elenco:
@@ -307,29 +315,12 @@ class OpportunityMatcher
         if (
             $included !== []
             && $client->ateco_code !== null
-            && ! $this->atecoIsIncluded($client, $program)
+            && $this->traits->matchingAteco($client, $included) === null
         ) {
             return sprintf('Codice ATECO %s non fra quelli ammessi.', (string) $client->ateco_code);
         }
 
         return null;
-    }
-
-    /**
-     * Dimensione d'impresa da usare per l'ammissibilità.
-     *
-     * Si preferisce quella CALCOLATA: il valore dichiarato in anagrafica
-     * ammette anche «startup», che non è una dimensione.
-     */
-    private function effectiveCompanySize(Client $client): ?CompanySizeClass
-    {
-        $computed = CompanySizeClass::tryFrom((string) $client->company_size_computed);
-
-        if ($computed !== null) {
-            return $computed;
-        }
-
-        return CompanySizeClass::tryFrom((string) $client->company_size);
     }
 
     private function sizeIsEligible(CompanySizeClass $size, GrantProgram $program): bool
@@ -338,219 +329,6 @@ class OpportunityMatcher
 
         // Nessun limite dichiarato: ammesse tutte.
         return $eligible === [] || in_array($size->value, $eligible, true);
-    }
-
-    /**
-     * Il territorio del bando corrisponde a quello dell'azienda.
-     *
-     * Il confronto passa dalla mappa provincia → regione in
-     * `config/finanza.php`: un bando «per la Puglia» e un'azienda in
-     * provincia di «TA» non si riconoscerebbero mai con un confronto
-     * testuale, ed è esattamente il caso più comune.
-     *
-     * Si confrontano, in ordine: la regione dedotta dalla provincia, la
-     * provincia stessa e il comune. Il comune serve ai bandi comunali, che
-     * esistono.
-     */
-    private function territoryMatches(Client $client, GrantProgram $program): bool
-    {
-        $territory = mb_strtolower(trim((string) ($program->territory ?? '')));
-
-        if ($territory === '') {
-            // Bando nazionale o territorio non dichiarato: nessun bonus,
-            // nessuna esclusione.
-            return false;
-        }
-
-        foreach ($this->clientTerritories($client) as $candidate) {
-            if ($candidate === '') {
-                continue;
-            }
-
-            // Confronto bidirezionale: il bando può dire «Puglia» e l'azienda
-            // essere in «Puglia», oppure il bando dire «Provincia di Taranto»
-            // e l'azienda avere comune «Taranto».
-            if (str_contains($territory, $candidate) || str_contains($candidate, $territory)) {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    /**
-     * Territori dell'azienda, dal più ampio al più specifico.
-     *
-     * **Comprende le unità locali**, e non è un dettaglio: i bandi regionali
-     * guardano dove si fa l'investimento, non dove è la sede legale. Un'azienda
-     * con sede a Taranto e stabilimento in Basilicata, senza questo, non
-     * vedrebbe nessun bando lucano — e nessuno si accorgerebbe del motivo,
-     * perché il risultato è semplicemente una misura in meno nell'elenco.
-     *
-     * La regione dell'unità si legge dalla colonna quando c'è: dedurla dalla
-     * provincia funziona, ma una regione dichiarata vale di più di una
-     * dedotta, e le unità locali spesso stanno in province che nella mappa non
-     * ci sono ancora.
-     *
-     * @return array<int, string>
-     */
-    private function clientTerritories(Client $client): array
-    {
-        /** @var array<string, string> $provinceToRegion */
-        $provinceToRegion = (array) config('finanza.territory.province_to_region', []);
-
-        $territories = [];
-
-        $aggiungiProvincia = function (?string $province) use (&$territories, $provinceToRegion): void {
-            $code = strtoupper(trim((string) $province));
-
-            if ($code === '') {
-                return;
-            }
-
-            if (isset($provinceToRegion[$code])) {
-                $territories[] = mb_strtolower($provinceToRegion[$code]);
-            }
-
-            $territories[] = mb_strtolower($code);
-        };
-
-        $aggiungiTesto = function (?string $value) use (&$territories): void {
-            if (filled($value)) {
-                $territories[] = mb_strtolower(trim((string) $value));
-            }
-        };
-
-        $aggiungiProvincia($client->province);
-        $aggiungiProvincia($client->registered_office_province);
-        $aggiungiTesto($client->city);
-        $aggiungiTesto($client->registered_office_city);
-
-        foreach ($client->sites as $site) {
-            $aggiungiTesto($site->region);
-            $aggiungiProvincia($site->province);
-            $aggiungiTesto($site->city);
-        }
-
-        return array_values(array_unique(array_filter($territories)));
-    }
-
-    /**
-     * ATECO ammesso.
-     *
-     * Il confronto è per PREFISSO: i bandi elencano spesso divisioni («10»,
-     * «25.6») e l'azienda ha il codice completo («10.71.20»). Un confronto
-     * esatto non troverebbe mai niente.
-     */
-    private function atecoIsIncluded(Client $client, GrantProgram $program): bool
-    {
-        return $this->anyAtecoMatches($client, $program->ateco_included ?? []);
-    }
-
-    /**
-     * Esclusione: basta UN codice escluso.
-     *
-     * Asimmetrico rispetto all'inclusione, di proposito. Se una sola delle
-     * attività dell'impresa è fra quelle escluse dal bando, il bando la
-     * esclude: trattarlo come l'inclusione — «ne basta uno ammesso» —
-     * proporrebbe una misura a cui l'azienda non può accedere, e il diniego
-     * arriverebbe dopo settimane di lavoro.
-     */
-    private function atecoIsExcluded(Client $client, GrantProgram $program): bool
-    {
-        return $this->anyAtecoMatches($client, $program->ateco_excluded ?? []);
-    }
-
-    /**
-     * Tutti i codici ATECO dell'impresa, confrontati con un elenco.
-     *
-     * Non solo quello della visura: le società non aggiornano il codice quando
-     * l'attività cambia, e quello vero emerge dal colloquio o dalle fatture.
-     * Con il solo codice della visura il match scartava misure adatte senza
-     * che nessuno capisse perché.
-     *
-     * @param  array<int, string>  $codes
-     */
-    private function anyAtecoMatches(Client $client, array $codes): bool
-    {
-        if ($codes === []) {
-            return false;
-        }
-
-        foreach ($this->clientAtecoCodes($client) as $clientCode) {
-            if ($this->atecoMatches($clientCode, $codes)) {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    /**
-     * I codici ATECO dell'impresa: visura, effettivo, secondari, unità locali.
-     *
-     * @return array<int, string>
-     */
-    private function clientAtecoCodes(Client $client): array
-    {
-        $codes = [
-            $client->ateco_code,
-            $client->ateco_effective_code,
-        ];
-
-        foreach ($client->atecoCodes as $row) {
-            $codes[] = $row->code;
-        }
-
-        foreach ($client->sites as $site) {
-            $codes[] = $site->ateco_code;
-        }
-
-        return array_values(array_unique(array_filter(
-            $codes,
-            fn ($code): bool => filled($code)
-        )));
-    }
-
-    /**
-     * Quale dei codici dell'impresa ha fatto match.
-     *
-     * Serve al messaggio: «codice ATECO fra quelli ammessi» senza dire quale,
-     * su un'azienda con tre codici, non si può verificare.
-     *
-     * @param  array<int, string>  $codes
-     */
-    private function matchingAtecoCode(Client $client, array $codes): ?string
-    {
-        foreach ($this->clientAtecoCodes($client) as $clientCode) {
-            if ($this->atecoMatches($clientCode, $codes)) {
-                return $clientCode;
-            }
-        }
-
-        return null;
-    }
-
-    /**
-     * @param  array<int, string>  $codes
-     */
-    private function atecoMatches(?string $clientCode, array $codes): bool
-    {
-        if ($clientCode === null || $codes === []) {
-            return false;
-        }
-
-        $normalized = preg_replace('/[^0-9.]/', '', $clientCode) ?? '';
-
-        foreach ($codes as $code) {
-            $candidate = preg_replace('/[^0-9.]/', '', (string) $code) ?? '';
-
-            if ($candidate !== '' && str_starts_with($normalized, $candidate)) {
-                return true;
-            }
-        }
-
-        return false;
     }
 
     /**

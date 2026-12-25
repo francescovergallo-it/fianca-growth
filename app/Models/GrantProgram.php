@@ -60,6 +60,9 @@ use Illuminate\Support\Collection;
  * @property string|null $supplier_release_file_path
  * @property string|null $supplier_release_file_name
  * @property float|null $max_aid_amount
+ * @property float|null $min_aid_amount
+ * @property float|null $expected_aid_amount
+ * @property string|null $cumulation_source
  * @property bool|null $requires_cup_in_invoice
  * @property string|null $sworn_appraisal
  * @property string|null $sworn_appraisal_condition
@@ -187,6 +190,7 @@ class GrantProgram extends Model
         'de_minimis_sector',
         'aid_forms',
         'cumulation_notes',
+        'cumulation_source',
         'retention_months',
 
         /*
@@ -250,6 +254,10 @@ class GrantProgram extends Model
         'supplier_release_file_path',
         'supplier_release_file_name',
         'max_aid_amount',
+        'min_aid_amount',
+
+        // Il contributo medio atteso è una stima dello studio, non un dato del bando.
+        'expected_aid_amount',
         'requires_cup_in_invoice',
         'sworn_appraisal',
         'sworn_appraisal_condition',
@@ -305,6 +313,8 @@ class GrantProgram extends Model
             'integration_response_days' => 'integer',
             'requires_supplier_release' => 'boolean',
             'max_aid_amount' => 'float',
+            'min_aid_amount' => 'float',
+            'expected_aid_amount' => 'float',
             'total_budget' => 'float',
             'min_investment_amount' => 'float',
             'max_investment_amount' => 'float',

@@ -122,6 +122,7 @@ class GrantProgramSnapshot
             'scheme' => [
                 'aid_scheme' => ['Regime di aiuto', $p->aid_scheme->label()],
                 'aid_forms' => ['Forma', $this->list($p->aidFormLabels())],
+                'min_aid_amount' => ['Contributo minimo', $this->euro($p->min_aid_amount)],
                 'max_aid_amount' => ['Contributo massimo', $this->euro($p->max_aid_amount)],
                 'cumulation_notes' => ['Cumulabilità', $p->cumulation_notes],
             ],

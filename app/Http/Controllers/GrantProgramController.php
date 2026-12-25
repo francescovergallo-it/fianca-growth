@@ -24,6 +24,7 @@ use App\Models\GrantProgramChange;
 use App\Rules\FourDigitYear;
 use App\Services\Drive\DriveFolderProvisioner;
 use App\Services\Grants\Documents\DocumentChangeApproval;
+use App\Services\Grants\Fit\FundableProjects;
 use App\Services\Grants\GrantCatalogueService;
 use App\Services\Grants\GrantPhaseConversion;
 use App\Services\Grants\GrantPhaseService;
@@ -209,6 +210,7 @@ class GrantProgramController extends Controller
 
         return Inertia::render('Grants/Programs/Show', [
             'program' => $this->programPayload($grantProgram),
+            'projects' => app(FundableProjects::class)->for($grantProgram),
             'windowHistory' => $this->windowHistory($grantProgram),
             'driveFolderId' => app(DriveFolderProvisioner::class)->programFolderId($grantProgram),
             'sourceWarnings' => $this->sourceWarnings($grantProgram),
@@ -380,6 +382,7 @@ class GrantProgramController extends Controller
             'aid_forms' => $program->aid_forms ?? [],
             'aid_form_labels' => $program->aidFormLabels(),
             'cumulation_notes' => $program->cumulation_notes,
+            'cumulation_source' => $program->cumulation_source,
             ...$program->windowPayload(),
             'status_locked' => $program->status_locked,
             'window_source' => $program->window_source,
@@ -412,6 +415,7 @@ class GrantProgramController extends Controller
             'supplier_release_url' => $program->supplier_release_url,
             'supplier_release_file_name' => $program->supplier_release_file_name,
             'max_aid_amount' => $program->max_aid_amount,
+            'min_aid_amount' => $program->min_aid_amount,
             'territory_level' => $program->territory_level,
             'territory_level_label' => GrantProgram::TERRITORY_LEVELS[$program->territory_level] ?? null,
             'selection_mode' => $program->selection_mode,

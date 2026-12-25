@@ -93,6 +93,11 @@ class GrantFieldApplier
             $data['window_source'] = $source;
         }
 
+        if ($key === 'cumulation_notes') {
+            // Senza la fonte la cumulabilità resta «Da verificare».
+            $data['cumulation_source'] = $source === null ? null : mb_substr($source, 0, 500);
+        }
+
         if ($key === 'window_closes_at') {
             $type = $program->deadline_type;
             $data['deadline_type'] = ($type === GrantDeadlineType::UntilExhausted ? $type : GrantDeadlineType::Fixed)->value;
@@ -118,11 +123,13 @@ class GrantFieldApplier
         $value = fn (string $key): mixed => array_key_exists($key, $data) ? $data[$key] : $this->fields->current($program, $key);
         [$opens, $closes] = [$value('window_opens_at'), $value('window_closes_at')];
         [$min, $max] = [$value('min_investment_amount'), $value('max_investment_amount')];
+        [$minAid, $maxAid] = [$value('min_aid_amount'), $value('max_aid_amount')];
 
         $problem = match (true) {
             $opens !== null && $closes !== null && $closes < $opens => 'La scadenza viene prima dell\'apertura: controlla le due date.',
             isset($data['window_closes_time']) && $closes === null => 'Conferma prima la data di scadenza, poi l\'ora.',
             $min !== null && $max !== null && $min > $max => 'L\'investimento minimo supera il massimo: controlla i due importi.',
+            $minAid !== null && $maxAid !== null && $minAid > $maxAid => 'Il contributo minimo supera il massimo: controlla i due importi.',
             default => null,
         };
 

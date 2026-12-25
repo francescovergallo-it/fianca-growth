@@ -253,13 +253,39 @@ class OpportunityService
      * Il messaggio è OBBLIGATORIO e lo scrive l'operatore: il punteggio del
      * matcher non è un testo da mostrare a un imprenditore, e un bando
      * presentato senza spiegazione non si valuta.
+     *
+     * @param  array{id: int, text: string}|null  $news
      */
     public function sendToClient(
         GrantOpportunity $opportunity,
         User $actor,
         string $clientMessage,
         bool $email = true,
+        ?array $news = null,
     ): GrantOpportunity {
+        $this->assertTransition($opportunity, OpportunityStatus::InviataCliente);
+
+        return $this->deliver($opportunity, $actor, $clientMessage, $email, $news);
+    }
+
+    /**
+     * Lo stesso bando una seconda volta, a chi non ha ancora risposto: solo
+     * per una riapertura o una proroga.
+     *
+     * @param  array{id: int, text: string}  $news
+     */
+    public function resend(GrantOpportunity $opportunity, User $actor, string $clientMessage, bool $email, array $news): GrantOpportunity
+    {
+        if ($opportunity->status !== OpportunityStatus::InviataCliente) {
+            throw new RuntimeException('Si ripete solo un avviso già inviato e ancora senza risposta.');
+        }
+
+        return $this->deliver($opportunity, $actor, $clientMessage, $email, $news);
+    }
+
+    /** @param  array{id: int, text: string}|null  $news */
+    private function deliver(GrantOpportunity $opportunity, User $actor, string $clientMessage, bool $email, ?array $news): GrantOpportunity
+    {
         $clientMessage = trim($clientMessage);
 
         if ($clientMessage === '') {
@@ -268,13 +294,14 @@ class OpportunityService
             );
         }
 
-        $this->assertTransition($opportunity, OpportunityStatus::InviataCliente);
-
         $opportunity->update([
             'status' => OpportunityStatus::InviataCliente,
             'client_message' => $clientMessage,
             'sent_by' => $actor->id,
             'sent_at' => Carbon::now(),
+            // Una risposta di prima della novità non vale per quella di adesso.
+            'client_decision_at' => null,
+            'client_decision_note' => null,
         ]);
 
         $this->audit->log(
@@ -283,6 +310,7 @@ class OpportunityService
             meta: [
                 'program' => $opportunity->program?->name,
                 'score' => $opportunity->score,
+                ...($news === null ? [] : ['news' => $news['text']]),
             ],
             actor: $actor,
             clientId: $opportunity->client_id,
@@ -294,6 +322,7 @@ class OpportunityService
                 opportunityId: $opportunity->id,
                 programName: $opportunity->program->name ?? 'un bando',
                 email: $email,
+                news: $news,
             );
         }
 

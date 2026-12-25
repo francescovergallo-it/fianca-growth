@@ -303,6 +303,8 @@ const goToDocuments = () => router.visit(route('client-area.documents.index'));
                         Le domande si chiudono il {{ formatDate(opportunity.window_closes_at) }}.
                     </p>
 
+                    <p class="mt-2 text-sm text-gray-600">Questa segnalazione non garantisce il contributo: decide l'ente.</p>
+
                     <a
                         v-if="opportunity.official_url"
                         :href="opportunity.official_url"

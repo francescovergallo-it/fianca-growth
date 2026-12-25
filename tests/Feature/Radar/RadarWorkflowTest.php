@@ -204,7 +204,7 @@ class RadarWorkflowTest extends TestCase
         $this->assertSame(1, GrantProgram::query()->count());
 
         // E non si scarta: il bando si gestisce dalla sua scheda.
-        $this->actingAs($admin)->post(route('radar.discard', $voce->fresh()))->assertSessionHas('error');
+        $this->actingAs($admin)->post(route('radar.discard', $voce->fresh()), ['reason' => 'Fuori territorio'])->assertSessionHas('error');
         $this->assertSame(RadarItem::STATUS_PROMOTED, $voce->fresh()?->status);
     }
 

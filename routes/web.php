@@ -47,6 +47,7 @@ use App\Http\Controllers\GrantApplicationController;
 use App\Http\Controllers\GrantApplicationDocumentController;
 use App\Http\Controllers\GrantCommunicationController;
 use App\Http\Controllers\GrantDashboardController;
+use App\Http\Controllers\GrantFitController;
 use App\Http\Controllers\GrantPhaseConversionController;
 use App\Http\Controllers\GrantProgramController;
 use App\Http\Controllers\GrantReadingController;
@@ -296,6 +297,8 @@ Route::middleware('auth')->group(function () {
                 ->name('notifications.read-all');
             Route::post('/notifiche/riepilogo-email', [ClientAreaNotificationController::class, 'updateDigestPreference'])
                 ->name('notifications.digest');
+            Route::post('/notifiche/avvisi-bandi', [ClientAreaNotificationController::class, 'updateGrantPreference'])
+                ->name('notifications.grants');
 
             /*
         | Richiesta di approfondimento.
@@ -873,6 +876,9 @@ Route::middleware('auth')->group(function () {
         Route::post('/radar/giro', [RadarController::class, 'run'])->name('radar.run');
         Route::post('/radar/selezione', [RadarController::class, 'bulk'])->name('radar.bulk');
         Route::get('/radar/{radarItem}', [RadarController::class, 'show'])->name('radar.show');
+        Route::get('/radar/{radarItem}/aziende', [GrantFitController::class, 'radar'])->name('radar.fit');
+        Route::post('/radar/{radarItem}/segui', [RadarController::class, 'follow'])->name('radar.follow');
+        Route::delete('/radar/{radarItem}/segui', [RadarController::class, 'unfollow'])->name('radar.unfollow');
         Route::post('/radar/{radarItem}/promuovi', [RadarController::class, 'promote'])->name('radar.promote');
         Route::post('/radar/{radarItem}/scarta', [RadarController::class, 'discard'])->name('radar.discard');
         Route::post('/radar/{radarItem}/ripristina', [RadarController::class, 'restore'])->name('radar.restore');
@@ -898,6 +904,11 @@ Route::middleware('auth')->group(function () {
     Route::middleware('role:staff')->group(function () {
         Route::get('/bandi', [GrantProgramController::class, 'index'])
             ->name('grant-programs.index');
+        // Prima di /bandi/{grantProgram}: «confronto» non è un id.
+        Route::get('/bandi/confronto', [GrantFitController::class, 'compare'])
+            ->name('grant-programs.compare');
+        Route::get('/bandi/{grantProgram}/aziende', [GrantFitController::class, 'program'])
+            ->name('grant-programs.fit');
         Route::get('/bandi/{grantProgram}', [GrantProgramController::class, 'show'])
             ->name('grant-programs.show');
         Route::get('/bandi/{grantProgram}/modello-liberatoria', [GrantProgramController::class, 'downloadReleaseModel'])
@@ -912,7 +923,12 @@ Route::middleware('auth')->group(function () {
             ->name('grant-programs.validate');
     });
 
+    Route::middleware('role:write')->post('/bandi/{grantProgram}/aziende/avvisa', [GrantFitController::class, 'notify'])
+        ->name('grant-programs.fit.notify');
+
     Route::middleware('role:admin')->group(function () {
+        Route::post('/bandi/{grantProgram}/contributo-medio', [GrantFitController::class, 'expectedAid'])
+            ->name('grant-programs.expected-aid');
         Route::get('/bandi/{grantProgram}/modifica', [GrantProgramController::class, 'edit'])
             ->name('grant-programs.edit');
         Route::post('/bandi/{grantProgram}/fonti', [GrantSourceController::class, 'store'])

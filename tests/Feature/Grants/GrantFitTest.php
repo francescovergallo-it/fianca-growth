@@ -1,0 +1,412 @@
+<?php
+
+namespace Tests\Feature\Grants;
+
+use App\Enums\FitOutcome;
+use App\Enums\GrantProgramStatus;
+use App\Enums\OpportunityStatus;
+use App\Enums\ValidationState;
+use App\Models\Client;
+use App\Models\ClientNotification;
+use App\Models\ClientUserAssignment;
+use App\Models\GrantApplication;
+use App\Models\GrantOpportunity;
+use App\Models\GrantProgram;
+use App\Models\GrantProgramChange;
+use App\Models\GrantProgramField;
+use App\Models\GrantProgramReading;
+use App\Models\User;
+use App\Services\Grants\Fit\EligibilityCheck;
+use App\Services\Grants\Fit\FundableProjects;
+use App\Services\Grants\Fit\GrantNoticeService;
+use App\Services\Grants\Fit\GrantRequirements;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Mail;
+use PHPUnit\Framework\Attributes\DataProvider;
+use Tests\TestCase;
+
+/**
+ * Aderenza, stima dei progetti, confronto e avvisi alle imprese.
+ */
+class GrantFitTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private User $admin;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->withoutVite();
+        Mail::fake();
+
+        $this->admin = User::factory()->admin()->create(['must_change_password' => false]);
+    }
+
+    /** @param  array<string, mixed>  $extra */
+    private function azienda(array $extra = []): Client
+    {
+        // Calcolata dai bilanci, non si scrive a mano.
+        $computed = array_key_exists('company_size_computed', $extra) ? $extra['company_size_computed'] : 'micro';
+        unset($extra['company_size_computed']);
+
+        $client = Client::query()->create(array_merge([
+            'tenant_id' => 'default',
+            'company_name' => 'Azienda '.uniqid(),
+            'company_size' => 'micro',
+            'province' => 'TA',
+            'city' => 'Pulsano',
+            'ateco_code' => '25.62.00',
+        ], $extra));
+        $client->forceFill(['company_size_computed' => $computed])->save();
+
+        return $client;
+    }
+
+    /** @param  array<string, mixed>  $extra */
+    private function bando(array $extra = []): GrantProgram
+    {
+        return GrantProgram::factory()->create(array_merge([
+            'name' => 'Bando di prova',
+            'territory' => 'Puglia',
+            'territory_level' => 'regionale',
+            'eligible_company_sizes' => ['micro', 'piccola'],
+            'ateco_included' => ['25'],
+            'aid_scheme' => 'exemption',
+            'validation_state' => ValidationState::Validata,
+            'status' => GrantProgramStatus::Open,
+            'is_active' => true,
+        ], $extra));
+    }
+
+    private function persona(Client $client, bool $avvisi = true): User
+    {
+        return User::factory()->create([
+            'role' => 'client', 'client_id' => $client->id, 'must_change_password' => false, 'grant_notices_enabled' => $avvisi,
+        ]);
+    }
+
+    private function esito(Client $client, GrantProgram $program): FitOutcome
+    {
+        return app(EligibilityCheck::class)->check($client->fresh() ?? $client, GrantRequirements::fromProgram($program))['outcome'];
+    }
+
+    /**
+     * @param  array<int, int>  $ids
+     * @param  array<string, mixed>  $extra
+     */
+    private function avvisa(GrantProgram $program, array $ids, array $extra = [], ?User $as = null)
+    {
+        return $this->actingAs($as ?? $this->admin)->post(route('grant-programs.fit.notify', $program), array_merge([
+            'client_ids' => $ids, 'message' => 'Vi segnaliamo questo bando.', 'notice' => 'platform', 'confirmed' => true,
+        ], $extra));
+    }
+
+    // --- Aderenza ---
+
+    public function test_i_tre_risultati_e_il_motivo_di_ognuno(): void
+    {
+        $program = $this->bando();
+
+        $this->assertSame(FitOutcome::Compatible, $this->esito($this->azienda(), $program));
+        $this->assertSame(FitOutcome::ToVerify, $this->esito($this->azienda(['ateco_code' => null]), $program), 'senza ATECO');
+        $this->assertSame(FitOutcome::ToVerify, $this->esito($this->azienda(['company_size' => 'startup', 'company_size_computed' => null]), $program), 'senza dimensione');
+        $this->assertSame(FitOutcome::ToVerify, $this->esito($this->azienda(['province' => 'MI', 'city' => 'Milano']), $program), 'fuori regione');
+        $this->assertSame(FitOutcome::Incompatible, $this->esito($this->azienda(['ateco_code' => '56.10.11']), $program), 'altro settore');
+        $this->assertSame(FitOutcome::Incompatible, $this->esito($this->azienda(['company_size_computed' => 'grande']), $program), 'troppo grande');
+    }
+
+    public function test_un_dato_che_manca_al_bando_non_porta_a_compatibile(): void
+    {
+        $program = $this->bando(['ateco_included' => null, 'validation_state' => ValidationState::DaValidare]);
+
+        $this->assertSame(FitOutcome::ToVerify, $this->esito($this->azienda(), $program));
+    }
+
+    public function test_senza_visura_ne_aiuti_registrati_il_de_minimis_va_verificato(): void
+    {
+        $this->assertSame(FitOutcome::ToVerify, $this->esito($this->azienda(), $this->bando(['aid_scheme' => 'de_minimis'])));
+    }
+
+    public function test_l_elenco_separa_obbligatori_e_preferenziali_e_mostra_solo_le_proprie_aziende(): void
+    {
+        $mia = $this->azienda(['company_name' => 'Mia']);
+        $this->azienda(['company_name' => 'Altrui']);
+        $program = $this->bando(['total_budget' => 1000000]);
+
+        $editor = User::factory()->editor()->create(['must_change_password' => false]);
+        ClientUserAssignment::query()->create(['client_id' => $mia->id, 'user_id' => $editor->id, 'assigned_by' => $this->admin->id]);
+
+        $this->actingAs($this->admin)->get(route('grant-programs.fit', $program))->assertOk()
+            ->assertInertia(fn ($page) => $page->component('Grants/Fit/Index')->has('rows', 2)
+                ->has('rows.0.required', 4)->has('rows.0.preferred', 1)->where('source.budget', fn ($v) => (float) $v === 1000000.0));
+
+        $this->actingAs($editor)->get(route('grant-programs.fit', $program))->assertOk()
+            ->assertInertia(fn ($page) => $page->has('rows', 1)->where('rows.0.company_name', 'Mia'));
+
+        $this->actingAs($this->persona($mia))->get(route('grant-programs.fit', $program))->assertForbidden();
+    }
+
+    // --- Stima ---
+
+    public function test_dodici_quarantadue_e_diciannove(): void
+    {
+        $program = $this->bando(['total_budget' => 12600000, 'min_aid_amount' => 300000, 'max_aid_amount' => 1000000]);
+
+        $result = app(FundableProjects::class)->for($program);
+
+        $this->assertSame([12, 42, 19], [$result['result']['min'], $result['result']['max'], $result['result']['central']]);
+        $this->assertEqualsWithDelta(650000.0, $result['result']['average'], 0.001);
+        $this->assertFalse($result['expected_is_manual']);
+    }
+
+    public function test_senza_dotazione_o_importi_confermati_nessun_numero(): void
+    {
+        $senza = app(FundableProjects::class)->for($this->bando(['total_budget' => null, 'min_aid_amount' => 300000, 'max_aid_amount' => 1000000]));
+        $this->assertNull($senza['result']);
+        $this->assertSame(['la dotazione'], $senza['missing']);
+
+        $program = $this->bando(['total_budget' => 12600000, 'min_aid_amount' => null, 'max_aid_amount' => 1000000]);
+        $reading = GrantProgramReading::query()->create(['tenant_id' => 'default', 'grant_program_id' => $program->id, 'status' => GrantProgramReading::TO_CONFIRM]);
+        GrantProgramField::query()->create([
+            'tenant_id' => 'default', 'grant_program_id' => $program->id, 'grant_program_reading_id' => $reading->id,
+            'field' => 'min_aid_amount', 'value' => 300000, 'status' => GrantProgramField::PROPOSED,
+        ]);
+
+        $letto = app(FundableProjects::class)->for($program->fresh());
+        $this->assertNull($letto['result']);
+        $this->assertStringContainsString('da confermare', $letto['missing'][0]);
+    }
+
+    public function test_il_contributo_medio_si_cambia_senza_riaprire_la_validazione(): void
+    {
+        $program = $this->bando(['total_budget' => 12600000, 'min_aid_amount' => 300000, 'max_aid_amount' => 1000000]);
+
+        $this->actingAs($this->admin)->post(route('grant-programs.expected-aid', $program), ['expected_aid_amount' => '420.000,00'])
+            ->assertSessionHasNoErrors();
+
+        $program->refresh();
+        $this->assertSame(30, app(FundableProjects::class)->for($program)['result']['central']);
+        $this->assertSame(ValidationState::Validata, $program->validation_state);
+
+        $this->actingAs(User::factory()->editor()->create(['must_change_password' => false]))
+            ->post(route('grant-programs.expected-aid', $program), ['expected_aid_amount' => 1])->assertForbidden();
+    }
+
+    public function test_le_pratiche_dello_studio_si_contano_e_propongono_la_media_reale(): void
+    {
+        $program = $this->bando(['total_budget' => 12600000, 'min_aid_amount' => 300000, 'max_aid_amount' => 1000000]);
+
+        foreach ([['in_preparazione', 400000], ['presentata', 600000], ['rinunciata', 999999]] as [$status, $amount]) {
+            GrantApplication::query()->create([
+                'tenant_id' => 'default', 'client_id' => $this->azienda()->id, 'grant_program_id' => $program->id,
+                'title' => 'Pratica', 'status' => $status, 'requested_aid_amount' => $amount,
+            ]);
+        }
+
+        $result = app(FundableProjects::class)->for($program);
+
+        $this->assertSame(['in_progress' => 1, 'submitted' => 1], $result['practices']);
+        $this->assertSame(['average' => 500000.0, 'count' => 2], $result['real']);
+        $this->assertSame(19, $result['result']['central'], 'la media reale si propone, non si applica');
+    }
+
+    // --- Confronto ---
+
+    public function test_senza_fonte_la_cumulabilita_resta_da_verificare(): void
+    {
+        $a = $this->bando(['name' => 'A', 'cumulation_notes' => 'Cumulabile con altri aiuti.', 'cumulation_source' => 'Avviso, art. 9']);
+        $b = $this->bando(['name' => 'B', 'cumulation_notes' => 'Cumulabile con tutto.']);
+        $azienda = $this->azienda();
+        $url = route('grant-programs.compare', ['bandi' => [$a->id, $b->id], 'azienda' => $azienda->id]);
+
+        $this->actingAs($this->admin)->get($url)->assertOk()->assertInertia(fn ($page) => $page
+            ->component('Grants/Fit/Compare')
+            ->has('comparison.columns', 2)
+            ->where('comparison.columns.0.cumulation.documented', true)
+            ->where('comparison.columns.1.cumulation.documented', false)
+            ->where('comparison.columns.0.fit.outcome', 'compatibile')
+            ->where('comparison.cumulation.state', 'to_verify')
+            ->where('comparison.cumulation.text', fn (string $text) => str_starts_with($text, 'Da verificare') && str_contains($text, '«B»')));
+
+        // Anche con tutte le fonti, la pagina rimanda ai testi: non decide.
+        $b->update(['cumulation_source' => 'Avviso, art. 4']);
+        $this->actingAs($this->admin)->get($url)->assertInertia(fn ($page) => $page
+            ->where('comparison.cumulation.text', fn (string $text) => ! str_contains(mb_strtolower($text), 'sono cumulabili')));
+    }
+
+    public function test_il_confronto_non_apre_l_azienda_di_un_altro(): void
+    {
+        $editor = User::factory()->editor()->create(['must_change_password' => false]);
+
+        $this->actingAs($editor)->get(route('grant-programs.compare', ['azienda' => $this->azienda()->id]))->assertNotFound();
+    }
+
+    // --- Avvisi ---
+
+    public function test_nessun_avviso_senza_conferma(): void
+    {
+        $azienda = $this->azienda();
+        $this->persona($azienda);
+        $program = $this->bando();
+
+        $this->actingAs($this->admin)->get(route('grant-programs.fit', $program))->assertOk();
+        $this->avvisa($program, [$azienda->id], ['confirmed' => false])->assertSessionHasErrors('confirmed');
+
+        $this->assertSame(0, GrantOpportunity::query()->count());
+        $this->assertSame(0, ClientNotification::query()->count());
+    }
+
+    public function test_l_avviso_confermato_arriva_una_volta_sola(): void
+    {
+        $azienda = $this->azienda();
+        $persona = $this->persona($azienda);
+        $program = $this->bando();
+
+        $this->avvisa($program, [$azienda->id])->assertSessionHas('success');
+        $this->avvisa($program, [$azienda->id])->assertSessionHas('error');
+
+        $this->assertSame(OpportunityStatus::InviataCliente, GrantOpportunity::query()->sole()->status);
+        $this->assertSame($persona->id, ClientNotification::query()->sole()->user_id);
+    }
+
+    public function test_chi_si_e_disiscritto_non_riceve_niente(): void
+    {
+        $azienda = $this->azienda();
+        $this->persona($azienda, avvisi: false);
+        $program = $this->bando();
+
+        $this->avvisa($program, [$azienda->id])->assertSessionHas('error');
+        $this->assertSame(0, ClientNotification::query()->count());
+        $this->assertSame(0, GrantOpportunity::query()->count());
+
+        // Con un collega ancora iscritto, l'avviso va solo a lui.
+        $collega = $this->persona($azienda);
+        $this->avvisa($program, [$azienda->id])->assertSessionHas('success');
+        $this->assertSame([$collega->id], ClientNotification::query()->pluck('user_id')->all());
+    }
+
+    public function test_anche_l_invio_a_una_sola_azienda_rispetta_la_disiscrizione_e_lo_dice(): void
+    {
+        $azienda = $this->azienda();
+        $this->persona($azienda, avvisi: false);
+        $opportunity = GrantOpportunity::query()->create([
+            'tenant_id' => 'default', 'client_id' => $azienda->id, 'grant_program_id' => $this->bando()->id,
+            'score' => 1, 'reasons' => [], 'status' => OpportunityStatus::ApprovataStaff,
+        ]);
+
+        $this->actingAs($this->admin)->post(route('clients.opportunities.send', [$azienda, $opportunity]), ['client_message' => 'Un bando per voi.'])
+            ->assertSessionHas('success', fn (string $text): bool => str_contains($text, 'senza avviso'));
+
+        $this->assertSame(0, ClientNotification::query()->count());
+    }
+
+    public function test_la_persona_si_disiscrive_dalla_sua_area(): void
+    {
+        $persona = $this->persona($this->azienda());
+
+        $this->actingAs($persona)->post(route('client-area.notifications.grants'), ['grant_notices_enabled' => false])->assertSessionHasNoErrors();
+
+        $this->assertFalse($persona->fresh()?->grant_notices_enabled);
+        $this->assertTrue($persona->fresh()?->email_digest_enabled);
+    }
+
+    public function test_si_ripete_solo_per_una_riapertura_o_una_proroga(): void
+    {
+        $azienda = $this->azienda();
+        $this->persona($azienda);
+        $program = $this->bando();
+        $this->avvisa($program, [$azienda->id]);
+
+        $cambio = fn (string $field, string $old, string $new) => GrantProgramChange::query()->create([
+            'tenant_id' => 'default', 'grant_program_id' => $program->id, 'field' => $field, 'old_value' => $old, 'new_value' => $new,
+        ]);
+
+        $this->travel(1)->days();
+        $cambio('deadline', '30/12/2030', '30/11/2030');
+        $this->avvisa($program, [$azienda->id])->assertSessionHas('error');
+
+        $this->travel(1)->days();
+        $cambio('deadline', '30/11/2030', '31/01/2031');
+        $this->avvisa($program, [$azienda->id], ['message' => 'C\'è più tempo.'])->assertSessionHas('success');
+
+        $this->travel(1)->minutes();
+        $this->avvisa($program, [$azienda->id])->assertSessionHas('error');
+
+        $this->assertSame(2, ClientNotification::query()->count());
+        $this->assertSame('C\'è più tempo.', GrantOpportunity::query()->sole()->client_message);
+    }
+
+    public function test_dopo_un_rifiuto_una_novita_si_puo_segnalare_di_nuovo(): void
+    {
+        $azienda = $this->azienda();
+        $this->persona($azienda);
+        $program = $this->bando();
+        $this->avvisa($program, [$azienda->id]);
+        GrantOpportunity::query()->sole()->update(['status' => OpportunityStatus::Rifiutata, 'client_decision_at' => now(), 'client_decision_note' => 'Non ora']);
+
+        $this->travel(1)->days();
+        GrantProgramChange::query()->create([
+            'tenant_id' => 'default', 'grant_program_id' => $program->id, 'field' => 'status',
+            'old_value' => GrantProgramStatus::Closed->label(), 'new_value' => GrantProgramStatus::Open->label(),
+        ]);
+        $this->avvisa($program, [$azienda->id])->assertSessionHas('success');
+
+        $opportunity = GrantOpportunity::query()->sole();
+        $this->assertSame(OpportunityStatus::InviataCliente, $opportunity->status);
+        $this->assertNull($opportunity->client_decision_at);
+    }
+
+    public function test_non_si_avvisa_chi_non_ha_i_requisiti_ne_da_un_bando_chiuso(): void
+    {
+        $fuori = $this->azienda(['ateco_code' => '56.10.11']);
+        $this->persona($fuori);
+        $this->avvisa($this->bando(), [$fuori->id])->assertSessionHas('error');
+
+        $dentro = $this->azienda();
+        $this->persona($dentro);
+        $this->avvisa($this->bando(['status' => GrantProgramStatus::Closed]), [$dentro->id])->assertSessionHas('error');
+
+        $this->assertSame(0, ClientNotification::query()->count());
+    }
+
+    public function test_chi_legge_soltanto_non_avvisa_e_chi_scrive_solo_le_sue(): void
+    {
+        $azienda = $this->azienda();
+        $this->persona($azienda);
+        $program = $this->bando();
+
+        $this->avvisa($program, [$azienda->id], as: User::factory()->viewer()->create(['must_change_password' => false]))->assertForbidden();
+        $this->avvisa($program, [$azienda->id], as: User::factory()->editor()->create(['must_change_password' => false]));
+
+        $this->assertSame(0, ClientNotification::query()->count());
+    }
+
+    #[DataProvider('messaggi')]
+    public function test_il_messaggio_non_promette_il_contributo(string $message, bool $refused): void
+    {
+        $this->assertSame($refused, app(GrantNoticeService::class)->promises($message));
+    }
+
+    /** @return array<string, array{0: string, 1: bool}> */
+    public static function messaggi(): array
+    {
+        return [
+            'garantito' => ['Un contributo garantito per voi.', true],
+            'è assicurato' => ['Il finanziamento è assicurato.', true],
+            'diritto' => ['Avete diritto al 50%.', true],
+            'ammessi' => ['Siete già ammessi al bando.', true],
+            'riceverete' => ['Riceverete il contributo in primavera.', true],
+            'prudente' => ['Potreste avere i requisiti: verifichiamolo insieme.', false],
+            'negazione' => ['Il contributo non garantito dipende dall\'ente.', false],
+            'certificazione' => ['Contributi per certificazioni ambientali.', false],
+        ];
+    }
+
+    public function test_la_bozza_non_promette_niente(): void
+    {
+        $service = app(GrantNoticeService::class);
+
+        $this->assertFalse($service->promises($service->draft($this->bando())));
+    }
+}

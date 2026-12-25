@@ -138,6 +138,16 @@ class RadarItem extends Model
     }
 
     /**
+     * La scelta del PROPRIO studio su questo avviso.
+     *
+     * @return HasOne<RadarFollow, $this>
+     */
+    public function follow(): HasOne
+    {
+        return $this->hasOne(RadarFollow::class);
+    }
+
+    /**
      * Lo stato visto dal proprio studio.
      */
     public function statusHere(): string

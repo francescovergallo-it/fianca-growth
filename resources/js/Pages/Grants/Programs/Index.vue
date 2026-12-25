@@ -1,5 +1,6 @@
 <script setup>
 import PrimaryButton from '@/Components/PrimaryButton.vue';
+import SecondaryButton from '@/Components/SecondaryButton.vue';
 import TextInput from '@/Components/TextInput.vue';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import { Head, Link, router, usePage } from '@inertiajs/vue3';
@@ -65,12 +66,10 @@ const formatDate = (value) =>
                         viene da qui.
                     </p>
                 </div>
-                <Link
-                    v-if="can.create"
-                    :href="route('grant-programs.create')"
-                >
-                    <PrimaryButton>Nuovo bando</PrimaryButton>
-                </Link>
+                <div class="flex flex-wrap items-center gap-2">
+                    <Link :href="route('grant-programs.compare')"><SecondaryButton>Confronta bandi</SecondaryButton></Link>
+                    <Link v-if="can.create" :href="route('grant-programs.create')"><PrimaryButton>Nuovo bando</PrimaryButton></Link>
+                </div>
             </div>
         </template>
 

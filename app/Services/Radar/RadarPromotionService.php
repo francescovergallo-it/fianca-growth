@@ -7,6 +7,7 @@ use App\Enums\GrantDeadlineType;
 use App\Enums\GrantProgramStatus;
 use App\Enums\NeedCategory;
 use App\Models\GrantProgram;
+use App\Models\RadarFollow;
 use App\Models\RadarItem;
 use App\Models\User;
 use App\Services\Audit\AuditLogger;
@@ -100,6 +101,38 @@ class RadarPromotionService
             meta: ['title' => $item->title, 'reason' => $item->discard_reason],
             actor: $actor,
         );
+
+        $this->mark($item, RadarFollow::DISCARDED, $item->discard_reason, $actor);
+    }
+
+    /**
+     * «Segui»: conserva l'avviso per la riunione. È solo un segno: non crea il
+     * bando, né cartelle, né scarica file.
+     */
+    public function follow(RadarItem $item, string $stage, ?string $note, User $actor): void
+    {
+        if ($item->cataloguedProgram()->exists()) {
+            throw new RuntimeException('Questa voce è già nel catalogo: il bando si gestisce dalla sua scheda.');
+        }
+
+        if ($item->status === RadarItem::STATUS_DISCARDED) {
+            $this->restore($item, $actor);
+        }
+
+        $this->mark($item, $stage, $note, $actor);
+    }
+
+    public function unfollow(RadarItem $item): void
+    {
+        $item->follow()->delete();
+    }
+
+    private function mark(RadarItem $item, string $stage, ?string $note, User $actor): void
+    {
+        RadarFollow::query()->updateOrCreate(
+            ['radar_item_id' => $item->id],
+            ['stage' => $stage, 'note' => filled($note) ? trim((string) $note) : null, 'decided_by' => $actor->id],
+        );
     }
 
     /**
@@ -117,6 +150,8 @@ class RadarPromotionService
             'reviewed_by' => $actor->id,
             'reviewed_at' => Carbon::now(),
         ])->save();
+
+        $item->follow()->where('stage', RadarFollow::DISCARDED)->delete();
     }
 
     public function markSeen(RadarItem $item): void

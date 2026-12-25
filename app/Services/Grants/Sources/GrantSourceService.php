@@ -31,6 +31,8 @@ class GrantSourceService
         'validation_state', 'validated_by', 'validated_at', 'google_drive_folder_id',
         'awarded_practice_drive_file_id', 'closed_practice_drive_file_id',
         'supplier_release_file_path', 'supplier_release_file_name', 'is_active', 'created_by', 'updated_by',
+        // Letti su un altro documento, e stimati su un'altra dotazione.
+        'cumulation_source', 'expected_aid_amount',
     ];
 
     public function __construct(

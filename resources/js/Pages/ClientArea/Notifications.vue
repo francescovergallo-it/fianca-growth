@@ -15,6 +15,7 @@ const props = defineProps({
     companyName: { type: String, default: null },
     notifications: { type: Array, default: () => [] },
     emailDigestEnabled: { type: Boolean, default: true },
+    grantNoticesEnabled: { type: Boolean, default: true },
 });
 
 const formatDateTime = (value) =>
@@ -40,6 +41,13 @@ const digestForm = useForm({ email_digest_enabled: props.emailDigestEnabled });
 const toggleDigest = () => {
     digestForm.email_digest_enabled = !props.emailDigestEnabled;
     digestForm.post(route('client-area.notifications.digest'), { preserveScroll: true });
+};
+
+const grantsForm = useForm({ grant_notices_enabled: props.grantNoticesEnabled });
+
+const toggleGrants = () => {
+    grantsForm.grant_notices_enabled = !props.grantNoticesEnabled;
+    grantsForm.post(route('client-area.notifications.grants'), { preserveScroll: true });
 };
 </script>
 
@@ -133,6 +141,26 @@ const toggleDigest = () => {
                         @click="toggleDigest"
                     >
                         {{ emailDigestEnabled ? 'Disattiva' : 'Attiva' }}
+                    </button>
+                </div>
+            </section>
+
+            <section id="avvisi-bandi" class="scroll-mt-20 rounded-xl border border-gray-200 bg-white p-4 sm:p-5">
+                <h2 class="text-base font-semibold text-gray-900">Avvisi sui nuovi bandi</h2>
+                <p class="mt-1 text-sm text-gray-600">
+                    Vi scriviamo quando troviamo un bando che potrebbe interessare la vostra azienda.
+                    La scelta vale solo per voi, non per i colleghi. Non riguarda le pratiche già aperte.
+                </p>
+                <div class="mt-3 flex items-center justify-between gap-3">
+                    <p class="text-sm text-gray-800">{{ grantNoticesEnabled ? 'Gli avvisi sono attivi.' : 'Non ricevete avvisi sui nuovi bandi.' }}</p>
+                    <button
+                        type="button"
+                        :disabled="grantsForm.processing"
+                        class="shrink-0 rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 transition hover:bg-gray-50 disabled:opacity-50"
+                        aria-label="Avvisi sui nuovi bandi: cambia"
+                        @click="toggleGrants"
+                    >
+                        {{ grantNoticesEnabled ? 'Disattiva' : 'Attiva' }}
                     </button>
                 </div>
             </section>
