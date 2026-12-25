@@ -556,6 +556,98 @@ class GrantReadingTest extends TestCase
         $this->assertSame(['parola vecchia', 'macchinari'], $program->refresh()->need_categories);
     }
 
+    public function test_si_dice_quali_documenti_non_sono_stati_letti(): void
+    {
+        $this->site[self::PAGE] .= '<a href="/files/a4.pdf">Allegato 4 - Modulistica istanza</a><a href="/files/tabella.docx">Allegato 6</a>';
+        $this->site['https://ente.example/files/a4.pdf'] = $this->pdf('modulo');
+        $this->site['https://ente.example/files/tabella.docx'] = 'contenuto word';
+        $program = $this->read();
+
+        $problems = array_column($program->reading->problems, 'reason', 'title');
+        $this->assertEqualsCanonicalizing(['Allegato 4 - Modulistica istanza', 'Allegato 6'], array_keys($problems));
+        $this->assertStringContainsString('controllali a mano', $problems['Allegato 4 - Modulistica istanza']);
+        $this->assertStringContainsString('Non è un PDF', $problems['Allegato 6']);
+    }
+
+    public function test_il_silenzio_non_diventa_un_no(): void
+    {
+        $this->site['https://ente.example/files/avviso.pdf'] = $this->pdf('obblighi');
+        $this->answer = [
+            $this->found('requires_cup_in_invoice', false, 1, 'è generato un CUP per ogni impresa'),
+            $this->found('requires_cup_in_payment_reason', false, 1, 'Le fatture senza CUP non sono ammesse'),
+            $this->found('requires_cig', false, 1, 'Non è richiesto il CIG'),
+            $this->found('sworn_appraisal', 'not_required', 1, 'è generato un CUP per ogni impresa'),
+        ];
+        $program = $this->read();
+
+        foreach (['requires_cup_in_invoice', 'requires_cup_in_payment_reason', 'sworn_appraisal'] as $key) {
+            $this->assertSame(GrantProgramField::NOT_FOUND, $this->field($program, $key)->status, $key);
+        }
+        $this->assertFalse($this->field($program, 'requires_cig')->candidates[0]['value']);
+        $this->assertTrue($this->row($program, 'requires_cig')['clear']);
+
+        // Una proposta salvata prima di questa regola non si conferma più in blocco.
+        $old = $this->field($program, 'requires_cig')->candidates[0];
+        $this->field($program, 'requires_cup_in_invoice')->update(['status' => 'proposto', 'candidates' => [['passage' => 'è generato un CUP per ogni impresa'] + $old]]);
+        $row = $this->row($program, 'requires_cup_in_invoice');
+        $this->assertFalse($row['clear']);
+        $this->assertStringContainsString('non dice che non serve', (string) $row['candidates'][0]['issue']);
+    }
+
+    public function test_la_perizia_si_propone_senza_dubbi_solo_se_il_passaggio_ne_parla(): void
+    {
+        $fields = app(GrantFieldCatalog::class);
+
+        $this->assertStringContainsString('non parla di perizia', (string) $fields->doubt('sworn_appraisal', 'conditional', 'Le forniture chiavi in mano sono ammesse'));
+        $this->assertNull($fields->doubt('sworn_appraisal', 'conditional', 'Sopra 100.000 euro serve una perizia giurata'));
+        $this->assertNull($fields->doubt('sworn_appraisal', 'not_required', 'Non è richiesta la perizia asseverata'));
+    }
+
+    public function test_un_ateco_ammesso_a_condizioni_non_passa_per_escluso_senza_un_avvertimento(): void
+    {
+        $this->site['https://ente.example/files/avviso.pdf'] = $this->pdf('obblighi');
+        $this->answer = [$this->found('ateco_excluded', ['38.21'], 1, 'Le attività 38.21 sono trattate alle condizioni dell\'articolo 4')];
+        $program = $this->read();
+        $row = $this->row($program, 'ateco_excluded');
+        $this->assertTrue($row['candidates'][0]['found']);
+        $this->assertFalse($row['clear']);
+        $this->assertStringContainsString('non dice che questi codici sono esclusi', (string) $row['candidates'][0]['issue']);
+
+        $this->answer = [$this->found('ateco_excluded', ['01.11'], 1, 'Sono escluse le attività 01.11')];
+        app(GrantReadingService::class)->start($program, $this->admin);
+        $this->assertTrue($this->row($program, 'ateco_excluded')['clear']);
+    }
+
+    public function test_un_atto_che_riduce_la_dotazione_avverte_senza_fare_conti(): void
+    {
+        $this->withAmendment();
+        $this->site['https://ente.example/files/proroga.pdf'] = $this->pdf('riduzione');
+        $change = $this->found('total_budget_change', 'riduzione', 1, 'la dotazione è stata ridotta di 1.000.000 euro', 'D1');
+        $this->answer = [$this->found('total_budget', 5000000, 1, 'La dotazione finanziaria è di 5.000.000 euro', 'D2')];
+        // La richiesta della dotazione porta con sé quella delle modifiche.
+        $this->answer[] = $change;
+        $program = $this->read();
+
+        $field = $this->field($program, 'total_budget');
+        $this->assertEquals([5000000], array_column($field->candidates, 'value'));
+        $this->assertStringContainsString('ridotta di 1.000.000 euro» (Proroga dei termini, pagina 1)', (string) $field->issue);
+        $this->assertFalse($this->row($program, 'total_budget')['clear']);
+        $this->assertSame(0, $program->readFields()->where('field', 'total_budget_change')->count());
+
+        // Dopo la conferma una lettura nuova avverte ancora, senza cambiare il valore.
+        $this->actingAs($this->admin)->post(route('grant-programs.reading.confirm', $program), ['field' => 'total_budget', 'picked' => [0]])->assertSessionHasNoErrors();
+        app(GrantReadingService::class)->start($program, $this->admin);
+        $this->assertSame(5000000.0, $program->refresh()->total_budget);
+        $this->assertSame('confermato', $this->field($program, 'total_budget')->status);
+        $this->assertStringContainsString('ridotta di', (string) $this->field($program, 'total_budget')->issue);
+    }
+
+    /** @return array<string, mixed> */
+    private function row(GrantProgram $program, string $key): array
+    {
+        return collect(app(GrantReadingService::class)->rows($program))->firstWhere('key', $key);
+    }
+
     /** @param  array<string, mixed>  $attributes */
     private function read(array $attributes = []): GrantProgram
     {
@@ -588,6 +680,10 @@ class GrantReadingTest extends TestCase
             'avviso' => '<p>Avviso pubblico di prova per gli investimenti delle imprese.</p><p>La dotazione finanziaria è di 5.000.000 euro.</p>'
                 .'<p>La domanda si presenta entro il 31 marzo 2027.</p>'
                 .'<p style="page-break-before: always">Articolo 5. Il contributo massimo è pari a 150.000 euro per ciascuna impresa beneficiaria.</p>',
+            'modulo' => '<p>Domanda di accesso. Il sottoscritto ______ ALLEGA: atto costitutivo e statuto.</p><p>Su tutte le fatture è obbligatoria l\'apposizione del CUP, pena l\'inammissibilità.</p>',
+            'obblighi' => '<p>Avviso pubblico di prova: è generato un CUP per ogni impresa. Le fatture senza CUP non sono ammesse. Non è richiesto il CIG.</p>'
+                .'<p>Le attività 38.21 sono trattate alle condizioni dell\'articolo 4. Sono escluse le attività 01.11.</p>',
+            'riduzione' => '<p>Determina di prova: la dotazione è stata ridotta di 1.000.000 euro con atto precedente.</p>',
             'rettifica' => '<p>Rettifica del 10 febbraio 2027 dell\'avviso pubblico di prova: il termine è prorogato al 30 aprile 2027.</p>',
         ][$which])->output();
     }

@@ -17,6 +17,7 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use RuntimeException;
 use Throwable;
@@ -311,7 +312,7 @@ class GrantReadingService
             'current_value' => $isRows ? null : $current,
             'reviewer' => $field->reviewer?->name,
             'reviewed_at' => $field->reviewed_at?->toDateTimeString(),
-            'clear' => $field->status === GrantProgramField::PROPOSED && ! $conflict && ! $overwrites && $candidates !== []
+            'clear' => $field->status === GrantProgramField::PROPOSED && $field->issue === null && ! $conflict && ! $overwrites && $candidates !== []
                 && ($isRows ? $current === null : true)
                 && collect($candidates)->every(fn (array $row): bool => $row['found'] !== false && $row['issue'] === null && ! $row['new_term'] && $row['usable']),
         ];
@@ -339,7 +340,8 @@ class GrantReadingService
             'passage' => $candidate['passage'],
             'found' => $candidate['found'],
             'preferred' => $candidate['preferred'],
-            'issue' => $candidate['issue'],
+            // Anche sulle letture già fatte, senza rileggere.
+            'issue' => $candidate['issue'] ?? $this->fields->doubt($key, $candidate['value'], $candidate['passage']),
             'new_term' => $candidate['new_term'],
             // Un documento fuori dai tipi di Growth si legge, ma non si può chiedere al cliente.
             'usable' => $this->fields->type($key) !== 'requirements' || $candidate['value']['type'] !== null,
@@ -362,8 +364,16 @@ class GrantReadingService
      */
     private function read(GrantProgram $program, GrantProgramReading $reading, array $problems): void
     {
-        $documents = $program->officialDocuments()->where('is_current', true)->get()
-            ->filter(fn (GrantProgramDocument $document): bool => $document->isWorthReading());
+        [$documents, $unread] = $program->officialDocuments()->where('is_current', true)->get()
+            ->partition(fn (GrantProgramDocument $document): bool => $document->isWorthReading());
+
+        foreach ($unread as $document) {
+            $problems[] = ['title' => $document->label(), 'url' => $document->source_url, 'reason' => $document->isPdf()
+                ? 'È un modulo o un allegato: è in archivio ma non l\'ho letto. Se contiene regole o elenchi, controllali a mano.'
+                : 'Non è un PDF: è in archivio ma non l\'ho letto. Se contiene regole, caricalo in PDF.'];
+        }
+
+        $reading->update(['problems' => $problems]);
 
         if ($documents->isEmpty()) {
             throw new RuntimeException('Non ho trovato PDF da leggere. Carica tu l\'avviso, poi la lettura riparte da sola.');
@@ -496,11 +506,13 @@ class GrantReadingService
     {
         $byKey = array_fill_keys($keys, []);
         $issues = [];
+        $budgetChanges = [];
 
         foreach ($found as $raw) {
             $key = is_string($raw['campo'] ?? null) ? $raw['campo'] : '';
+            $budgetChange = $key === GrantDocumentReader::BUDGET_CHANGE && isset($byKey['total_budget']);
 
-            if (! isset($byKey[$key]) || ($raw['valore'] ?? null) === null || $raw['valore'] === '') {
+            if ((! isset($byKey[$key]) && ! $budgetChange) || ($raw['valore'] ?? null) === null || $raw['valore'] === '') {
                 continue;
             }
 
@@ -512,7 +524,18 @@ class GrantReadingService
                 continue;
             }
 
+            if ($budgetChange) {
+                $budgetChanges[$source['passage']] ??= $source;
+
+                continue;
+            }
+
             ['value' => $value, 'issue' => $issue] = $this->fields->normalize($key, $raw['valore']);
+
+            // Un «no» che il testo non dice è un silenzio, non un dato.
+            if ($this->fields->isDenial($key, $value) && $this->fields->doubt($key, $value, $source['passage']) !== null) {
+                continue;
+            }
 
             // Un bisogno fuori elenco diventa un tag da approvare.
             if ($value === null && $key === 'need_categories') {
@@ -532,13 +555,37 @@ class GrantReadingService
             ];
         }
 
-        DB::transaction(function () use ($program, $byKey, $issues, $documents): void {
+        $warning = $this->budgetWarning(array_values($budgetChanges));
+
+        DB::transaction(function () use ($program, $byKey, $issues, $documents, $warning): void {
             $program = GrantProgram::query()->withoutGlobalScopes()->whereKey($program->id)->lockForUpdate()->firstOrFail();
 
             foreach ($byKey as $key => $candidates) {
-                $this->save($program, $key, $this->ordered($key, $candidates, $documents), $issues[$key] ?? null);
+                $this->save($program, $key, $this->ordered($key, $candidates, $documents), $issues[$key] ?? null, $key === 'total_budget' ? $warning : null);
             }
         });
+    }
+
+    /**
+     * Gli atti che cambiano la dotazione, con le loro parole: il conto lo fa
+     * una persona, perché due atti possono parlare della stessa riduzione.
+     *
+     * @param  array<int, array{document: string, page: int, passage: string, found: bool|null}>  $changes
+     */
+    private function budgetWarning(array $changes): ?string
+    {
+        if ($changes === []) {
+            return null;
+        }
+
+        $quotes = array_map(fn (array $change): string => sprintf(
+            '«%s» (%s, pagina %d%s)', Str::limit($change['passage'], 130), Str::limit($change['document'], 50), $change['page'],
+            $change['found'] === false ? ', da controllare' : ''
+        ), array_slice($changes, 0, 2));
+        $more = count($changes) - count($quotes);
+
+        return 'La dotazione risulta modificata, il totale non è ricalcolato: '.implode('; ', $quotes)
+            .($more === 0 ? '.' : ($more === 1 ? '; e un altro passaggio.' : "; e altri {$more} passaggi."));
     }
 
     /**
@@ -619,10 +666,11 @@ class GrantReadingService
     }
 
     /** @param  array<int, array<string, mixed>>  $candidates */
-    private function save(GrantProgram $program, string $key, array $candidates, ?string $issue): void
+    private function save(GrantProgram $program, string $key, array $candidates, ?string $issue, ?string $warning = null): void
     {
         $field = GrantProgramField::query()->withoutGlobalScopes()
             ->firstOrNew(['grant_program_id' => $program->id, 'field' => $key], ['tenant_id' => $program->tenant_id]);
+        $issue = trim($warning.' '.$issue) ?: null;
 
         if (! $field->exists || ! $field->isDecided()) {
             $field->fill([
@@ -641,7 +689,7 @@ class GrantReadingService
         $known = [...$known, ...array_map(fn (array $candidate): string => $this->identity($key, $candidate), $field->candidates ?? [])];
         $new = array_values(array_filter($candidates, fn (array $candidate): bool => ! in_array($this->identity($key, $candidate), $known, true)));
 
-        $field->update(['new_candidates' => $new === [] ? null : $new]);
+        $field->update(['new_candidates' => $new === [] ? null : $new, 'issue' => $warning === null ? null : mb_substr($warning, 0, 500)]);
     }
 
     /**

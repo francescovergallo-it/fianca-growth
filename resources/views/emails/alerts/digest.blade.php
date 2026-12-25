@@ -16,7 +16,7 @@ Ecco gli avvisi aperti sui clienti che segui.
 - **{{ $alert->type->label() }}**@if($alert->severity->blocksProgress()) · da sbloccare @endif
 {{ $alert->staff_message }}
 @if($alert->due_date)
-  _Scadenza: {{ $alert->due_date->format('d/m/Y') }}@if($alert->isOverdue()) — già passata @endif_
+  _Scadenza: {{ $alert->due_date->format('d/m/Y') }}{{ $alert->isOverdue() ? ' — già passata' : '' }}_
 @endif
 @endforeach
 

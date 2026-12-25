@@ -55,7 +55,7 @@ class GrantFieldCatalog
         'beneficiaries' => ['Beneficiari', 'destinatari', 'text', 'chi può partecipare e con quali requisiti'],
         'eligible_company_sizes' => ['Dimensione dell\'impresa', 'destinatari', 'choices', 'dimensioni d\'impresa ammesse'],
         'ateco_included' => ['ATECO ammessi', 'destinatari', 'ateco', 'elenco dei codici ATECO ammessi, solo numerici (es. "10.71"); per le sezioni scrivi la lettera'],
-        'ateco_excluded' => ['ATECO esclusi', 'destinatari', 'ateco', 'elenco dei codici ATECO esclusi, solo numerici; per le sezioni scrivi la lettera'],
+        'ateco_excluded' => ['ATECO esclusi', 'destinatari', 'ateco', 'elenco dei codici ATECO che il testo dichiara esclusi o non ammissibili, solo numerici; per le sezioni scrivi la lettera. NON quelli ammessi a certe condizioni'],
 
         'total_budget' => ['Dotazione', 'importi', 'money', 'risorse totali del bando, NON l\'importo per impresa'],
         'min_investment_amount' => ['Investimento minimo', 'importi', 'money', 'spesa o investimento minimo del progetto, NON il contributo'],
@@ -68,12 +68,12 @@ class GrantFieldCatalog
 
         'document_requirements' => ['Documenti richiesti', 'documenti', 'requirements', 'una voce per ogni documento da allegare alla domanda: {"title": "nome del documento", "type": "codice dall\'elenco TIPI DOCUMENTO"|null, "mandatory": true|false, "notes": "condizioni"|null}'],
 
-        'requires_cup_in_invoice' => ['CUP in fattura', 'rendicontazione', 'bool', 'true se le fatture devono riportare il CUP'],
-        'requires_cup_in_payment_reason' => ['CUP nella causale del bonifico', 'rendicontazione', 'bool', 'true se la causale del pagamento deve riportare il CUP'],
-        'requires_cig' => ['CIG richiesto', 'rendicontazione', 'bool', 'true se è richiesto il CIG'],
+        'requires_cup_in_invoice' => ['CUP in fattura', 'rendicontazione', 'bool', 'true se le fatture o i giustificativi di spesa devono riportare il CUP; false SOLO se è scritto che non serve, altrimenti ometti'],
+        'requires_cup_in_payment_reason' => ['CUP nella causale del bonifico', 'rendicontazione', 'bool', 'true se la causale del pagamento deve riportare il CUP; false SOLO se è scritto che non serve, altrimenti ometti'],
+        'requires_cig' => ['CIG richiesto', 'rendicontazione', 'bool', 'true se è richiesto il CIG; false SOLO se è scritto che non serve, altrimenti ometti'],
         'partial_payment_reporting' => ['Spese pagate in parte', 'rendicontazione', 'choice', 'se una spesa pagata in parte si rendiconta'],
         'sworn_appraisal' => ['Perizia giurata', 'rendicontazione', 'choice', 'se serve una perizia giurata o asseverata'],
-        'requires_supplier_release' => ['Liberatoria del fornitore', 'rendicontazione', 'bool', 'true se servono le liberatorie dei fornitori'],
+        'requires_supplier_release' => ['Liberatoria del fornitore', 'rendicontazione', 'bool', 'true se servono le liberatorie dei fornitori; false SOLO se è scritto che non servono, altrimenti ometti'],
         'incentive_reference_event' => ['Avvio delle spese', 'rendicontazione', 'choice', 'da quale evento le spese sono ammissibili; ometti se è una data fissa e scrivila in reporting_rules'],
         'reporting_rules' => ['Regole di rendicontazione', 'rendicontazione', 'text', 'termini, modalità di pagamento ammesse, quietanze, SAL, conservazione'],
 
@@ -87,6 +87,20 @@ class GrantFieldCatalog
 
     /** Fin qui Growth usa i valori predefiniti: non sono scelte di nessuno. */
     private const DEFAULTS = ['aid_scheme' => 'not_applicable', 'partial_payment_reporting' => 'none'];
+
+    /** Gli obblighi che si possono negare, e di che cosa deve parlare il passaggio che li nega. */
+    private const DENIALS = [
+        'requires_cup_in_invoice' => '/(*UCP)\b(cup|codice\s+unico)\b/iu',
+        'requires_cup_in_payment_reason' => '/(*UCP)\b(cup|codice\s+unico)\b/iu',
+        'requires_cig' => '/(*UCP)\b(cig|codice\s+identificativo)\b/iu',
+        'requires_supplier_release' => '/(*UCP)liberatori/iu',
+        'sworn_appraisal' => '/(*UCP)(perizi|asseverat|giurat)/iu',
+    ];
+
+    /** Non basta un «non»: «le fatture senza CUP non sono ammesse» dice il contrario. */
+    private const NEGATION = '/(*UCP)(\bnon\s+(\w+\s+){0,3}(richiest|necessari|obbligator|previst|dovut|serv|occorr|tenut|applic)|\bnessun\w*\s+obblig|\bsenza\s+(l.)?obblig|\besent|\besoner|\bfacoltativ)/iu';
+
+    private const EXCLUSION = '/(*UCP)(\besclus|\besclud|inammissibil|\bvietat|\bnon\s+(\w+\s+){0,3}(ammess|ammissibil|finanziabil|agevolabil|finanziat|possono|può))/iu';
 
     /** @var array<string, string>|null codice => nome */
     private ?array $documentTypes = null;
@@ -235,6 +249,36 @@ class GrantFieldCatalog
         }
 
         return ['value' => $value, 'issue' => $issue];
+    }
+
+    /**
+     * Un passaggio trovato nel PDF non basta: deve anche dire quel valore.
+     * Qui si controllano i casi in cui sbagliare costa di più, cioè i «no» e
+     * le esclusioni.
+     *
+     * @return string|null il dubbio, o null se il passaggio regge
+     */
+    public function doubt(string $key, mixed $value, string $passage): ?string
+    {
+        if ($this->isDenial($key, $value)) {
+            return preg_match(self::DENIALS[$key], $passage) === 1 && preg_match(self::NEGATION, $passage) === 1
+                ? null
+                : 'Il passaggio citato non dice che non serve: apri la pagina e controlla.';
+        }
+
+        if ($key === 'sworn_appraisal' && preg_match(self::DENIALS[$key], $passage) !== 1) {
+            return 'Il passaggio citato non parla di perizia: apri la pagina e controlla.';
+        }
+
+        return $key === 'ateco_excluded' && preg_match(self::EXCLUSION, $passage) !== 1
+            ? 'Il passaggio citato non dice che questi codici sono esclusi: apri la pagina e controlla.'
+            : null;
+    }
+
+    /** Il valore dice che un obbligo non c'è. */
+    public function isDenial(string $key, mixed $value): bool
+    {
+        return isset(self::DENIALS[$key]) && in_array($value, [false, GrantProgram::APPRAISAL_NOT_REQUIRED], true);
     }
 
     /** Che cosa identifica una voce: due voci con la stessa chiave parlano della stessa cosa. */

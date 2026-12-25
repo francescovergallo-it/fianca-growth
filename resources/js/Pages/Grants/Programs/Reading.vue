@@ -199,6 +199,9 @@ const formatDate = (value) => (value ? new Date(value).toLocaleDateString('it-IT
                         Restano da guardare uno per uno i dati in cui i documenti non concordano, quelli da verificare e quelli che
                         cambierebbero qualcosa già scritto nel bando.
                     </p>
+                    <p v-if="reading?.problems?.length" class="mt-2 text-sm text-amber-800">
+                        Alcuni documenti non sono stati letti (vedi sopra): un dato «non trovato» potrebbe essere lì.
+                    </p>
 
                     <p v-if="!sections.length" class="mt-6 text-sm text-gray-600">Niente da confermare.</p>
                     <div v-for="section in sections" :key="section.key" class="mt-6">

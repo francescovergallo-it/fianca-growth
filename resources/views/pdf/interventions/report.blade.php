@@ -182,7 +182,7 @@
         @endif
         @if($studioPlace !== '' || $studioVat !== '')
           <div class="company-line">
-            {{ $studioPlace }}@if($studioPlace !== '' && $studioVat !== '') · @endif@if($studioVat !== '')P.IVA {{ $studioVat }}@endif
+            {{ implode(' · ', array_filter([$studioPlace, $studioVat !== '' ? 'P.IVA '.$studioVat : ''])) }}
           </div>
         @endif
       </td>

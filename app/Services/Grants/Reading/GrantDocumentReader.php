@@ -27,8 +27,16 @@ class GrantDocumentReader
         - Ogni dato ha documento, pagina e un passaggio copiato alla lettera, al massimo 200 caratteri. Senza passaggio non riportarlo.
         - La pagina è il numero progressivo nel file, a partire da 1, non quello stampato.
         - Se due documenti dicono cose diverse, riporta entrambe le versioni, una per documento.
+        - Il silenzio non è un «no»: se un documento non parla di un obbligo, ometti il campo.
+        - Il passaggio deve dire proprio quel valore, non solo parlare dello stesso argomento.
         - Non confondere investimento, spesa ammissibile e contributo: sono tre importi diversi.
         TXT;
+
+    /** Non è un campo del bando: avverte che la dotazione letta può non essere più quella. */
+    public const BUDGET_CHANGE = 'total_budget_change';
+
+    private const BUDGET_CHANGE_INSTRUCTION = '- '.self::BUDGET_CHANGE.' (testo): una voce per ogni frase che riduce, aumenta o rimodula la dotazione del bando, '
+        .'anche se cita un altro atto; valore "riduzione", "aumento" o "rimodulazione". Non fare calcoli.';
 
     public function __construct(
         private readonly AiGateway $ai,
@@ -110,7 +118,10 @@ class GrantDocumentReader
             $program->name,
             filled($program->measure) ? ' — '.$program->measure : '',
             $list,
-            implode("\n", array_map($this->fields->instruction(...), $keys)),
+            implode("\n", array_filter([
+                ...array_map($this->fields->instruction(...), $keys),
+                in_array('total_budget', $keys, true) ? self::BUDGET_CHANGE_INSTRUCTION : null,
+            ])),
             $lists,
         );
     }
