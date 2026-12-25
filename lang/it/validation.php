@@ -281,6 +281,7 @@ return [
         'document_type_id' => 'tipo di documento',
         'document_date' => 'data del documento',
         'client_document_id' => 'documento',
+        'grant_application_document_id' => 'documento della pratica',
         'expires_at' => 'data di scadenza',
         'has_no_expiry' => 'senza scadenza',
         'reference_year' => 'anno di riferimento',
@@ -398,6 +399,7 @@ return [
         'actual_end_date' => 'data di fine effettiva',
         'current_phase' => 'fase attuale',
         'progress_percentage' => 'percentuale di avanzamento',
+        'accept_missing' => 'conferma di chiusura',
         'internal_notes' => 'note interne',
 
         // Spese, preventivi e pagamenti
@@ -499,6 +501,9 @@ return [
         'from' => 'dal',
         'to' => 'al',
         'department' => 'reparto',
+        'ids' => 'elementi selezionati',
+        'ids.*' => 'elemento selezionato',
+        'confirm' => 'conferma',
     ],
 
     /*
