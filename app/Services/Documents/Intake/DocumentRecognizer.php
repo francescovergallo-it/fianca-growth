@@ -34,6 +34,9 @@ class DocumentRecognizer
         GrantApplicationDocument::STATUS_EXPIRED,
     ];
 
+    /** Sotto questi caratteri non è testo, è una scansione. */
+    public const MIN_TEXT = 40;
+
     /** @var array<int, Collection<int, GrantApplicationDocument>> */
     private array $rows = [];
 
@@ -61,8 +64,18 @@ class DocumentRecognizer
         if ($text === null && $holder === null && in_array($extension, ['pdf', 'docx', 'p7m', 'xml'], true)) {
             $flags[] = DocumentIntakeFile::FLAG_UNREADABLE;
             $reasons[] = 'Il file non si apre o è protetto: controllalo a mano.';
-        } elseif (in_array($extension, ['pdf', 'jpg', 'jpeg', 'png'], true) && mb_strlen(trim((string) $text)) < 40) {
+        } elseif (in_array($extension, ['pdf', 'jpg', 'jpeg', 'png'], true) && mb_strlen(trim((string) $text)) < self::MIN_TEXT) {
             $reasons[] = 'È una scansione o una foto: dal testo non si ricava niente.';
+        }
+
+        if ($holder === null) {
+            if (mb_strlen(trim((string) $text)) < self::MIN_TEXT) {
+                $flags[] = DocumentIntakeFile::FLAG_NO_TEXT;
+            }
+
+            if ($this->looksReserved($file, (string) $text)) {
+                $flags[] = DocumentIntakeFile::FLAG_MAYBE_RESERVED;
+            }
         }
 
         $this->proposeType($file, $holder !== null, (string) $text, $flags, $reasons);
@@ -143,6 +156,15 @@ class DocumentRecognizer
                 ->when($type->requires_year, fn ($query) => $query->where('reference_year', $file->reference_year))
                 ->whereDate('document_date', '>', $file->document_date)
                 ->exists();
+    }
+
+    /** Potrebbe essere un documento riservato, qualunque tipo gli sia stato dato. */
+    public function looksReserved(DocumentIntakeFile $file, string $text): bool
+    {
+        // Anche il nome della cartella del Drive da cui si è partiti.
+        $root = $file->intake?->source === DocumentIntake::SOURCE_DRIVE ? $file->intake->label.'/' : '';
+
+        return $this->hints->looksReserved($file->filename, $root.$file->folder_path, $text);
     }
 
     /** Il testo del file, se ce l'ha. Null se non si riesce ad aprirlo. */

@@ -22,10 +22,17 @@ use Illuminate\Support\Sleep;
  *
  * Un file si legge una volta: riprendere non ripaga. Se il testo c'è parte
  * solo l'inizio; una scansione parte intera, perché non c'è altro modo.
+ *
+ * Un documento che potrebbe essere riservato non parte mai. Una scansione di cui
+ * non si sa il tipo può essere qualunque cosa: parte solo se una persona la
+ * apre e la manda, una per volta. Tutto si ricontrolla subito prima dell'invio.
  */
 class IntakeAiReader
 {
     public const MAX_PER_RUN = 50;
+
+    /** Il tetto di spesa di ogni avvio: oltre, l'hub si ferma. */
+    public const MAX_EUR = 2.0;
 
     private const EXCERPT_CHARS = 6000;
 
@@ -40,7 +47,7 @@ class IntakeAiReader
     /**
      * Quante letture servirebbero, prima di farne una.
      *
-     * @return array{readings: int, no_client: int, no_consent: int, reserved: int, running: int, max: int, service: string}
+     * @return array{readings: int, whole: int, single: list<int>, no_client: int, no_consent: int, reserved: int, running: int, max: int, max_eur: float|null, service: string}
      */
     public function estimate(DocumentIntake $intake, User $user): array
     {
@@ -48,11 +55,14 @@ class IntakeAiReader
 
         return [
             'readings' => $groups['readings']->count(),
+            'whole' => $groups['readings']->filter(fn (DocumentIntakeFile $file): bool => $file->hasFlag(DocumentIntakeFile::FLAG_NO_TEXT))->count(),
+            'single' => array_values($groups['single']->map(fn (DocumentIntakeFile $file): int => $file->id)->all()),
             'no_client' => $groups['no_client']->count(),
             'no_consent' => $groups['no_consent']->count(),
             'reserved' => $groups['reserved']->count(),
             'running' => $this->running($intake)->count(),
             'max' => self::MAX_PER_RUN,
+            'max_eur' => $this->gateway->resolveProvider()->name() === 'hub' ? self::MAX_EUR : null,
             'service' => $this->gateway->serviceLabel(),
         ];
     }
@@ -60,19 +70,31 @@ class IntakeAiReader
     /** @return int quanti file si leggeranno */
     public function start(DocumentIntake $intake, User $user): int
     {
-        $ids = $this->groups($intake, $user)['readings']->take(self::MAX_PER_RUN)->pluck('id');
+        return $this->queue($intake, $user, $this->groups($intake, $user)['readings']->take(self::MAX_PER_RUN)->pluck('id')->all(), whole: false);
+    }
+
+    /** Una sola scansione, che una persona ha aperto e vuole mandare intera. */
+    public function startOne(DocumentIntake $intake, DocumentIntakeFile $file, User $user): bool
+    {
+        return $this->groups($intake, $user)['single']->contains('id', $file->id)
+            && $this->queue($intake, $user, [$file->id], whole: true) === 1;
+    }
+
+    /** @param  array<array-key, int>  $ids */
+    private function queue(DocumentIntake $intake, User $user, array $ids, bool $whole): int
+    {
         $started = 0;
 
         foreach ($ids as $id) {
             // Un doppio clic trova il file già preso.
             $started += $this->unread(DocumentIntakeFile::query()->whereKey($id))->update([
-                'ai_status' => DocumentIntakeFile::AI_QUEUED, 'updated_at' => Carbon::now(),
+                'ai_status' => DocumentIntakeFile::AI_QUEUED, 'ai_whole' => $whole, 'updated_at' => Carbon::now(),
             ]);
         }
 
         if ($started > 0) {
             $intake->update(['error' => null]);
-            dispatch((new ReadIntakeFiles($intake->id, $user->id))->conAiDiChiLoChiede());
+            dispatch((new ReadIntakeFiles($intake->id, $user->id))->conAiDiChiLoChiede(self::MAX_EUR));
         }
 
         return $started;
@@ -83,8 +105,12 @@ class IntakeAiReader
         $waited = false;
 
         while (($file = $intake->files()->open()->where('ai_status', DocumentIntakeFile::AI_QUEUED)->orderBy('id')->first()) !== null) {
-            // Segnato prima di chiamare: se il lavoro cade qui, non si paga due volte da soli.
-            $file->update(['ai_status' => DocumentIntakeFile::AI_RUNNING]);
+            // Segnato prima di chiamare: se il lavoro cade qui, o ce n'è un altro
+            // sullo stesso lotto, non si paga due volte da soli.
+            if ($intake->files()->whereKey($file->id)->where('ai_status', DocumentIntakeFile::AI_QUEUED)
+                ->update(['ai_status' => DocumentIntakeFile::AI_RUNNING]) === 0) {
+                continue;
+            }
 
             try {
                 $this->read($file, $user);
@@ -122,6 +148,8 @@ class IntakeAiReader
 
     private function read(DocumentIntakeFile $file, User $user): void
     {
+        // Mentre era in coda qualcuno può averlo classificato.
+        $file = $file->fresh(['client', 'documentType', 'intake']) ?? $file;
         $client = $file->client;
         $content = $file->path === null ? null : Storage::disk((string) $file->disk)->get($file->path);
 
@@ -133,6 +161,12 @@ class IntakeAiReader
 
         $extension = mb_strtolower(pathinfo($file->filename, PATHINFO_EXTENSION));
         $text = trim((string) $this->recognizer->text($content, $extension));
+        $hasText = mb_strlen($text) >= DocumentRecognizer::MIN_TEXT;
+
+        if (! $this->maySend($file, $text, $hasText)) {
+            return;
+        }
+
         $codes = $this->recognizer->types()->map(fn ($type): string => "{$type->code}: {$type->name}")->implode("\n");
 
         $response = $this->gateway->generate(new AiRequest(
@@ -154,7 +188,7 @@ Regole:
 Codici:
 {$codes}
 PROMPT,
-            documents: [mb_strlen($text) >= 40
+            documents: [$hasText
                 ? ['mime_type' => 'text/plain', 'content' => mb_substr($text, 0, self::EXCERPT_CHARS)]
                 : ['mime_type' => $file->mime_type ?? 'application/pdf', 'content' => $content]],
             client: $client,
@@ -167,6 +201,31 @@ PROMPT,
         $file->ai_service = $this->gateway->serviceLabel($response->provider);
         $this->apply($file, $client, $response->json() ?? []);
         $file->save();
+    }
+
+    /** L'ultimo controllo, sul file com'è adesso. Se non può partire torna com'era. */
+    private function maySend(DocumentIntakeFile $file, string $text, bool $hasText): bool
+    {
+        $reserved = $this->isReserved($file) || $this->recognizer->looksReserved($file, $text);
+
+        if (! $reserved && $file->isOpen() && ($hasText || $file->documentType !== null || $file->ai_whole)) {
+            return true;
+        }
+
+        $file->flags = array_values(array_unique([
+            ...($file->flags ?? []),
+            ...($reserved ? [DocumentIntakeFile::FLAG_MAYBE_RESERVED] : []),
+            ...($hasText ? [] : [DocumentIntakeFile::FLAG_NO_TEXT]),
+        ]));
+        $file->ai_status = null;
+        $file->save();
+
+        return false;
+    }
+
+    private function isReserved(DocumentIntakeFile $file): bool
+    {
+        return $file->documentType?->isReserved() === true || $file->hasFlag(DocumentIntakeFile::FLAG_MAYBE_RESERVED);
     }
 
     /** @param  array<array-key, mixed>  $found */
@@ -221,7 +280,7 @@ PROMPT,
         return $past && $date->isFuture() ? null : $date;
     }
 
-    /** @return array{readings: Collection<int, DocumentIntakeFile>, no_client: Collection<int, DocumentIntakeFile>, no_consent: Collection<int, DocumentIntakeFile>, reserved: Collection<int, DocumentIntakeFile>} */
+    /** @return array{readings: Collection<int, DocumentIntakeFile>, single: Collection<int, DocumentIntakeFile>, no_client: Collection<int, DocumentIntakeFile>, no_consent: Collection<int, DocumentIntakeFile>, reserved: Collection<int, DocumentIntakeFile>} */
     private function groups(DocumentIntake $intake, User $user): array
     {
         $visible = $user->visibleClientIds();
@@ -232,14 +291,16 @@ PROMPT,
                 && ($file->client_id === null || $visible === null || in_array($file->client_id, array_map('intval', $visible), true))
                 && in_array(mb_strtolower(pathinfo($file->filename, PATHINFO_EXTENSION)), self::EXTENSIONS, true))
             ->groupBy(fn (DocumentIntakeFile $file): string => match (true) {
-                $file->documentType?->isReserved() === true => 'reserved',
+                $this->isReserved($file) => 'reserved',
                 $file->client === null => 'no_client',
                 ! $file->client->ai_processing_consent => 'no_consent',
+                $file->documentType === null && $file->hasFlag(DocumentIntakeFile::FLAG_NO_TEXT) => 'single',
                 default => 'readings',
             });
 
         return [
             'readings' => $files->get('readings', collect())->values()->toBase(),
+            'single' => $files->get('single', collect())->values()->toBase(),
             'no_client' => $files->get('no_client', collect())->values()->toBase(),
             'no_consent' => $files->get('no_consent', collect())->values()->toBase(),
             'reserved' => $files->get('reserved', collect())->values()->toBase(),

@@ -1230,6 +1230,8 @@ Route::middleware('auth')->group(function () {
             Route::post('/{documentIntake}/conferma', 'confirm')->name('confirm');
             Route::post('/{documentIntake}/scarta', 'discard')->name('discard');
             Route::post('/{documentIntake}/leggi', 'readWithAi')->name('read');
+            Route::post('/{documentIntake}/file/{file}/leggi', 'readOneWithAi')->name('read-one');
+            Route::delete('/{documentIntake}', 'destroy')->name('destroy');
         });
 
     Route::middleware('role:staff')->group(function () {

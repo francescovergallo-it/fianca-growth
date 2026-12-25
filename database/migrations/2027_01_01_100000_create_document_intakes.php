@@ -63,6 +63,8 @@ return new class extends Migration
 
             $table->string('ai_status', 20)->nullable();
             $table->string('ai_service', 60)->nullable();
+            // Qualcuno l'ha aperto e ha chiesto di mandarlo intero.
+            $table->boolean('ai_whole')->default(false);
 
             $table->foreignId('client_document_id')->nullable()->constrained()->nullOnDelete();
             $table->foreignId('handled_by')->nullable()->constrained('users')->nullOnDelete();

@@ -1,6 +1,8 @@
 <script setup>
 import InputError from '@/Components/InputError.vue';
+import Modal from '@/Components/Modal.vue';
 import PrimaryButton from '@/Components/PrimaryButton.vue';
+import SecondaryButton from '@/Components/SecondaryButton.vue';
 import { router } from '@inertiajs/vue3';
 import { computed, reactive, ref, watch } from 'vue';
 
@@ -10,6 +12,7 @@ const props = defineProps({
     clients: { type: Array, required: true },
     types: { type: Array, required: true },
     selected: { type: Boolean, default: false },
+    ai: { type: Object, required: true },
 });
 defineEmits(['toggle']);
 
@@ -20,6 +23,8 @@ const FLAGS = {
     tipo_discorde: 'Tipo dubbio',
     doppione: 'Doppione',
     versione_vecchia: 'Più vecchio di quello in archivio',
+    forse_riservato: 'Forse riservato',
+    senza_testo: 'Scansione o foto',
 };
 const MISSING = { azienda: 'azienda', tipo: 'tipo', data: 'data del documento', scadenza: 'scadenza', anno: 'anno' };
 const FIELDS = ['client_id', 'document_type_id', 'grant_application_document_id', 'document_date', 'expires_at', 'has_no_expiry', 'reference_year'];
@@ -37,6 +42,19 @@ const outcome = computed(() => {
     const practice = props.file.practice_code ? `pratica ${props.file.practice_code}` : 'solo in archivio';
     return `Confermato: ${[props.file.type_name, props.file.client_name, practice].filter(Boolean).join(', ')}`;
 });
+// Una scansione non riconosciuta va intera all'AI: prima la si apre.
+const asking = ref(false);
+const opened = ref(false);
+const canSend = computed(() => props.file.can_open && props.ai.single.includes(props.file.id));
+const sendWhole = () => {
+    asking.value = false;
+    busy.value = true;
+    router.post(route('document-intakes.read-one', [props.intakeId, props.file.id]), {}, {
+        preserveScroll: true,
+        preserveState: true,
+        onFinish: () => (busy.value = false),
+    });
+};
 const id = (name) => `${name}_${props.file.id}`;
 
 const send = (data) => {
@@ -173,10 +191,26 @@ const confirm = () => {
                             <strong v-if="file.missing.length" class="text-amber-800">Manca: {{ file.missing.map((item) => MISSING[item]).join(', ') }}. </strong>
                             {{ file.reasons.join(' ') }}
                         </p>
+                        <SecondaryButton v-if="canSend" type="button" :disabled="busy" @click="asking = true">Leggi con l'AI</SecondaryButton>
                         <PrimaryButton type="button" class="disabled:cursor-not-allowed disabled:opacity-40" :disabled="busy || file.missing.some((item) => ['azienda', 'tipo'].includes(item))" @click="confirm">Conferma</PrimaryButton>
                     </div>
                 </template>
             </div>
         </div>
+
+        <Modal :show="asking" max-width="md" @close="asking = false">
+            <div class="p-6 text-sm text-gray-800">
+                <h3 class="break-words text-lg font-semibold text-gray-900">Mandare «{{ file.filename }}» a {{ ai.service }}?</h3>
+                <p class="mt-2 font-medium">Verrà inviata intera: non mandare documenti d'identità, centrale rischi o estratti conto.</p>
+                <p v-if="ai.max_eur" class="mt-2">Costa al massimo {{ ai.max_eur }} €.</p>
+                <p class="mt-3">
+                    <a :href="route('document-intakes.view', [intakeId, file.id])" target="_blank" rel="noopener" class="font-medium text-indigo-700 underline" @click="opened = true">Apri il file e controlla</a>
+                </p>
+                <div class="mt-5 flex justify-end gap-2">
+                    <SecondaryButton @click="asking = false">Annulla</SecondaryButton>
+                    <PrimaryButton type="button" class="disabled:cursor-not-allowed disabled:opacity-40" :disabled="!opened" @click="sendWhole">Invia</PrimaryButton>
+                </div>
+            </div>
+        </Modal>
     </li>
 </template>

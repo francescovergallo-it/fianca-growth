@@ -73,6 +73,40 @@ class DocumentTypeHints
     ];
 
     /**
+     * Indizi di un documento riservato: identità, centrale rischi, estratti conto.
+     *
+     * Larghi apposta, anche attaccati ad altre parole: un falso allarme costa
+     * una classificazione a mano, uno mancato manda fuori un documento.
+     */
+    private const RESERVED_NAME = '/identita|passaport|patent[ei]|tessera sanitaria|central[ei] ?(dei )?rischi|estratt[oi] ?(di |del )?cont[oi]|(lista|elenco) ?movimenti|movimenti ?(del |di )?(conto|bancari)/';
+
+    /** Sigle che in un nome di file vogliono dire carta d'identità, centrale rischi, estratto conto. */
+    private const RESERVED_SHORT = '/ (ci|cie|cr|ec) /';
+
+    private const RESERVED_TEXT = '/(carta|documento) (d.|di )identit|passaporto|patente di guida|tessera sanitaria|central[ei] (dei )?rischi|estratt[oi] (di |del )?conto|(lista|elenco) movimenti|saldo iniziale/';
+
+    /** Nelle cartelle le sigle corte contano solo da sole: «EC Costruzioni» è un'azienda. */
+    public function looksReserved(string $filename, ?string $folder, string $text): bool
+    {
+        $name = $this->words(pathinfo($filename, PATHINFO_FILENAME));
+
+        if (preg_match(self::RESERVED_NAME, $name) === 1 || preg_match(self::RESERVED_SHORT, $name) === 1
+            || preg_match(self::RESERVED_TEXT.'su', (string) preg_replace('/\s+/u', ' ', mb_strtolower($text))) === 1) {
+            return true;
+        }
+
+        foreach (explode('/', (string) $folder) as $part) {
+            $words = $this->words($part);
+
+            if (preg_match(self::RESERVED_NAME, $words) === 1 || in_array(trim($words), ['ci', 'cie', 'cr', 'ec'], true)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
      * I tipi che il nome suggerisce, dal più preciso.
      *
      * Parola intera: «ordine» dentro «straordinario» non è una conferma d'ordine.

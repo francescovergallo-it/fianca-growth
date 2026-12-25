@@ -175,6 +175,7 @@ class DocumentIntakeController extends Controller
         $disk = Storage::disk((string) $file->disk);
         abort_unless($file->path !== null && $disk->exists($file->path), 404);
         $audit->logDocument(AuditAction::DocumentDownloaded, $file, $file->filename, $file->client_id, $user);
+        $request->session()->put("intake_opened.{$file->id}", true);
 
         // Si apre nel browser solo quello che non può eseguire niente.
         $inline = in_array($file->mime_type, ['application/pdf', 'image/jpeg', 'image/png'], true);
@@ -266,6 +267,34 @@ class DocumentIntakeController extends Controller
         return $count > 0
             ? back()->with('success', $count === 1 ? 'Lettura di un file avviata.' : "Lettura di {$count} file avviata.")
             : back()->with('error', 'Non c\'è niente da leggere con l\'AI.');
+    }
+
+    /** Una scansione non riconosciuta: va intera, quindi prima la si apre. */
+    public function readOneWithAi(Request $request, DocumentIntake $documentIntake, DocumentIntakeFile $file, IntakeAiReader $reader): RedirectResponse
+    {
+        $user = $this->authorizeIntake($request, $documentIntake);
+        $this->authorizeFile($documentIntake, $file, $user);
+
+        if ($request->session()->get("intake_opened.{$file->id}") !== true) {
+            return back()->with('error', "Prima apri «{$file->filename}» e controlla che non sia un documento riservato.");
+        }
+
+        return $reader->startOne($documentIntake, $file, $user)
+            ? back()->with('success', "Lettura di «{$file->filename}» avviata.")
+            : back()->with('error', "«{$file->filename}» non si può mandare all'AI.");
+    }
+
+    public function destroy(Request $request, DocumentIntake $documentIntake): RedirectResponse
+    {
+        $user = $this->authorizeIntake($request, $documentIntake);
+
+        try {
+            $this->intakes->remove($documentIntake, $user);
+        } catch (RuntimeException $exception) {
+            return back()->with('error', $exception->getMessage());
+        }
+
+        return redirect()->route('document-intakes.index')->with('success', 'Gruppo di file eliminato.');
     }
 
     // ------------------------------------------------------------------

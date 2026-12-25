@@ -85,6 +85,12 @@ class DocumentIntakeFile extends Model
 
     public const FLAG_OLDER = 'versione_vecchia';
 
+    /** Nome, cartella o testo fanno pensare a un documento riservato: mai all'AI. */
+    public const FLAG_MAYBE_RESERVED = 'forse_riservato';
+
+    /** Dal testo non si ricava niente: all'AI andrebbe intero. */
+    public const FLAG_NO_TEXT = 'senza_testo';
+
     public const AI_QUEUED = 'in_coda';
 
     public const AI_RUNNING = 'in_corso';
@@ -98,7 +104,7 @@ class DocumentIntakeFile extends Model
         'disk', 'path', 'mime_type', 'size_bytes', 'file_hash', 'status', 'attempts', 'error',
         'client_id', 'document_type_id', 'grant_application_document_id',
         'document_date', 'expires_at', 'has_no_expiry', 'reference_year', 'flags', 'reasons',
-        'ai_status', 'ai_service', 'client_document_id', 'handled_by', 'handled_at',
+        'ai_status', 'ai_service', 'ai_whole', 'client_document_id', 'handled_by', 'handled_at',
     ];
 
     /** Il percorso sul disco non esce mai verso la pagina. */
@@ -111,6 +117,7 @@ class DocumentIntakeFile extends Model
             'document_date' => 'date',
             'expires_at' => 'date',
             'has_no_expiry' => 'boolean',
+            'ai_whole' => 'boolean',
             'reference_year' => 'integer',
             'flags' => 'array',
             'reasons' => 'array',

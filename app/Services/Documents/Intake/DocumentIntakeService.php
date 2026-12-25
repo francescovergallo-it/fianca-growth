@@ -2,6 +2,7 @@
 
 namespace App\Services\Documents\Intake;
 
+use App\Enums\AuditAction;
 use App\Jobs\ProcessDocumentIntake;
 use App\Models\Client;
 use App\Models\DocumentIntake;
@@ -9,6 +10,7 @@ use App\Models\DocumentIntakeFile;
 use App\Models\GrantApplication;
 use App\Models\User;
 use App\Services\Alerts\AlertEngine;
+use App\Services\Audit\AuditLogger;
 use App\Services\Documents\Import\DocumentFolderImporter;
 use App\Services\Drive\DriveFolderProvisioner;
 use App\Services\Drive\GoogleDriveVisuraFetcher;
@@ -42,6 +44,7 @@ class DocumentIntakeService
         private readonly GoogleDriveVisuraFetcher $fetcher,
         private readonly DocumentRecognizer $recognizer,
         private readonly AlertEngine $alerts,
+        private readonly AuditLogger $audit,
     ) {}
 
     public function openUpload(User $user, ?Client $client = null, ?GrantApplication $application = null): DocumentIntake
@@ -286,6 +289,7 @@ class DocumentIntakeService
                 ], null),
                 'attempts' => 0,
                 'has_no_expiry' => false,
+                'ai_whole' => false,
             ]);
 
             return;
@@ -368,7 +372,11 @@ class DocumentIntakeService
             ? $file->update(['status' => DocumentIntakeFile::FAILED, 'error' => 'Il Drive non lo ha consegnato: premi «Riprendi».'])
             : $file->update([
                 'status' => DocumentIntakeFile::UNSURE,
-                'flags' => [DocumentIntakeFile::FLAG_UNREADABLE],
+                'flags' => [
+                    DocumentIntakeFile::FLAG_UNREADABLE,
+                    DocumentIntakeFile::FLAG_NO_TEXT,
+                    ...($this->recognizer->looksReserved($file, '') ? [DocumentIntakeFile::FLAG_MAYBE_RESERVED] : []),
+                ],
                 'reasons' => ['Il file non si riesce a leggere: aprilo e scegli tu.'],
             ]);
     }
@@ -382,6 +390,44 @@ class DocumentIntakeService
         DocumentIntake::query()->whereKey($intake->id)->where('run_token', $token)
             ->update(['status' => $partial ? DocumentIntake::INTERRUPTED : DocumentIntake::READY]);
 
+        $this->alerts->syncDocumentsToRecognize($intake->tenant_id);
+    }
+
+    /**
+     * Elimina il lotto e i file che aspettano ancora. Quello già confermato sta in
+     * archivio per conto suo e ci resta; gli originali sul Drive non si toccano.
+     *
+     * @throws RuntimeException se un lavoro ci sta passando sopra
+     */
+    public function remove(DocumentIntake $intake, User $actor): void
+    {
+        $stored = DB::transaction(function () use ($intake, $actor) {
+            $locked = DocumentIntake::query()->whereKey($intake->id)->lockForUpdate()->firstOrFail();
+            $reading = $locked->files()
+                ->whereIn('ai_status', [DocumentIntakeFile::AI_QUEUED, DocumentIntakeFile::AI_RUNNING])
+                ->where('updated_at', '>=', Carbon::now()->subHour())->exists();
+
+            if ($reading || $locked->isRunning()) {
+                throw new RuntimeException('La lettura è ancora in corso: aspetta che finisca, poi elimina.');
+            }
+
+            $pending = $locked->files()->whereNotIn('status', [DocumentIntakeFile::CONFIRMED, DocumentIntakeFile::DISCARDED])->get();
+
+            if ($locked->files()->open()->count() !== $locked->files()->open()->visibleTo($actor)->count()) {
+                throw new RuntimeException('Alcuni file riguardano aziende che non segui: può eliminare il gruppo solo un amministratore.');
+            }
+
+            foreach ($pending->whereNotNull('path') as $file) {
+                $this->audit->logDocument(AuditAction::DocumentDeleted, $file, $file->filename, $file->client_id, $actor);
+            }
+
+            $locked->delete();
+
+            return $pending;
+        });
+
+        $stored->each($this->removeStored(...));
+        Storage::disk($this->disk())->deleteDirectory($this->directory($intake));
         $this->alerts->syncDocumentsToRecognize($intake->tenant_id);
     }
 

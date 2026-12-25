@@ -4,7 +4,7 @@ import PrimaryButton from '@/Components/PrimaryButton.vue';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import FileUploader from '@/Pages/DocumentIntakes/Partials/FileUploader.vue';
 import { useReadingRefresh } from '@/Pages/Grants/Programs/Partials/useReadingRefresh';
-import { Head, Link, useForm } from '@inertiajs/vue3';
+import { Head, Link, useForm, usePage } from '@inertiajs/vue3';
 import { computed } from 'vue';
 
 const props = defineProps({
@@ -14,6 +14,7 @@ const props = defineProps({
     upload: { type: Object, required: true },
 });
 
+const flash = computed(() => usePage().props.flash ?? {});
 const form = useForm({ folder: '', client_id: null, grant_application_id: props.application?.id ?? null });
 const destination = computed(() => ({ client_id: form.client_id, grant_application_id: form.grant_application_id }));
 
@@ -32,6 +33,8 @@ const formatDate = (value) => new Date(value.replace(' ', 'T') + 'Z').toLocaleDa
 
         <div class="py-8">
             <div class="mx-auto max-w-5xl space-y-6 px-4 sm:px-6 lg:px-8">
+                <p v-if="flash.success" class="rounded-md bg-emerald-50 px-4 py-3 text-sm text-emerald-900" role="status">{{ flash.success }}</p>
+
                 <section class="rounded-lg bg-white p-6 shadow-sm">
                     <h3 class="font-semibold text-gray-900">Porta molti file insieme</h3>
                     <p class="mt-1 text-sm text-gray-700">

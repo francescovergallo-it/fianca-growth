@@ -52,12 +52,19 @@ const fileCount = (count) => (count === 1 ? 'un file' : `${count} file`);
 
 const discarding = ref(false);
 const reading = ref(false);
+const deleting = ref(false);
+const remove = () => {
+    deleting.value = false;
+    busy.value = true;
+    router.delete(route('document-intakes.destroy', props.intake.id), { onFinish: () => (busy.value = false) });
+};
+const waiting = computed(() => counts.value.da_riconoscere + counts.value.pronti);
 const toRead = computed(() => Math.min(props.ai.readings, props.ai.max));
 const leftOut = computed(() =>
     [
         props.ai.no_client && `${fileCount(props.ai.no_client)} senza azienda, scegli prima quella`,
         props.ai.no_consent && `${fileCount(props.ai.no_consent)} di aziende che non hanno autorizzato l'AI`,
-        props.ai.reserved && `${fileCount(props.ai.reserved)} con documenti riservati (identità, centrale rischi, estratti conto)`,
+        props.ai.reserved && `${fileCount(props.ai.reserved)} forse ${props.ai.reserved === 1 ? 'riservato' : 'riservati'} (identità, centrale rischi, estratti conto)`,
     ].filter(Boolean),
 );
 
@@ -107,11 +114,14 @@ useReadingRefresh(() => props.intake.running || props.ai.running > 0, ['intake',
                     <ul class="mt-2 list-disc break-words pl-5"><li v-for="line in intake.problems" :key="line">{{ line }}</li></ul>
                 </details>
 
-                <div v-if="counts.da_riconoscere && (ai.readings || ai.running || leftOut.length)" class="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-white p-4 text-sm shadow-sm">
+                <div v-if="counts.da_riconoscere && (ai.readings || ai.running || ai.single.length || leftOut.length)" class="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-white p-4 text-sm shadow-sm">
                     <p v-if="ai.running" role="status">{{ ai.service }} sta leggendo {{ fileCount(ai.running) }}.</p>
                     <div v-else class="min-w-0 flex-1 text-gray-800">
                         <p v-if="ai.readings">
                             {{ ai.service }} può provare a riconoscere {{ fileCount(ai.readings) }}: {{ ai.readings === 1 ? 'una lettura' : `${ai.readings} letture` }}.
+                        </p>
+                        <p v-if="ai.single.length">
+                            {{ ai.single.length === 1 ? 'Una scansione o foto non è riconosciuta: la mandi tu, dopo averla aperta' : `${ai.single.length} scansioni o foto non sono riconosciute: le mandi tu, una per una, dopo averle aperte` }}.
                         </p>
                         <p v-if="leftOut.length" class="text-gray-600">Non si mandano all'AI: {{ leftOut.join('; ') }}.</p>
                     </div>
@@ -160,6 +170,7 @@ useReadingRefresh(() => props.intake.running || props.ai.running > 0, ['intake',
                             :clients="clients"
                             :types="types"
                             :selected="selected.includes(file.id)"
+                            :ai="ai"
                             @toggle="toggle(file.id)"
                         />
                     </ul>
@@ -177,6 +188,10 @@ useReadingRefresh(() => props.intake.running || props.ai.running > 0, ['intake',
                     <FileUploader :intake-id="intake.id" :limits="upload" />
                 </div>
                 <SecondaryButton v-else-if="!intake.running && !intake.can_resume" :disabled="busy" @click="post('start')">Cerca file nuovi nella cartella</SecondaryButton>
+
+                <div v-if="!intake.running && !ai.running" class="flex justify-end">
+                    <DangerButton type="button" :disabled="busy" @click="deleting = true">Elimina il gruppo di file</DangerButton>
+                </div>
             </div>
         </div>
 
@@ -193,11 +208,31 @@ useReadingRefresh(() => props.intake.running || props.ai.running > 0, ['intake',
             </div>
         </Modal>
 
+        <Modal :show="deleting" max-width="md" @close="deleting = false">
+            <div class="p-6 text-sm text-gray-800">
+                <h3 class="text-lg font-semibold text-gray-900">Eliminare questo gruppo di file?</h3>
+                <p class="mt-2">
+                    <template v-if="waiting">{{ fileCount(waiting) }} mai {{ waiting === 1 ? 'confermato si cancella' : 'confermati si cancellano' }} da Growth, senza poterli recuperare. </template>
+                    <template v-if="counts.fatti">I documenti già confermati restano in archivio. </template>
+                    <template v-if="intake.source === 'drive'">Gli originali restano sul Drive.</template>
+                </p>
+                <div class="mt-5 flex justify-end gap-2">
+                    <SecondaryButton @click="deleting = false">Annulla</SecondaryButton>
+                    <DangerButton type="button" @click="remove">Elimina</DangerButton>
+                </div>
+            </div>
+        </Modal>
+
         <Modal :show="reading" max-width="md" @close="reading = false">
             <div class="p-6 text-sm text-gray-800">
                 <h3 class="text-lg font-semibold text-gray-900">{{ toRead === 1 ? 'Una lettura' : `${toRead} letture` }} con {{ ai.service }}</h3>
                 <p v-if="ai.readings > ai.max" class="mt-2">I file sono {{ ai.readings }}: se ne leggono al massimo {{ ai.max }} per volta.</p>
-                <p class="mt-2">Di ogni file si manda solo l'inizio del testo. Le scansioni e le foto si mandano intere.</p>
+                <p class="mt-2">Di ogni file si manda solo l'inizio del testo.</p>
+                <p v-if="ai.whole" class="mt-2 font-medium">
+                    {{ ai.whole === 1 ? 'Un file si manda intero: è una scansione o una foto' : `${ai.whole} file si mandano interi: sono scansioni o foto` }} con il tipo già indicato. Se non sei sicuro del tipo, controlla prima.
+                </p>
+                <p class="mt-2">Restano fuori i file che dal nome, dalla cartella o dal testo sembrano documenti d'identità, centrale rischi o estratti conto.</p>
+                <p v-if="ai.max_eur" class="mt-2">Costa al massimo {{ ai.max_eur }} €.</p>
                 <p class="mt-2">Il risultato è una proposta: la confermi tu.</p>
                 <div class="mt-5 flex justify-end gap-2">
                     <SecondaryButton @click="reading = false">Annulla</SecondaryButton>

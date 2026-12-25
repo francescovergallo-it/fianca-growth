@@ -2,10 +2,14 @@
 
 namespace Tests\Feature\Documents;
 
+use App\Enums\AlertType;
+use App\Enums\AuditAction;
 use App\Jobs\CopyFileToDrive;
 use App\Jobs\ProcessDocumentIntake;
+use App\Jobs\ReadIntakeFiles;
 use App\Models\AiInteraction;
 use App\Models\Alert;
+use App\Models\AuditLog;
 use App\Models\Client;
 use App\Models\ClientDocument;
 use App\Models\DocumentIntake;
@@ -21,6 +25,7 @@ use App\Models\User;
 use App\Services\Alerts\AlertEngine;
 use App\Services\Documents\ClientDocumentService;
 use App\Services\Documents\Intake\DocumentIntakeService;
+use App\Services\Documents\Intake\IntakeAiReader;
 use App\Services\Drive\GoogleDriveBrowser;
 use App\Services\Drive\GoogleDriveContext;
 use App\Services\Drive\GoogleDriveVisuraFetcher;
@@ -353,7 +358,7 @@ class DocumentIntakeTest extends TestCase
         $file->update(['status' => DocumentIntakeFile::QUEUED, 'attempts' => 2]);
         $service->start($intake);
         $service->work($intake, (string) $intake->run_token);
-        $this->assertSame([DocumentIntakeFile::UNSURE, [DocumentIntakeFile::FLAG_UNREADABLE]], [$file->refresh()->status, $file->flags]);
+        $this->assertSame([DocumentIntakeFile::UNSURE, [DocumentIntakeFile::FLAG_UNREADABLE, DocumentIntakeFile::FLAG_NO_TEXT]], [$file->refresh()->status, $file->flags]);
     }
 
     public function test_un_lotto_lungo_procede_a_pezzi(): void
@@ -494,6 +499,43 @@ class DocumentIntakeTest extends TestCase
         $this->assertSame([], $this->downloaded);
     }
 
+    // --- Eliminare un lotto ------------------------------------------------
+
+    public function test_eliminare_un_lotto_cancella_i_file_in_attesa_e_lascia_l_archivio(): void
+    {
+        $intake = $this->intake();
+        $visura = $this->add($intake, 'a.pdf', $this->visura());
+        $photo = $this->add($intake, 'scan.jpg', $this->image());
+        $this->startAll($intake);
+        $this->confirm($visura->refresh());
+        $document = ClientDocument::query()->sole();
+        $path = (string) $photo->refresh()->path;
+        Storage::disk('local')->assertExists($path);
+
+        $this->actingAs($this->admin)->delete(route('document-intakes.destroy', $intake))->assertRedirect(route('document-intakes.index'));
+
+        Storage::disk('local')->assertMissing($path);
+        Storage::disk('local')->assertExists($document->path);
+        $this->assertSame([0, 0, 1], [DocumentIntake::query()->count(), DocumentIntakeFile::query()->count(), ClientDocument::query()->count()]);
+        $this->assertSame(0, Alert::query()->where('type', AlertType::DocumentsToRecognize->value)->open()->count());
+        $this->assertTrue(AuditLog::query()->where('action', AuditAction::DocumentDeleted->value)->exists());
+    }
+
+    public function test_un_lotto_non_si_elimina_mentre_lavora_ne_se_e_di_un_altro(): void
+    {
+        $intake = $this->intake();
+        $this->add($intake, 'scan.jpg', $this->image());
+        $this->actingAs($this->editor($this->client))->delete(route('document-intakes.destroy', $intake))->assertNotFound();
+
+        $intake->update(['status' => DocumentIntake::RUNNING]);
+        $this->actingAs($this->admin)->delete(route('document-intakes.destroy', $intake))->assertSessionHas('error');
+
+        $intake->update(['status' => DocumentIntake::READY]);
+        $intake->files()->sole()->update(['ai_status' => DocumentIntakeFile::AI_RUNNING]);
+        $this->delete(route('document-intakes.destroy', $intake))->assertSessionHas('error');
+        $this->assertSame(1, DocumentIntakeFile::query()->count());
+    }
+
     // --- AI --------------------------------------------------------------
 
     public function test_l_ai_legge_solo_gli_incerti_a_richiesta_e_una_volta_sola(): void
@@ -501,7 +543,7 @@ class DocumentIntakeTest extends TestCase
         $this->client->update(['ai_processing_consent' => true]);
         $this->fakeAi(['document_type' => 'visura_camerale', 'document_date' => $this->recentDate()->toDateString()]);
         $intake = $this->intake($this->client);
-        $scan = $this->add($intake, 'scan.jpg', $this->image());
+        $scan = $this->add($intake, 'visura.jpg', $this->image());
         $this->add($intake, 'pronta.pdf', $this->visura());
         $identity = $this->add($intake, "carta d'identità.jpg", $this->image(5));
         $this->startAll($intake);
@@ -522,6 +564,89 @@ class DocumentIntakeTest extends TestCase
         $scan->update(['status' => DocumentIntakeFile::UNSURE]);
         $this->actingAs($this->admin)->post(route('document-intakes.read', $intake))->assertSessionHas('error');
         Http::assertSentCount(1);
+    }
+
+    public function test_una_foto_non_riconosciuta_va_all_ai_solo_una_per_volta_dopo_averla_aperta(): void
+    {
+        $this->client->update(['ai_processing_consent' => true]);
+        $this->fakeAi(['document_type' => 'visura_camerale', 'document_date' => $this->recentDate()->toDateString()]);
+        $intake = $this->intake($this->client);
+        $photo = $this->add($intake, 'IMG_0231.jpg', $this->image());
+        $this->add($intake, 'IMG_0232.jpg', $this->image(2));
+        $this->startAll($intake);
+        $one = route('document-intakes.read-one', [$intake, $photo]);
+
+        $this->actingAs($this->admin)->get(route('document-intakes.show', $intake))
+            ->assertInertia(fn (AssertableInertia $page) => $page->where('ai.readings', 0)->has('ai.single', 2)->where('ai.max_eur', null));
+        $this->post(route('document-intakes.read', $intake))->assertSessionHas('error');
+        $this->post($one)->assertSessionHas('error');
+        Http::assertNothingSent();
+
+        $this->get(route('document-intakes.view', [$intake, $photo]))->assertOk();
+        $this->post($one)->assertSessionHas('success');
+        Http::assertSentCount(1);
+        $this->assertSame('visura_camerale', $photo->refresh()->documentType?->code);
+    }
+
+    public function test_un_indizio_di_documento_riservato_vince_su_qualunque_tipo(): void
+    {
+        $this->client->update(['ai_processing_consent' => true]);
+        $this->fakeAi(['document_type' => 'visura_camerale']);
+        $intake = $this->intake($this->client);
+        $service = app(DocumentIntakeService::class);
+        $files = [
+            // Il nome dice una cosa, il testo un'altra.
+            $this->add($intake, 'carta identità.pdf', $this->pdf('Preventivo n. 5 per la fornitura di un tornio '.str_repeat('testo di prova ', 10))),
+            $this->add($intake, 'preventivo.pdf', $this->pdf(str_repeat('testo lungo di prova ', 200).' estratto conto al 31/03')),
+            $this->add($intake, 'CartaIdentitaRossi.jpg', $this->image(3)),
+            $this->add($intake, 'CI_rossi.jpg', $this->image(4)),
+        ];
+        $service->addUpload($intake, UploadedFile::fake()->createWithContent('scan.jpg', $this->image(6)), 'Alfa/Estratti conto 2025');
+        $files[] = $intake->files()->latest('id')->firstOrFail();
+        $this->startAll($intake);
+
+        foreach ($files as $file) {
+            $this->assertTrue($file->refresh()->hasFlag(DocumentIntakeFile::FLAG_MAYBE_RESERVED), $file->filename);
+            // Nemmeno se una persona gli dà un altro tipo, o la manda da sola.
+            $this->edit($file, ['document_type_id' => $this->type('visura_camerale')->id]);
+            $this->get(route('document-intakes.view', [$intake, $file]))->assertOk();
+            $this->post(route('document-intakes.read-one', [$intake, $file]))->assertSessionHas('error');
+        }
+        $this->post(route('document-intakes.read', $intake))->assertSessionHas('error');
+        $this->get(route('document-intakes.show', $intake))
+            ->assertInertia(fn (AssertableInertia $page) => $page->where('ai.reserved', 5)->where('ai.readings', 0)->where('ai.single', []));
+        Http::assertNothingSent();
+    }
+
+    public function test_il_nome_di_un_azienda_non_basta_a_escludere_i_suoi_file(): void
+    {
+        $intake = $this->intake($this->client);
+        app(DocumentIntakeService::class)->addUpload($intake, UploadedFile::fake()->createWithContent('scan.jpg', $this->image()), 'EC Costruzioni/Straordinari');
+        $this->startAll($intake);
+
+        $this->assertFalse($intake->files()->sole()->hasFlag(DocumentIntakeFile::FLAG_MAYBE_RESERVED));
+    }
+
+    public function test_quello_che_cambia_mentre_il_file_e_in_coda_ferma_l_invio(): void
+    {
+        Queue::fake([ReadIntakeFiles::class]);
+        $this->client->update(['ai_processing_consent' => true]);
+        $this->fakeAi(['document_type' => 'visura_camerale']);
+        $intake = $this->intake($this->client);
+        $reserved = $this->add($intake, 'visura uno.jpg', $this->image());
+        $untyped = $this->add($intake, 'visura due.jpg', $this->image(2));
+        $this->startAll($intake);
+        $this->actingAs($this->admin)->post(route('document-intakes.read', $intake))->assertSessionHas('success');
+        Queue::assertPushed(ReadIntakeFiles::class);
+
+        $reserved->refresh()->update(['document_type_id' => $this->type('centrale_rischi')->id]);
+        $untyped->refresh()->update(['document_type_id' => null]);
+        app(IntakeAiReader::class)->run($intake, $this->admin);
+
+        Http::assertNothingSent();
+        $this->assertNull($reserved->refresh()->ai_status);
+        $this->assertNull($untyped->refresh()->ai_status);
+        $this->assertSame('centrale_rischi', $reserved->documentType?->code);
     }
 
     public function test_senza_azienda_o_senza_autorizzazione_non_parte_niente(): void
@@ -569,8 +694,8 @@ class DocumentIntakeTest extends TestCase
         $this->client->update(['ai_processing_consent' => true]);
         Http::fake(['*' => Http::response('', 500)]);
         $intake = $this->intake($this->client);
-        $this->add($intake, 'a.jpg', $this->image(1));
-        $this->add($intake, 'b.jpg', $this->image(2));
+        $this->add($intake, 'visura a.jpg', $this->image(1));
+        $this->add($intake, 'visura b.jpg', $this->image(2));
         $this->startAll($intake);
         $this->actingAs($this->admin)->post(route('document-intakes.read', $intake));
 
