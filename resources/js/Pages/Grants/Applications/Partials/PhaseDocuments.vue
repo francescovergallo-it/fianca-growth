@@ -1,7 +1,9 @@
 <script setup>
+import InputError from '@/Components/InputError.vue';
 import SecondaryButton from '@/Components/SecondaryButton.vue';
-import { Link, router } from '@inertiajs/vue3';
-import { computed } from 'vue';
+import { Link, router, useForm } from '@inertiajs/vue3';
+import { computed, ref } from 'vue';
+import AddDocument from './AddDocument.vue';
 
 const props = defineProps({
     application: { type: Object, required: true },
@@ -9,15 +11,22 @@ const props = defineProps({
     openable: { type: Array, default: () => [] },
     canUpdate: { type: Boolean, default: false },
     canOpen: { type: Boolean, default: false },
+    // Aggiungere o togliere documenti: solo finché la pratica è in corso.
+    canEdit: { type: Boolean, default: false },
+    canAddToProgram: { type: Boolean, default: false },
+    types: { type: Array, default: () => [] },
     statusClasses: { type: Function, required: true },
 });
 
 const formatDate = (value) => (value ? new Date(value).toLocaleDateString('it-IT') : '—');
 
+const formatMoment = (value) => new Date(value).toLocaleString('it-IT', { dateStyle: 'short', timeStyle: 'short' });
+
 const groups = computed(() =>
     props.phases.map((phase) => ({
         ...phase,
-        items: props.application.documents.filter((document) => document.phase === phase.key),
+        items: props.application.documents.filter((document) => document.phase === phase.key && !document.not_required),
+        dropped: props.application.documents.filter((document) => document.phase === phase.key && document.not_required),
     })),
 );
 
@@ -30,6 +39,24 @@ const review = (document, phase) =>
         { phase },
         { preserveScroll: true },
     );
+
+const adding = ref(false);
+
+const excluding = ref(null);
+const exclusion = useForm({ reason: '' });
+const startExcluding = (document) => {
+    exclusion.reset();
+    exclusion.clearErrors();
+    excluding.value = document.id;
+};
+const exclude = (document) =>
+    exclusion.post(route('grant-applications.documents.exclude', [props.application.id, document.id]), {
+        preserveScroll: true,
+        onSuccess: () => (excluding.value = null),
+    });
+
+const readmit = (document) =>
+    router.delete(route('grant-applications.documents.readmit', [props.application.id, document.id]), { preserveScroll: true });
 </script>
 
 <template>
@@ -50,7 +77,7 @@ const review = (document, phase) =>
             <p v-if="!group.configured" class="mt-2 text-sm" :class="group.open ? 'text-amber-900' : 'text-gray-600'">
                 I documenti di questa fase sono da configurare nel bando.
                 <template v-if="group.open">
-                    Il cliente legge che stiamo preparando l'elenco. Appena il bando è pronto arrivano qui da soli.
+                    Il cliente legge che stiamo preparando l'elenco. Quando li aggiungi al bando arrivano anche qui.
                 </template>
                 <Link
                     :href="route('grant-programs.show', application.grant_program_id)"
@@ -58,7 +85,7 @@ const review = (document, phase) =>
                     >Apri il bando</Link
                 >
             </p>
-            <p v-else-if="!group.items.length" class="mt-2 text-sm text-gray-600">
+            <p v-else-if="!group.items.length && !group.dropped.length" class="mt-2 text-sm text-gray-600">
                 {{
                     group.without_documents && group.total === 0 && group.open
                         ? 'Nessun documento richiesto in questa fase.'
@@ -78,6 +105,11 @@ const review = (document, phase) =>
                         <span class="text-xs text-gray-600">
                             {{ document.is_mandatory ? 'obbligatorio' : 'facoltativo' }}<template v-if="document.is_reusable">, aziendale</template>
                         </span>
+                        <span
+                            class="text-xs"
+                            :class="document.origin_label === 'Aggiunto qui' ? 'font-medium text-growth-700' : 'text-gray-600'"
+                            >{{ document.origin_label }}</span
+                        >
                     </div>
 
                     <p v-if="document.client_document_title" class="mt-1 text-xs text-gray-600">
@@ -108,9 +140,80 @@ const review = (document, phase) =>
                             </select>
                         </template>
                     </div>
+
+                    <template v-if="canEdit">
+                        <button
+                            v-if="excluding !== document.id"
+                            type="button"
+                            class="mt-1 text-xs text-gray-700 underline"
+                            @click="startExcluding(document)"
+                        >
+                            Non serve per questo cliente
+                        </button>
+                        <form v-else class="mt-2 space-y-2 rounded-md bg-gray-50 p-3" @submit.prevent="exclude(document)">
+                            <label :for="`reason_${document.id}`" class="block text-sm text-gray-800">Perché non serve? (facoltativo)</label>
+                            <input
+                                :id="`reason_${document.id}`"
+                                v-model="exclusion.reason"
+                                type="text"
+                                maxlength="500"
+                                class="block w-full rounded-md border-gray-300 text-sm shadow-sm"
+                            />
+                            <InputError :message="exclusion.errors.reason" />
+                            <p class="text-xs text-gray-600">Vale solo per questa pratica. I file già caricati restano in archivio.</p>
+                            <div class="flex flex-wrap gap-2">
+                                <SecondaryButton type="submit" :disabled="exclusion.processing">Segna come non richiesto</SecondaryButton>
+                                <button type="button" class="text-sm text-gray-700 underline" @click="excluding = null">Annulla</button>
+                            </div>
+                        </form>
+                    </template>
+                </li>
+            </ul>
+
+            <ul v-if="group.dropped.length" class="mt-2 divide-y divide-gray-100 rounded-md bg-gray-50 px-3">
+                <li v-for="document in group.dropped" :key="document.id" class="py-2 text-sm text-gray-700">
+                    <p>
+                        <span class="font-medium">{{ document.title }}</span
+                        >: {{ document.not_required.by_program ? 'il bando non lo chiede più' : 'Non richiesto per questo cliente' }}
+                    </p>
+                    <p v-if="document.not_required.reason" class="text-xs">Motivo: {{ document.not_required.reason }}</p>
+                    <p v-if="document.client_document_title || document.google_drive_file_url" class="text-xs">
+                        Il file resta: {{ document.client_document_title
+                        }}<a
+                            v-if="document.google_drive_file_url"
+                            :href="document.google_drive_file_url"
+                            target="_blank"
+                            rel="noopener"
+                            class="ml-1 text-growth-700 underline"
+                            >apri su Drive</a
+                        >
+                    </p>
+                    <p class="text-xs text-gray-600">
+                        Dal {{ formatDate(document.not_required.at) }}<span v-if="document.not_required.by">, {{ document.not_required.by }}</span>
+                        <button
+                            v-if="canEdit && !document.not_required.by_program"
+                            type="button"
+                            class="ml-2 text-growth-700 underline"
+                            @click="readmit(document)"
+                        >
+                            Richiedilo di nuovo
+                        </button>
+                    </p>
                 </li>
             </ul>
         </section>
+
+        <div v-if="canEdit" class="border-t border-gray-200 pt-4">
+            <AddDocument
+                v-if="adding"
+                :application-id="application.id"
+                :phases="phases"
+                :types="types"
+                :can-add-to-program="canAddToProgram"
+                @close="adding = false"
+            />
+            <SecondaryButton v-else type="button" @click="adding = true">Aggiungi un documento</SecondaryButton>
+        </div>
 
         <div v-if="canOpen && openable.length" class="flex flex-wrap items-center gap-3 border-t border-gray-200 pt-4">
             <SecondaryButton v-for="item in openable" :key="item.phase" type="button" @click="openPhase(item.phase)">
@@ -118,5 +221,23 @@ const review = (document, phase) =>
             </SecondaryButton>
             <p class="text-sm text-gray-600">Il cliente vede i documenti di una fase solo dopo che è aperta.</p>
         </div>
+
+        <details v-if="application.document_history.length" class="border-t border-gray-200 pt-4">
+            <summary class="cursor-pointer text-sm font-medium text-gray-800">
+                Modifiche ai documenti richiesti ({{ application.document_history.length }})
+            </summary>
+            <p class="mt-1 text-xs text-gray-600">Il cliente non le vede.</p>
+            <ol class="mt-3 space-y-3">
+                <li v-for="change in application.document_history" :key="change.id" class="border-l-2 border-gray-200 pl-3 text-sm">
+                    <p class="text-gray-800">
+                        <span class="font-medium">{{ change.title }}</span> ({{ change.phase_label }}): {{ change.text }}
+                    </p>
+                    <p v-if="change.reason" class="text-xs text-gray-700">Motivo: {{ change.reason }}</p>
+                    <p class="text-xs text-gray-600">
+                        {{ formatMoment(change.changed_at) }}<span v-if="change.user_name">, {{ change.user_name }}</span>. {{ change.scope_label }}
+                    </p>
+                </li>
+            </ol>
+        </details>
     </div>
 </template>

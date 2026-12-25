@@ -6,11 +6,14 @@ use App\Models\GrantProgram;
 use App\Models\GrantProgramDocument;
 use App\Models\GrantProgramReading;
 use App\Services\Drive\DriveCopyService;
+use App\Services\Grants\Documents\DocumentChangeApproval;
 use App\Services\Grants\Reading\GrantDocumentStore;
 use App\Services\Grants\Reading\GrantFieldCatalog;
 use App\Services\Grants\Reading\GrantReadingService;
+use Closure;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
@@ -25,6 +28,9 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
  */
 class GrantReadingController extends Controller
 {
+    /** Il server accetta 32 MB per invio: si resta sotto, il modulo stesso pesa. */
+    private const MAX_UPLOAD_MB = 30;
+
     public function __construct(
         private readonly GrantReadingService $readings,
         private readonly GrantFieldCatalog $fields,
@@ -56,6 +62,7 @@ class GrantReadingController extends Controller
                 'drive' => $drive->describe($document),
             ])->all(),
             'kinds' => GrantProgramDocument::KINDS,
+            'maxUploadMb' => self::MAX_UPLOAD_MB,
             'can' => ['update' => Gate::allows('update', $grantProgram)],
         ]);
     }
@@ -74,7 +81,12 @@ class GrantReadingController extends Controller
         Gate::authorize('update', $grantProgram);
 
         $data = $request->validate([
-            'files' => ['required', 'array', 'min:1', 'max:10'],
+            'files' => ['required', 'array', 'min:1', 'max:10', function (string $attribute, mixed $files, Closure $fail): void {
+                $bytes = array_sum(array_map(fn (mixed $file): int => $file instanceof UploadedFile ? (int) $file->getSize() : 0, (array) $files));
+                if ($bytes > self::MAX_UPLOAD_MB * 1024 * 1024) {
+                    $fail('I file insieme superano '.self::MAX_UPLOAD_MB.' MB: caricali in più volte.');
+                }
+            }],
             'files.*' => ['file', 'mimes:pdf', 'max:25600'],
             'kind' => ['required', Rule::in(array_keys(GrantProgramDocument::KINDS))],
         ], [
@@ -131,7 +143,14 @@ class GrantReadingController extends Controller
             'new' => ['boolean'],
         ]);
 
-        $this->readings->confirm($grantProgram, $data['field'], array_map(intval(...), $data['picked']), $request->user(), $request->boolean('new'));
+        $this->readings->confirm(
+            $grantProgram,
+            $data['field'],
+            array_map(intval(...), $data['picked']),
+            $request->user(),
+            $request->boolean('new'),
+            DocumentChangeApproval::fromRequest($request),
+        );
 
         return back()->with('success', $this->fields->label($data['field']).': confermato.');
     }

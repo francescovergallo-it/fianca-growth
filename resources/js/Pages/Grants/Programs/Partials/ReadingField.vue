@@ -1,9 +1,11 @@
 <script setup>
 // Un campo letto dai documenti: a sinistra il valore, a destra da dove viene.
+import DocumentChangesModal from '@/Components/DocumentChangesModal.vue';
 import InputError from '@/Components/InputError.vue';
 import MoneyInput from '@/Components/MoneyInput.vue';
 import PrimaryButton from '@/Components/PrimaryButton.vue';
 import SecondaryButton from '@/Components/SecondaryButton.vue';
+import { useDocumentChanges } from '@/Components/useDocumentChanges';
 import { Link, router } from '@inertiajs/vue3';
 import { computed, ref, watch } from 'vue';
 
@@ -52,17 +54,22 @@ const choose = (index) => {
         : [index];
 };
 
+const { preview, catchPreview, close: closePreview } = useDocumentChanges();
+
 const send = (name, data) => {
     sending.value = true;
     error.value = '';
     router.post(route(name, props.programId), { field: props.field.key, ...data }, {
         preserveScroll: true,
-        onError: (errors) => (error.value = Object.values(errors)[0]),
+        onSuccess: closePreview,
+        onError: (errors) => {
+            if (!catchPreview(errors)) error.value = Object.values(errors)[0];
+        },
         onFinish: () => (sending.value = false),
     });
 };
 
-const confirm = () => send('grant-programs.reading.confirm', { picked: picked.value, new: hasNew.value });
+const confirm = (approval = {}) => send('grant-programs.reading.confirm', { picked: picked.value, new: hasNew.value, ...approval });
 const keep = () => send('grant-programs.reading.keep', {});
 
 const startEditing = () => {
@@ -166,9 +173,10 @@ const box = 'block w-full rounded-md border-gray-300 text-sm shadow-sm';
         </form>
 
         <InputError class="mt-2" :message="error" />
+        <DocumentChangesModal v-if="field.key === 'document_requirements'" :preview="preview" :busy="sending" @confirm="confirm" @close="closePreview" />
 
         <div v-if="canUpdate && !editing" class="mt-3 flex flex-wrap items-center gap-2">
-            <PrimaryButton v-if="shown.length" type="button" :disabled="sending || picked.length === 0" @click="confirm">
+            <PrimaryButton v-if="shown.length" type="button" :disabled="sending || picked.length === 0" @click="confirm()">
                 {{ hasNew ? (field.rows ? 'Aggiungi al bando' : 'Usa il valore nuovo') : 'Conferma' }}
             </PrimaryButton>
             <SecondaryButton v-if="hasNew" :disabled="sending" @click="keep">Tieni quello che c'è</SecondaryButton>

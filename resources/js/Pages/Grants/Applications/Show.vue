@@ -15,6 +15,7 @@ const props = defineProps({
     application: { type: Object, required: true },
     phases: { type: Array, default: () => [] },
     openablePhases: { type: Array, default: () => [] },
+    documentTypes: { type: Array, default: () => [] },
     grantDocument: { type: Object, default: null },
     transitions: { type: Array, required: true },
     work: { type: Object, default: () => ({ items: [], progress: {}, split: [] }) },
@@ -144,14 +145,6 @@ const applyTransition = (status) => {
                 transitionNote.value = '';
             },
         },
-    );
-};
-
-const syncDocuments = () => {
-    router.post(
-        route('grant-applications.documents.sync', props.application.id),
-        {},
-        { preserveScroll: true },
     );
 };
 
@@ -894,7 +887,8 @@ const destroy = () => {
                             </h3>
                             <p class="mt-1 text-sm text-gray-500">
                                 I documenti aziendali si collegano da soli
-                                dall'archivio del cliente, se validi.
+                                dall'archivio del cliente, se validi. L'elenco
+                                segue il bando finché la fase non è presentata.
                             </p>
                         </div>
                         <div class="flex flex-wrap gap-2">
@@ -905,13 +899,6 @@ const destroy = () => {
                             >
                                 Chiedi al cliente quelli che mancano
                             </SecondaryButton>
-                            <SecondaryButton
-                                v-if="can.update"
-                                type="button"
-                                @click="syncDocuments"
-                            >
-                                Allinea al bando
-                            </SecondaryButton>
                         </div>
                     </div>
 
@@ -921,6 +908,9 @@ const destroy = () => {
                         :openable="openablePhases"
                         :can-update="can.update"
                         :can-open="can.transition"
+                        :can-edit="can.edit_documents"
+                        :can-add-to-program="can.add_to_program"
+                        :types="documentTypes"
                         :status-classes="documentStatusClasses"
                     />
                 </div>

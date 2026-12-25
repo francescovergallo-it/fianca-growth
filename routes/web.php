@@ -40,6 +40,7 @@ use App\Http\Controllers\ExpenseController;
 use App\Http\Controllers\ExpenseTaxonomyController;
 use App\Http\Controllers\GoogleWorkspaceController;
 use App\Http\Controllers\GrantApplicationController;
+use App\Http\Controllers\GrantApplicationDocumentController;
 use App\Http\Controllers\GrantDashboardController;
 use App\Http\Controllers\GrantPhaseConversionController;
 use App\Http\Controllers\GrantProgramController;
@@ -1466,8 +1467,14 @@ Route::middleware('auth')->group(function () {
             Route::delete('/pratiche/{grantApplication}/blocchi/{override}', [GrantApplicationController::class, 'revokeRuleOverride'])
                 ->withoutScopedBindings()
                 ->name('grant-applications.rule-overrides.destroy');
-            Route::post('/pratiche/{grantApplication}/documenti/allinea', [GrantApplicationController::class, 'syncDocuments'])
-                ->name('grant-applications.documents.sync');
+            Route::post('/pratiche/{grantApplication}/documenti', [GrantApplicationDocumentController::class, 'store'])
+                ->name('grant-applications.documents.store');
+            Route::post('/pratiche/{grantApplication}/documenti/{document}/non-richiesto', [GrantApplicationDocumentController::class, 'exclude'])
+                ->whereNumber('document')
+                ->name('grant-applications.documents.exclude');
+            Route::delete('/pratiche/{grantApplication}/documenti/{document}/non-richiesto', [GrantApplicationDocumentController::class, 'readmit'])
+                ->whereNumber('document')
+                ->name('grant-applications.documents.readmit');
         });
     });
 

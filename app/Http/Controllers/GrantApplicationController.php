@@ -14,6 +14,7 @@ use App\Models\Client;
 use App\Models\DocumentType;
 use App\Models\GrantApplication;
 use App\Models\GrantApplicationDocument;
+use App\Models\GrantDocumentChange;
 use App\Models\GrantDocumentRequirement;
 use App\Models\GrantProgram;
 use App\Models\GrantRule;
@@ -309,6 +310,8 @@ class GrantApplicationController extends Controller
             'documents.documentType',
             'documents.clientDocument',
             'documents.requirement',
+            'documents.notRequiredBy:id,name',
+            'documentChanges.user:id,name',
             'statusHistory.user:id,name',
             'cumulations',
         ]);
@@ -318,6 +321,7 @@ class GrantApplicationController extends Controller
             'transitions' => $this->stateMachine->availableTransitions($grantApplication),
             'phases' => $this->phases->overview($grantApplication),
             'openablePhases' => $this->phases->openable($grantApplication),
+            'documentTypes' => DocumentType::query()->active()->orderBy('name')->get(['id', 'name', 'is_base_document']),
             'grantDocument' => $grantApplication->grantDocument === null ? null : [
                 'title' => $grantApplication->grantDocument->title,
                 'url' => route('clients.documents.download', [$grantApplication->client_id, $grantApplication->grantDocument->id]),
@@ -349,6 +353,8 @@ class GrantApplicationController extends Controller
 
             'can' => [
                 'update' => Gate::allows('update', $grantApplication),
+                'edit_documents' => $grantApplication->status->isOpen() && Gate::allows('update', $grantApplication),
+                'add_to_program' => $grantApplication->program !== null && Gate::allows('update', $grantApplication->program),
                 'transition' => Gate::allows('transition', $grantApplication),
                 'override_rules' => Gate::allows('overrideRules', $grantApplication),
                 'delete' => Gate::allows('delete', $grantApplication),
@@ -618,28 +624,6 @@ class GrantApplicationController extends Controller
     }
 
     /**
-     * Ricontrolla i documenti richiesti dal bando.
-     *
-     * Serve quando il catalogo cambia dopo l'apertura della pratica: senza
-     * un'azione esplicita, i requisiti aggiunti al bando non comparirebbero
-     * sulle pratiche già aperte.
-     */
-    public function syncDocuments(Request $request, GrantApplication $grantApplication): RedirectResponse
-    {
-        Gate::authorize('update', $grantApplication);
-
-        $created = $this->applications->syncRequiredDocuments($grantApplication, $request->user());
-        $this->applications->refreshDocumentStatuses($grantApplication);
-
-        return back()->with(
-            'success',
-            $created > 0
-                ? "Aggiunti {$created} documenti richiesti dal bando."
-                : 'Nessun documento nuovo richiesto dal bando.'
-        );
-    }
-
-    /**
      * @return array<string, mixed>
      */
     private function payload(GrantApplication $application): array
@@ -689,7 +673,10 @@ class GrantApplicationController extends Controller
             'internal_notes' => $application->internal_notes,
             'migrated_from_project_id' => $application->migrated_from_project_id,
 
-            'documents' => $application->documents->map(fn ($document): array => [
+            // Quello che il bando ha tolto e non ha un file non lascia traccia nell'elenco: resta nello storico.
+            'documents' => $application->documents->reject(
+                fn (GrantApplicationDocument $document): bool => $document->not_required_cause === GrantApplicationDocument::CAUSE_PROGRAM && ! $document->hasFile()
+            )->map(fn (GrantApplicationDocument $document): array => [
                 'id' => $document->id,
                 'title' => $document->displayTitle(),
                 'phase' => $document->phaseKey(),
@@ -708,10 +695,28 @@ class GrantApplicationController extends Controller
                 'expires_at' => $document->clientDocument?->expires_at?->toDateString(),
                 'due_date' => $document->due_date?->toDateString(),
                 'delivered_at' => $document->delivered_at?->toDateString(),
-                'client_instructions' => $document->requirement?->client_instructions,
+                'client_instructions' => $document->instructionsForClient(),
+                'origin_label' => $document->originLabel(),
+                'not_required' => $document->not_required_at === null ? null : [
+                    'by_program' => $document->not_required_cause === GrantApplicationDocument::CAUSE_PROGRAM,
+                    'reason' => $document->not_required_reason,
+                    'by' => $document->notRequiredBy?->name,
+                    'at' => $document->not_required_at->toDateString(),
+                ],
                 'is_reusable' => $document->requirement?->isReusableFromArchive() ?? false,
                 'google_drive_file_url' => $document->google_drive_file_url,
                 'note' => $document->note,
+            ])->values()->all(),
+
+            'document_history' => $application->documentChanges->map(fn (GrantDocumentChange $change): array => [
+                'id' => $change->id,
+                'text' => GrantDocumentChange::LABELS[$change->action] ?? $change->action,
+                'title' => $change->title,
+                'phase_label' => $change->phase->label($change->phase_number),
+                'scope_label' => $change->scope === GrantDocumentChange::SCOPE_PROGRAM ? 'Per tutto il bando' : 'Solo questa pratica',
+                'reason' => $change->reason,
+                'user_name' => $change->user?->name,
+                'changed_at' => $change->created_at->toDateTimeString(),
             ])->values()->all(),
 
             'status_history' => $application->statusHistory->map(fn ($change): array => [

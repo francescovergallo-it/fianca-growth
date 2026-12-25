@@ -3,22 +3,26 @@
 namespace App\Services\Grants;
 
 use App\Enums\AuditAction;
-use App\Enums\GrantApplicationStatus;
 use App\Enums\GrantDeadlineType;
 use App\Enums\GrantPhase;
 use App\Enums\GrantProgramStatus;
 use App\Enums\ValidationState;
 use App\Events\GrantProgramCatalogued;
+use App\Exceptions\DocumentChangesNeedConfirmation;
 use App\Exceptions\DuplicateGrantProgramException;
 use App\Jobs\ProvisionDriveFolders;
 use App\Models\DocumentType;
 use App\Models\GrantApplication;
+use App\Models\GrantApplicationDocument;
 use App\Models\GrantDocumentRequirement;
 use App\Models\GrantProgram;
 use App\Models\GrantProgramChange;
 use App\Models\User;
 use App\Services\Alerts\AlertEngine;
 use App\Services\Audit\AuditLogger;
+use App\Services\Grants\Documents\DocumentChangeApproval;
+use App\Services\Grants\Documents\DocumentChangePlan;
+use App\Services\Grants\Documents\DocumentInheritance;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -45,7 +49,7 @@ class GrantCatalogueService
         private readonly AuditLogger $audit,
         private readonly DuplicateGrantFinder $duplicates,
         private readonly AlertEngine $alerts,
-        private readonly GrantApplicationService $applications,
+        private readonly DocumentInheritance $inheritance,
     ) {}
 
     /**
@@ -138,10 +142,13 @@ class GrantCatalogueService
 
     /**
      * @param  array<string, mixed>  $data
+     *
+     * @throws DocumentChangesNeedConfirmation se cambiano i documenti di pratiche
+     *                                         aperte e nessuno ha confermato l'anteprima
      */
-    public function update(GrantProgram $program, array $data, User $actor): GrantProgram
+    public function update(GrantProgram $program, array $data, User $actor, ?DocumentChangeApproval $approval = null): GrantProgram
     {
-        return DB::transaction(function () use ($program, $data, $actor): GrantProgram {
+        return DB::transaction(function () use ($program, $data, $actor, $approval): GrantProgram {
             $before = $this->windowValues($program);
             $this->fillKeepingStatus($program, $this->programAttributes($data));
 
@@ -168,16 +175,22 @@ class GrantCatalogueService
             $this->recordWindow($program, $before, $actor);
             $this->alerts->syncProgramDeadline($program);
 
-            $missing = $this->phasesToConfigure($program);
+            $documentsBefore = $this->inheritance->snapshot($program);
             $this->syncChildren($program, $data);
-            $this->fillConfiguredPhases($program, $missing, $actor);
+            $plan = array_key_exists('document_requirements', $data)
+                ? $this->inheritance->propagate($program, $documentsBefore, $actor, $approval)
+                : null;
+            $this->alerts->syncProgramPhases($program);
 
             $this->audit->log(
                 action: AuditAction::GrantProgramUpdated,
                 subject: $program,
                 meta: [
                     'name' => $program->name,
-                ],
+                ] + ($plan === null || $plan->involved() === 0 ? [] : [
+                    'documents_updated_on' => $plan->involved(),
+                    'clients_notified' => $approval?->notice->value,
+                ]),
                 actor: $actor,
             );
 
@@ -186,41 +199,68 @@ class GrantCatalogueService
     }
 
     /**
-     * @return array<int, GrantPhase>
-     */
-    private function phasesToConfigure(GrantProgram $program): array
-    {
-        $program->load('documentRequirements');
-
-        return array_values(array_filter(
-            [GrantPhase::Application, GrantPhase::InterimReport, GrantPhase::FinalReport],
-            fn (GrantPhase $phase): bool => $program->requirementsForPhase($phase)->isEmpty()
-        ));
-    }
-
-    /**
-     * Una fase appena configurata vale per tutte le pratiche che la aspettavano.
+     * Aggiunge un documento solo, lasciando il resto del bando com'è.
      *
-     * Solo la PRIMA configurazione: aggiungere poi un documento a una fase già
-     * pronta non lo porta da solo sulle pratiche in corso.
+     * È la strada di «Per tutte le pratiche di questo bando», dalla pratica.
      *
-     * @param  array<int, GrantPhase>  $missing  le fasi vuote prima del salvataggio
+     * @throws DocumentChangesNeedConfirmation
+     * @throws RuntimeException se il bando lo chiede già in quella fase
      */
-    private function fillConfiguredPhases(GrantProgram $program, array $missing, User $actor): void
-    {
-        $still = $this->phasesToConfigure($program);
-        $ready = array_filter($missing, fn (GrantPhase $phase): bool => ! in_array($phase, $still, true));
+    public function addDocument(
+        GrantProgram $program,
+        DocumentType $type,
+        GrantPhase $phase,
+        bool $mandatory,
+        ?string $instructions,
+        User $actor,
+        ?DocumentChangeApproval $approval,
+    ): DocumentChangePlan {
+        return DB::transaction(function () use ($program, $type, $phase, $mandatory, $instructions, $actor, $approval): DocumentChangePlan {
+            GrantProgram::query()->whereKey($program->id)->lockForUpdate()->first();
 
-        if ($ready !== []) {
-            GrantApplication::query()
-                ->where('grant_program_id', $program->id)
-                ->whereNotIn('status', array_map(fn (GrantApplicationStatus $s): string => $s->value, GrantApplicationStatus::terminal()))
-                ->whereHas('phases', fn ($query) => $query->whereIn('phase', array_map(fn (GrantPhase $p): string => $p->value, $ready)))
-                ->get()
-                ->each(fn (GrantApplication $application): int => $this->applications->syncRequiredDocuments($application, $actor));
-        }
+            $before = $this->inheritance->snapshot($program);
+            $same = $program->documentRequirements()->where('document_type_id', $type->id)->get()
+                ->filter(fn (GrantDocumentRequirement $r): bool => $r->phase->current() === $phase);
 
-        $this->alerts->syncProgramPhases($program);
+            if ($same->contains('is_active', true)) {
+                throw new RuntimeException('Il bando chiede già questo documento nella stessa fase.');
+            }
+
+            ($same->firstWhere('phase', $phase) ?? $program->documentRequirements()->make([
+                'document_type_id' => $type->id,
+                'phase' => $phase,
+                'scope' => GrantDocumentRequirement::scopeFor($type),
+            ]))->fill([
+                'is_mandatory' => $mandatory,
+                'client_instructions' => $instructions,
+                'sort_order' => (int) $program->documentRequirements()->max('sort_order') + 1,
+                'is_active' => true,
+            ])->save();
+
+            // Chi chiede un documento smentisce «in questa fase non ne servono».
+            $program->update([
+                'updated_by' => $actor->id,
+                'has_interim_reports' => $program->has_interim_reports || $phase === GrantPhase::InterimReport,
+                'phases_without_documents' => array_values(array_diff($program->phases_without_documents ?? [], [$phase->value])),
+            ]);
+
+            $plan = $this->inheritance->propagate($program, $before, $actor, $approval);
+            $this->alerts->syncProgramPhases($program);
+
+            $this->audit->log(
+                action: AuditAction::GrantProgramUpdated,
+                subject: $program,
+                meta: [
+                    'name' => $program->name,
+                    'document_added' => $type->name,
+                    'documents_updated_on' => $plan->involved(),
+                    'clients_notified' => $approval?->notice->value,
+                ],
+                actor: $actor,
+            );
+
+            return $plan;
+        });
     }
 
     /**
@@ -810,10 +850,22 @@ class GrantCatalogueService
 
         // Le vecchie righe di «Valutazione» già unite non arrivano al modulo:
         // non vederle non è toglierle.
-        $program->documentRequirements()
+        $gone = $program->documentRequirements()
             ->where(fn ($query) => $query->where('is_active', true)->orWhere('phase', '!=', GrantPhase::Evaluation->value))
             ->when($keptIds !== [], fn ($query) => $query->whereNotIn('id', $keptIds))
-            ->delete();
+            ->get();
+
+        foreach ($gone as $requirement) {
+            // Le fasi già presentate tengono anche le istruzioni di allora.
+            if (filled($requirement->client_instructions)) {
+                GrantApplicationDocument::query()
+                    ->where('grant_document_requirement_id', $requirement->id)
+                    ->whereNull('client_instructions')
+                    ->update(['client_instructions' => $requirement->client_instructions]);
+            }
+
+            $requirement->delete();
+        }
     }
 
     private function uniqueSlug(?string $candidate, string $name, ?int $ignoreId = null): string

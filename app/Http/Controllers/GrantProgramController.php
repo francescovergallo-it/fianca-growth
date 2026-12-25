@@ -22,6 +22,7 @@ use App\Models\GrantProgram;
 use App\Models\GrantProgramChange;
 use App\Rules\FourDigitYear;
 use App\Services\Drive\DriveFolderProvisioner;
+use App\Services\Grants\Documents\DocumentChangeApproval;
 use App\Services\Grants\GrantCatalogueService;
 use App\Services\Grants\GrantPhaseConversion;
 use App\Services\Grants\GrantPhaseService;
@@ -260,7 +261,7 @@ class GrantProgramController extends Controller
     {
         Gate::authorize('update', $grantProgram);
 
-        $this->catalogue->update($grantProgram, $request->validated(), $request->user());
+        $this->catalogue->update($grantProgram, $request->validated(), $request->user(), DocumentChangeApproval::fromRequest($request));
 
         return redirect()
             ->route('grant-programs.show', $grantProgram)

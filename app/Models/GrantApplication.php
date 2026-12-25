@@ -198,6 +198,16 @@ class GrantApplication extends Model
     }
 
     /**
+     * Chi ha cambiato i documenti richiesti, e quando. Solo per lo studio.
+     *
+     * @return HasMany<GrantDocumentChange, $this>
+     */
+    public function documentChanges(): HasMany
+    {
+        return $this->hasMany(GrantDocumentChange::class)->orderByDesc('id');
+    }
+
+    /**
      * Il provvedimento di concessione.
      *
      * @return BelongsTo<ClientDocument, $this>

@@ -7,9 +7,9 @@ use App\Models\ClientDocument;
 use App\Models\DocumentRequest;
 use App\Models\DocumentType;
 use App\Models\GrantApplication;
-use App\Models\GrantDocumentRequirement;
+use App\Models\GrantApplicationDocument;
 use App\Models\User;
-use App\Services\Grants\GrantPhaseService;
+use App\Services\Grants\GrantApplicationService;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -110,8 +110,8 @@ class DocumentRequestService
     /**
      * Chiede i documenti obbligatori che mancano a una pratica.
      *
-     * Legge i requisiti del bando e l'archivio: chiede solo quello che non
-     * c'è. Richiedere un documento che il cliente ha già mandato è il modo
+     * Legge l'elenco della pratica, con le sue eccezioni, e l'archivio: chiede
+     * solo quello che non c'è. Richiedere un documento che il cliente ha già mandato è il modo
      * più diretto per fargli smettere di rispondere.
      *
      * @return Collection<int, DocumentRequest>
@@ -124,16 +124,11 @@ class DocumentRequestService
             return collect();
         }
 
-        $aperte = app(GrantPhaseService::class)->open($application)->map(fn (array $p): string => $p['phase']->value);
+        // Una pratica rimasta indietro chiede quello che il bando chiede oggi.
+        app(GrantApplicationService::class)->syncRequiredDocuments($application, $actor);
 
-        $requisiti = GrantDocumentRequirement::query()
-            ->where('grant_program_id', $application->grant_program_id)
-            ->where('is_active', true)
-            ->where('is_mandatory', true)
-            ->with('documentType')
-            ->get()
-            // Solo le fasi aperte: il cliente non deve sapere di quelle future.
-            ->filter(fn (GrantDocumentRequirement $r): bool => $aperte->contains($r->phase->current()->value));
+        // Solo le fasi aperte: il cliente non deve sapere di quelle future.
+        $requisiti = $application->openDocuments()->mandatory()->with('requirement')->get();
 
         $presenti = ClientDocument::query()
             ->where('client_id', $client->id)
@@ -157,7 +152,7 @@ class DocumentRequestService
             $create->push($this->request($client, [
                 'document_type_id' => $requisito->document_type_id,
                 'grant_application_id' => $application->id,
-                'instructions' => $requisito->client_instructions,
+                'instructions' => $requisito->instructionsForClient(),
                 'due_at' => $due,
             ], $actor));
         }
@@ -214,6 +209,31 @@ class DocumentRequestService
         ]);
 
         return $request->refresh();
+    }
+
+    /**
+     * Un documento della pratica non è più richiesto: smette anche il sollecito.
+     *
+     * Non se lo stesso tipo serve ancora in un'altra fase della stessa pratica.
+     */
+    public function waiveForApplication(GrantApplicationDocument $row, User $actor, string $reason): void
+    {
+        $stillAsked = GrantApplicationDocument::query()
+            ->where('grant_application_id', $row->grant_application_id)
+            ->where('document_type_id', $row->document_type_id)
+            ->inOpenPhases()
+            ->exists();
+
+        if ($row->document_type_id === null || $stillAsked) {
+            return;
+        }
+
+        DocumentRequest::query()
+            ->where('grant_application_id', $row->grant_application_id)
+            ->where('document_type_id', $row->document_type_id)
+            ->pending()
+            ->get()
+            ->each(fn (DocumentRequest $request): DocumentRequest => $this->waive($request, $actor, $reason));
     }
 
     /**

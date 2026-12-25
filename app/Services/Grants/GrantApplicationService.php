@@ -350,7 +350,8 @@ class GrantApplicationService
             GrantApplication::query()->whereKey($application->id)->lockForUpdate()->first();
 
             $row = $this->phases->openByOperator($application, $phase, $actor);
-            $this->syncRequiredDocuments($application, $actor);
+            // Chi apre una fase ne vuole l'elenco, anche su una pratica già erogata.
+            $this->syncRequiredDocuments($application, $actor, [$row->phase->key($row->number)]);
 
             return $row;
         });
@@ -409,7 +410,11 @@ class GrantApplicationService
             }
         }
 
-        $presenti = $kept->map(fn (array $k): string => $chiave($k['document']))->all();
+        $presenti = $kept->map(fn (array $k): string => $chiave($k['document']))
+            ->merge($application->documents()->whereNull('grant_document_requirement_id')->get()
+                ->reject(fn (GrantApplicationDocument $d): bool => $d->not_required_cause === GrantApplicationDocument::CAUSE_PROGRAM)
+                ->map($chiave))
+            ->all();
 
         $added = $nuovi->reject(fn (GrantDocumentRequirement $r): bool => in_array($chiave($r), $presenti, true)
             // Una fase ancora chiusa si popolerà quando si apre.
@@ -439,9 +444,10 @@ class GrantApplicationService
         foreach ($piano['kept'] as $k) {
             $k['document']->update([
                 'grant_document_requirement_id' => $k['requirement']->id,
+                'client_instructions' => null,
                 'is_mandatory' => $k['requirement']->is_mandatory,
                 'sort_order' => $k['requirement']->sort_order,
-            ]);
+            ] + ($k['document']->not_required_cause === GrantApplicationDocument::CAUSE_PROGRAM ? GrantApplicationDocument::REQUIRED : []));
         }
 
         foreach ($piano['released'] as $riga) {
@@ -452,7 +458,7 @@ class GrantApplicationService
             $riga->delete();
         }
 
-        $this->syncRequiredDocuments($application, $actor);
+        $this->syncRequiredDocuments($application, $actor, true);
 
         $this->audit->log(
             action: AuditAction::GrantApplicationProgramChanged,
@@ -487,19 +493,20 @@ class GrantApplicationService
     }
 
     /**
-     * Allinea l'elenco dei documenti della pratica ai requisiti del bando.
+     * Porta sulla pratica i documenti del bando che ancora non ha.
      *
-     * Solo per le fasi aperte. L'elenco dei SAL è uno nel bando e si ripete
-     * per ogni SAL aperto, con righe e file separati.
+     * Serve quando la pratica nasce o apre una fase; i cambiamenti successivi
+     * del bando li porta `DocumentInheritance`. Solo per le fasi aperte e non
+     * ancora presentate. L'elenco dei SAL è uno nel bando e si ripete per ogni
+     * SAL aperto, con righe e file separati.
      *
-     * Idempotente e non distruttiva: aggiunge i requisiti mancanti, non
-     * rimuove righe già collegate a un documento. Un requisito sparito dal
-     * catalogo lascia la sua riga, perché il documento potrebbe essere già
-     * stato allegato a una domanda presentata.
+     * Idempotente: aggiunge e basta. Un documento segnato «Non richiesto per
+     * questo cliente» resta com'è.
      *
+     * @param  array<int, string>|true  $evenPresented  le fasi da riempire anche se già presentate; true = tutte
      * @return int numero di righe create
      */
-    public function syncRequiredDocuments(GrantApplication $application, ?User $actor = null): int
+    public function syncRequiredDocuments(GrantApplication $application, ?User $actor = null, array|true $evenPresented = []): int
     {
         $program = $application->program;
 
@@ -514,12 +521,7 @@ class GrantApplicationService
 
         $open = $this->phases->open($application);
 
-        $existing = $application->documents()
-            ->whereNotNull('grant_document_requirement_id')
-            ->get(['grant_document_requirement_id', 'phase_number'])
-            ->map(fn (GrantApplicationDocument $d): string => $d->grant_document_requirement_id.'|'.$d->phase_number)
-            ->all();
-
+        $rows = $application->documents()->get()->toBase();
         $created = 0;
 
         $investimento = $this->plannedInvestment($application);
@@ -532,65 +534,130 @@ class GrantApplicationService
             ->all());
 
         foreach ($due as [$requirement, $number]) {
-            if (in_array($requirement->id.'|'.$number, $existing, true)) {
+            $row = $this->rowFor($rows, $requirement, $number);
+
+            if ($row !== null && $row->not_required_cause !== GrantApplicationDocument::CAUSE_PROGRAM) {
                 continue;
             }
 
-            $nota = null;
-
-            /*
-             * Il requisito con una soglia d'investimento.
-             *
-             * Sotto la soglia non si chiede. Sopra, si chiede e si dice
-             * perché. E se l'investimento NON È NOTO si chiede lo stesso, con
-             * la nota: il verso prudente è chiedere un documento che forse non
-             * serve, non presentare una domanda senza un documento che serviva.
-             * Se domani il piano scende sotto la soglia, la riga resta: si
-             * toglie a mano, guardandola, non sparisce da sola.
-             */
-            if ($requirement->min_investment_amount !== null) {
-                $soglia = (float) $requirement->min_investment_amount;
-
-                if ($investimento !== null && $investimento < $soglia) {
-                    continue;
-                }
-
-                $nota = $investimento === null
-                    ? sprintf(
-                        'Richiesto in via prudenziale: l\'investimento previsto non è ancora noto, e '
-                        .'il bando lo chiede sopra i %s €.',
-                        number_format($soglia, 0, ',', '.')
-                    )
-                    : sprintf(
-                        'Richiesto perché l\'investimento previsto (%s €) raggiunge la soglia di %s € '
-                        .'indicata per questo bando.',
-                        number_format($investimento, 0, ',', '.'),
-                        number_format($soglia, 0, ',', '.')
-                    );
+            if ($evenPresented !== true
+                && ! in_array($requirement->phase->key($number), $evenPresented, true)
+                && $this->phases->frozenReason($application, $requirement->phase, $number) !== null) {
+                continue;
             }
 
-            $document = $application->documents()->create([
-                'grant_document_requirement_id' => $requirement->id,
-                'document_type_id' => $requirement->document_type_id,
-                'phase' => $requirement->phase->value,
-                'phase_number' => $number,
-                'is_mandatory' => $requirement->is_mandatory,
-                'status' => GrantApplicationDocument::STATUS_MISSING,
-                'title' => $requirement->documentType?->name,
-                'note' => $nota,
-                'sort_order' => $requirement->sort_order,
-            ]);
+            if ($this->isBelowThreshold($requirement, $investimento)) {
+                continue;
+            }
 
+            $this->inherit($application, $requirement, $number, $actor, $row);
             $created++;
-
-            // Documento aziendale: se in archivio ce n'è uno valido, si
-            // collega subito e il cliente non se lo vede chiedere.
-            if ($requirement->isReusableFromArchive()) {
-                $this->linkFromArchive($document, $actor);
-            }
         }
 
         return $created;
+    }
+
+    /**
+     * La riga della pratica che risponde a un requisito del bando.
+     *
+     * Prima quella collegata, poi una dello stesso tipo nella stessa fase: un
+     * requisito tolto e rimesso cambia id, ma è lo stesso documento.
+     *
+     * @param  Collection<int, GrantApplicationDocument>  $rows
+     */
+    public function rowFor(Collection $rows, GrantDocumentRequirement $requirement, int $number): ?GrantApplicationDocument
+    {
+        $phase = $requirement->phase->current();
+
+        return $rows->first(fn (GrantApplicationDocument $d): bool => $d->grant_document_requirement_id === $requirement->id
+                && ($phase !== GrantPhase::InterimReport || $d->phase_number === $number))
+            ?? $rows
+                ->filter(fn (GrantApplicationDocument $d): bool => $d->document_type_id === $requirement->document_type_id
+                    && $d->phase->current() === $phase && $d->phase_number === $number)
+                ->sortBy(fn (GrantApplicationDocument $d): int => $d->not_required_cause === GrantApplicationDocument::CAUSE_PROGRAM ? 1 : 0)
+                ->first();
+    }
+
+    /**
+     * Il requisito con una soglia d'investimento non si chiede sotto la soglia.
+     *
+     * Se l'investimento NON È NOTO si chiede lo stesso: il verso prudente è
+     * chiedere un documento che forse non serve, non presentare una domanda
+     * senza un documento che serviva. Se domani il piano scende sotto la
+     * soglia la riga resta: la toglie una persona, guardandola.
+     */
+    public function isBelowThreshold(GrantDocumentRequirement $requirement, ?float $investment): bool
+    {
+        return $requirement->min_investment_amount !== null
+            && $investment !== null
+            && $investment < (float) $requirement->min_investment_amount;
+    }
+
+    /**
+     * Scrive sulla pratica un documento chiesto dal bando.
+     *
+     * @param  GrantApplicationDocument|null  $row  la riga che il bando aveva tolto: torna con il suo file
+     */
+    public function inherit(
+        GrantApplication $application,
+        GrantDocumentRequirement $requirement,
+        int $number,
+        ?User $actor,
+        ?GrantApplicationDocument $row = null,
+    ): GrantApplicationDocument {
+        $values = [
+            'origin' => GrantApplicationDocument::ORIGIN_PROGRAM,
+            'grant_document_requirement_id' => $requirement->id,
+            'client_instructions' => null,
+            'is_mandatory' => $requirement->is_mandatory,
+            'sort_order' => $requirement->sort_order,
+        ];
+
+        if ($row !== null) {
+            $row->update($values + GrantApplicationDocument::REQUIRED);
+        } else {
+            $row = $application->documents()->create($values + [
+                'document_type_id' => $requirement->document_type_id,
+                'phase' => $requirement->phase->value,
+                'phase_number' => $number,
+                'status' => GrantApplicationDocument::STATUS_MISSING,
+                'title' => $requirement->documentType?->name,
+                'note' => $this->thresholdNote($requirement, $this->plannedInvestment($application)),
+            ]);
+        }
+
+        // Documento aziendale: se in archivio ce n'è uno valido, si
+        // collega subito e il cliente non se lo vede chiedere.
+        if (! $row->hasFile() && $requirement->isReusableFromArchive()) {
+            $this->linkFromArchive($row, $actor);
+        }
+
+        return $row;
+    }
+
+    /**
+     * Sopra la soglia si dice perché il documento è chiesto.
+     */
+    private function thresholdNote(GrantDocumentRequirement $requirement, ?float $investment): ?string
+    {
+        if ($requirement->min_investment_amount === null) {
+            return null;
+        }
+
+        $threshold = number_format((float) $requirement->min_investment_amount, 0, ',', '.');
+
+        return $investment === null
+            ? sprintf(
+                'Richiesto in via prudenziale: l\'investimento previsto non è ancora noto, e '
+                .'il bando lo chiede sopra i %s €.',
+                $threshold
+            )
+            : sprintf(
+                'Richiesto perché l\'investimento previsto (%s €) raggiunge la soglia di %s € '
+                .'indicata per questo bando.',
+                number_format($investment, 0, ',', '.'),
+                $threshold
+            );
     }
 
     /**

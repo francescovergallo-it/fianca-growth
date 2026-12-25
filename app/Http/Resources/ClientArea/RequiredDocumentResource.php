@@ -41,8 +41,8 @@ class RequiredDocumentResource extends ClientAreaResource
             'status_label' => $document->clientStatusLabel(),
             'is_satisfied' => $document->isSatisfied(),
 
-            // Le istruzioni scritte dall'operatore nel catalogo del bando.
-            'instructions' => $document->requirement->client_instructions ?? null,
+            // Le istruzioni scritte dall'operatore, nel bando o sulla pratica.
+            'instructions' => $document->instructionsForClient(),
             'template_url' => $document->requirement->template_url ?? null,
 
             // Il documento in archivio che soddisfa il requisito: serve a far

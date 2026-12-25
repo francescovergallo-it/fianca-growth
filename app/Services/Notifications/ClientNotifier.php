@@ -40,7 +40,7 @@ class ClientNotifier
     /**
      * Crea una notifica per tutti gli utenti dell'azienda.
      *
-     * @param  array{alert_id?: int|null, application_id?: int|null, route?: string|null, parameter?: int|null}  $context
+     * @param  array{alert_id?: int|null, application_id?: int|null, route?: string|null, parameter?: int|null, digested?: bool}  $context
      * @return int quante notifiche sono state create (0 se già esistevano)
      */
     public function notify(
@@ -77,6 +77,9 @@ class ClientNotifier
                     'body' => $body,
                     'action_route' => $context['route'] ?? null,
                     'action_parameter' => $context['parameter'] ?? null,
+
+                    // Solo in piattaforma: come se il riepilogo email l'avesse già detto.
+                    'digested_at' => ($context['digested'] ?? false) ? now() : null,
                 ]
             );
 

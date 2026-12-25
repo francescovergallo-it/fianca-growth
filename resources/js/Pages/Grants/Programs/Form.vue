@@ -9,6 +9,8 @@ import PrimaryButton from '@/Components/PrimaryButton.vue';
 import SecondaryButton from '@/Components/SecondaryButton.vue';
 import TextInput from '@/Components/TextInput.vue';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
+import DocumentChangesModal from '@/Components/DocumentChangesModal.vue';
+import { useDocumentChanges } from '@/Components/useDocumentChanges';
 import { Head, Link, useForm } from '@inertiajs/vue3';
 import { ruleStatement } from '@/utils/grantRules';
 import { computed } from 'vue';
@@ -197,7 +199,10 @@ const createAnyway = () => {
     submit();
 };
 
-const submit = () => {
+const { preview, catchPreview, close: closePreview } = useDocumentChanges();
+
+// `approval`: la conferma dell'anteprima, quando i documenti toccano pratiche aperte.
+const submit = (approval = {}) => {
     form
         .transform((data) => ({
             ...data,
@@ -242,11 +247,13 @@ const submit = () => {
 
             document_rows: undefined,
             document_requirements: toRequirements(data.document_rows),
+            ...approval,
         }))
         [isEdit.value ? 'put' : 'post'](
             isEdit.value
                 ? route('grant-programs.update', props.program.id)
                 : route('grant-programs.store'),
+            { onError: catchPreview },
         );
 };
 </script>
@@ -269,7 +276,7 @@ const submit = () => {
         <div class="py-8">
             <form
                 class="mx-auto max-w-7xl space-y-6 px-4 sm:px-6 lg:px-8"
-                @submit.prevent="submit"
+                @submit.prevent="submit()"
             >
                 <div
                     class="rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900"
@@ -796,5 +803,6 @@ const submit = () => {
                 </div>
             </form>
         </div>
+        <DocumentChangesModal :preview="preview" :busy="form.processing" @confirm="submit" @close="closePreview" />
     </AuthenticatedLayout>
 </template>

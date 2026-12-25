@@ -101,6 +101,9 @@ class HandleInertiaRequests extends Middleware
                 // Bandi del catalogo che sembrano quello che si sta creando.
                 'duplicates' => fn () => $request->session()->get('duplicates'),
 
+                // L'anteprima di una modifica ai documenti che tocca pratiche aperte.
+                'document_changes' => fn () => $request->session()->get('document_changes'),
+
                 /*
                  * Il dettaglio di cio' che un import ha lasciato fuori.
                  *

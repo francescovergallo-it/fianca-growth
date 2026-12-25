@@ -81,9 +81,9 @@ Valutazione → Domanda → (Concessione) → SAL → Rendicontazione finale
 > agganci. Quello che fai **sulla pratica** vale **solo per quel cliente**.
 
 Confermato dal codice: i documenti aziendali «si cercano nell'archivio del
-cliente prima di chiederglieli di nuovo» e la pratica ha un pulsante **"Allinea
-al bando"** che riporta sulla pratica l'elenco documenti del bando. Quindi
-capitoli, regole e lista documenti si impostano **una volta** sul bando.
+cliente prima di chiederglieli di nuovo» e l'elenco dei documenti della pratica
+**segue da solo il bando**, dopo un'anteprima di chi cambia, finché la fase non è
+presentata. Quindi capitoli, regole e lista documenti si impostano **una volta** sul bando.
 
 ---
 
@@ -269,10 +269,11 @@ protocollo non spiegati → glossario §9.
   - *Esperienza su questo bando* — *«Quante pratiche di questo bando ha già
     seguito: aiuta a scegliere a chi assegnare.»*
 - ✅ Documenti: «I documenti aziendali si collegano da soli dall'archivio del
-  cliente, se validi»; bottoni "Chiedi al cliente quelli che mancano", "Allinea
-  al bando". ⚠️ Vedi §6: l'allineamento dovrebbe essere automatico (con
-  notifica) e, quando aggiungi un documento, il sistema dovrebbe chiedere *«vale
-  solo per questo cliente o per tutto il bando?»*.
+  cliente, se validi»; bottoni "Chiedi al cliente quelli che mancano" e
+  "Aggiungi un documento", che chiede *«Per chi vale questo documento?»*: solo
+  questa pratica, o tutte quelle del bando dopo l'anteprima. "Non serve per
+  questo cliente" toglie un documento da una pratica sola, e si può richiedere
+  di nuovo.
 
 **Spese e bussola** (`Expenses/Index.vue`): ✅ testi eccellenti già presenti
 («Nessun piano investimenti vigente: senza il piano la bussola non ha un
@@ -350,10 +351,10 @@ Emerse in riunione; da decidere prima della microcopy definitiva o del codice.
    manuale, con avviso quando un dato atteso non si trova.
 3. **Categorie di bisogno e tag come elenco chiuso**, non testo a virgola (le
    ~14 categorie da menù).
-4. **Scope alla pratica.** Aggiungendo un documento su una pratica, chiedere:
+4. ✅ **Scope alla pratica.** (fatto) Aggiungendo un documento su una pratica, chiedere:
    *«Vale solo per questo cliente o lo porto su tutto il bando (notificando gli
    altri)?»*.
-5. **"Allinea al bando" automatico** (con notifica), non manuale.
+5. ✅ **"Allinea al bando" automatico** (fatto), con anteprima e avviso a scelta.
 6. **Anteprima abbinamento sul Radar/Catalogo.** Quante imprese compatibili e
    proiezione progetti finanziabili (il caso "Reti per Taranto").
 7. **Preferiti sul Radar**: attenzionare senza mettere a catalogo.

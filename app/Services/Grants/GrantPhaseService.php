@@ -3,6 +3,7 @@
 namespace App\Services\Grants;
 
 use App\Enums\AuditAction;
+use App\Enums\GrantApplicationStatus;
 use App\Enums\GrantPhase;
 use App\Models\GrantApplication;
 use App\Models\GrantApplicationDocument;
@@ -69,6 +70,31 @@ class GrantPhaseService
         return $this->open($application)->contains(
             fn (array $p): bool => $p['phase'] === $phase->current() && $p['number'] === $number
         );
+    }
+
+    /**
+     * Perché l'elenco di questa fase non segue più il bando, o null se lo segue.
+     *
+     * Vale lo stato della pratica: la domanda è presentata da «Presentata» in
+     * poi, l'ennesimo SAL quando si esce per l'ennesima volta da «SAL in corso»,
+     * la rendicontazione finale con l'erogazione.
+     */
+    public function frozenReason(GrantApplication $application, GrantPhase $phase, int $number = 1): ?string
+    {
+        if (! $application->status->isOpen()) {
+            return "la pratica è «{$application->status->label()}» e tiene i documenti che aveva.";
+        }
+
+        return match ($phase->current()) {
+            GrantPhase::Application => $application->status->documentPhase() === GrantPhase::Application
+                ? null
+                : 'la domanda è già presentata.',
+            GrantPhase::InterimReport => $application->statusHistory()
+                ->where('from_status', GrantApplicationStatus::SalInCorso->value)->count() >= $number
+                    ? "il SAL {$number} è già presentato."
+                    : null,
+            default => null,
+        };
     }
 
     /**
@@ -197,7 +223,7 @@ class GrantPhaseService
     public function overview(GrantApplication $application): array
     {
         $program = $application->program;
-        $documents = $application->documents()->get()->groupBy(fn (GrantApplicationDocument $d): string => $d->phaseKey());
+        $documents = $application->documents()->required()->get()->groupBy(fn (GrantApplicationDocument $d): string => $d->phaseKey());
 
         $describe = function (GrantPhase $phase, int $number, bool $open, ?Carbon $at, ?string $by) use ($program, $documents): array {
             $key = $phase->key($number);

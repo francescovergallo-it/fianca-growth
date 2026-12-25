@@ -124,12 +124,20 @@ class GrantDocumentPhasesTest extends TestCase
     /** @param  array<int, array<string, mixed>>  $rows */
     private function saveProgram(array $rows, array $extra = []): void
     {
-        $this->actingAs($this->admin)->put(route('grant-programs.update', $this->program), $extra + [
+        $data = $extra + [
             'name' => $this->program->name,
             'aid_scheme' => 'not_applicable',
             'status' => 'open',
             'document_requirements' => $rows,
-        ])->assertSessionHasNoErrors();
+        ];
+        $response = $this->actingAs($this->admin)->put(route('grant-programs.update', $this->program), $data);
+
+        // Se tocca pratiche aperte passa dall'anteprima, come fa la pagina.
+        if (session()->has('document_changes')) {
+            $response = $this->put(route('grant-programs.update', $this->program), $data + ['documents_token' => session('document_changes')['token']]);
+        }
+
+        $response->assertSessionHasNoErrors();
 
         $this->program->refresh();
     }

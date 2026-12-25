@@ -16,6 +16,7 @@ const props = defineProps({
     fields: { type: Array, required: true },
     documents: { type: Array, required: true },
     kinds: { type: Object, required: true },
+    maxUploadMb: { type: Number, required: true },
     can: { type: Object, required: true },
 });
 
@@ -45,6 +46,8 @@ const post = (name) => {
 
 const input = ref(null);
 const upload = useForm({ files: [], kind: 'avviso' });
+// Oltre questo peso il server rifiuta l'invio prima ancora di leggerlo: lo si dice qui.
+const tooHeavy = computed(() => upload.files.reduce((sum, file) => sum + file.size, 0) > props.maxUploadMb * 1024 * 1024);
 const sendFiles = () =>
     upload.post(route('grant-programs.documents.store', props.program.id), {
         preserveScroll: true,
@@ -166,9 +169,10 @@ const formatDate = (value) => (value ? new Date(value).toLocaleDateString('it-IT
                                     <option v-for="(label, value) in kinds" :key="value" :value="value">{{ label }}</option>
                                 </select>
                             </div>
-                            <SecondaryButton type="submit" :disabled="upload.processing || !upload.files.length">Carica e leggi</SecondaryButton>
+                            <SecondaryButton type="submit" :disabled="upload.processing || !upload.files.length || tooHeavy">Carica e leggi</SecondaryButton>
                         </div>
-                        <p class="mt-2 text-xs text-gray-500">Solo documenti pubblici del bando: niente documenti dei clienti.</p>
+                        <p class="mt-2 text-xs text-gray-500">Solo documenti pubblici del bando: niente documenti dei clienti. Al massimo {{ maxUploadMb }} MB per invio, 25 MB per file.</p>
+                        <p v-if="tooHeavy" class="mt-2 text-sm text-red-600" role="alert">I file scelti insieme superano {{ maxUploadMb }} MB: caricali in più volte.</p>
                         <InputError class="mt-2" :message="Object.values(upload.errors)[0]" />
                     </form>
                 </section>

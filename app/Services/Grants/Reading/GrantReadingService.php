@@ -2,6 +2,7 @@
 
 namespace App\Services\Grants\Reading;
 
+use App\Exceptions\DocumentChangesNeedConfirmation;
 use App\Jobs\ReadGrantProgram;
 use App\Models\DocumentType;
 use App\Models\GrantProgram;
@@ -10,6 +11,7 @@ use App\Models\GrantProgramField;
 use App\Models\GrantProgramReading;
 use App\Models\User;
 use App\Services\Ai\Exceptions\AiGatewayException;
+use App\Services\Grants\Documents\DocumentChangeApproval;
 use App\Support\SecretSanitizer;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
@@ -126,9 +128,15 @@ class GrantReadingService
      * @param  array<int, int>  $picked  posizioni scelte fra le proposte
      * @param  bool  $fromNew  scegli fra le differenze trovate dall'ultima lettura
      */
-    public function confirm(GrantProgram $program, string $key, array $picked, User $actor, bool $fromNew = false): void
-    {
-        DB::transaction(function () use ($program, $key, $picked, $actor, $fromNew): void {
+    public function confirm(
+        GrantProgram $program,
+        string $key,
+        array $picked,
+        User $actor,
+        bool $fromNew = false,
+        ?DocumentChangeApproval $approval = null,
+    ): void {
+        DB::transaction(function () use ($program, $key, $picked, $actor, $fromNew, $approval): void {
             $field = $this->lockedField($program, $key);
             $list = ($fromNew ? $field->new_candidates : $field->candidates) ?? [];
             $chosen = array_values(array_intersect_key($list, array_flip($picked)));
@@ -146,7 +154,7 @@ class GrantReadingService
                 }
             }
 
-            $this->applier->apply($program, [$key => $this->change($key, $chosen)], $actor);
+            $this->applier->apply($program, [$key => $this->change($key, $chosen)], $actor, $approval);
             $this->decide($field, GrantProgramField::CONFIRMED, $actor);
         });
     }
@@ -201,6 +209,8 @@ class GrantReadingService
                 $confirmed++;
             } catch (ValidationException $exception) {
                 $problems[] = $row['label'].': '.$exception->validator->errors()->first();
+            } catch (DocumentChangesNeedConfirmation) {
+                $problems[] = $row['label'].': cambiano pratiche già aperte, confermali da soli per vedere l\'anteprima.';
             }
         }
 

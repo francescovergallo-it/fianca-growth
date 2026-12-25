@@ -291,6 +291,7 @@ class GrantApplicationStateMachine
     private function missingMandatoryDocuments(GrantApplication $application, GrantPhase $phase): array
     {
         return $application->documents()
+            ->required()
             ->where('phase', $phase->value)
             ->where('is_mandatory', true)
             ->get()

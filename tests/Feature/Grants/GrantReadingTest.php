@@ -16,6 +16,7 @@ use App\Models\User;
 use App\Services\Ai\AiGateway;
 use App\Services\Ai\AiRequest;
 use App\Services\Ai\Exceptions\AiGatewayException;
+use App\Services\Grants\GrantApplicationService;
 use App\Services\Grants\GrantCatalogueService;
 use App\Services\Grants\Reading\GrantFieldCatalog;
 use App\Services\Grants\Reading\GrantReadingService;
@@ -255,6 +256,11 @@ class GrantReadingTest extends TestCase
         $this->post(route('grant-programs.documents.store', $program), [
             'files' => [UploadedFile::fake()->create('foto.exe', 10)], 'kind' => 'avviso',
         ])->assertSessionHasErrors();
+
+        $this->post(route('grant-programs.documents.store', $program), [
+            'files' => array_map(fn (string $name) => UploadedFile::fake()->create($name, 16000, 'application/pdf'), ['a.pdf', 'b.pdf']), 'kind' => 'avviso',
+        ])->assertSessionHasErrors(['files' => 'I file insieme superano 30 MB: caricali in più volte.']);
+        $this->assertSame(1, GrantProgramDocument::query()->count());
     }
 
     public function test_un_sito_che_mostra_una_pagina_di_accesso_non_diventa_un_documento(): void
@@ -354,6 +360,26 @@ class GrantReadingTest extends TestCase
         $this->assertSame($type->id, $program->documentRequirements()->sole()->document_type_id);
         $this->assertTrue($program->requires_cup_in_invoice);
         $this->assertStringContainsString('pagina 2', (string) $program->reporting_sources['cup']['source']);
+    }
+
+    public function test_confermare_un_documento_mostra_prima_le_pratiche_che_cambiano(): void
+    {
+        DocumentType::factory()->create(['code' => 'nuovo', 'name' => 'Nuovo', 'is_active' => true]);
+        $this->answer = [$this->found('document_requirements', ['title' => 'Nuovo', 'type' => 'nuovo'], 2, 'Il contributo massimo è pari a 150.000 euro')];
+        $program = $this->read(['notes' => null]);
+        $pratica = app(GrantApplicationService::class)->create([
+            'client_id' => Client::query()->create(['company_name' => 'Azienda di prova', 'company_size' => 'micro'])->id,
+            'grant_program_id' => $program->id,
+        ], $this->admin);
+        $data = ['field' => 'document_requirements', 'picked' => [0]];
+
+        $this->actingAs($this->admin)->post(route('grant-programs.reading.confirm', $program), $data)->assertSessionHasErrors('documents_token');
+        $this->assertSame(0, $program->documentRequirements()->count());
+        $this->assertSame(0, $pratica->documents()->count());
+
+        $this->post(route('grant-programs.reading.confirm', $program), $data + ['documents_token' => session('document_changes')['token']])->assertSessionHasNoErrors();
+        $this->assertSame(1, $pratica->documents()->count());
+        $this->assertSame('confermato', $this->field($program, 'document_requirements')->status);
     }
 
     public function test_i_documenti_trovati_si_suggeriscono_nel_modulo_e_confermarli_rispetta_le_fasi(): void

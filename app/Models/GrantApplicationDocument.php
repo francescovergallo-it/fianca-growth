@@ -39,6 +39,13 @@ use Illuminate\Support\Carbon;
  * @property int $sort_order
  * @property int $phase_number
  * @property bool $needs_review
+ * @property string $origin
+ * @property string|null $client_instructions
+ * @property Carbon|null $not_required_at
+ * @property string|null $not_required_cause
+ * @property string|null $not_required_reason
+ * @property int|null $not_required_by
+ * @property-read User|null $notRequiredBy
  * @property-read GrantApplication|null $application
  * @property-read ClientDocument|null $clientDocument
  * @property-read DocumentType|null $documentType
@@ -63,6 +70,26 @@ class GrantApplicationDocument extends Model
     /** Documento presente ma scaduto: va aggiornato. */
     public const STATUS_EXPIRED = 'expired';
 
+    /** Ereditato dal bando. */
+    public const ORIGIN_PROGRAM = 'program';
+
+    /** Aggiunto su questa pratica: il bando non lo tocca. */
+    public const ORIGIN_APPLICATION = 'application';
+
+    /** Non richiesto perché il bando non lo chiede più. */
+    public const CAUSE_PROGRAM = 'program';
+
+    /** Non richiesto per scelta, su questa pratica soltanto. */
+    public const CAUSE_APPLICATION = 'application';
+
+    /** Torna a essere richiesto. */
+    public const REQUIRED = [
+        'not_required_at' => null,
+        'not_required_cause' => null,
+        'not_required_reason' => null,
+        'not_required_by' => null,
+    ];
+
     protected $fillable = [
         'grant_application_id',
         'grant_document_requirement_id',
@@ -84,6 +111,12 @@ class GrantApplicationDocument extends Model
         'linked_by',
         'linked_at',
         'sort_order',
+        'origin',
+        'client_instructions',
+        'not_required_at',
+        'not_required_cause',
+        'not_required_reason',
+        'not_required_by',
     ];
 
     /**
@@ -93,6 +126,7 @@ class GrantApplicationDocument extends Model
      */
     protected $attributes = [
         'phase_number' => 1,
+        'origin' => self::ORIGIN_PROGRAM,
     ];
 
     protected function casts(): array
@@ -105,6 +139,7 @@ class GrantApplicationDocument extends Model
             'due_date' => 'date',
             'delivered_at' => 'date',
             'linked_at' => 'datetime',
+            'not_required_at' => 'datetime',
         ];
     }
 
@@ -130,6 +165,30 @@ class GrantApplicationDocument extends Model
     public function requirement(): BelongsTo
     {
         return $this->belongsTo(GrantDocumentRequirement::class, 'grant_document_requirement_id');
+    }
+
+    /** @return BelongsTo<User, $this> */
+    public function notRequiredBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'not_required_by');
+    }
+
+    public function hasFile(): bool
+    {
+        return $this->client_document_id !== null || filled($this->google_drive_file_id) || filled($this->google_drive_file_url);
+    }
+
+    public function originLabel(): string
+    {
+        return $this->origin === self::ORIGIN_APPLICATION ? 'Aggiunto qui' : 'Dal bando';
+    }
+
+    /**
+     * Le istruzioni per il cliente: quelle scritte qui, o quelle del bando.
+     */
+    public function instructionsForClient(): ?string
+    {
+        return $this->client_instructions ?? $this->requirement->client_instructions ?? null;
     }
 
     /**
@@ -187,7 +246,7 @@ class GrantApplicationDocument extends Model
     }
 
     /**
-     * Solo i documenti delle fasi aperte.
+     * Solo i documenti richiesti, e solo delle fasi aperte.
      *
      * È il filtro UNICO di tutto quello che arriva al cliente: Home, pagina
      * della pratica, assistente, caricamento, avvisi. Una pratica senza righe
@@ -201,7 +260,7 @@ class GrantApplicationDocument extends Model
         $table = $this->getTable();
         $application = [GrantPhase::Application->value, GrantPhase::Evaluation->value];
 
-        $query->where(function (Builder $q) use ($table, $application): void {
+        $query->whereNull($table.'.not_required_at')->where(function (Builder $q) use ($table, $application): void {
             $q->whereExists(fn ($p) => $p->selectRaw('1')
                 ->from('grant_application_phases as gap')
                 ->whereColumn('gap.grant_application_id', $table.'.grant_application_id')
@@ -222,6 +281,17 @@ class GrantApplicationDocument extends Model
                             ->whereColumn('ga.id', $table.'.grant_application_id')
                             ->whereIn('ga.status', GrantApplicationStatus::grantedValues()))));
         });
+    }
+
+    /**
+     * I documenti che questa pratica chiede davvero.
+     *
+     * @param  Builder<GrantApplicationDocument>  $query
+     */
+    #[Scope]
+    protected function required(Builder $query): void
+    {
+        $query->whereNull($this->getTable().'.not_required_at');
     }
 
     /**

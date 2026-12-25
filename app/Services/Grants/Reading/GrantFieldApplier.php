@@ -8,6 +8,7 @@ use App\Models\DocumentType;
 use App\Models\GrantDocumentRequirement;
 use App\Models\GrantProgram;
 use App\Models\User;
+use App\Services\Grants\Documents\DocumentChangeApproval;
 use App\Services\Grants\GrantCatalogueService;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -39,7 +40,7 @@ class GrantFieldApplier
      *
      * @throws ValidationException se i valori si contraddicono
      */
-    public function apply(GrantProgram $program, array $changes, User $actor): void
+    public function apply(GrantProgram $program, array $changes, User $actor, ?DocumentChangeApproval $approval = null): void
     {
         $simple = [];
 
@@ -66,7 +67,7 @@ class GrantFieldApplier
                     'expense_categories' => $this->chapters($program, $changes[$key]['value']),
                     'aid_intensities' => $this->intensities($program, $changes[$key]['value']),
                     'document_requirements' => $this->requirements($program, $changes[$key]['value']),
-                }], $actor);
+                }], $actor, $approval);
             }
         }
     }

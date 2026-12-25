@@ -213,7 +213,7 @@ class DashboardController extends Controller
                 'application_code' => $document->application->code ?? null,
                 'title' => $document->displayTitle(),
                 'status_label' => $document->clientStatusLabel(),
-                'instructions' => $document->requirement->client_instructions ?? null,
+                'instructions' => $document->instructionsForClient(),
             ])
             ->values()
             ->all();
