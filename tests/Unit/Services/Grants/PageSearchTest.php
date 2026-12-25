@@ -69,6 +69,17 @@ class PageSearchTest extends TestCase
         ];
     }
 
+    public function test_chi_chiede_se_puo_partecipare_riceve_anche_i_requisiti_dell_allegato(): void
+    {
+        $pagine = array_map(fn (array $page): array => [...$page, 'text' => 'Partecipare con fatturato medio, impresa piccola. '.$page['text']], $this->pagine());
+        $pagine[] = ['ref' => 'D2', 'page' => 1, 'text' => str_repeat('Modulo da compilare. ', 30)];
+        $pagine[] = ['ref' => 'D2', 'page' => 2, 'text' => 'Requisiti: il proponente è in regime di contabilità ordinaria. '.str_repeat('Modulo da compilare. ', 30)];
+        $trovate = fn (string $domanda): array => array_map(fn (array $page): string => $page['ref'].'-'.$page['page'], (new PageSearch)->select($pagine, $domanda, 1200));
+
+        $this->assertContains('D2-2', $trovate('Un\'impresa piccola con fatturato medio basso può partecipare?'));
+        $this->assertNotContains('D2-2', $trovate('Come si calcola il fatturato medio?'));
+    }
+
     public function test_non_supera_mai_lo_spazio_e_resta_in_ordine(): void
     {
         $scelte = $this->scelte('consulenze e codice 25.62', 900);

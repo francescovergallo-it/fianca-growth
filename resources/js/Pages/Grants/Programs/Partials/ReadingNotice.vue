@@ -70,7 +70,7 @@ const button =
                 {{ sending ? 'Avvio la lettura…' : action.label }}
             </button>
             <Link v-else-if="action" :href="route('grant-programs.reading', programId)" :class="button">{{ action.label }}</Link>
-            <Link v-if="!action || action.kind === 'start'" :href="route('grant-programs.reading', programId)" class="font-semibold underline">
+            <Link v-if="!action || action.kind === 'start'" :href="route('grant-programs.reading', programId)" class="inline-flex items-center rounded-md border border-fianca-blu bg-white px-4 py-2 font-semibold text-fianca-blu hover:bg-[#EEF0F4] focus:outline-none focus-visible:ring-2 focus-visible:ring-fianca-ottone focus-visible:ring-offset-2">
                 Apri documenti e dati letti
             </Link>
         </div>

@@ -149,7 +149,7 @@ const linkButton = 'font-medium text-growth-700 underline disabled:opacity-50';
                                 </div>
                                 <p class="mt-2 text-sm text-gray-600">Si scala dal credito AI.</p>
                             </template>
-                            <button type="button" class="mt-3 text-sm" :class="linkButton" :disabled="!free" @click="editOutline">Modifica l'indice</button>
+                            <SecondaryButton type="button" class="mt-3" :disabled="!free" @click="editOutline">Modifica l'indice</SecondaryButton>
                         </div>
 
                         <article v-for="(section, index) in sections" :key="section.id" class="rounded-lg bg-white p-6 shadow-sm">
@@ -167,6 +167,19 @@ const linkButton = 'font-medium text-growth-700 underline disabled:opacity-50';
                                 </div>
                             </form>
                             <template v-else>
+                                <div v-if="can.write && !draft.working" class="mt-3 flex flex-wrap items-center gap-3 text-sm">
+                                    <SecondaryButton type="button" :disabled="!free" @click="edit(section)">{{ section.body ? 'Correggi' : 'Scrivi a mano' }}</SecondaryButton>
+                                    <template v-if="!blocked">
+                                        <span v-if="open === `ai-${section.id}`" class="flex flex-wrap items-center gap-2">
+                                            Il testo di adesso resta fra le versioni.
+                                            <PrimaryButton type="button" :disabled="busy" @click="write([section.id])">Riscrivi, circa {{ formatEuro(costs.sezione) }}</PrimaryButton>
+                                            <SecondaryButton type="button" @click="close">Annulla</SecondaryButton>
+                                        </span>
+                                        <SecondaryButton v-else type="button" :disabled="!free" @click="section.body ? (open = `ai-${section.id}`) : write([section.id])">
+                                            {{ section.body ? 'Riscrivi' : 'Scrivi' }} con l'AI, circa {{ formatEuro(costs.sezione) }}
+                                        </SecondaryButton>
+                                    </template>
+                                </div>
                                 <p v-if="section.body" class="mt-3 whitespace-pre-line break-words text-sm leading-relaxed text-gray-800"><template v-for="(piece, key) in pieces(section.body)" :key="key"><mark v-if="piece.startsWith('[DA ')" class="bg-amber-100 px-0.5 font-medium text-amber-900">{{ piece }}</mark><template v-else>{{ piece }}</template></template></p>
                                 <p v-else class="mt-3 text-sm text-gray-600">Ancora vuota.</p>
 
@@ -182,20 +195,6 @@ const linkButton = 'font-medium text-growth-700 underline disabled:opacity-50';
                                     </ul>
                                 </details>
                                 <p v-else-if="section.by === 'ai'" class="mt-3 text-sm text-gray-600">Nessun passaggio citato dai documenti.</p>
-
-                                <div v-if="can.write && !draft.working" class="mt-4 flex flex-wrap items-center gap-4 text-sm">
-                                    <button type="button" :class="linkButton" :disabled="!free" @click="edit(section)">{{ section.body ? 'Correggi' : 'Scrivi a mano' }}</button>
-                                    <template v-if="!blocked">
-                                        <span v-if="open === `ai-${section.id}`" class="flex flex-wrap items-center gap-2">
-                                            Il testo di adesso resta fra le versioni.
-                                            <PrimaryButton type="button" :disabled="busy" @click="write([section.id])">Riscrivi, circa {{ formatEuro(costs.sezione) }}</PrimaryButton>
-                                            <SecondaryButton type="button" @click="close">Annulla</SecondaryButton>
-                                        </span>
-                                        <button v-else type="button" :class="linkButton" :disabled="!free" @click="section.body ? (open = `ai-${section.id}`) : write([section.id])">
-                                            {{ section.body ? 'Riscrivi' : 'Scrivi' }} con l'AI, circa {{ formatEuro(costs.sezione) }}
-                                        </button>
-                                    </template>
-                                </div>
                             </template>
                         </article>
                     </template>
@@ -204,11 +203,11 @@ const linkButton = 'font-medium text-growth-700 underline disabled:opacity-50';
                 <aside class="space-y-4">
                     <section class="rounded-lg bg-white p-6 shadow-sm">
                         <h3 class="text-base font-semibold text-gray-800">Documento</h3>
+                        <a :href="route('grant-programs.drafts.word', ids)" class="mt-3 inline-flex items-center rounded-md bg-fianca-blu px-4 py-2 text-sm font-semibold text-white hover:bg-[#0E1C30] focus:outline-none focus-visible:ring-2 focus-visible:ring-fianca-ottone focus-visible:ring-offset-2">Scarica in Word</a>
                         <p class="mt-2 text-sm text-gray-700">
                             È una bozza: Growth non la manda a nessuno. L'AI può saltare un requisito: prima di usarla confronta ogni elenco con l'Avviso. Growth segnala le cifre che non trova nelle fonti; quelle non segnalate esistono nelle fonti, ma possono riferirsi ad altro: controllale tutte.
                             <template v-if="draft.open_points"> Punti da completare o verificare: <strong>{{ draft.open_points }}</strong>.</template>
                         </p>
-                        <a :href="route('grant-programs.drafts.word', ids)" class="mt-3 inline-block text-sm font-medium text-growth-700 underline">Scarica in Word</a>
                         <p v-if="draft.cost > 0" class="mt-2 text-sm text-gray-600">Speso finora: {{ formatEuro(draft.cost) }}</p>
                         <template v-if="can.delete && !draft.working">
                             <button v-if="open !== 'delete'" type="button" class="mt-3 block text-sm text-gray-700 underline disabled:opacity-50" :disabled="!free" @click="open = 'delete'">Elimina la bozza</button>
@@ -253,7 +252,7 @@ const linkButton = 'font-medium text-growth-700 underline disabled:opacity-50';
                                 <li v-if="draft.document_ids.length">Documenti scelti dall'archivio dell'azienda: {{ draft.document_ids.length }}</li>
                             </ul>
                             <p v-if="draft.instructions" class="mt-3 whitespace-pre-line break-words text-sm text-gray-700"><span class="font-medium">Indicazioni:</span> {{ draft.instructions }}</p>
-                            <button v-if="can.write && !draft.working" type="button" class="mt-3 text-sm" :class="linkButton" :disabled="!free" @click="editSettings">Modifica</button>
+                            <SecondaryButton v-if="can.write && !draft.working" type="button" class="mt-3" :disabled="!free" @click="editSettings">Modifica</SecondaryButton>
                         </template>
                     </section>
 

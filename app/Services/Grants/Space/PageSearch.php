@@ -19,6 +19,13 @@ class PageSearch
     /** Le pagine migliori si portano dietro la seguente: un articolo va a capo. */
     private const WITH_NEXT = 4;
 
+    /** Chi chiede se può partecipare deve vedere anche i requisiti generali, spesso scritti in un allegato. */
+    private const ELIGIBILITY = '/(*UCP)\\b(?:partecipa|beneficiar|requisit|adesion|aderi|proponent|candidar|(?:può|possono|posso)\\b.*\\b(?:accedere|presentare|richiedere))/u';
+
+    private const REQUIREMENTS = 'requisiti soggetti beneficiari proponenti contabilità ordinaria bilanci approvati iscrizione registro';
+
+    private const REQUIREMENT_PAGES = 5;
+
     private const COMMON = [
         'alla', 'alle', 'agli', 'allo', 'anche', 'avviso', 'bando', 'come', 'cosa', 'dalla', 'dalle', 'dagli', 'della', 'delle', 'degli', 'dello',
         'deve', 'devono', 'dice', 'dove', 'essere', 'fare', 'hanno', 'nella', 'nelle', 'negli', 'nello', 'ogni', 'oppure', 'perché', 'possono',
@@ -45,7 +52,7 @@ class PageSearch
         $scores = $this->scores($pages, $question);
         arsort($scores);
         $order = array_keys(array_filter($scores, fn (float $score): bool => $score > 0));
-        $wanted = [];
+        $wanted = preg_match(self::ELIGIBILITY, mb_strtolower($question)) === 1 ? $this->requirementPages($pages) : [];
 
         foreach ($order as $position => $index) {
             $wanted[] = $index;
@@ -69,6 +76,25 @@ class PageSearch
         sort($chosen);
 
         return array_map(fn (int $index): array => $pages[$index], $chosen);
+    }
+
+    /**
+     * La migliore di ogni documento: un allegato non deve sparire dietro l'Avviso.
+     *
+     * @param  list<Page>  $pages
+     * @return list<int>
+     */
+    private function requirementPages(array $pages): array
+    {
+        $scores = array_filter($this->scores($pages, self::REQUIREMENTS), fn (float $score): bool => $score > 0);
+        arsort($scores);
+        $best = [];
+
+        foreach (array_keys($scores) as $index) {
+            $best[$pages[$index]['ref']] ??= $index;
+        }
+
+        return array_slice(array_values($best), 0, self::REQUIREMENT_PAGES);
     }
 
     /**

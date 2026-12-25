@@ -1,6 +1,7 @@
 <script setup>
 // Le risposte controllate da una persona: sono del bando, le vede tutto lo studio.
 import DangerButton from '@/Components/DangerButton.vue';
+import PrimaryButton from '@/Components/PrimaryButton.vue';
 import SecondaryButton from '@/Components/SecondaryButton.vue';
 import { router } from '@inertiajs/vue3';
 import { ref } from 'vue';
@@ -24,7 +25,7 @@ const day = (date) => new Date(date).toLocaleDateString('it-IT');
     <section class="rounded-lg bg-white p-6 shadow-sm" aria-labelledby="faq-bando">
         <h3 id="faq-bando" class="text-base font-semibold text-gray-800">Domande frequenti</h3>
         <p v-if="!faqs.length" class="mt-1 text-sm text-gray-700">
-            Ancora nessuna. Nello Spazio AI, sotto una risposta giusta, premi «Metti nelle FAQ»: resta a disposizione di tutto lo studio, senza altro costo.
+            Ancora nessuna. Nello Spazio AI, sopra una risposta giusta, premi «Metti nelle FAQ»: resta a disposizione di tutto lo studio, senza altro costo.
         </p>
         <div v-else class="mt-2 divide-y divide-gray-200">
             <details v-for="faq in faqs" :key="faq.id" class="py-3">
@@ -33,12 +34,6 @@ const day = (date) => new Date(date).toLocaleDateString('it-IT');
                     <span v-if="faq.stale" class="ml-1 whitespace-nowrap rounded bg-amber-100 px-1.5 py-0.5 text-xs font-medium text-amber-900">Da ricontrollare</span>
                 </summary>
                 <p v-if="faq.stale" class="mt-3 rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900 ring-1 ring-amber-200">{{ faq.why }} Non usarla finché qualcuno non la ricontrolla.</p>
-                <AnswerText class="mt-3" :text="faq.answer" />
-                <p class="mt-3 text-sm font-medium text-gray-800">Fonti</p>
-                <CitationList :program-id="programId" :citations="faq.citations" />
-                <p class="mt-3 text-xs text-gray-600">
-                    Controllata da {{ faq.by }} il {{ day(faq.at) }}.<template v-if="faq.edited"> Il testo dell'AI è stato corretto a mano.</template>
-                </p>
                 <template v-if="canWrite">
                     <FaqForm
                         v-if="open === `edit-${faq.id}`"
@@ -50,7 +45,7 @@ const day = (date) => new Date(date).toLocaleDateString('it-IT');
                         @close="open = null"
                     />
                     <div v-else class="mt-3 flex flex-wrap items-center gap-4 text-sm">
-                        <button type="button" class="font-medium text-growth-700 underline" @click="open = `edit-${faq.id}`">{{ faq.stale ? 'Ricontrolla' : 'Correggi' }}</button>
+                        <component :is="faq.stale ? PrimaryButton : SecondaryButton" type="button" @click="open = `edit-${faq.id}`">{{ faq.stale ? 'Ricontrolla' : 'Correggi' }}</component>
                         <button v-if="open !== `remove-${faq.id}`" type="button" class="text-gray-700 underline" @click="open = `remove-${faq.id}`">Togli</button>
                         <span v-else class="flex flex-wrap items-center gap-2">
                             Toglierla per tutto lo studio?
@@ -59,6 +54,12 @@ const day = (date) => new Date(date).toLocaleDateString('it-IT');
                         </span>
                     </div>
                 </template>
+                <AnswerText class="mt-3" :text="faq.answer" />
+                <p class="mt-3 text-sm font-medium text-gray-800">Fonti</p>
+                <CitationList :program-id="programId" :citations="faq.citations" />
+                <p class="mt-3 text-xs text-gray-600">
+                    Controllata da {{ faq.by }} il {{ day(faq.at) }}.<template v-if="faq.edited"> Il testo dell'AI è stato corretto a mano.</template>
+                </p>
             </details>
         </div>
     </section>

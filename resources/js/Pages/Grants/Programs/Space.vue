@@ -57,6 +57,14 @@ const asked = ref(null);
 const suggested = computed(() => (asked.value !== null && asked.value === form.question ? props.similar : []));
 // Non basta `reset`: dopo un invio riporta al testo appena inviato.
 const clear = () => Object.assign(form, { question: '', scope: 'mirata', follows_id: null });
+const canWiden = (question) => question.error || (question.scope === 'mirata' && question.consulted && question.consulted.pages < question.consulted.total);
+// Una sola in evidenza. Con un avviso conviene cercare meglio, non salvare la risposta.
+const mainAction = (question) => {
+    const doubt = question.error || !question.found || question.claims_complete || unsupported(question);
+    if (doubt) return canWiden(question) ? 'again' : null;
+
+    return question.can_faq ? 'faq' : null;
+};
 // Se la migliore è incerta, la scelta in evidenza è chiedere di nuovo.
 const doubtful = computed(() => suggested.value[0]?.claims_complete || suggested.value[0]?.stale);
 const suggestion = ref(null);
@@ -200,6 +208,28 @@ const when = (date) => new Date(date).toLocaleString('it-IT', { dateStyle: 'shor
                         <p class="mt-1 text-xs text-gray-600">
                             {{ question.by || 'Persona non più presente' }}, {{ when(question.at) }}<template v-if="question.cost !== null">. Costo: {{ formatEuro(question.cost) }}</template>
                         </p>
+                        <p v-if="question.in_faqs" class="mt-2 text-sm font-medium text-emerald-800">È fra le domande frequenti del bando.</p>
+
+                        <!-- Le azioni stanno prima della risposta: sotto un testo lungo non si vedono. -->
+                        <div v-if="!question.running && (question.can_faq || can.write)" class="mt-3 flex flex-wrap gap-3">
+                            <component :is="mainAction(question) === 'faq' ? PrimaryButton : SecondaryButton" v-if="question.can_faq && toFaq !== question.id" type="button" @click="toFaq = question.id">Metti nelle FAQ</component>
+                            <component
+                                :is="mainAction(question) === 'again' ? PrimaryButton : SecondaryButton"
+                                v-if="can.write && canWiden(question)"
+                                type="button"
+                                @click="write({ question: question.question, scope: question.error ? question.scope : 'completa', follows_id: null })"
+                            >{{ question.error ? 'Richiedi' : 'Cerca in tutti i documenti' }}</component>
+                            <SecondaryButton v-if="can.write && question.answer" type="button" @click="write({ follows_id: question.id, question: '' })">Continua da qui</SecondaryButton>
+                        </div>
+                        <FaqForm
+                            v-if="toFaq === question.id && question.can_faq"
+                            method="post"
+                            :url="route('grant-programs.faqs.store', [program.id, question.id])"
+                            :question="question.question"
+                            :answer="question.answer"
+                            save="Metti nelle FAQ"
+                            @close="toFaq = null"
+                        />
 
                         <div v-if="question.running" role="status">
                             <p class="mt-3 text-sm text-gray-700">Sto cercando nei documenti. Puoi anche chiudere la pagina: la risposta resta qui.</p>
@@ -229,34 +259,13 @@ const when = (date) => new Date(date).toLocaleString('it-IT', { dateStyle: 'shor
                             </p>
                         </template>
 
-                        <FaqForm
-                            v-if="toFaq === question.id && question.can_faq"
-                            method="post"
-                            :url="route('grant-programs.faqs.store', [program.id, question.id])"
-                            :question="question.question"
-                            :answer="question.answer"
-                            save="Metti nelle FAQ"
-                            @close="toFaq = null"
-                        />
-                        <p v-if="question.in_faqs" class="mt-4 text-sm font-medium text-emerald-800">È fra le domande frequenti del bando.</p>
-                        <button v-if="question.can_faq && toFaq !== question.id" type="button" class="mt-4 text-sm font-medium text-growth-700 underline" @click="toFaq = question.id">Metti nelle FAQ</button>
-
-                        <div v-if="can.write && !question.running" class="mt-4 flex flex-wrap items-center gap-4 text-sm">
-                            <button v-if="question.answer" type="button" class="font-medium text-growth-700 underline" @click="write({ follows_id: question.id, question: '' })">Continua da qui</button>
-                            <button
-                                v-if="question.error || (question.scope === 'mirata' && question.consulted && question.consulted.pages < question.consulted.total)"
-                                type="button"
-                                class="font-medium text-growth-700 underline"
-                                @click="write({ question: question.question, scope: question.error ? question.scope : 'completa', follows_id: null })"
-                            >{{ question.error ? 'Richiedi' : 'Cerca in tutti i documenti' }}</button>
-                            <template v-if="question.can_delete">
-                                <button v-if="removing !== `q${question.id}`" type="button" class="text-gray-700 underline" @click="removing = `q${question.id}`">Elimina</button>
-                                <span v-else class="flex items-center gap-2">
-                                    Eliminare domanda e risposta?
-                                    <DangerButton type="button" @click="remove(route('grant-programs.space.questions.destroy', [program.id, question.id]))">Elimina</DangerButton>
-                                    <SecondaryButton type="button" @click="removing = null">Annulla</SecondaryButton>
-                                </span>
-                            </template>
+                        <div v-if="can.write && !question.running && question.can_delete" class="mt-4 text-sm">
+                            <button v-if="removing !== `q${question.id}`" type="button" class="text-gray-700 underline" @click="removing = `q${question.id}`">Elimina</button>
+                            <span v-else class="flex flex-wrap items-center gap-2">
+                                Eliminare domanda e risposta?
+                                <DangerButton type="button" @click="remove(route('grant-programs.space.questions.destroy', [program.id, question.id]))">Elimina</DangerButton>
+                                <SecondaryButton type="button" @click="removing = null">Annulla</SecondaryButton>
+                            </span>
                         </div>
                     </article>
                 </div>
