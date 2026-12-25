@@ -11,11 +11,11 @@ use PhpOffice\PhpSpreadsheet\Style\Fill;
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 
 /**
- * Genera il foglio di validazione normativa da consegnare a Serena.
+ * Genera il foglio di validazione normativa da consegnare a chi valida.
  *
  * Perché un comando e non un file scritto a mano
  * ----------------------------------------------
- * Il contenuto vive in `docs/VALIDAZIONE_SERENA.md`, che è il documento che
+ * Il contenuto vive in `docs/VALIDAZIONE_NORMATIVA.md`, che è il documento che
  * si aggiorna quando si aggiunge un valore da validare. Un Excel compilato a
  * mano sarebbe diventato una seconda copia, e la copia che divergeva sarebbe
  * stata quella mandata al consulente — cioè quella su cui si decide.
@@ -40,7 +40,7 @@ class ValidationSheet extends Command
 {
     public function handle(): int
     {
-        $source = (string) ($this->option('source') ?: base_path('docs/VALIDAZIONE_SERENA.md'));
+        $source = (string) ($this->option('source') ?: base_path('docs/VALIDAZIONE_NORMATIVA.md'));
 
         if (! is_file($source)) {
             $this->error('Documento non trovato: '.$source);

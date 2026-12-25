@@ -30,6 +30,7 @@ use App\Services\Grants\GrantCatalogueService;
 use App\Services\Grants\GrantPhaseService;
 use App\Services\Grants\GrantProgramDates;
 use App\Services\Grants\GrantRuleOverrideService;
+use App\Services\Grants\Validation\GrantValidationService;
 use App\Services\Work\WorkAssignmentAlerts;
 use App\Services\Work\WorkItemService;
 use App\Services\Work\WorkloadService;
@@ -760,6 +761,7 @@ class GrantApplicationController extends Controller
                     ->get(['id', 'client_id', 'grant_program_id', 'code'])
                     ->all(),
                 'can_propose' => Gate::allows('propose', GrantProgram::class),
+                'requires_validation' => app(GrantValidationService::class)->isRequired((string) $user?->tenant_id),
                 // Solo le commesse dell'azienda della pratica: proporre quelle
                 // di altri clienti sarebbe un invito a sbagliare.
                 'projects' => $clientId === null

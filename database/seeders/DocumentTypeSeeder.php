@@ -22,7 +22,7 @@ class DocumentTypeSeeder extends Seeder
             $existing = DocumentType::query()->where('code', $type['code'])->first();
 
             if ($existing !== null) {
-                // Non toccare default_validity_days: se Serena l'ha corretto,
+                // Non toccare default_validity_days: se lo studio l'ha corretto,
                 // il seeder non deve riportarlo al valore di esempio.
                 $aggiornamento = [
                     'name' => $type['name'],
@@ -71,7 +71,7 @@ class DocumentTypeSeeder extends Seeder
                 'code' => 'visura_camerale',
                 'name' => 'Visura camerale',
                 'description' => 'Visura ordinaria della Camera di Commercio.',
-                // DA VALIDARE CON SERENA: molti bandi chiedono la visura con
+                // DA VALIDARE SU FONTE: molti bandi chiedono la visura con
                 // data non anteriore a 6 mesi, altri a 90 giorni.
                 'default_validity_days' => 180,
                 'expiry_source' => DocumentType::EXPIRY_FIXED_DAYS,
@@ -82,7 +82,7 @@ class DocumentTypeSeeder extends Seeder
                 'code' => 'durc',
                 'name' => 'DURC',
                 'description' => 'Documento Unico di Regolarità Contributiva.',
-                // DA VALIDARE CON SERENA.
+                // DA VALIDARE SU FONTE.
                 'default_validity_days' => 120,
                 'expiry_source' => DocumentType::EXPIRY_FIXED_DAYS,
                 'is_base_document' => true,
@@ -157,7 +157,7 @@ class DocumentTypeSeeder extends Seeder
                  *
                  * Validita' NON impostata: la segnalazione e' mensile ma
                  * quanto si possa considerare attuale e' una valutazione di
-                 * merito. [DA VALIDARE con Serena]
+                 * merito. [DA VALIDARE SU FONTE]
                  */
                 'code' => 'centrale_rischi',
                 'name' => 'Centrale dei Rischi (Banca d\'Italia)',
@@ -272,7 +272,7 @@ class DocumentTypeSeeder extends Seeder
                 /*
                  * La Visura de minimis del RNA.
                  *
-                 * Serena la indica come PIÙ AFFIDABILE
+                 * Chi ha validato la indica come PIÙ AFFIDABILE
                  * dell'autocertificazione: dal 01/07/2020 la verifica degli
                  * importi si fa sul Registro Nazionale Aiuti.
                  *

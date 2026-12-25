@@ -31,6 +31,7 @@ use Illuminate\Support\Carbon;
  * @property int|null $client_id
  * @property ClientSubRole|null $client_sub_role
  * @property bool $must_change_password
+ * @property bool $can_validate_grants
  * @property bool $email_digest_enabled
  * @property string|null $two_factor_secret
  * @property array<int, string>|null $two_factor_recovery_codes
@@ -106,6 +107,7 @@ class User extends Authenticatable
     {
         return [
             'can_use_client_signatures' => 'boolean',
+            'can_validate_grants' => 'boolean',
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
             'role' => UserRole::class,
@@ -352,6 +354,15 @@ class User extends Authenticatable
     public function canWrite(): bool
     {
         return $this->role?->canWrite() ?? false;
+    }
+
+    /**
+     * Il permesso «Valida bandi». Lo dà un amministratore, persona per
+     * persona: il ruolo da solo non basta, nemmeno il suo.
+     */
+    public function canValidateGrants(): bool
+    {
+        return (bool) $this->can_validate_grants && $this->canWrite();
     }
 
     /**

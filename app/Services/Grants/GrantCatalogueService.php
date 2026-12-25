@@ -23,8 +23,8 @@ use App\Services\Audit\AuditLogger;
 use App\Services\Grants\Documents\DocumentChangeApproval;
 use App\Services\Grants\Documents\DocumentChangePlan;
 use App\Services\Grants\Documents\DocumentInheritance;
+use App\Services\Grants\Validation\GrantValidationService;
 use Illuminate\Http\UploadedFile;
-use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -50,6 +50,7 @@ class GrantCatalogueService
         private readonly DuplicateGrantFinder $duplicates,
         private readonly AlertEngine $alerts,
         private readonly DocumentInheritance $inheritance,
+        private readonly GrantValidationService $validation,
     ) {}
 
     /**
@@ -77,6 +78,7 @@ class GrantCatalogueService
 
             $this->recordWindow($program, [], $actor);
             $this->alerts->syncProgramDeadline($program);
+            $this->alerts->syncProgramsToValidate($program->tenant_id);
 
             $this->syncChildren($program, $data);
 
@@ -137,6 +139,7 @@ class GrantCatalogueService
             'territory' => $program->territory,
             'requires_cup' => $program->requires_cup_in_payment_reason === true || $program->requires_cup_in_invoice === true,
             'to_validate' => ! ($program->validation_state?->isValidated() ?? false),
+            'validation_label' => $program->validation_state?->programLabel(),
         ];
     }
 
@@ -150,6 +153,7 @@ class GrantCatalogueService
     {
         return DB::transaction(function () use ($program, $data, $actor, $approval): GrantProgram {
             $before = $this->windowValues($program);
+            $validated = $this->validation->before($program);
             $this->fillKeepingStatus($program, $this->programAttributes($data));
 
             if (array_key_exists('slug', $data) || $program->slug === null) {
@@ -162,14 +166,6 @@ class GrantCatalogueService
 
             $program->updated_by = $actor->id;
 
-            // Modificare un bando già validato lo rimette in discussione: i
-            // numeri cambiati non sono stati verificati da nessuno.
-            if ($program->isDirty() && $program->validation_state->isValidated()) {
-                $program->validation_state = ValidationState::DaValidare;
-                $program->validated_by = null;
-                $program->validated_at = null;
-            }
-
             $program->save();
 
             $this->recordWindow($program, $before, $actor);
@@ -181,6 +177,8 @@ class GrantCatalogueService
                 ? $this->inheritance->propagate($program, $documentsBefore, $actor, $approval)
                 : null;
             $this->alerts->syncProgramPhases($program);
+            $this->validation->after($program, $validated, $actor);
+            $this->alerts->syncProgramsToValidate($program->tenant_id);
 
             $this->audit->log(
                 action: AuditAction::GrantProgramUpdated,
@@ -219,6 +217,7 @@ class GrantCatalogueService
             GrantProgram::query()->whereKey($program->id)->lockForUpdate()->first();
 
             $before = $this->inheritance->snapshot($program);
+            $validated = $this->validation->before($program);
             $same = $program->documentRequirements()->where('document_type_id', $type->id)->get()
                 ->filter(fn (GrantDocumentRequirement $r): bool => $r->phase->current() === $phase);
 
@@ -246,6 +245,8 @@ class GrantCatalogueService
 
             $plan = $this->inheritance->propagate($program, $before, $actor, $approval);
             $this->alerts->syncProgramPhases($program);
+            $this->validation->after($program, $validated, $actor);
+            $this->alerts->syncProgramsToValidate($program->tenant_id);
 
             $this->audit->log(
                 action: AuditAction::GrantProgramUpdated,
@@ -260,41 +261,6 @@ class GrantCatalogueService
             );
 
             return $plan;
-        });
-    }
-
-    /**
-     * Dichiara che i dati normativi del bando sono stati verificati su fonte.
-     *
-     * È un atto con un responsabile: resta scritto chi e quando. Marca anche
-     * le righe figlie, perché una regola «da validare» dentro un bando
-     * «validato» sarebbe una contraddizione che l'interfaccia non sa mostrare.
-     */
-    public function markValidated(GrantProgram $program, User $actor): GrantProgram
-    {
-        return DB::transaction(function () use ($program, $actor): GrantProgram {
-            $stamp = [
-                'validation_state' => ValidationState::Validata->value,
-                'validated_by' => $actor->id,
-                'validated_at' => Carbon::now(),
-            ];
-
-            $program->forceFill($stamp)->save();
-
-            $program->expenseCategories()->update($stamp);
-            $program->aidIntensities()->update($stamp);
-            $program->rules()->update($stamp);
-
-            $this->audit->log(
-                action: AuditAction::GrantProgramValidated,
-                subject: $program,
-                meta: [
-                    'name' => $program->name,
-                ],
-                actor: $actor,
-            );
-
-            return $program->fresh() ?? $program;
         });
     }
 
@@ -333,6 +299,7 @@ class GrantCatalogueService
             );
 
             $program->delete();
+            $this->alerts->syncProgramsToValidate($program->tenant_id);
         });
     }
 
@@ -692,9 +659,10 @@ class GrantCatalogueService
             if ($existing !== null) {
                 $existing->fill($attributes);
 
-                // Cambiare i numeri di una regola validata la riporta a
-                // «da validare»: nessuno ha verificato il valore nuovo.
-                if ($existing->isDirty() && $existing->validation_state->isValidated()) {
+                // Cambiare i numeri di una regola validata la riporta a «da
+                // validare»: nessuno ha verificato il valore nuovo. Una nota,
+                // la fonte o l'ordine non cambiano la regola.
+                if ($existing->isDirty(['type', 'scope', 'params', 'message', 'severity', 'is_active']) && $existing->validation_state->isValidated()) {
                     $existing->validation_state = ValidationState::DaValidare;
                     $existing->validated_by = null;
                     $existing->validated_at = null;
@@ -757,7 +725,7 @@ class GrantCatalogueService
             if ($existing !== null) {
                 $existing->fill($attributes);
 
-                if ($existing->isDirty() && $existing->validation_state->isValidated()) {
+                if ($existing->isDirty(['grant_expense_category_id', 'company_size', 'percentage', 'max_amount']) && $existing->validation_state->isValidated()) {
                     $existing->validation_state = ValidationState::DaValidare;
                     $existing->validated_by = null;
                     $existing->validated_at = null;

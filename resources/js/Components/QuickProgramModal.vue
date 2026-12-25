@@ -84,7 +84,7 @@ const useExisting = async (duplicate) => {
             <div>
                 <h3 class="text-lg font-semibold text-gray-900">Aggiungi bando al catalogo</h3>
                 <p class="mt-1 text-sm text-gray-600">
-                    Basta il nome: il bando resta «da validare» finché un amministratore non lo controlla. Intanto puoi
+                    Basta il nome: il bando resta «da validare» finché non lo controlla chi ha il permesso «Valida bandi». Intanto puoi
                     continuare la pratica.
                 </p>
             </div>

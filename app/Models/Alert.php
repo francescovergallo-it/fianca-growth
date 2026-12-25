@@ -190,6 +190,10 @@ class Alert extends Model
             return;
         }
 
+        if (! $user->canValidateGrants()) {
+            $query->where('type', '!=', AlertType::ProgramsToValidate->value);
+        }
+
         $visible = $user->visibleClientIds();
 
         if ($visible !== null) {

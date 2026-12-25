@@ -18,12 +18,22 @@ enum ValidationState: string
     case DaValidare = 'da_validare';
     case Validata = 'validata';
 
+    /** Solo per i bandi: era validato, poi è cambiato un dato rilevante. */
+    case DaRivalidare = 'da_rivalidare';
+
     public function label(): string
     {
         return match ($this) {
             self::DaValidare => 'Da validare',
             self::Validata => 'Validata',
+            self::DaRivalidare => 'Da rivalidare',
         };
+    }
+
+    /** Lo stato di un bando intero, non di una regola. */
+    public function programLabel(): string
+    {
+        return $this === self::Validata ? 'Validato' : $this->label();
     }
 
     /**
@@ -33,6 +43,7 @@ enum ValidationState: string
     {
         return match ($this) {
             self::DaValidare => 'Regola da validare: il valore non è stato verificato su fonte normativa.',
+            self::DaRivalidare => 'Era validato, poi è cambiato un dato rilevante.',
             self::Validata => null,
         };
     }

@@ -62,7 +62,7 @@ const pick = (program) => {
         <div v-if="selected && !open" class="rounded-md border border-gray-300 px-3 py-2 text-sm shadow-sm">
             <p class="font-medium text-gray-900">{{ selected.name }}</p>
             <p class="text-xs text-gray-600">{{ details(selected) }}</p>
-            <p v-if="selected.to_validate" class="text-xs text-amber-800">Da validare: dati non ancora controllati.</p>
+            <p v-if="selected.to_validate" class="text-xs text-amber-800">{{ selected.validation_label }}: dati non ancora controllati.</p>
             <button :id="id" type="button" class="mt-1 text-xs font-medium text-emerald-700 underline" @click="open = true">
                 Scegli un altro bando
             </button>
@@ -83,7 +83,7 @@ const pick = (program) => {
                     <button type="button" class="block w-full px-3 py-2 text-left text-sm hover:bg-emerald-50 focus:bg-emerald-50" @click="pick(p)">
                         <span class="block font-medium text-gray-900">{{ p.name }}</span>
                         <span class="block text-xs text-gray-600">{{ details(p) }}</span>
-                        <span v-if="p.to_validate" class="block text-xs text-amber-800">Da validare</span>
+                        <span v-if="p.to_validate" class="block text-xs text-amber-800">{{ p.validation_label }}</span>
                     </button>
                 </li>
                 <li v-if="!found.length" class="px-3 py-2 text-sm text-gray-600">

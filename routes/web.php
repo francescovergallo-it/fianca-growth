@@ -569,6 +569,10 @@ Route::middleware('auth')->group(function () {
         Route::post('users/{user}/permesso-firme', [UserController::class, 'toggleSignaturePermission'])
             ->name('users.signature-permission');
 
+        // Il permesso «Valida bandi»: a una persona, non a un ruolo.
+        Route::post('users/{user}/permesso-validazione', [UserController::class, 'toggleGrantValidation'])
+            ->name('users.grant-validation-permission');
+
         /*
         | Revoca del canale Telegram di un utente.
         |
@@ -868,6 +872,10 @@ Route::middleware('auth')->group(function () {
             ->name('grant-programs.reading');
         Route::get('/bandi/{grantProgram}/documenti-ufficiali/{document}', [GrantReadingController::class, 'document'])
             ->name('grant-programs.documents.show');
+
+        // Non è degli amministratori: decide il permesso «Valida bandi».
+        Route::post('/bandi/{grantProgram}/valida', [GrantProgramController::class, 'validateProgram'])
+            ->name('grant-programs.validate');
     });
 
     Route::middleware('role:admin')->group(function () {
@@ -877,8 +885,6 @@ Route::middleware('auth')->group(function () {
             ->name('grant-programs.update');
         Route::delete('/bandi/{grantProgram}', [GrantProgramController::class, 'destroy'])
             ->name('grant-programs.destroy');
-        Route::post('/bandi/{grantProgram}/valida', [GrantProgramController::class, 'validateProgram'])
-            ->name('grant-programs.validate');
         Route::post('/bandi/{grantProgram}/modello-liberatoria', [GrantProgramController::class, 'uploadReleaseModel'])
             ->name('grant-programs.release-model.store');
         Route::delete('/bandi/{grantProgram}/modello-liberatoria', [GrantProgramController::class, 'removeReleaseModel'])

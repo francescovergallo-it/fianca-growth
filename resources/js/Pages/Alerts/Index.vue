@@ -334,6 +334,12 @@ const refreshAlerts = () =>
                                             {{ alert.application_code }}</Link
                                         >
                                         <Link
+                                            v-if="alert.type === 'programs_to_validate'"
+                                            :href="route('grant-programs.index', { to_validate: 1 })"
+                                            class="text-indigo-600 hover:underline"
+                                            >Apri i bandi da validare</Link
+                                        >
+                                        <Link
                                             v-if="alert.program_id"
                                             :href="route('grant-programs.show', alert.program_id)"
                                             class="text-indigo-600 hover:underline"

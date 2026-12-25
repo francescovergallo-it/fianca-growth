@@ -16,7 +16,7 @@ use App\Services\Monitoring\PlanVarianceService;
  *
  * Nessun dato sulle persone: il carico per operatore sta nel cruscotto
  * dell'admin, non qui. Un assistente a cui si può chiedere «quante pratiche
- * ha in mano Serena» è uno strumento diverso, e non è quello che è stato
+ * ha in mano una persona» è uno strumento diverso, e non è quello che è stato
  * chiesto.
  */
 class KpiPortafoglio extends BaseTool

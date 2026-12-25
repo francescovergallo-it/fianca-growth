@@ -8,7 +8,9 @@ use App\Enums\UserRole;
 use App\Models\Client;
 use App\Models\User;
 use App\Models\UserInvitation;
+use App\Services\Alerts\AlertEngine;
 use App\Services\Audit\AuditLogger;
+use App\Services\Grants\Validation\GrantValidationService;
 use App\Services\Hub\HubClient;
 use App\Services\Telegram\TelegramLinkService;
 use App\Services\Users\TwoFactorService;
@@ -201,6 +203,8 @@ class UserController extends Controller
                 'client_sub_role' => $user->client_sub_role?->value,
                 'assigned_client_ids' => $user->assignedClients()->pluck('clients.id')->all(),
                 'can_use_client_signatures' => (bool) $user->can_use_client_signatures,
+                'can_validate_grants' => (bool) $user->can_validate_grants,
+                'can_write' => $user->canWrite(),
                 // Un cliente locale non è sull'hub: la scheda non deve
                 // rimandarlo al cruscotto FIANCA per nome, email e password.
                 'local_client' => $user->isLocalClient(),
@@ -256,6 +260,12 @@ class UserController extends Controller
         // togliere da Growth.
         if (config('fianca.hub.accesso') && ! $user->isLocalClient()) {
             return $this->personeSuFianca();
+        }
+
+        try {
+            app(GrantValidationService::class)->assertNotLastValidator($user, 'user');
+        } catch (ValidationException $exception) {
+            return back()->with('error', $exception->getMessage());
         }
 
         // Registrato prima dell'eliminazione: dopo, email e ruolo sarebbero persi.
@@ -454,6 +464,41 @@ class UserController extends Controller
         return back()->with('success', $nuovo
             ? sprintf('%s ora può applicare timbri e firme dei clienti, con delega e conferma.', $user->name)
             : sprintf('%s non può più applicare timbri e firme dei clienti.', $user->name));
+    }
+
+    /**
+     * Il permesso «Valida bandi»: un atto a sé, come quello delle firme.
+     */
+    public function toggleGrantValidation(
+        Request $request,
+        User $user,
+        GrantValidationService $validation,
+        AlertEngine $alerts,
+        AuditLogger $audit,
+    ): RedirectResponse {
+        $this->authorize('update', $user);
+
+        $granted = ! $user->can_validate_grants;
+
+        if ($granted && ! $user->canWrite()) {
+            return back()->with('error', 'Il permesso si dà a chi lavora nello studio e può modificare i dati.');
+        }
+
+        if (! $granted) {
+            try {
+                $validation->assertNotLastValidator($user, 'user');
+            } catch (ValidationException $exception) {
+                return back()->with('error', $exception->getMessage());
+            }
+        }
+
+        $user->forceFill(['can_validate_grants' => $granted])->save();
+        $audit->log(AuditAction::GrantValidationPermissionChanged, $user, ['granted' => $granted], $request->user());
+        $alerts->syncProgramsToValidate($user->tenant_id);
+
+        return back()->with('success', $granted
+            ? sprintf('%s ora può validare i bandi.', $user->name)
+            : sprintf('%s non può più validare i bandi.', $user->name));
     }
 
     public function disableTwoFactor(

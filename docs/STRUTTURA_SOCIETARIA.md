@@ -266,7 +266,7 @@ dichiarato.
 
 | Cosa | Perché non è qui |
 |---|---|
-| **DSCR** | formula e trattamento del leasing: nessuna norma li fissa, è una decisione dello studio — vedi `docs/VALIDAZIONE_SERENA.md` § 3 |
+| **DSCR** | formula e trattamento del leasing: nessuna norma li fissa, è una decisione dello studio — vedi `docs/VALIDAZIONE_NORMATIVA.md` § 3 |
 | Estrazione AI dei soggetti dalla visura | la visura si legge già: resta da mappare amministratori e soci su `client_people` |
 | Interfaccia per unità locali e ATECO secondari | i campi esistono e il matching li usa; il form di modifica arriva con la scheda azienda estesa |
 

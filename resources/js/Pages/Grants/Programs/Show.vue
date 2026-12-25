@@ -9,6 +9,7 @@ import { chapterLabel, chapterLimits, ruleConsequence, ruleStatement } from '@/u
 import { computed } from 'vue';
 import ReadingNotice from './Partials/ReadingNotice.vue';
 import ReportingSummary from './Partials/ReportingSummary.vue';
+import ValidationPanel from './Partials/ValidationPanel.vue';
 
 const props = defineProps({
     program: { type: Object, required: true },
@@ -18,6 +19,7 @@ const props = defineProps({
     reportingLabels: { type: Object, required: true },
     sourceWarnings: { type: Array, default: () => [] },
     reading: { type: Object, default: null },
+    validation: { type: Object, required: true },
     can: { type: Object, required: true },
 });
 
@@ -80,11 +82,6 @@ const thresholdGroups = computed(() => {
     return [...groups.entries()].map(([name, codes]) => ({ name, codes }));
 });
 
-const markValidated = () => {
-    router.post(route('grant-programs.validate', props.program.id), {},
-        { preserveScroll: true });
-};
-
 const destroy = () => {
     router.delete(route('grant-programs.destroy', props.program.id));
 };
@@ -115,7 +112,7 @@ const destroy = () => {
                         <SecondaryButton>Torna al catalogo</SecondaryButton>
                     </Link>
                     <Link
-                        v-if="can.apply"
+                        v-if="can.apply && !validation.blocks"
                         :href="route('grant-applications.create', { grant_program_id: program.id })"
                     >
                         <SecondaryButton>Associa cliente</SecondaryButton>
@@ -168,42 +165,8 @@ const destroy = () => {
 
                 <ReadingNotice :program-id="program.id" :reading="reading" :can-update="can.update" />
 
-                <!--
-                    L'avviso di validazione sta in cima e non si può non
-                    vedere: un massimale non verificato usato come certo è il
-                    modo più diretto per sbagliare una pratica.
-                -->
-                <div
-                    v-if="program.has_unvalidated_rules"
-                    class="rounded-lg border border-amber-200 bg-amber-50 p-4"
-                >
-                    <h3 class="text-sm font-semibold text-amber-900">
-                        Regole da validare
-                    </h3>
-                    <p class="mt-1 text-sm text-amber-800">
-                        Questo bando contiene dati non ancora verificati su
-                        fonte normativa. Controllali sul bando ufficiale prima
-                        di usarli su una pratica.
-                    </p>
-                    <div v-if="can.validate" class="mt-3">
-                        <PrimaryButton @click="markValidated">
-                            Dichiara verificato su fonte
-                        </PrimaryButton>
-                    </div>
-                </div>
-
-                <div
-                    v-else
-                    class="rounded-lg border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900"
-                >
-                    Dati validati
-                    <span v-if="program.validated_by_name">
-                        da {{ program.validated_by_name }}
-                    </span>
-                    <span v-if="program.validated_at">
-                        il {{ formatDate(program.validated_at) }}
-                    </span>.
-                </div>
+                <!-- In cima: un massimale non controllato usato come certo fa sbagliare una pratica. -->
+                <ValidationPanel :program="program" :validation="validation" :can-validate="can.validate" />
 
                 <!-- Anagrafica del bando -->
                 <div class="rounded-lg bg-white p-6 shadow-sm">

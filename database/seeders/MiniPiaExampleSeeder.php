@@ -17,7 +17,7 @@ use Illuminate\Database\Seeder;
 
 /*
 |--------------------------------------------------------------------------
-| DA VALIDARE CON SERENA — TUTTO IL CONTENUTO DI QUESTO FILE
+| DA VALIDARE SU FONTE — TUTTO IL CONTENUTO DI QUESTO FILE
 |--------------------------------------------------------------------------
 |
 | Questo seeder serve a far vedere come si configura un bando: la struttura
@@ -130,7 +130,7 @@ class MiniPiaExampleSeeder extends Seeder
                 $category + [
                     'sort_order' => $sortOrder,
                     'is_active' => true,
-                    // DA VALIDARE CON SERENA: nessuna quota per capitolo è
+                    // DA VALIDARE SU FONTE: nessuna quota per capitolo è
                     // stata verificata, quindi non ne viene inventata nessuna.
                     'min_share_percent' => null,
                     'max_share_percent' => null,
@@ -144,7 +144,7 @@ class MiniPiaExampleSeeder extends Seeder
     /**
      * Intensità di aiuto per dimensione d'impresa.
      *
-     * DA VALIDARE CON SERENA: le percentuali sono segnaposto. Sono qui per
+     * DA VALIDARE SU FONTE: le percentuali sono segnaposto. Sono qui per
      * mostrare che l'intensità si configura per dimensione e per capitolo,
      * non per indicare valori corretti.
      */
@@ -232,7 +232,7 @@ class MiniPiaExampleSeeder extends Seeder
                     'message' => $rule['message'],
                     'severity' => $rule['severity']->value,
                     'is_active' => true,
-                    // DA VALIDARE CON SERENA: la soglia del 10%, i 18 mesi e i
+                    // DA VALIDARE SU FONTE: la soglia del 10%, i 18 mesi e i
                     // 180 giorni non sono stati verificati.
                     'validation_state' => ValidationState::DaValidare->value,
                 ]
@@ -241,7 +241,7 @@ class MiniPiaExampleSeeder extends Seeder
     }
 
     /**
-     * DA VALIDARE CON SERENA: l'abbinamento documento/fase è plausibile ma non
+     * DA VALIDARE SU FONTE: l'abbinamento documento/fase è plausibile ma non
      * verificato sul bando reale.
      */
     private function documentRequirements(GrantProgram $program): void

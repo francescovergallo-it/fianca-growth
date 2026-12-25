@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Mail\SettingsTestMail;
 use App\Models\AppSetting;
 use App\Models\User;
+use App\Services\Grants\Validation\GrantValidationService;
 use App\Services\Settings\SettingsApplier;
 use App\Services\Settings\SettingsManager;
 use App\Support\Settings\SettingDefinition;
@@ -14,6 +15,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 use Throwable;
@@ -60,7 +62,8 @@ class SettingsController extends Controller
     public function update(
         Request $request,
         SettingsManager $settings,
-        SettingsApplier $applier
+        SettingsApplier $applier,
+        GrantValidationService $validation
     ) {
         $this->authorize('manageSettings', User::class);
 
@@ -102,6 +105,15 @@ class SettingsController extends Controller
             }
 
             $payload[$key] = $input[$key];
+        }
+
+        $required = GrantValidationService::SETTING;
+        $tenant = (string) $request->user()?->tenant_id;
+
+        if (($payload[$required] ?? false) && ! $validation->isRequired($tenant) && ! $validation->hasValidators($tenant)) {
+            throw ValidationException::withMessages([
+                $required => 'Nessuno ha ancora il permesso «Valida bandi»: le nuove pratiche resterebbero ferme. Dallo prima a una persona, dalla pagina Utenti.',
+            ]);
         }
 
         $changed = $settings->setMany($payload, $request->user());

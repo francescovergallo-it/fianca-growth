@@ -174,6 +174,11 @@ class AppServiceProvider extends ServiceProvider
                 return null;
             }
 
+            // «Valida bandi» è un permesso dato a una persona: decide la policy.
+            if ($ability === 'validate' && ($arguments[0] ?? null) instanceof GrantProgram) {
+                return null;
+            }
+
             if (! $user->canAdminister()) {
                 return null;
             }

@@ -114,7 +114,7 @@ class StateAidLedger
              * ancora dentro, e l'azienda risulterebbe capiente quando non lo è.
              *
              * [CHIEDERE] Se l'imputazione corretta fosse l'erogazione, questo
-             * è il punto da cambiare. Vedi VALIDAZIONE_SERENA.md.
+             * è il punto da cambiare. Vedi VALIDAZIONE_NORMATIVA.md.
              */
             'granted_at' => $application->granted_at
                 ?? $application->updated_at

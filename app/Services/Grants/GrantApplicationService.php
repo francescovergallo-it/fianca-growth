@@ -19,6 +19,7 @@ use App\Models\NotionSyncLink;
 use App\Models\User;
 use App\Services\Alerts\AlertEngine;
 use App\Services\Audit\AuditLogger;
+use App\Services\Grants\Validation\GrantValidationService;
 use App\Services\Mandates\BillingLedger;
 use App\Services\Mandates\MandateService;
 use App\Services\Notifications\ClientNotifier;
@@ -63,6 +64,7 @@ class GrantApplicationService
         private readonly WorkAssignmentAlerts $assignmentAlerts,
         private readonly GrantPhaseService $phases,
         private readonly AlertEngine $alerts,
+        private readonly GrantValidationService $validation,
     ) {}
 
     /**
@@ -76,6 +78,11 @@ class GrantApplicationService
             $application = new GrantApplication;
             $application->fill($this->attributes($data));
             $this->assertProgramOfSameTenant($application);
+
+            // Il punto unico da cui passa ogni pratica nuova, da ogni percorso.
+            if ($application->program !== null) {
+                $this->validation->assertUsable($application->program);
+            }
 
             // Una pratica nasce sempre allo stato iniziale: lo stato lo si
             // fa avanzare dalle transizioni, che hanno le precondizioni.
@@ -165,6 +172,11 @@ class GrantApplicationService
             if ($programChanged) {
                 $application->unsetRelation('program');
                 $this->assertProgramOfSameTenant($application);
+
+                // Altrimenti basterebbe aprirla su un bando validato e spostarla.
+                if ($application->program !== null) {
+                    $this->validation->assertUsable($application->program);
+                }
             }
 
             $application->save();

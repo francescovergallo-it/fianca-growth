@@ -13,6 +13,7 @@ use App\Models\GrantDocumentRequirement;
 use App\Models\GrantProgram;
 use App\Models\Project;
 use App\Models\User;
+use App\Services\Grants\Validation\GrantValidationService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -123,12 +124,13 @@ class GrantCatalogueTest extends TestCase
     public function test_la_validazione_resta_attribuita_a_chi_la_dichiara(): void
     {
         $admin = $this->admin();
+        $admin->forceFill(['can_validate_grants' => true])->save();
 
         $this->actingAs($admin)->post(route('grant-programs.store'), $this->validPayload());
         $program = GrantProgram::query()->where('name', 'Bando di prova')->firstOrFail();
 
         $this->actingAs($admin)
-            ->post(route('grant-programs.validate', $program))
+            ->post(route('grant-programs.validate', $program), ['token' => app(GrantValidationService::class)->summary($program)['token']])
             ->assertRedirect();
 
         $program->refresh()->load(['rules', 'expenseCategories', 'aidIntensities']);
@@ -140,16 +142,16 @@ class GrantCatalogueTest extends TestCase
     }
 
     /**
-     * Cambiare i numeri di un bando validato lo riporta a «da validare»:
+     * Cambiare i numeri di un bando validato lo porta a «da rivalidare»:
      * nessuno ha verificato il valore nuovo.
      */
-    public function test_modificare_un_bando_validato_lo_riporta_da_validare(): void
+    public function test_modificare_un_bando_validato_lo_porta_da_rivalidare(): void
     {
         $admin = $this->admin();
 
         $this->actingAs($admin)->post(route('grant-programs.store'), $this->validPayload());
         $program = GrantProgram::query()->where('name', 'Bando di prova')->firstOrFail();
-        $this->actingAs($admin)->post(route('grant-programs.validate', $program));
+        app(GrantValidationService::class)->validate($program, $admin, app(GrantValidationService::class)->summary($program)['token']);
 
         $this->assertSame(ValidationState::Validata, $program->refresh()->validation_state);
 
@@ -164,7 +166,7 @@ class GrantCatalogueTest extends TestCase
 
         $program->refresh();
 
-        $this->assertSame(ValidationState::DaValidare, $program->validation_state);
+        $this->assertSame(ValidationState::DaRivalidare, $program->validation_state);
         $this->assertNull($program->validated_by);
 
         $rule = $program->rules()->firstOrFail();

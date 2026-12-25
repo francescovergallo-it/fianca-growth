@@ -67,6 +67,14 @@ const selectedProgram = computed(
     () => programs.value.find((p) => p.id === Number(form.grant_program_id)) ?? null,
 );
 
+// In modifica conta solo se si sceglie un altro bando: la pratica resta dov'è.
+const needsValidation = computed(
+    () =>
+        Boolean(selectedProgram.value?.to_validate) &&
+        Number(form.grant_program_id) !== Number(props.application?.grant_program_id),
+);
+const blocked = computed(() => needsValidation.value && props.options.requires_validation);
+
 const twin = computed(() =>
     form.client_id && form.grant_program_id
         ? props.options.existing.find(
@@ -236,6 +244,19 @@ const submit = () => {
                                         : 'Lo stato del bando è da verificare.'
                                 }}
                                 Controllala sulla fonte ufficiale.
+                            </p>
+                            <p
+                                v-if="needsValidation"
+                                class="mt-2 rounded-md bg-amber-50 px-3 py-2 text-xs text-amber-900"
+                            >
+                                <template v-if="blocked">
+                                    Questo bando va validato prima di associare un cliente. Lo fa chi ha il
+                                    permesso «Valida bandi».
+                                </template>
+                                <template v-else>
+                                    I dati di questo bando non sono ancora stati validati. Puoi andare avanti,
+                                    ma controllali sul bando ufficiale.
+                                </template>
                             </p>
                             <p
                                 v-if="twin"
@@ -609,7 +630,7 @@ const submit = () => {
                     >
                         <SecondaryButton type="button">Annulla</SecondaryButton>
                     </Link>
-                    <PrimaryButton :disabled="form.processing">
+                    <PrimaryButton :disabled="form.processing || blocked">
                         {{ isEdit ? 'Salva modifiche' : 'Crea pratica' }}
                     </PrimaryButton>
                 </div>

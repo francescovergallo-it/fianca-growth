@@ -25,7 +25,7 @@ return new class extends Migration
             $table->text('description')->nullable();
 
             // Giorni di validità dalla data del documento. NULL = non scade.
-            // DA VALIDARE CON SERENA per visura e DURC.
+            // DA VALIDARE SU FONTE per visura e DURC.
             $table->unsignedSmallInteger('default_validity_days')->nullable();
 
             // Documento dell'azienda, riusabile fra pratiche diverse (visura,

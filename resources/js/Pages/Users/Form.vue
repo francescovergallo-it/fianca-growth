@@ -58,6 +58,10 @@ const submit = () => {
     form.post(route('users.store'));
 };
 
+// Il permesso «Valida bandi», anche per un amministratore: non viene dal ruolo.
+const toggleValidation = () =>
+    router.post(route('users.grant-validation-permission', props.user.id), {}, { preserveScroll: true });
+
 // Il permesso dedicato a timbri e firme: un atto a sé, registrato.
 const toggleSignatures = () =>
     router.post(route('users.signature-permission', props.user.id), {}, { preserveScroll: true });
@@ -210,6 +214,31 @@ const toggleSignatures = () =>
                         <Link :href="route('users.index')" class="text-sm text-gray-600 hover:underline">Annulla</Link>
                     </div>
                 </form>
+
+                <p v-if="$page.props.flash?.success" class="mt-6 rounded-md bg-emerald-50 px-4 py-3 text-sm text-emerald-800" role="status">
+                    {{ $page.props.flash.success }}
+                </p>
+                <p v-if="$page.props.flash?.error" class="mt-6 rounded-md bg-rose-50 px-4 py-3 text-sm text-rose-800" role="alert">
+                    {{ $page.props.flash.error }}
+                </p>
+
+                <div v-if="mode === 'edit' && user && user.can_write" class="mt-6 rounded-lg bg-white p-6 shadow-sm">
+                    <h3 class="text-sm font-semibold text-gray-800">Valida bandi</h3>
+                    <p class="mt-1 text-sm text-gray-600">
+                        Chi ha questo permesso conferma che i dati di un bando sono stati controllati sul bando
+                        ufficiale. Non viene dal ruolo: anche un amministratore deve darselo.
+                    </p>
+                    <p class="mt-2 text-sm">
+                        Oggi: <strong>{{ user.can_validate_grants ? 'concesso' : 'non concesso' }}</strong>
+                    </p>
+                    <button
+                        type="button"
+                        class="mt-3 rounded-md border border-gray-300 px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-50"
+                        @click="toggleValidation"
+                    >
+                        {{ user.can_validate_grants ? 'Togli il permesso' : 'Concedi il permesso' }}
+                    </button>
+                </div>
 
                 <div
                     v-if="mode === 'edit' && user && user.role !== 'client' && $page.props.auth?.can?.signatures_module"

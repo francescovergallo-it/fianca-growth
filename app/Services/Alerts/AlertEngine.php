@@ -9,6 +9,7 @@ use App\Enums\GrantDeadlineType;
 use App\Enums\GrantPhase;
 use App\Enums\GrantProgramStatus;
 use App\Enums\RuleSeverity;
+use App\Enums\UserRole;
 use App\Jobs\SyncToNotion;
 use App\Models\Alert;
 use App\Models\Client;
@@ -1239,6 +1240,14 @@ class AlertEngine
             $keys = [...$keys, ...$this->syncProgramPhases($program)];
         }
 
+        foreach (GrantProgram::query()->toValidate()->distinct()->pluck('tenant_id') as $tenantId) {
+            $key = $this->syncProgramsToValidate((string) $tenantId);
+
+            if ($key !== null) {
+                $keys[] = $key;
+            }
+        }
+
         $closing = GrantProgram::query()
             ->where('is_active', true)
             ->withEffectiveStatus(GrantProgramStatus::Open)
@@ -1394,6 +1403,58 @@ class AlertEngine
             [
                 'tenant_id' => $program->tenant_id,
                 'grant_program_id' => $program->id,
+            ]
+        );
+
+        return $key;
+    }
+
+    /**
+     * «Ci sono bandi da validare»: un avviso solo per studio, non uno per bando.
+     *
+     * Lo vede chi ha il permesso «Valida bandi»; se non ce l'ha nessuno non
+     * nasce. Chiuso da una persona, torna quando se ne aggiunge un altro.
+     *
+     * @return string|null la chiave, se l'avviso è aperto
+     */
+    public function syncProgramsToValidate(string $tenantId): ?string
+    {
+        $key = "programs_to_validate:{$tenantId}";
+        $alerts = Alert::query()->withoutGlobalScopes()->where('dedupe_key', $key);
+
+        $waiting = GrantProgram::query()->withoutGlobalScopes()->where('tenant_id', $tenantId)->toValidate()->orderByDesc('updated_at')->pluck('name', 'id');
+        $someone = User::withoutTenancy()->where('tenant_id', $tenantId)->where('can_validate_grants', true)
+            ->whereIn('role', UserRole::group('write'))->exists();
+
+        if ($waiting->isEmpty() || ! $someone) {
+            $alerts->open()->update([
+                'status' => Alert::STATUS_RESOLVED,
+                'resolution_note' => 'Condizione rientrata: chiuso automaticamente.',
+                'resolved_at' => Carbon::now(),
+            ]);
+
+            return null;
+        }
+
+        $last = $alerts->latest('id')->first();
+
+        if ($last !== null && ! $last->isOpen() && $last->resolved_by !== null
+            && $waiting->keys()->diff($last->context['program_ids'] ?? [])->isEmpty()) {
+            return null;
+        }
+
+        $names = $waiting->take(3)->map(fn (string $name): string => "«{$name}»")->implode(', ');
+        $others = $waiting->count() - 3;
+
+        $this->raise(
+            AlertType::ProgramsToValidate,
+            $key,
+            null,
+            ($waiting->count() === 1 ? 'Un bando da validare: ' : $waiting->count().' bandi da validare: ')
+                .$names.($others > 0 ? ($others === 1 ? ' e un altro' : " e altri {$others}") : '').'.',
+            [
+                'tenant_id' => $tenantId,
+                'context' => ['program_ids' => $waiting->keys()->all()],
             ]
         );
 

@@ -59,6 +59,8 @@ class SendAlertDigest extends Command
                 // I bandi senza scadenza si segnalano una volta, in-app: ogni
                 // mattina a tutti nasconderebbero gli avvisi sui clienti.
                 ->where('type', '!=', AlertType::ProgramDeadlineUnverified->value)
+                // Stessa ragione: è una coda di lavoro, si guarda nel catalogo.
+                ->where('type', '!=', AlertType::ProgramsToValidate->value)
                 ->with(['client:id,company_name', 'application:id,code'])
                 ->orderByDesc('severity')
                 ->orderBy('due_date')

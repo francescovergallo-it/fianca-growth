@@ -281,11 +281,12 @@ const submit = (approval = {}) => {
                 <div
                     class="rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900"
                 >
-                    I dati inseriti restano marcati «da validare» finché un
-                    amministratore non dichiara di averli verificati sul bando
-                    ufficiale. Modificare un bando già validato lo riporta a
-                    «da validare»: i numeri nuovi non li ha controllati
-                    nessuno.
+                    I dati restano «da validare» finché chi ha il permesso
+                    «Valida bandi» non li controlla sul bando ufficiale. Se un
+                    bando è già validato, cambiare scadenza, beneficiari,
+                    territorio, regime, requisiti, regole di spesa o documenti
+                    della Domanda lo porta a «da rivalidare». Note interne e tag
+                    no.
                 </div>
 
                 <DuplicatePrograms

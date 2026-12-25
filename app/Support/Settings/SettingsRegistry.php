@@ -209,6 +209,17 @@ class SettingsRegistry
                     .'solo i file nuovi, quelli già in archivio si copiano a parte. Spegnerlo ferma le copie '
                     .'nuove ma non cancella dal Drive quelle già fatte.',
             ),
+            new SettingDefinition(
+                key: 'studio.require_grant_validation',
+                group: 'studio',
+                label: 'Richiedi la validazione prima di associare clienti',
+                type: 'boolean',
+                rules: ['nullable', 'boolean'],
+                configPath: 'finanza.require_grant_validation',
+                help: 'Spenta: su un bando non validato appare un avviso, ma si lavora. Accesa: niente pratiche '
+                    .'nuove su bandi da validare o da rivalidare; quelle già aperte continuano. Si accende solo se '
+                    .'almeno una persona ha il permesso «Valida bandi», che si dà dalla pagina Utenti.',
+            ),
         ];
     }
 

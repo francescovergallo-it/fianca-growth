@@ -44,7 +44,7 @@ return new class extends Migration
                 $table->foreignId('credited_to')->nullable()->after('sold_by')
                     ->constrained('users')->nullOnDelete();
 
-                // Si cercano «le voci di Serena»: senza indice, su un archivio
+                // Si cercano «le voci di una persona»: senza indice, su un archivio
                 // di qualche anno la pagina performance diventa una scansione.
                 $table->index('credited_to', $tabella.'_credited_idx');
             });

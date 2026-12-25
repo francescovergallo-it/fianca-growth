@@ -17,9 +17,8 @@ use App\Models\User;
  * tutte le pratiche collegate insieme. Allargare il permesso dopo è una riga;
  * riparare un catalogo corrotto no.
  *
- * La validazione di una regola normativa (`validate`) resta in ogni caso
- * all'amministratore: è l'atto con cui si dichiara che un dato è stato
- * verificato su fonte, e deve avere un responsabile preciso.
+ * La validazione del bando (`validate`) non viene dal ruolo ma dal permesso
+ * «Valida bandi», che un amministratore dà a una persona, anche a se stesso.
  */
 class GrantProgramPolicy
 {
@@ -77,10 +76,10 @@ class GrantProgramPolicy
     }
 
     /**
-     * Dichiarare che una regola è stata verificata su fonte normativa.
+     * Dichiarare che i dati del bando sono stati verificati su fonte.
      */
     public function validate(User $user, GrantProgram $program): bool
     {
-        return $user->canAdminister();
+        return $user->canValidateGrants();
     }
 }

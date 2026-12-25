@@ -23,6 +23,12 @@
 return [
 
     /*
+    | Con un bando non ancora validato si possono aprire pratiche nuove?
+    | Ogni studio decide dal pannello Configurazioni: spenta, si può sempre.
+    */
+    'require_grant_validation' => false,
+
+    /*
     |--------------------------------------------------------------------------
     | Plafond de minimis
     |--------------------------------------------------------------------------
@@ -31,8 +37,8 @@ return [
     | Il periodo è "mobile": si guardano gli ultimi N mesi a partire da oggi,
     | non gli anni di calendario.
     |
-    | VALIDATO il 26/11/2026 da Serena, con le fonti riportate in
-    | docs/VALIDAZIONE_SERENA.md. Due cose che la validazione ha corretto:
+    | VALIDATO il 26/11/2026, con le fonti riportate in
+    | docs/VALIDAZIONE_NORMATIVA.md. Due cose che la validazione ha corretto:
     |
     | 1. il periodo NON e' uguale per tutti. Generale, agricoltura e SIEG: tre
     |    anni mobili contati a ritroso in giorni dalla data della NUOVA
@@ -145,7 +151,7 @@ return [
     | Il calcolo NON è una decisione: imprese associate e collegate vanno
     | valutate a parte da una persona, e l'interfaccia lo dichiara.
     |
-    | DA VALIDARE CON SERENA.
+    | DA VALIDARE SU FONTE.
     |
     */
     'company_size' => [

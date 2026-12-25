@@ -1,7 +1,7 @@
 # Da dove viene la scadenza di un documento
 
 Validato il 26/11/2026. Registro delle risposte in
-[VALIDAZIONE_SERENA.md](VALIDAZIONE_SERENA.md) § 5.
+[VALIDAZIONE_NORMATIVA.md](VALIDAZIONE_NORMATIVA.md) § 5.
 
 ## Il difetto che c'era
 

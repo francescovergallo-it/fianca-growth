@@ -12,6 +12,7 @@ use App\Models\ClientUserAssignment;
 use App\Models\User;
 use App\Models\UserInvitation;
 use App\Services\Audit\AuditLogger;
+use App\Services\Grants\Validation\GrantValidationService;
 use App\Services\Hub\HubClient;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -156,6 +157,13 @@ class UserProvisioningService
                 throw ValidationException::withMessages([
                     'role' => 'Un cliente locale non può diventare staff: lo staff si gestisce dal cruscotto FIANCA.',
                 ]);
+            }
+
+            if (! $role->canWrite()) {
+                app(GrantValidationService::class)->assertNotLastValidator($user, 'role');
+
+                // Il permesso non resta in sospeso: se torna operatore si ridà.
+                $user->can_validate_grants = false;
             }
 
             $companyIds = $this->companyIds($data, $role);

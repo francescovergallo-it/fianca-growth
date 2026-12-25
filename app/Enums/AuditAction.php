@@ -121,6 +121,8 @@ enum AuditAction: string
     case SignatureApplied = 'signature.applied';
     case SignaturePermissionChanged = 'signature.permission_changed';
 
+    case GrantValidationPermissionChanged = 'grant_validation.permission_changed';
+
     public function label(): string
     {
         return match ($this) {
@@ -183,6 +185,7 @@ enum AuditAction: string
             self::SignatureAssetRevoked => 'Timbro o firma del cliente revocati',
             self::SignatureApplied => 'Timbro o firma applicati a un modulo',
             self::SignaturePermissionChanged => 'Permesso di uso di timbri e firme cambiato',
+            self::GrantValidationPermissionChanged => 'Permesso «Valida bandi» cambiato',
             self::ClientProfileProposed => 'Dati aziendali proposti dal cliente',
             self::ClientProfileReviewed => 'Dati aziendali valutati dallo studio',
         };
@@ -209,7 +212,7 @@ enum AuditAction: string
 
             self::GrantProgramCreated, self::GrantProgramUpdated,
             self::GrantProgramValidated, self::GrantProgramDeleted,
-            self::GrantPhasesConverted,
+            self::GrantPhasesConverted, self::GrantValidationPermissionChanged,
             self::RadarItemPromoted, self::RadarItemDiscarded => 'Catalogo bandi',
 
             self::GrantApplicationCreated, self::GrantApplicationUpdated,

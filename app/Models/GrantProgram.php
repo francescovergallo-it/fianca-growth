@@ -481,6 +481,11 @@ class GrantProgram extends Model
 
         foreach ([$this->rules, $this->expenseCategories, $this->aidIntensities] as $related) {
             foreach ($related as $item) {
+                // Un capitolo o una regola spenti non valgono più per nessuno.
+                if ($item->getAttribute('is_active') === false) {
+                    continue;
+                }
+
                 if (! ($item->validation_state?->isValidated() ?? false)) {
                     return true;
                 }
@@ -516,6 +521,18 @@ class GrantProgram extends Model
                 $program->window_closes_time = null;
             }
         });
+    }
+
+    /** @return HasMany<GrantProgramValidation, $this> */
+    public function validations(): HasMany
+    {
+        return $this->hasMany(GrantProgramValidation::class)->orderByDesc('id');
+    }
+
+    #[Scope]
+    protected function toValidate(Builder $query): void
+    {
+        $query->where('validation_state', '!=', ValidationState::Validata->value);
     }
 
     /** @return HasMany<GrantProgramChange, $this> */

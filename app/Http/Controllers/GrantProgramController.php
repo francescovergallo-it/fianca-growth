@@ -29,6 +29,7 @@ use App\Services\Grants\GrantPhaseService;
 use App\Services\Grants\GrantRuleReview;
 use App\Services\Grants\Reading\GrantFieldCatalog;
 use App\Services\Grants\Reading\GrantReadingService;
+use App\Services\Grants\Validation\GrantValidationService;
 use App\Services\Work\WorkItemTemplateService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -54,6 +55,7 @@ class GrantProgramController extends Controller
         private readonly WorkItemTemplateService $workTemplates,
         private readonly GrantRuleReview $ruleReview,
         private readonly GrantPhaseService $phases,
+        private readonly GrantValidationService $validation,
     ) {}
 
     public function index(Request $request): Response
@@ -63,6 +65,7 @@ class GrantProgramController extends Controller
         $search = trim((string) $request->query('search', ''));
         $status = (string) $request->query('status', '');
         $toCheck = $request->boolean('deadline_to_check');
+        $toValidate = $request->boolean('to_validate');
 
         $programs = GrantProgram::query()
             ->withCount(['expenseCategories', 'rules', 'documentRequirements', 'projects'])
@@ -78,6 +81,7 @@ class GrantProgramController extends Controller
                 fn ($query) => $query->withEffectiveStatus(GrantProgramStatus::from($status))
             )
             ->when($toCheck, fn ($query) => $query->deadlineToCheck())
+            ->when($toValidate, fn ($query) => $query->toValidate())
             ->orderByDesc('is_active')
             ->orderBy('name')
             ->paginate(20)
@@ -94,7 +98,7 @@ class GrantProgramController extends Controller
                 'aid_scheme_label' => $program->aid_scheme->label(),
                 'is_active' => $program->is_active,
                 'validation_state' => $program->validation_state->value,
-                'validation_notice' => $program->validation_state->notice(),
+                'validation_label' => $program->validation_state->programLabel(),
                 'expense_categories_count' => $program->expense_categories_count,
                 'rules_count' => $program->rules_count,
                 'document_requirements_count' => $program->document_requirements_count,
@@ -103,8 +107,9 @@ class GrantProgramController extends Controller
 
         return Inertia::render('Grants/Programs/Index', [
             'programs' => $programs,
-            'filters' => ['search' => $search, 'status' => $status, 'deadline_to_check' => $toCheck],
+            'filters' => ['search' => $search, 'status' => $status, 'deadline_to_check' => $toCheck, 'to_validate' => $toValidate],
             'deadlineToCheckCount' => GrantProgram::query()->deadlineToCheck()->count(),
+            'toValidateCount' => GrantProgram::query()->toValidate()->count(),
             'statusOptions' => GrantProgramStatus::options(),
             'phasesToConvert' => Gate::allows('create', GrantProgram::class)
                 && app(GrantPhaseConversion::class)->isPending((string) $request->user()->tenant_id),
@@ -207,6 +212,12 @@ class GrantProgramController extends Controller
             'driveFolderId' => app(DriveFolderProvisioner::class)->programFolderId($grantProgram),
             'sourceWarnings' => $this->sourceWarnings($grantProgram),
             'reading' => GrantReadingController::state($grantProgram),
+            'validation' => [
+                'blocks' => $this->validation->blocks($grantProgram),
+                'changes' => $this->validation->changesSinceValidation($grantProgram),
+                'history' => $this->validation->history($grantProgram),
+                'summary' => Gate::allows('validate', $grantProgram) ? $this->validation->summary($grantProgram) : null,
+            ],
 
             /*
              * Le attività dell'istruttoria di questo bando.
@@ -282,15 +293,20 @@ class GrantProgramController extends Controller
     }
 
     /**
-     * Dichiara verificate su fonte normativa le regole del bando.
+     * Valida il bando: il token dice quale riepilogo è stato guardato.
      */
     public function validateProgram(Request $request, GrantProgram $grantProgram): RedirectResponse
     {
         Gate::authorize('validate', $grantProgram);
 
-        $this->catalogue->markValidated($grantProgram, $request->user());
+        $data = $request->validate([
+            'token' => ['required', 'string', 'size:64'],
+            'note' => ['nullable', 'string', 'max:2000'],
+        ], ['token.required' => 'Apri il riepilogo del bando prima di confermare.'], ['note' => 'nota']);
 
-        return back()->with('success', 'Bando marcato come validato.');
+        $this->validation->validate($grantProgram, $request->user(), $data['token'], $data['note'] ?? null);
+
+        return back()->with('success', 'Bando validato.');
     }
 
     public function uploadReleaseModel(Request $request, GrantProgram $grantProgram): RedirectResponse
@@ -398,9 +414,9 @@ class GrantProgramController extends Controller
             'incentive_reference_date' => $program->incentive_reference_date?->toDateString(),
 
             'validation_state' => $program->validation_state->value,
-            'validation_notice' => $program->validation_state->notice(),
+            'validation_label' => $program->validation_state->programLabel(),
             'validated_by_name' => $program->validatedBy?->name,
-            'validated_at' => $program->validated_at?->toDateTimeString(),
+            'validated_at' => $program->validated_at?->toIso8601String(),
             'has_unvalidated_rules' => $program->hasUnvalidatedRules(),
 
             'expense_categories' => $program->expenseCategories->map(fn ($category): array => [

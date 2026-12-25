@@ -10,6 +10,7 @@ const props = defineProps({
     filters: { type: Object, required: true },
     statusOptions: { type: Object, required: true },
     deadlineToCheckCount: { type: Number, default: 0 },
+    toValidateCount: { type: Number, default: 0 },
     phasesToConvert: { type: Boolean, default: false },
     can: { type: Object, required: true },
 });
@@ -21,6 +22,7 @@ const flashError = computed(() => page.props.flash?.error || '');
 const search = ref(props.filters.search || '');
 const status = ref(props.filters.status || '');
 const toCheck = ref(props.filters.deadline_to_check);
+const toValidate = ref(props.filters.to_validate);
 
 const applyFilters = () => {
     router.get(
@@ -29,6 +31,7 @@ const applyFilters = () => {
             search: search.value || undefined,
             status: status.value || undefined,
             deadline_to_check: toCheck.value ? 1 : undefined,
+            to_validate: toValidate.value ? 1 : undefined,
         },
         { preserveState: true, replace: true },
     );
@@ -138,6 +141,15 @@ const formatDate = (value) =>
                                 @change="applyFilters"
                             />
                             Scadenza da verificare ({{ deadlineToCheckCount }})
+                        </label>
+                        <label class="flex items-center gap-2 pb-2 text-sm text-gray-700">
+                            <input
+                                v-model="toValidate"
+                                type="checkbox"
+                                class="rounded border-gray-300 text-growth-700"
+                                @change="applyFilters"
+                            />
+                            Bandi da validare ({{ toValidateCount }})
                         </label>
                         <PrimaryButton type="submit">Filtra</PrimaryButton>
                     </form>
@@ -269,9 +281,8 @@ const formatDate = (value) =>
                                         <span
                                             v-else
                                             class="inline-flex rounded-full bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-800 ring-1 ring-amber-200"
-                                            :title="program.validation_notice"
                                         >
-                                            Regola da validare
+                                            {{ program.validation_label }}
                                         </span>
                                     </td>
                                 </tr>
@@ -280,14 +291,15 @@ const formatDate = (value) =>
                                         colspan="5"
                                         class="px-4 py-10 text-center text-sm text-gray-500"
                                     >
-                                        Nessun bando in catalogo. Arrivano dal
+                                        <template v-if="filters.to_validate">Nessun bando da validare.</template>
+                                        <template v-else>Nessun bando in catalogo. Arrivano dal
                                         <Link :href="route('radar.index')" class="font-semibold text-growth-700 underline">radar</Link>,
                                         che li cerca ogni mattina sulle fonti pubbliche,
                                         <template v-if="can.create">
                                             oppure si inseriscono a mano con
                                             <Link :href="route('grant-programs.create')" class="font-semibold text-growth-700 underline">Nuovo bando</Link>.
                                         </template>
-                                        Un bando nuovo nasce spento: si attiva quando è stato letto sull'Avviso.
+                                        Un bando nuovo nasce spento: si attiva quando è stato letto sull'Avviso.</template>
                                     </td>
                                 </tr>
                             </tbody>
