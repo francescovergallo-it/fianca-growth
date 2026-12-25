@@ -10,6 +10,7 @@ use App\Models\SignatureAsset;
 use App\Rules\AvailableDocumentType;
 use App\Rules\FourDigitYear;
 use App\Services\Documents\ClientDocumentService;
+use App\Support\UploadRules;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
@@ -72,11 +73,14 @@ class DocumentController extends Controller
                 'days_to_expiry' => $document->daysToExpiry(),
                 'is_expired' => $document->isExpired(),
                 'status_label' => $this->statusLabel($document),
-                // Il motivo del rifiuto: senza, il cliente ricarica lo stesso
-                // file e nessuno dei due capisce perché.
-                'rejection_reason' => $document->isRejected()
-                    ? $document->verification_note
-                    : null,
+                'needs_replacement' => $document->isRejected() || $document->isExpired(),
+                // Il motivo: senza, il cliente ricarica lo stesso file e
+                // nessuno dei due capisce perché.
+                'rejection_reason' => match (true) {
+                    $document->isRejected() => $document->rejectionReason(),
+                    $document->isExpired() => ClientDocument::expiredReason($document->expires_at),
+                    default => null,
+                },
                 'original_filename' => $document->original_filename,
             ])
             ->values()
@@ -105,6 +109,7 @@ class DocumentController extends Controller
             'signatures' => $timbriFirme,
             'companyName' => $user->client->company_name ?? null,
             'documents' => $documents,
+            'uploadRules' => UploadRules::document(),
             /*
              * I documenti di base, più quelli della rendicontazione.
              *
@@ -280,14 +285,10 @@ class DocumentController extends Controller
 
     private function statusLabel(ClientDocument $document): string
     {
-        if ($document->isRejected()) {
-            return 'Da rifare';
+        if ($document->isRejected() || $document->isExpired()) {
+            return 'Da sostituire';
         }
 
-        if ($document->isExpired()) {
-            return 'Scaduto';
-        }
-
-        return $document->isVerified() ? 'Verificato' : 'In verifica';
+        return $document->isVerified() ? 'Accettato' : 'In verifica';
     }
 }

@@ -94,6 +94,23 @@ class SpendingTest extends TestCase
         return array_column(session('spending_notices') ?? [], null, 'key');
     }
 
+    public function test_un_piano_senza_voci_non_si_dice_pronto(): void
+    {
+        $state = fn (string $text) => $this->actingAs($this->admin)->get(route('grant-applications.expenses.index', $this->application))
+            ->assertInertia(fn ($page) => $page->where('overview.state', fn (string $state): bool => str_contains($state, $text)));
+
+        $this->program->aidIntensities()->create(['percentage' => 40, 'validation_state' => ValidationState::Validata]);
+        $state('Piano pronto');
+        $this->plan->items()->delete();
+        $state('vuoto');
+
+        // Né si stima «0 €»: si dice che cosa manca.
+        $this->get(route('grant-applications.expenses.index', $this->application))->assertInertia(fn ($page) => $page
+            ->where('overview.next.text', 'Il piano è vuoto: scrivi le voci con gli importi.')
+            ->where('aidEstimate.planned.amount', null)
+            ->where('aidEstimate.planned.reason', 'Nel piano manca la spesa prevista.'));
+    }
+
     public function test_con_300_mila_previsti_una_spesa_che_porta_a_301_mila_avvisa_prima_di_salvare(): void
     {
         $this->expense(200000);

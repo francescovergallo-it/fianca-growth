@@ -218,6 +218,8 @@ class GrantApplicationService
      * Fa avanzare la pratica, se le precondizioni sono soddisfatte.
      *
      * @param  array<string, mixed>  $grant  data e importi della concessione, scritti nel passaggio ad «Ammessa»
+     * @param  bool  $email  l'avviso al cliente entra anche nel riepilogo email
+     * @param  string|null  $clientText  il testo dell'avviso, se chi conferma lo ha cambiato
      *
      * @throws RuntimeException con i motivi, quando la transizione è bloccata
      */
@@ -227,6 +229,8 @@ class GrantApplicationService
         User $actor,
         ?string $note = null,
         array $grant = [],
+        bool $email = true,
+        ?string $clientText = null,
     ): GrantApplication {
         // In memoria: si salvano solo se il passaggio riesce.
         if ($to === GrantApplicationStatus::Ammessa) {
@@ -302,7 +306,7 @@ class GrantApplicationService
          * che la campanella del cliente non si sia accesa non può
          * disfarlo. Il notifier non solleva, ma non deve nemmeno poterlo.
          */
-        $this->notifier->applicationStatusChanged($updated);
+        $this->notifier->applicationStatusChanged($updated, $email, $clientText);
         $this->syncPhaseAlerts($updated);
 
         // Stato terminale (chiusa, archiviata, rinunciata, non ammessa): non

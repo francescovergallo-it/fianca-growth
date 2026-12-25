@@ -2,7 +2,6 @@
 
 namespace App\Http\Controllers\ClientArea;
 
-use App\Enums\GrantApplicationStatus;
 use App\Enums\OnboardingStatus;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\ClientArea\AlertResource;
@@ -16,8 +15,11 @@ use App\Models\GrantApplication;
 use App\Models\GrantApplicationDocument;
 use App\Models\GrantOpportunity;
 use App\Models\Project;
+use App\Services\ClientArea\ApplicationOutlook;
 use App\Services\Documents\DocumentValidity;
+use App\Services\Grants\GrantApplicationService;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -34,6 +36,11 @@ use Inertia\Response;
  */
 class DashboardController extends Controller
 {
+    public function __construct(
+        private readonly ApplicationOutlook $outlook,
+        private readonly GrantApplicationService $applications,
+    ) {}
+
     public function index(Request $request): Response
     {
         $user = $request->user();
@@ -54,8 +61,19 @@ class DashboardController extends Controller
 
         $applications = GrantApplication::query()
             ->where('client_id', $clientId)
-            ->with(['program:id,name,funding_entity'])
+            ->with(['program:id,name,funding_entity,window_closes_at,window_closes_time,deadline_type'])
             ->orderByDesc('updated_at')
+            ->get();
+
+        $open = $applications->filter(fn (GrantApplication $a): bool => $a->status->isOpen());
+
+        // Come nella pagina della pratica: un documento scaduto ieri non è più a posto.
+        $open->each(fn (GrantApplication $application) => $this->applications->refreshDocumentStatuses($application));
+
+        $documents = GrantApplicationDocument::query()
+            ->whereIn('grant_application_id', $open->pluck('id'))
+            ->inOpenPhases()
+            ->with(['application:id,code', 'documentType', 'requirement.documentType', 'clientDocument'])
             ->get();
 
         return Inertia::render('ClientArea/Home', [
@@ -63,7 +81,7 @@ class DashboardController extends Controller
 
             // Prima cosa: le azioni richieste.
             'todo' => [
-                'documents' => $this->pendingDocuments($clientId),
+                'documents' => $this->pendingDocuments($documents),
                 'expiring_documents' => $this->expiringDocuments($clientId),
                 'requests' => $this->documentRequests($clientId),
             ],
@@ -91,7 +109,10 @@ class DashboardController extends Controller
                     ->get()
             )->resolve(),
 
-            'applications' => ApplicationSummaryResource::collection($applications)->resolve(),
+            'applications' => $applications->map(fn (GrantApplication $application): array => [
+                ...(new ApplicationSummaryResource($application))->resolve(),
+                ...$this->outlook->for($application, $documents->where('grant_application_id', $application->id)),
+            ])->values()->all(),
 
             'opportunities' => OpportunityResource::collection(
                 GrantOpportunity::query()
@@ -195,22 +216,15 @@ class DashboardController extends Controller
      * Aggregati qui e non per pratica: il cliente non pensa «quali documenti
      * mancano alla pratica 3», pensa «cosa devo mandare».
      *
+     * @param  Collection<int, GrantApplicationDocument>  $documents  delle pratiche aperte
      * @return array<int, array<string, mixed>>
      */
-    private function pendingDocuments(int $clientId): array
+    private function pendingDocuments(Collection $documents): array
     {
-        return GrantApplicationDocument::query()
-            ->whereHas(
-                'application',
-                // Una pratica conclusa non aspetta più niente.
-                fn ($query) => $query->where('client_id', $clientId)
-                    ->whereIn('status', array_column(GrantApplicationStatus::open(), 'value'))
-            )
-            ->inOpenPhases()
-            ->mandatory()
-            ->outstanding()
-            ->with(['application:id,code', 'documentType', 'requirement'])
-            ->get()
+        return $documents
+            // Quello che ha già mandato lo sta controllando lo studio: non
+            // è una cosa da fare per lui.
+            ->filter(fn (GrantApplicationDocument $document): bool => $document->is_mandatory && $document->needsUpload())
             ->map(fn (GrantApplicationDocument $document): array => [
                 'id' => $document->id,
                 'application_id' => $document->grant_application_id,
@@ -218,6 +232,8 @@ class DashboardController extends Controller
                 'title' => $document->displayTitle(),
                 'status_label' => $document->clientStatusLabel(),
                 'instructions' => $document->instructionsForClient(),
+                'rejection_reason' => $document->replacementReason(),
+                'due_date' => $document->due_date?->toDateString(),
             ])
             ->values()
             ->all();

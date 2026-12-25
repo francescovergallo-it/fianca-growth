@@ -52,11 +52,10 @@ class RequiredDocumentResource extends ClientAreaResource
             // Il bando lo vuole recente: meglio dirlo prima che carichi quello vecchio.
             'max_age_days' => $document->maxAgeDays(),
 
-            // Perche' e' stato rifiutato: e' il testo che lo studio ha
-            // scritto per lui.
-            'rejection_reason' => $linked !== null && $linked->isRejected()
-                ? $linked->verification_note
-                : null,
+            'needs_upload' => $document->needsUpload(),
+
+            // Perché va sostituito: il testo che lo studio ha scritto per lui.
+            'rejection_reason' => $document->replacementReason(),
 
             'due_date' => $document->due_date?->toDateString(),
         ];

@@ -16,6 +16,7 @@ use App\Exceptions\DuplicateGrantProgramException;
 use App\Http\Requests\StoreGrantProgramRequest;
 use App\Http\Requests\UpdateGrantProgramRequest;
 use App\Models\DocumentType;
+use App\Models\ExpenseOpinion;
 use App\Models\GrantApplication;
 use App\Models\GrantDocumentRequirement;
 use App\Models\GrantProgram;
@@ -215,6 +216,18 @@ class GrantProgramController extends Controller
             // Senza link ufficiale né documenti non c'è niente da leggere: prima si caricano.
             'canStartReading' => filled($grantProgram->official_url) || $grantProgram->officialDocuments()->exists(),
             'sources' => GrantSourceController::state($grantProgram),
+            // Le note proposte rispondendo ai clienti: le decide chi modifica il bando.
+            'proposedNotes' => Gate::allows('update', $grantProgram) ? ExpenseOpinion::query()
+                ->where('grant_program_id', $grantProgram->id)
+                ->where('program_note_status', ExpenseOpinion::NOTE_PROPOSED)
+                ->with('noteAuthor:id,name')
+                ->get()
+                ->map(fn (ExpenseOpinion $opinion): array => [
+                    'id' => $opinion->id,
+                    'text' => $opinion->program_note,
+                    'by' => $opinion->noteAuthor?->name,
+                ])
+                ->all() : [],
             'validation' => [
                 'blocks' => $this->validation->blocks($grantProgram),
                 'changes' => $this->validation->changesSinceValidation($grantProgram),

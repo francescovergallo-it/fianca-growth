@@ -625,6 +625,20 @@ const submit = (approval = {}) => {
                     </div>
 
                     <div>
+                        <InputLabel for="program_notes" value="Note del bando" />
+                        <textarea
+                            id="program_notes"
+                            v-model="form.notes"
+                            rows="4"
+                            maxlength="5000"
+                            class="mt-1 block w-full rounded-md border-gray-300 shadow-sm"
+                        ></textarea>
+                        <p class="mt-1 text-xs text-gray-500">
+                            Le legge chi lavora sul bando, i clienti no. Non scrivere dati di un'azienda.
+                        </p>
+                    </div>
+
+                    <div>
                         <InputLabel
                             for="retention_months"
                             value="Durata del vincolo (mesi dalla fine dell'investimento)"

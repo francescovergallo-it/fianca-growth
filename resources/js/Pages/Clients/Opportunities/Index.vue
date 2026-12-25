@@ -1,4 +1,5 @@
 <script setup>
+import ClientNoticeFields from '@/Components/ClientNoticeFields.vue';
 import DangerButton from '@/Components/DangerButton.vue';
 import InputError from '@/Components/InputError.vue';
 import InputLabel from '@/Components/InputLabel.vue';
@@ -100,11 +101,12 @@ const discard = (id) =>
 
 const sendingId = ref(null);
 const clientMessage = ref('');
+const clientNotice = ref('platform_email');
 
 const send = (id) =>
     router.post(
         route('clients.opportunities.send', [props.client.id, id]),
-        { client_message: clientMessage.value },
+        { client_message: clientMessage.value, notice: clientNotice.value },
         {
             preserveScroll: true,
             onSuccess: () => {
@@ -367,7 +369,8 @@ const convert = (id) =>
                                     mostrare: scrivi perché questo bando
                                     interessa a questa azienda.
                                 </p>
-                                <div class="mt-2 flex gap-2">
+                                <ClientNoticeFields v-model:notice="clientNotice" class="mt-3" />
+                                <div class="mt-3 flex gap-2">
                                     <PrimaryButton
                                         type="button"
                                         @click="send(opportunity.id)"

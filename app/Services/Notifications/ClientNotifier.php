@@ -234,22 +234,13 @@ class ClientNotifier
      *
      * @param  list<array{code: string, problem: string, text: string}>  $problems
      */
-    public function invoiceCodes(Expense $expense, Client $client, array $problems, bool $email): int
+    public function invoiceCodes(Expense $expense, Client $client, array $problems, bool $email, ?string $text = null): int
     {
-        $what = array_map(fn (array $problem): string => $problem['problem'] === 'missing'
-            ? "manca il {$problem['code']}"
-            : "il {$problem['code']} non è quello giusto", $problems);
-
         return $this->notify(
             client: $client,
             type: ClientNotificationType::AzioneRichiesta,
             title: 'Una fattura da sistemare',
-            body: sprintf(
-                'Sulla fattura %s%s %s. Chiedete al fornitore come correggerla e fateci avere la nuova versione. Se avete dubbi, scriveteci.',
-                $expense->invoice_number === null ? 'del '.$expense->invoice_date?->format('d/m/Y') : 'n. '.$expense->invoice_number,
-                $expense->supplier === null ? '' : ' di '.$expense->supplier->name,
-                implode(' e ', $what)
-            ),
+            body: filled($text) ? trim($text) : $this->invoiceCodesText($expense, $problems),
             dedupeKey: sprintf('invoice-codes:%d:%s', $expense->id, substr(sha1((string) json_encode($problems)), 0, 12)),
             context: [
                 'application_id' => $expense->grant_application_id,
@@ -261,13 +252,32 @@ class ClientNotifier
     }
 
     /**
+     * Il testo proposto a chi avvisa: si può correggere prima di inviare.
+     *
+     * @param  list<array{code: string, problem: string, text: string}>  $problems
+     */
+    public function invoiceCodesText(Expense $expense, array $problems): string
+    {
+        $what = array_map(fn (array $problem): string => $problem['problem'] === 'missing'
+            ? "manca il {$problem['code']}"
+            : "il {$problem['code']} non è quello giusto", $problems);
+
+        return sprintf(
+            'Sulla fattura %s%s %s. Chiedete al fornitore come correggerla e fateci avere la nuova versione. Se avete dubbi, scriveteci.',
+            $expense->invoice_number === null ? 'del '.$expense->invoice_date?->format('d/m/Y') : 'n. '.$expense->invoice_number,
+            $expense->supplier === null ? '' : ' di '.$expense->supplier->name,
+            implode(' e ', $what)
+        );
+    }
+
+    /**
      * La pratica è cambiata.
      *
      * Non per ogni stato: solo per quelli che il cliente riconosce. «In
      * istruttoria» → «valutazione preliminare» è movimento interno, e
      * notificarlo insegna a ignorare le notifiche.
      */
-    public function applicationStatusChanged(GrantApplication $application): int
+    public function applicationStatusChanged(GrantApplication $application, bool $email = true, ?string $text = null): int
     {
         if ($application->client === null) {
             return 0;
@@ -281,12 +291,13 @@ class ClientNotifier
             client: $application->client,
             type: ClientNotificationType::PraticaAggiornata,
             title: $application->status->clientLabel(),
-            body: $application->status->clientDescription(),
+            body: filled($text) ? trim($text) : $application->status->clientDescription(),
             dedupeKey: sprintf('application:%d:status:%s', $application->id, $application->status->value),
             context: [
                 'application_id' => $application->id,
                 'route' => 'client-area.applications.show',
                 'parameter' => $application->id,
+                'digested' => ! $email,
             ],
         );
     }
@@ -294,7 +305,7 @@ class ClientNotifier
     /**
      * Un bando è stato proposto al cliente.
      */
-    public function opportunitySent(Client $client, int $opportunityId, string $programName): int
+    public function opportunitySent(Client $client, int $opportunityId, string $programName, bool $email = true): int
     {
         return $this->notify(
             client: $client,
@@ -306,7 +317,7 @@ class ClientNotifier
                 $programName
             ),
             dedupeKey: 'opportunity:'.$opportunityId,
-            context: ['route' => 'client-area.index'],
+            context: ['route' => 'client-area.index', 'digested' => ! $email],
         );
     }
 
@@ -322,11 +333,12 @@ class ClientNotifier
         string $documentTitle,
         bool $accepted,
         ?string $reason = null,
+        bool $email = true,
     ): int {
         $body = $accepted
             ? sprintf('Il documento «%s» è a posto: non serve fare altro.', $documentTitle)
             : sprintf(
-                'Il documento «%s» va rifatto.%s',
+                'Il documento «%s» va sostituito.%s',
                 $documentTitle,
                 $reason === null ? '' : ' '.$reason
             );
@@ -334,10 +346,10 @@ class ClientNotifier
         return $this->notify(
             client: $client,
             type: ClientNotificationType::EsitoDocumento,
-            title: $accepted ? 'Documento verificato' : 'Documento da rifare',
+            title: $accepted ? 'Documento accettato' : 'Documento da sostituire',
             body: $body,
             dedupeKey: sprintf('document:%d:%s', $documentId, $accepted ? 'ok' : 'ko'),
-            context: ['route' => 'client-area.documents.index'],
+            context: ['route' => 'client-area.documents.index', 'digested' => ! $email],
         );
     }
 

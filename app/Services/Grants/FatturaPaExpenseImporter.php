@@ -35,6 +35,21 @@ class FatturaPaExpenseImporter
     ) {}
 
     /**
+     * Importo e data, senza salvare niente. Null se non è una fattura elettronica.
+     *
+     * @return array{amount: float, date: string|null}|null
+     */
+    public function peek(UploadedFile $file): ?array
+    {
+        $invoice = $this->parser->parse((string) file_get_contents($file->getRealPath() ?: $file->getPathname()), $file->getClientOriginalName());
+
+        return $invoice === null ? null : [
+            'amount' => (float) ($invoice['amounts']['taxable'] ?? 0),
+            'date' => $invoice['document']['date'] ?? null,
+        ];
+    }
+
+    /**
      * Importa un file.
      *
      * @return array{expense: Expense, duplicates: Collection<int, Expense>}

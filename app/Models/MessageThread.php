@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Support\Carbon;
 
 /**
@@ -36,6 +37,7 @@ use Illuminate\Support\Carbon;
  * @property-read Client|null $client
  * @property-read GrantApplication|null $application
  * @property-read User|null $assignee
+ * @property-read ExpenseOpinion|null $opinion
  * @property-read Collection<int, ThreadMessage> $messages
  */
 class MessageThread extends Model
@@ -96,6 +98,12 @@ class MessageThread extends Model
     public function assignee(): BelongsTo
     {
         return $this->belongsTo(User::class, 'assigned_to');
+    }
+
+    /** @return HasOne<ExpenseOpinion, $this> */
+    public function opinion(): HasOne
+    {
+        return $this->hasOne(ExpenseOpinion::class);
     }
 
     /** @return HasMany<ThreadMessage, $this> */

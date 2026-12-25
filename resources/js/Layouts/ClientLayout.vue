@@ -25,6 +25,9 @@ defineProps({
 
 const page = usePage();
 
+// «Visualizza come cliente»: un operatore guarda, e non può toccare niente.
+const preview = computed(() => page.props.clientPreview ?? null);
+
 const product = computed(() => page.props.product ?? {});
 const flash = computed(() => page.props.flash ?? {});
 const user = computed(() => page.props.auth?.user ?? null);
@@ -96,6 +99,22 @@ const isCurrent = (pattern) => route().current(pattern);
     <div class="flex min-h-screen flex-col bg-fianca-carta">
         <!-- Intestazione: la linguetta di Growth in alto, come in tutta la collana FIANCA -->
         <header class="sticky top-0 z-20 border-b border-fianca-bordo border-t-[3px] border-t-growth-700 bg-white">
+            <div v-if="preview" role="status" class="bg-amber-100 text-amber-950">
+                <div class="mx-auto flex max-w-4xl items-center justify-between gap-3 px-4 py-2 text-sm sm:px-6">
+                    <p>
+                        <strong>Stai guardando come il cliente</strong>
+                        <span class="block sm:ml-2 sm:inline">{{ preview.company_name }}, sola lettura</span>
+                    </p>
+                    <Link
+                        :href="route('clients.preview.stop')"
+                        method="post"
+                        as="button"
+                        class="shrink-0 rounded-md bg-amber-900 px-3 py-2 font-semibold text-white hover:bg-amber-950"
+                    >
+                        Esci dalla vista
+                    </Link>
+                </div>
+            </div>
             <div class="mx-auto flex max-w-4xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
                 <Link :href="route('client-area.index')" class="flex items-center gap-3">
                     <ApplicationLogo variant="icon" class="h-8 w-auto object-contain" />
@@ -162,6 +181,7 @@ const isCurrent = (pattern) => route().current(pattern);
                     </Link>
 
                     <Link
+                        v-if="!preview"
                         :href="route('profile.edit')"
                         class="ml-auto border-b-2 border-transparent px-3 py-3 text-sm font-medium text-gray-600 transition hover:text-gray-900"
                     >
@@ -169,6 +189,7 @@ const isCurrent = (pattern) => route().current(pattern);
                     </Link>
 
                     <Link
+                        v-if="!preview"
                         :href="route('logout')"
                         method="post"
                         as="button"
@@ -226,7 +247,10 @@ const isCurrent = (pattern) => route().current(pattern);
                 {{ title }}
             </h1>
 
-            <slot />
+            <!-- Nella vista di controllo i comandi sono spenti; il server li rifiuta comunque. -->
+            <fieldset :disabled="preview !== null" class="contents">
+                <slot />
+            </fieldset>
         </main>
 
         <!--
@@ -249,6 +273,7 @@ const isCurrent = (pattern) => route().current(pattern);
                     Privacy e trattamento dei dati
                 </Link>
                 <Link
+                    v-if="!preview"
                     :href="route('logout')"
                     method="post"
                     as="button"
@@ -336,6 +361,7 @@ const isCurrent = (pattern) => route().current(pattern);
                 </Link>
 
                 <Link
+                    v-if="!preview"
                     :href="route('profile.edit')"
                     class="flex min-w-0 flex-1 flex-col items-center gap-1 px-1 py-3 text-[11px] font-medium"
                     :class="isCurrent('profile.*') ? 'text-indigo-700' : 'text-gray-500'"

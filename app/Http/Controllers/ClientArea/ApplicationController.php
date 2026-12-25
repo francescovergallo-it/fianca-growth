@@ -7,11 +7,13 @@ use App\Http\Resources\ClientArea\ApplicationSummaryResource;
 use App\Http\Resources\ClientArea\CompassResource;
 use App\Http\Resources\ClientArea\RequiredDocumentResource;
 use App\Models\GrantApplication;
+use App\Services\ClientArea\ApplicationOutlook;
 use App\Services\ClientArea\ClientClassificationService;
 use App\Services\ClientArea\ClientReportingView;
 use App\Services\Grants\CompassService;
 use App\Services\Grants\GrantApplicationService;
 use App\Services\Grants\GrantPhaseService;
+use App\Support\UploadRules;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -32,6 +34,7 @@ class ApplicationController extends Controller
         private readonly ClientReportingView $reporting,
         private readonly ClientClassificationService $classification,
         private readonly GrantPhaseService $phases,
+        private readonly ApplicationOutlook $outlook,
     ) {}
 
     public function show(Request $request, int $application): Response
@@ -50,7 +53,7 @@ class ApplicationController extends Controller
             ->where('client_id', $user->client_id)
             ->whereKey($application)
             ->with([
-                'program:id,name,funding_entity',
+                'program:id,name,funding_entity,window_closes_at,window_closes_time,deadline_type',
                 'statusHistory',
             ])
             ->firstOrFail();
@@ -68,7 +71,12 @@ class ApplicationController extends Controller
         );
 
         return Inertia::render('ClientArea/Application', [
-            'application' => (new ApplicationSummaryResource($model))->resolve(),
+            'application' => [
+                ...(new ApplicationSummaryResource($model))->resolve(),
+                ...$this->outlook->for($model, $model->documents),
+            ],
+
+            'uploadRules' => ['document' => UploadRules::document(), 'invoice' => UploadRules::invoice()],
 
             // Timeline con le descrizioni per il cliente.
             'timeline' => $model->statusHistory
@@ -94,6 +102,7 @@ class ApplicationController extends Controller
              * valga per la rendicontazione quando invece non vale.
              */
             'canUploadInvoices' => $model->status->isGranted(),
+            'chapters' => $model->status->isGranted() ? ExpenseController::chaptersFor($model) : [],
             'expenses' => $model->status->isGranted()
                 ? ExpenseController::payloadFor($model)
                 : [],
@@ -120,8 +129,6 @@ class ApplicationController extends Controller
                     'questions' => $this->classification->questionsFor($model, (int) $user->client_id),
                 ]
                 : null,
-
-            'nextStep' => $this->nextStep($model),
         ]);
     }
 
@@ -150,35 +157,5 @@ class ApplicationController extends Controller
             ])
             ->values()
             ->all();
-    }
-
-    /**
-     * Il prossimo passo, detto al cliente.
-     *
-     * Una frase, non un elenco di stati: «cosa devo fare adesso» è l'unica
-     * domanda a cui questa pagina deve rispondere senza far scorrere.
-     */
-    private function nextStep(GrantApplication $application): ?string
-    {
-        $missing = $application->documents
-            ->filter(fn ($document): bool => $document->blocksProgress())
-            ->map(fn ($document): string => $document->displayTitle())
-            ->values()
-            ->all();
-
-        if ($missing !== []) {
-            return sprintf(
-                'Ci servono questi documenti per andare avanti: %s.',
-                implode(', ', $missing)
-            );
-        }
-
-        if ($application->status->isGranted()) {
-            return 'Mano a mano che arrivano le fatture degli acquisti, caricatele qui con la prova del pagamento.';
-        }
-
-        // Nessuna azione richiesta: si dice, invece di lasciare la pagina
-        // muta. Il silenzio il cliente lo legge come «qualcosa non va».
-        return null;
     }
 }

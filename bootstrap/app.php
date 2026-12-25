@@ -10,6 +10,7 @@ use App\Http\Middleware\EnsureUserIsActivated;
 use App\Http\Middleware\EnsureUserRole;
 use App\Http\Middleware\ForcePasswordChange;
 use App\Http\Middleware\HandleInertiaRequests;
+use App\Http\Middleware\PreviewClientArea;
 use App\Http\Middleware\SecurityHeaders;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
@@ -94,6 +95,9 @@ return Application::configure(basePath: dirname(__DIR__))
 
             // L'azienda attiva, per chi ne segue più d'una.
             'company.active' => EnsureActiveCompany::class,
+
+            // «Visualizza come cliente»: sempre prima di role:client.
+            'client.preview' => PreviewClientArea::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

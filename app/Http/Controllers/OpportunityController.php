@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\ClientNotice;
 use App\Enums\NeedCategory;
 use App\Enums\OpportunityStatus;
 use App\Models\Client;
@@ -246,6 +247,7 @@ class OpportunityController extends Controller
 
         $validated = $request->validate([
             'client_message' => ['required', 'string', 'max:5000'],
+            'notice' => ['nullable', ClientNotice::rule()],
         ], [
             'client_message.required' => 'Scrivi il messaggio per il cliente: '
                 .'un bando senza spiegazione non si valuta.',
@@ -255,7 +257,8 @@ class OpportunityController extends Controller
             $this->opportunities->sendToClient(
                 $opportunity,
                 $request->user(),
-                $validated['client_message']
+                $validated['client_message'],
+                ClientNotice::wantsEmail($validated['notice'] ?? null),
             );
         } catch (RuntimeException $exception) {
             return back()->with('error', $exception->getMessage());

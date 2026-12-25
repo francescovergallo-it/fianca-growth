@@ -319,7 +319,7 @@ class ClientNotificationTest extends TestCase
             ->forUser($this->clientUser)
             ->firstOrFail();
 
-        $this->assertStringContainsString('va rifatto', $notification->body);
+        $this->assertStringContainsString('va sostituito', $notification->body);
         $this->assertStringContainsString('ultimi sei mesi', $notification->body);
     }
 
@@ -564,25 +564,26 @@ class ClientNotificationTest extends TestCase
     }
 
     /**
-     * Il contenuto della mail: il testo per il cliente, non quello interno.
+     * La mail dice quante cose ci sono, non quali: si leggono dopo l'accesso.
      */
-    public function test_la_mail_contiene_il_testo_del_cliente_e_non_quello_interno(): void
+    public function test_la_mail_dice_quante_cose_ci_sono_e_non_quali(): void
     {
         $this->raiseAlert('Ci serve la visura camerale aggiornata.');
         $this->notifier()->syncFromAlerts();
+        $this->notifier()->message($this->client, 'Titolo riservato', 'Testo riservato', 'prova:1');
 
         $notifications = ClientNotification::query()->forUser($this->clientUser)->get();
+        $mail = new ClientDigestMail($notifications);
+        $html = $mail->render();
 
-        $html = (new ClientDigestMail(
-            recipient: $this->clientUser,
-            companyName: $this->client->company_name,
-            notifications: $notifications,
-        ))->render();
+        $this->assertStringContainsString('una cosa da fare', $html);
+        $this->assertStringContainsString('un aggiornamento', $html);
+        $this->assertStringContainsString(route('client-area.notifications.index'), $html);
+        $this->assertSame([], $mail->attachments);
 
-        $this->assertStringContainsString('Ci serve la visura camerale aggiornata.', $html);
-        $this->assertStringNotContainsString('SOLO-PER-LO-STUDIO', $html);
-        // Il riquadro delle azioni c'è, perché la notifica ne chiede una.
-        $this->assertStringContainsString('Serve qualcosa da voi', $html);
+        foreach (['visura', 'Titolo riservato', 'Testo riservato', 'SOLO-PER-LO-STUDIO', $this->client->company_name, $this->clientUser->name] as $riservato) {
+            $this->assertStringNotContainsString($riservato, $html);
+        }
     }
 
     /**
@@ -598,8 +599,8 @@ class ClientNotificationTest extends TestCase
         $azione = ClientNotification::query()->forUser($this->clientUser)->get();
 
         $this->assertStringContainsString(
-            'Servono 1 cose da voi',
-            (new ClientDigestMail($this->clientUser, 'Azienda', $azione))->envelope()->subject
+            'una cosa da fare per voi',
+            (new ClientDigestMail($azione))->envelope()->subject
         );
 
         $this->notifier()->markAllRead($this->clientUser);
@@ -613,8 +614,8 @@ class ClientNotificationTest extends TestCase
             ->get();
 
         $this->assertStringContainsString(
-            'Aggiornamenti sulle vostre pratiche',
-            (new ClientDigestMail($this->clientUser, 'Azienda', $aggiornamento))->envelope()->subject
+            'Ci sono novità per voi',
+            (new ClientDigestMail($aggiornamento))->envelope()->subject
         );
     }
 

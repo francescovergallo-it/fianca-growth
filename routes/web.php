@@ -22,6 +22,7 @@ use App\Http\Controllers\ClientArea\ThreadController as ClientAreaThreadControll
 use App\Http\Controllers\ClientAreaTextController;
 use App\Http\Controllers\ClientController;
 use App\Http\Controllers\ClientDocumentController;
+use App\Http\Controllers\ClientPreviewController;
 use App\Http\Controllers\ClientSignatureController;
 use App\Http\Controllers\ClientStructureController;
 use App\Http\Controllers\ClientVisuraController;
@@ -39,6 +40,7 @@ use App\Http\Controllers\DossierVariationController;
 use App\Http\Controllers\DriveRemovalController;
 use App\Http\Controllers\ExpenseChapterController;
 use App\Http\Controllers\ExpenseController;
+use App\Http\Controllers\ExpenseOpinionController;
 use App\Http\Controllers\ExpenseTaxonomyController;
 use App\Http\Controllers\GoogleWorkspaceController;
 use App\Http\Controllers\GrantApplicationController;
@@ -205,7 +207,7 @@ Route::middleware('auth')->group(function () {
     | Ogni risposta passa da una API Resource con ALLOWLIST dei campi: una
     | colonna aggiunta domani non esce finche' qualcuno non la nomina.
     */
-    Route::middleware(['role:client', 'company.active', 'privacy.ack'])
+    Route::middleware(['client.preview', 'role:client', 'company.active', 'privacy.ack'])
         ->prefix('area-cliente')
         ->name('client-area.')
         ->group(function () {
@@ -233,6 +235,9 @@ Route::middleware('auth')->group(function () {
             Route::post('/pratiche/{application}/fatture', [ClientAreaExpenseController::class, 'store'])
                 ->whereNumber('application')
                 ->name('applications.expenses.store');
+            Route::post('/pratiche/{application}/fatture/{expense}/parere', [ClientAreaExpenseController::class, 'askOpinion'])
+                ->whereNumber(['application', 'expense'])
+                ->name('applications.expenses.opinion');
 
             /*
             | Classificazione da parte dell'impresa (§5.3), dietro interruttore.
@@ -446,6 +451,14 @@ Route::middleware('auth')->group(function () {
     | messaggi interni qui dentro, e la nota fra colleghi ha il suo posto
     | nelle note dell'azienda.
     */
+    // «Visualizza come cliente»: solo lettura, e resta nel registro.
+    Route::middleware(['role:staff', 'resource.access'])->group(function () {
+        Route::post('/clients/{client}/visualizza-come-cliente', [ClientPreviewController::class, 'start'])
+            ->name('clients.preview.start');
+        Route::post('/visualizza-come-cliente/esci', [ClientPreviewController::class, 'stop'])
+            ->name('clients.preview.stop');
+    });
+
     Route::middleware('role:staff')->group(function () {
         Route::get('/conversazioni', [MessageThreadController::class, 'index'])
             ->name('threads.index');
@@ -460,6 +473,13 @@ Route::middleware('auth')->group(function () {
         Route::post('/conversazioni/{messageThread}/risposta', [MessageThreadController::class, 'reply'])
             ->whereNumber('messageThread')
             ->name('threads.reply');
+        Route::post('/conversazioni/{messageThread}/parere/bozza', [ExpenseOpinionController::class, 'draft'])
+            ->whereNumber('messageThread')
+            ->middleware('throttle:20,1')
+            ->name('threads.opinion.draft');
+        Route::post('/conversazioni/{messageThread}/parere/nota', [ExpenseOpinionController::class, 'proposeNote'])
+            ->whereNumber('messageThread')
+            ->name('threads.opinion.note');
         Route::post('/conversazioni/{messageThread}/incarico', [MessageThreadController::class, 'assign'])
             ->whereNumber('messageThread')
             ->name('threads.assign');
@@ -920,6 +940,12 @@ Route::middleware('auth')->group(function () {
             ->name('grant-programs.release-model.store');
         Route::delete('/bandi/{grantProgram}/modello-liberatoria', [GrantProgramController::class, 'removeReleaseModel'])
             ->name('grant-programs.release-model.destroy');
+
+        // Le note proposte rispondendo a un cliente.
+        Route::post('/bandi/{grantProgram}/note/{opinion}/aggiungi', [ExpenseOpinionController::class, 'addNote'])
+            ->name('grant-programs.notes.add');
+        Route::post('/bandi/{grantProgram}/note/{opinion}/scarta', [ExpenseOpinionController::class, 'discardNote'])
+            ->name('grant-programs.notes.discard');
 
         // I dati letti dai documenti ufficiali.
         Route::post('/bandi/{grantProgram}/lettura', [GrantReadingController::class, 'start'])

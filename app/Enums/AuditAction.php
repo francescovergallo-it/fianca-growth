@@ -85,6 +85,8 @@ enum AuditAction: string
     case ClientAreaTextPublished = 'client_area_text.published';
     case ClientAreaTextAccepted = 'client_area_text.accepted';
     case ClientAreaTextDeclined = 'client_area_text.declined';
+    case ClientAreaPreviewStarted = 'client_area_preview.started';
+    case ClientAreaPreviewEnded = 'client_area_preview.ended';
 
     // Secondo fattore di autenticazione.
     case TwoFactorEnabled = 'two_factor.enabled';
@@ -173,6 +175,8 @@ enum AuditAction: string
             self::ClientAreaTextPublished => 'Testo Area Cliente pubblicato',
             self::ClientAreaTextAccepted => 'Informativa accettata dal cliente',
             self::ClientAreaTextDeclined => 'Informativa rifiutata dal cliente',
+            self::ClientAreaPreviewStarted => 'Area Cliente aperta con «Visualizza come cliente»',
+            self::ClientAreaPreviewEnded => 'Chiusa la vista «Visualizza come cliente»',
             self::TwoFactorEnabled => 'Secondo fattore attivato',
             self::TwoFactorDisabled => 'Secondo fattore disattivato',
             self::TwoFactorRecoveryUsed => 'Codice di recupero usato',
@@ -237,7 +241,7 @@ enum AuditAction: string
             self::SettingsUpdated => 'Configurazione',
 
             self::ClientAreaTextPublished, self::ClientAreaTextAccepted,
-            self::ClientAreaTextDeclined => 'Area Cliente',
+            self::ClientAreaTextDeclined, self::ClientAreaPreviewStarted, self::ClientAreaPreviewEnded => 'Area Cliente',
 
             self::TwoFactorEnabled, self::TwoFactorDisabled,
             self::TwoFactorRecoveryUsed,

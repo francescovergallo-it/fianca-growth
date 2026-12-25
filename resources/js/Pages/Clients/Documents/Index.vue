@@ -1,4 +1,5 @@
 <script setup>
+import ClientNoticeFields from '@/Components/ClientNoticeFields.vue';
 import DangerButton from '@/Components/DangerButton.vue';
 import DriveCopyStatus from '@/Components/DriveCopyStatus.vue';
 import DriveRemovalNotice from '@/Components/DriveRemovalNotice.vue';
@@ -53,6 +54,7 @@ const submit = () => {
 // un vicolo cieco e si ricarica lo stesso file.
 const rejectingId = ref(null);
 const rejectReason = ref('');
+const rejectNotice = ref('platform_email');
 
 const startReject = (id) => {
     rejectingId.value = id;
@@ -62,7 +64,7 @@ const startReject = (id) => {
 const confirmReject = (id) => {
     router.post(
         route('clients.documents.reject', [props.client.id, id]),
-        { reason: rejectReason.value },
+        { reason: rejectReason.value, notice: rejectNotice.value },
         {
             preserveScroll: true,
             onSuccess: () => {
@@ -636,7 +638,7 @@ const previousVersions = computed(() =>
                             >
                                 <InputLabel
                                     :for="`reason_${document.id}`"
-                                    value="Motivo del rifiuto (il cliente lo legge)"
+                                    value="Perché va sostituito (il cliente lo legge)"
                                 />
                                 <textarea
                                     :id="`reason_${document.id}`"
@@ -645,7 +647,8 @@ const previousVersions = computed(() =>
                                     class="mt-1 block w-full rounded-md border-gray-300 text-sm shadow-sm"
                                     placeholder="Es. La visura è di 8 mesi fa: serve una più recente."
                                 ></textarea>
-                                <div class="mt-2 flex gap-2">
+                                <ClientNoticeFields v-model:notice="rejectNotice" class="mt-3" />
+                                <div class="mt-3 flex gap-2">
                                     <PrimaryButton
                                         type="button"
                                         @click="confirmReject(document.id)"

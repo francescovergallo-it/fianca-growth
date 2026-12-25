@@ -73,7 +73,7 @@ const show = (value) => (value === null || value === undefined ? '—' : formatE
                 Contributo
                 <span class="ml-1 rounded-full bg-sky-50 px-2 py-0.5 text-xs font-medium text-sky-800 ring-1 ring-sky-200">stima</span>
             </h3>
-            <p v-if="aid.planned.reason" class="mt-2 text-sm text-gray-700">Non si può stimare. {{ aid.planned.reason }}</p>
+            <p v-if="aid.planned.reason && !aid.confirmed.amount" class="mt-2 text-sm text-gray-700">Non si può stimare. {{ aid.planned.reason }}</p>
             <dl v-else class="mt-3 grid gap-4 text-sm sm:grid-cols-2">
                 <div>
                     <dt class="text-gray-600">Sulle spese già confermate</dt>
@@ -81,7 +81,8 @@ const show = (value) => (value === null || value === undefined ? '—' : formatE
                 </div>
                 <div>
                     <dt class="text-gray-600">Se si realizza tutto il piano</dt>
-                    <dd class="text-lg font-semibold text-gray-900">{{ show(aid.planned.amount) }}</dd>
+                    <dd class="text-lg font-semibold text-gray-900">{{ aid.planned.reason ? 'Non si può stimare' : show(aid.planned.amount) }}</dd>
+                    <dd v-if="aid.planned.reason" class="text-gray-700">{{ aid.planned.reason }}</dd>
                 </div>
             </dl>
             <p v-if="aid.planned.capped" class="mt-2 text-sm text-gray-700">Fermato al contributo massimo del bando.</p>

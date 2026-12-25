@@ -11,6 +11,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\Relations\MorphOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Carbon;
@@ -67,6 +68,7 @@ use Illuminate\Support\Collection;
  * @property-read GrantApplication|null $application
  * @property-read GrantExpenseCategory|null $category
  * @property-read GrantExpenseCategory|null $suggestedCategory
+ * @property-read ExpenseOpinion|null $opinion
  * @property-read InvestmentPlanItem|null $planItem
  * @property-read Supplier|null $supplier
  * @property-read Collection<int, ExpenseLine> $lines
@@ -220,6 +222,12 @@ class Expense extends Model
     public function suggestedCategory(): BelongsTo
     {
         return $this->belongsTo(GrantExpenseCategory::class, 'suggested_category_id');
+    }
+
+    /** @return HasOne<ExpenseOpinion, $this> */
+    public function opinion(): HasOne
+    {
+        return $this->hasOne(ExpenseOpinion::class)->latestOfMany();
     }
 
     /** @return BelongsTo<InvestmentPlanItem, $this> */

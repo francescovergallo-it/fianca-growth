@@ -21,9 +21,10 @@ class AidEstimator
 {
     /**
      * @param  array<int, float>  $amounts  spesa ammissibile per id di capitolo
+     * @param  string|null  $whenEmpty  il motivo da dare se non c'è nessuna spesa, dove «0 €» trarrebbe in inganno
      * @return array{amount: float|null, reason: string|null, capped: bool, basis: float}
      */
-    public function estimate(GrantApplication $application, array $amounts): array
+    public function estimate(GrantApplication $application, array $amounts, ?string $whenEmpty = null): array
     {
         $program = $application->program()->with(['expenseCategories', 'aidIntensities'])->first();
         $amounts = array_filter($amounts, fn (float $amount): bool => $amount > 0.005);
@@ -31,6 +32,10 @@ class AidEstimator
 
         if ($program === null || $program->aidIntensities->isEmpty()) {
             return $this->unknown('Sul bando non è indicata la percentuale di contributo.');
+        }
+
+        if ($amounts === [] && $whenEmpty !== null) {
+            return $this->unknown($whenEmpty);
         }
 
         $size = $this->companySize($application);

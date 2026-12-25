@@ -230,7 +230,7 @@ class ClientDocumentService
      * La motivazione è OBBLIGATORIA: un documento rifiutato senza spiegazione
      * è un vicolo cieco per il cliente, che ricaricherà lo stesso file.
      */
-    public function reject(ClientDocument $document, string $reason, User $actor): ClientDocument
+    public function reject(ClientDocument $document, string $reason, User $actor, bool $email = true): ClientDocument
     {
         $reason = trim($reason);
 
@@ -245,7 +245,7 @@ class ClientDocumentService
             'verified_at' => Carbon::now(),
         ]);
 
-        $this->notifyVerdict($document, false, $reason);
+        $this->notifyVerdict($document, false, $reason, $email);
 
         return $document->refresh();
     }
@@ -262,6 +262,7 @@ class ClientDocumentService
         ClientDocument $document,
         bool $accepted,
         ?string $reason = null,
+        bool $email = true,
     ): void {
         $client = $document->client;
 
@@ -275,6 +276,7 @@ class ClientDocumentService
             documentTitle: $document->title ?? ($document->documentType->name ?? 'documento'),
             accepted: $accepted,
             reason: $reason,
+            email: $email,
         );
     }
 

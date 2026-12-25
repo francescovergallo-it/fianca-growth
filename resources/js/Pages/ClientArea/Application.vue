@@ -7,7 +7,8 @@
  * quella che serve.
  */
 import { computed, ref } from 'vue';
-import { Head, Link, router, useForm } from '@inertiajs/vue3';
+import { Head, Link, router, useForm, usePage } from '@inertiajs/vue3';
+import MoneyInput from '@/Components/MoneyInput.vue';
 import ClientLayout from '@/Layouts/ClientLayout.vue';
 import DocumentDateFields from '@/Components/ClientArea/DocumentDateFields.vue';
 import RequestForm from '@/Components/ClientArea/RequestForm.vue';
@@ -22,7 +23,10 @@ const props = defineProps({
     compass: { type: Object, required: true },
     expenses: { type: Array, default: () => [] },
     canUploadInvoices: { type: Boolean, default: false },
-    nextStep: { type: String, default: null },
+    // Formati e dimensioni ammessi, detti prima di scegliere il file.
+    uploadRules: { type: Object, required: true },
+    // I capitoli di spesa del bando, per nome.
+    chapters: { type: Array, default: () => [] },
     // La rendicontazione, solo da pratica ammessa.
     reporting: { type: Object, default: null },
     // La classificazione dell'impresa (§5.3): null quando l'interruttore è spento.
@@ -42,7 +46,11 @@ const formatDate = (value) =>
     value ? new Date(value).toLocaleDateString('it-IT') : '—';
 
 const outstandingDocuments = computed(() =>
-    props.documents.filter((document) => !document.is_satisfied)
+    props.documents.filter((document) => document.needs_upload)
+);
+
+const reviewedDocuments = computed(() =>
+    props.documents.filter((document) => !document.needs_upload && !document.is_satisfied)
 );
 
 const satisfiedDocuments = computed(() =>
@@ -93,7 +101,21 @@ const invoiceForm = useForm({
     note: '',
     investment_plan_item_id: '',
     expense_taxonomy_subcategory_id: '',
+    grant_expense_category_id: '',
+    amount: '',
+    accept_notices: false,
 });
+
+// Un PDF non dice da solo quanto vale: solo in quel caso si chiede l'importo.
+const needsAmount = computed(() => invoiceForm.files.some((file) => /\.pdf$/i.test(file.name)));
+const chosenChapter = computed(() =>
+    props.chapters.find((chapter) => chapter.id === invoiceForm.grant_expense_category_id)
+);
+
+// Il server ha trovato un limite superato e non ha salvato: si decide qui.
+const page = usePage();
+const notices = ref([]);
+const forgetNotices = () => (notices.value = []);
 
 // --- Classificazione da parte dell'impresa (facoltativa) ---
 const taxonomyQuery = ref('');
@@ -134,21 +156,38 @@ const answerLine = (lineId) =>
 
 const onInvoiceFiles = (event) => {
     invoiceForm.files = Array.from(event.target.files ?? []);
+    forgetNotices();
 };
 
-const submitInvoices = () => {
+const fileInput = ref(null);
+const submitInvoices = (accepted = false) => {
+    invoiceForm.accept_notices = accepted;
     invoiceForm.post(
         route('client-area.applications.expenses.store', props.application.id),
         {
             preserveScroll: true,
             forceFormData: true,
             onSuccess: () => {
+                notices.value = page.props.flash?.spending_notices ?? [];
+                if (notices.value.length || page.props.flash?.error) return;
                 invoiceForm.reset();
+                fileInput.value.value = '';
                 clearTaxonomy();
             },
         }
     );
 };
+
+// --- «Questa spesa è ammissibile?» ---
+const asking = ref(null);
+const askForm = useForm({ message: '' });
+const startAsking = (id) => {
+    askForm.reset();
+    askForm.clearErrors();
+    asking.value = id;
+};
+const submitQuestion = (id) =>
+    askForm.post(route('client-area.applications.expenses.opinion', [props.application.id, id]), { preserveScroll: true });
 </script>
 
 <template>
@@ -185,11 +224,15 @@ const submitInvoices = () => {
 
             <!-- Il prossimo passo: una frase, in cima. -->
             <section
-                v-if="nextStep"
-                class="rounded-xl border-2 border-amber-300 bg-amber-50 p-4 sm:p-5"
+                class="rounded-xl border-2 p-4 sm:p-5"
+                :class="application.needs_client ? 'border-amber-300 bg-amber-50 text-amber-900' : 'border-gray-200 bg-white text-gray-800'"
             >
-                <h2 class="text-base font-semibold text-amber-900">Prossimo passo</h2>
-                <p class="mt-1 text-sm text-amber-900">{{ nextStep }}</p>
+                <h2 class="text-base font-semibold">Prossimo passo</h2>
+                <p class="mt-1 text-sm">{{ application.next_step }}</p>
+                <p v-if="application.deadline" class="mt-2 text-sm font-medium">
+                    {{ application.deadline.label }}: {{ formatDate(application.deadline.date) }}
+                    <span v-if="application.deadline.is_late" class="text-red-700">(già passata)</span>
+                </p>
             </section>
 
             <!-- Gli importi -->
@@ -288,7 +331,7 @@ const submitInvoices = () => {
                         v-if="document.rejection_reason"
                         class="mt-2 rounded-lg bg-red-50 p-3 text-sm text-red-900"
                     >
-                        {{ document.rejection_reason }}
+                        <strong>Perché va sostituito:</strong> {{ document.rejection_reason }}
                     </p>
 
                     <a
@@ -317,9 +360,12 @@ const submitInvoices = () => {
                     <form v-else class="mt-3 space-y-3" @submit.prevent="submitDocument">
                         <input
                             type="file"
+                            :accept="uploadRules.document.accept"
+                            :aria-label="`File per ${document.title}`"
                             class="block w-full text-sm text-gray-700 file:mr-3 file:rounded-lg file:border-0 file:bg-indigo-50 file:px-4 file:py-2 file:text-sm file:font-medium file:text-indigo-700"
                             @change="documentForm.file = $event.target.files[0]"
                         />
+                        <p class="text-xs text-gray-600">{{ uploadRules.document.text }}</p>
                         <p v-if="documentForm.errors.file" class="text-sm text-red-600">
                             {{ documentForm.errors.file }}
                         </p>
@@ -347,6 +393,15 @@ const submitInvoices = () => {
                         </div>
                     </form>
                 </article>
+            </section>
+
+            <!-- Già mandati: ora tocca allo studio. -->
+            <section v-if="reviewedDocuments.length" class="rounded-xl border border-gray-200 bg-white p-4 sm:p-5">
+                <h2 class="text-base font-semibold text-gray-900">Documenti in verifica</h2>
+                <p class="mt-1 text-sm text-gray-600">Li abbiamo ricevuti e li stiamo controllando.</p>
+                <ul class="mt-2 list-inside list-disc text-sm text-gray-900">
+                    <li v-for="document in reviewedDocuments" :key="document.id">{{ document.title }}</li>
+                </ul>
             </section>
 
             <!-- Come va il progetto: la bussola, semplificata. -->
@@ -410,16 +465,48 @@ const submitInvoices = () => {
                     P7M) le leggiamo automaticamente, i PDF li completiamo noi.
                 </p>
 
-                <form class="mt-3 space-y-3" @submit.prevent="submitInvoices">
+                <form class="mt-3 space-y-3" @submit.prevent="submitInvoices()">
                     <input
+                        ref="fileInput"
                         type="file"
                         multiple
+                        :accept="uploadRules.invoice.accept"
+                        aria-label="Le fatture da caricare"
                         class="block w-full text-sm text-gray-700 file:mr-3 file:rounded-lg file:border-0 file:bg-indigo-50 file:px-4 file:py-2 file:text-sm file:font-medium file:text-indigo-700"
                         @change="onInvoiceFiles"
                     />
+                    <p class="text-xs text-gray-600">{{ uploadRules.invoice.text }}</p>
                     <p v-if="invoiceForm.errors.files" class="text-sm text-red-600">
                         {{ invoiceForm.errors.files }}
                     </p>
+
+                    <div v-if="chapters.length">
+                        <label for="chapter" class="block text-sm font-medium text-gray-700">Capitolo di spesa</label>
+                        <select
+                            id="chapter"
+                            v-model="invoiceForm.grant_expense_category_id"
+                            class="mt-1 block w-full rounded-lg border-gray-300 py-3 text-sm"
+                            @change="forgetNotices"
+                        >
+                            <option value="">Non lo so</option>
+                            <option v-for="chapter in chapters" :key="chapter.id" :value="chapter.id">{{ chapter.name }}</option>
+                        </select>
+                        <p class="mt-1 text-xs text-gray-600">
+                            {{ chosenChapter?.description || 'È una vostra indicazione: il capitolo lo conferma lo studio.' }}
+                        </p>
+                        <p v-if="invoiceForm.errors.grant_expense_category_id" class="text-sm text-red-600">
+                            {{ invoiceForm.errors.grant_expense_category_id }}
+                        </p>
+                    </div>
+
+                    <div v-if="needsAmount">
+                        <label for="invoice_amount" class="block text-sm font-medium text-gray-700">
+                            Importo dei PDF senza IVA (€, facoltativo)
+                        </label>
+                        <MoneyInput id="invoice_amount" v-model="invoiceForm.amount" class="mt-1" @update:model-value="forgetNotices" />
+                        <p class="mt-1 text-xs text-gray-600">Ci serve per dirvi subito se superate un limite. Se sono più PDF, scrivete il totale.</p>
+                        <p v-if="invoiceForm.errors.amount" class="text-sm text-red-600">{{ invoiceForm.errors.amount }}</p>
+                    </div>
 
                     <!-- Facoltativo: che cosa avete comprato. Lo studio controlla e conferma. -->
                     <div v-if="classification" class="space-y-2 rounded-lg bg-gray-50 p-3">
@@ -464,7 +551,24 @@ const submitInvoices = () => {
                         </p>
                     </div>
 
+                    <div v-if="notices.length" role="alert" class="space-y-3 rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900">
+                        <p class="font-semibold">Prima di inviare, leggete qui</p>
+                        <ul class="list-inside list-disc space-y-1">
+                            <li v-for="notice in notices" :key="notice">{{ notice }}</li>
+                        </ul>
+                        <p>Non è un rifiuto: potete inviare lo stesso, e decide lo studio.</p>
+                        <button
+                            type="button"
+                            :disabled="invoiceForm.processing"
+                            class="w-full rounded-lg bg-amber-700 px-4 py-3 font-semibold text-white hover:bg-amber-800 disabled:opacity-50 sm:w-auto"
+                            @click="submitInvoices(true)"
+                        >
+                            Invia lo stesso
+                        </button>
+                    </div>
+
                     <button
+                        v-if="!notices.length"
                         type="submit"
                         :disabled="invoiceForm.processing || invoiceForm.files.length === 0"
                         class="w-full rounded-lg bg-indigo-600 px-4 py-3 font-semibold text-white transition hover:bg-indigo-700 disabled:opacity-50 sm:w-auto"
@@ -508,6 +612,51 @@ const submitInvoices = () => {
                         <p v-else-if="!expense.is_fully_paid" class="mt-1 text-xs text-amber-700">
                             Manca la prova del pagamento.
                         </p>
+                        <p v-if="expense.chapter_name" class="mt-1 text-xs text-gray-600">
+                            Capitolo: {{ expense.chapter_name }}{{ expense.chapter_confirmed ? '' : ' (indicato da voi, da confermare)' }}
+                        </p>
+
+                        <Link
+                            v-if="expense.question_thread_id"
+                            :href="route('client-area.threads.show', expense.question_thread_id)"
+                            class="mt-2 inline-block py-1 text-sm font-medium text-indigo-700 underline"
+                        >
+                            La vostra domanda su questa spesa
+                        </Link>
+                        <button
+                            v-else-if="asking !== expense.id && !expense.is_discarded"
+                            type="button"
+                            class="mt-2 py-1 text-sm font-medium text-indigo-700 underline"
+                            @click="startAsking(expense.id)"
+                        >
+                            Questa spesa è ammissibile?
+                        </button>
+                        <form v-else-if="asking === expense.id" class="mt-2 space-y-2 rounded-lg bg-gray-50 p-3" @submit.prevent="submitQuestion(expense.id)">
+                            <label :for="`ask_${expense.id}`" class="block text-sm font-medium text-gray-800">
+                                Volete aggiungere qualcosa? (facoltativo)
+                            </label>
+                            <textarea
+                                :id="`ask_${expense.id}`"
+                                v-model="askForm.message"
+                                rows="3"
+                                maxlength="1500"
+                                class="block w-full rounded-lg border-gray-300 text-sm"
+                            />
+                            <p v-if="askForm.errors.message" class="text-sm text-red-600">{{ askForm.errors.message }}</p>
+                            <p class="text-xs text-gray-600">Pratica, fattura e capitolo li alleghiamo noi. Vi risponde una persona dello studio.</p>
+                            <div class="flex flex-col gap-2 sm:flex-row">
+                                <button
+                                    type="submit"
+                                    :disabled="askForm.processing"
+                                    class="rounded-lg bg-indigo-600 px-4 py-3 font-semibold text-white hover:bg-indigo-700 disabled:opacity-50"
+                                >
+                                    Chiedi allo studio
+                                </button>
+                                <button type="button" class="rounded-lg border border-gray-300 px-4 py-3 font-medium text-gray-700" @click="asking = null">
+                                    Annulla
+                                </button>
+                            </div>
+                        </form>
                     </li>
                 </ul>
             </section>

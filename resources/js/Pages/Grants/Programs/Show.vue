@@ -23,11 +23,15 @@ const props = defineProps({
     reading: { type: Object, default: null },
     canStartReading: { type: Boolean, default: false },
     sources: { type: Object, required: true },
+    proposedNotes: { type: Array, default: () => [] },
     validation: { type: Object, required: true },
     can: { type: Object, required: true },
 });
 
 const page = usePage();
+
+const decideNote = (id, decision) =>
+    router.post(route(`grant-programs.notes.${decision}`, [props.program.id, id]), {}, { preserveScroll: true });
 
 // Se c'è qualcosa da fare, o la lettura è in corso, il riquadro sta in vista.
 const todo = computed(() => readingAction(props.reading, { canUpdate: props.can.update, canStart: props.canStartReading }));
@@ -300,6 +304,23 @@ const destroy = () => {
                         <p class="mt-1 whitespace-pre-line text-sm text-gray-700">
                             {{ program.cumulation_notes }}
                         </p>
+                    </div>
+
+                    <div v-if="program.notes" class="mt-4">
+                        <dt class="text-sm text-gray-500">Note del bando</dt>
+                        <p class="mt-1 whitespace-pre-line text-sm text-gray-700">{{ program.notes }}</p>
+                    </div>
+
+                    <div v-if="proposedNotes.length" class="mt-4 space-y-3 rounded-md border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900">
+                        <h3 class="font-semibold">Note proposte, da controllare</h3>
+                        <div v-for="note in proposedNotes" :key="note.id">
+                            <p class="whitespace-pre-line">{{ note.text }}</p>
+                            <p v-if="note.by" class="mt-1 text-xs">Proposta da {{ note.by }}</p>
+                            <div class="mt-2 flex gap-2">
+                                <PrimaryButton type="button" @click="decideNote(note.id, 'add')">Aggiungi alle note</PrimaryButton>
+                                <SecondaryButton type="button" @click="decideNote(note.id, 'discard')">Scarta</SecondaryButton>
+                            </div>
+                        </div>
                     </div>
                 </div>
 

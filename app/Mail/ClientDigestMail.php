@@ -3,7 +3,6 @@
 namespace App\Mail;
 
 use App\Models\ClientNotification;
-use App\Models\User;
 use Illuminate\Bus\Queueable;
 use Illuminate\Mail\Mailable;
 use Illuminate\Mail\Mailables\Content;
@@ -12,60 +11,29 @@ use Illuminate\Queue\SerializesModels;
 use Illuminate\Support\Collection;
 
 /**
- * Riepilogo giornaliero per l'utente cliente.
+ * Riepilogo giornaliero per l'utente cliente: una sola email al giorno, che
+ * dice quante cose ci sono e porta all'area riservata.
  *
- * **Una sola email al giorno**, per scelta del committente. Le notifiche
- * vivono in piattaforma; l'email serve a far tornare il cliente, non a
- * raccontargli tutto. Una mail per evento è utile la prima settimana e
- * insopportabile al terzo mese, e a quel punto non le apre più nemmeno
- * quando una conta.
- *
- * Quello che chiede un'azione viene prima: se la mail viene letta per metà,
- * deve essere la metà che gli serve.
- *
- * Non contiene importi, nomi di documenti allegati né dettagli di pratica.
- * Titolo e testo della notifica sono già scritti per il cliente, e il resto
- * sta in piattaforma, dove l'accesso è tracciato. Una casella di posta non è
- * un posto dove mettere i numeri di un'azienda.
+ * Non dice quali (scelta del committente, 25/12/2026): una casella di posta non
+ * è un posto dove mettere pratiche, importi e nomi, e l'accesso lascia traccia.
  */
 class ClientDigestMail extends Mailable
 {
     use Queueable, SerializesModels;
 
-    /**
-     * @param  Collection<int, ClientNotification>  $notifications
-     * @param  array<int, string>  $companyNames  Per id; vuoto se ne segue una sola.
-     */
-    public function __construct(
-        public readonly User $recipient,
-        public readonly string $companyName,
-        public readonly Collection $notifications,
-        public readonly array $companyNames = [],
-    ) {}
+    /** @param  Collection<int, ClientNotification>  $notifications */
+    public function __construct(private readonly Collection $notifications) {}
 
     public function envelope(): Envelope
     {
-        $azioni = $this->notifications
-            ->filter(fn (ClientNotification $n): bool => $n->type->requiresAction())
-            ->count();
+        $azioni = $this->actions();
 
-        /*
-         * L'oggetto dice se c'è qualcosa da fare.
-         *
-         * «Hai 4 notifiche» non fa aprire niente: il cliente deve capire dal
-         * solo oggetto se la mail riguarda un suo compito o è un
-         * aggiornamento.
-         */
-        $subject = $azioni > 0
-            ? sprintf(
-                '[%s] Servono %d cose da voi',
-                config('fianca.product.name'),
-                $azioni
-            )
-            : sprintf(
-                '[%s] Aggiornamenti sulle vostre pratiche',
-                config('fianca.product.name')
-            );
+        // L'oggetto dice se c'è qualcosa da fare: «Hai 4 notifiche» non si apre.
+        $subject = '['.config('fianca.product.name').'] '.match (true) {
+            $azioni === 1 => 'C\'è una cosa da fare per voi',
+            $azioni > 1 => "Ci sono {$azioni} cose da fare per voi",
+            default => 'Ci sono novità per voi',
+        };
 
         return new Envelope(subject: $subject);
     }
@@ -75,16 +43,14 @@ class ClientDigestMail extends Mailable
         return new Content(
             markdown: 'emails.clients.digest',
             with: [
-                'recipientName' => $this->recipient->name,
-                'companyName' => $this->companyName,
-                'companyNames' => $this->companyNames,
-                'azioni' => $this->notifications
-                    ->filter(fn (ClientNotification $n): bool => $n->type->requiresAction())
-                    ->values(),
-                'aggiornamenti' => $this->notifications
-                    ->reject(fn (ClientNotification $n): bool => $n->type->requiresAction())
-                    ->values(),
+                'azioni' => $this->actions(),
+                'aggiornamenti' => $this->notifications->count() - $this->actions(),
             ],
         );
+    }
+
+    private function actions(): int
+    {
+        return $this->notifications->filter(fn (ClientNotification $n): bool => $n->type->requiresAction())->count();
     }
 }

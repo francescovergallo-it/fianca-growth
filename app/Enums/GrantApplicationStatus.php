@@ -67,7 +67,7 @@ enum GrantApplicationStatus: string
             self::Ammessa => 'Domanda approvata',
             self::NonAmmessa => 'Domanda non approvata',
             self::InRealizzazione => 'Lavori in corso',
-            self::SalInCorso => 'Richiesta di acconto in corso',
+            self::SalInCorso => 'Avanzamento dei lavori',
             self::RendicontazioneFinale => 'Chiusura in corso',
             self::Erogata => 'Contributo erogato',
             self::Chiusa => 'Pratica chiusa',
@@ -90,11 +90,11 @@ enum GrantApplicationStatus: string
             self::Ammessa => 'La domanda è stata approvata. Si può procedere con gli investimenti previsti.',
             self::NonAmmessa => 'L\'ente non ha approvato la domanda. Vi spieghiamo le ragioni e le alternative possibili.',
             self::InRealizzazione => 'Gli investimenti sono in corso. Mano a mano che arrivano le fatture, caricatele qui.',
-            self::SalInCorso => 'Abbiamo chiesto un acconto sul contributo per i lavori già fatti.',
+            self::SalInCorso => 'Stiamo raccogliendo i documenti dei lavori già fatti, per chiedere una parte del contributo.',
             self::RendicontazioneFinale => 'Stiamo preparando la rendicontazione finale per incassare il saldo.',
             self::Erogata => 'L\'ente ha erogato il contributo.',
             self::Chiusa => 'La pratica è conclusa. I documenti restano consultabili qui.',
-            self::Archiviata => 'La pratica è stata archiviata senza essere presentata.',
+            self::Archiviata => 'La pratica è stata archiviata: non ci sono altri passaggi.',
             self::Rinunciata => 'La pratica è stata ritirata.',
         };
     }

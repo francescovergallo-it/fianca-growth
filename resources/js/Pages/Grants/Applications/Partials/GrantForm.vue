@@ -1,4 +1,5 @@
 <script setup>
+import ClientNoticeFields from '@/Components/ClientNoticeFields.vue';
 import InputError from '@/Components/InputError.vue';
 import InputLabel from '@/Components/InputLabel.vue';
 import MoneyInput from '@/Components/MoneyInput.vue';
@@ -9,6 +10,7 @@ import { useForm } from '@inertiajs/vue3';
 const props = defineProps({
     application: { type: Object, required: true },
     note: { type: String, default: '' },
+    clientText: { type: String, default: null },
 });
 const emit = defineEmits(['close']);
 
@@ -18,6 +20,8 @@ const form = useForm({
     granted_aid_amount: props.application.granted_aid_amount ?? '',
     admitted_investment_amount: props.application.admitted_investment_amount ?? '',
     grant_document: null,
+    client_text: props.clientText,
+    client_notice: 'platform_email',
 });
 
 const submit = () =>
@@ -65,6 +69,12 @@ const submit = () =>
             />
             <InputError class="mt-1" :message="form.errors.grant_document" />
         </div>
+        <ClientNoticeFields
+            v-if="clientText"
+            v-model:notice="form.client_notice"
+            v-model:text="form.client_text"
+            :text-error="form.errors.client_text"
+        />
         <div class="flex items-center gap-4">
             <PrimaryButton :disabled="form.processing || !form.granted_at || form.granted_aid_amount === ''">
                 Registra la concessione

@@ -127,6 +127,7 @@ class MessageThreadService
         string $subject,
         string $body,
         ?GrantApplication $application = null,
+        bool $email = true,
     ): MessageThread {
         if (! $actor->canWrite()) {
             throw new RuntimeException('Solo chi può scrivere apre una conversazione con il cliente.');
@@ -136,7 +137,7 @@ class MessageThreadService
             throw new RuntimeException('Quella pratica non è di questa azienda.');
         }
 
-        return DB::transaction(function () use ($actor, $client, $subject, $body, $application): MessageThread {
+        return DB::transaction(function () use ($actor, $client, $subject, $body, $application, $email): MessageThread {
             $thread = MessageThread::query()->create([
                 'tenant_id' => $client->tenant_id ?? 'default',
                 'client_id' => $client->id,
@@ -151,7 +152,7 @@ class MessageThreadService
                 'assigned_to' => $actor->id,
             ]);
 
-            $this->append($thread, $body, MessageThread::SIDE_STUDIO, $actor);
+            $this->append($thread, $body, MessageThread::SIDE_STUDIO, $actor, email: $email);
 
             return $thread->refresh();
         });
@@ -169,6 +170,7 @@ class MessageThreadService
         User $user,
         string $body,
         string $source = ThreadMessage::SOURCE_PLATFORM,
+        bool $email = true,
     ): ThreadMessage {
         if ($thread->isClosed()) {
             throw new RuntimeException(
@@ -189,8 +191,8 @@ class MessageThreadService
             throw new RuntimeException('Chi non può scrivere non risponde al cliente.');
         }
 
-        return DB::transaction(function () use ($thread, $user, $body, $lato, $source): ThreadMessage {
-            $message = $this->append($thread, $body, $lato, $user, $source);
+        return DB::transaction(function () use ($thread, $user, $body, $lato, $source, $email): ThreadMessage {
+            $message = $this->append($thread, $body, $lato, $user, $source, email: $email);
 
             /*
              * Chi risponde se lo prende, se non è di nessuno.
@@ -290,6 +292,7 @@ class MessageThreadService
         ?User $author = null,
         string $source = ThreadMessage::SOURCE_PLATFORM,
         ?string $externalId = null,
+        bool $email = true,
     ): ThreadMessage {
         $testo = trim($body);
 
@@ -330,7 +333,7 @@ class MessageThreadService
         ]);
 
         if ($side === MessageThread::SIDE_STUDIO) {
-            $this->notifyClient($thread, $testo);
+            $this->notifyClient($thread, $testo, $email);
         }
 
         return $message;
@@ -343,7 +346,7 @@ class MessageThreadService
      * di tornare a controllare non torna, e la risposta resta non letta
      * mentre lui pensa di essere stato ignorato.
      */
-    private function notifyClient(MessageThread $thread, string $body): void
+    private function notifyClient(MessageThread $thread, string $body, bool $email): void
     {
         $client = $thread->client;
 
@@ -361,6 +364,7 @@ class MessageThreadService
                 'thread_id' => $thread->id,
                 'route' => 'client-area.threads.show',
                 'parameter' => $thread->id,
+                'digested' => ! $email,
             ],
         );
     }

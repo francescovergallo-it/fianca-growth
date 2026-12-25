@@ -1,4 +1,5 @@
 <script setup>
+import ClientNoticeFields from '@/Components/ClientNoticeFields.vue';
 import Checkbox from '@/Components/Checkbox.vue';
 import DangerButton from '@/Components/DangerButton.vue';
 import DriveCopyStatus from '@/Components/DriveCopyStatus.vue';
@@ -188,7 +189,11 @@ const refreshSuggestions = () => {
 
 // --- CUP e CIG: avvisare il cliente è una scelta, mai automatica ---
 const notifying = ref(null);
-const noticeForm = useForm({ notice: 'platform' });
+const noticeForm = useForm({ notice: 'platform', text: '' });
+const openNotice = (expense) => {
+    notifying.value = expense.id;
+    noticeForm.text = expense.codes_client_text;
+};
 
 const submitNotice = (expenseId) =>
     noticeForm.post(route('grant-applications.expenses.notify-codes', [props.application.id, expenseId]), {
@@ -980,24 +985,21 @@ const applyFilter = () => {
                                         <p v-if="expense.codes_notified_at" class="mt-1 text-xs">
                                             Cliente avvisato il {{ formatDate(expense.codes_notified_at) }}.
                                         </p>
-                                        <template v-if="can.manage && expense.can_notify_codes">
+                                        <template v-if="can.manage && expense.codes_client_text">
                                             <SecondaryButton
                                                 v-if="notifying !== expense.id"
                                                 class="mt-2"
                                                 type="button"
-                                                @click="notifying = expense.id"
+                                                @click="openNotice(expense)"
                                             >
                                                 Avvisa il cliente
                                             </SecondaryButton>
                                             <form v-else class="mt-2 space-y-2" @submit.prevent="submitNotice(expense.id)">
-                                                <label class="flex items-center gap-2">
-                                                    <input v-model="noticeForm.notice" type="radio" value="platform" class="border-gray-300 text-growth-700" />
-                                                    Solo in piattaforma
-                                                </label>
-                                                <label class="flex items-center gap-2">
-                                                    <input v-model="noticeForm.notice" type="radio" value="platform_email" class="border-gray-300 text-growth-700" />
-                                                    In piattaforma e nel prossimo riepilogo email
-                                                </label>
+                                                <ClientNoticeFields
+                                                    v-model:notice="noticeForm.notice"
+                                                    v-model:text="noticeForm.text"
+                                                    :text-error="noticeForm.errors.text"
+                                                />
                                                 <div class="flex flex-wrap gap-2">
                                                     <PrimaryButton :disabled="noticeForm.processing">Invia</PrimaryButton>
                                                     <SecondaryButton type="button" @click="notifying = null">Annulla</SecondaryButton>
@@ -1045,18 +1047,14 @@ const applyFilter = () => {
                                         "
                                         class="mt-2 rounded-md bg-sky-50 px-3 py-2 text-xs text-sky-900"
                                     >
-                                        Il sistema propone
+                                        {{ expense.suggestion.from_client ? 'Il cliente ha indicato' : 'Il sistema propone' }}
                                         <span class="font-mono">{{
                                             expense.suggestion.category_code
                                         }}</span>
                                         — {{ expense.suggestion.category_name }}
-                                        (confidenza
-                                        {{
-                                            Math.round(
-                                                expense.suggestion.confidence *
-                                                    100,
-                                            )
-                                        }}%).
+                                        <template v-if="!expense.suggestion.from_client">
+                                            (confidenza {{ Math.round(expense.suggestion.confidence * 100) }}%)
+                                        </template>
                                         <span class="block"
                                             >{{
                                                 expense.suggestion.reason
@@ -1068,7 +1066,7 @@ const applyFilter = () => {
                                             type="button"
                                             @click="acceptSuggestion(expense.id)"
                                         >
-                                            Accetta il suggerimento
+                                            {{ expense.suggestion.from_client ? 'Conferma il capitolo' : 'Accetta il suggerimento' }}
                                         </PrimaryButton>
                                     </div>
 

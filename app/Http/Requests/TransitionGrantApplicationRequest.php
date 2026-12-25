@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests;
 
+use App\Enums\ClientNotice;
 use App\Enums\GrantApplicationStatus;
 use App\Http\Requests\Concerns\NormalizesItalianInput;
 use App\Models\GrantApplication;
@@ -43,6 +44,10 @@ class TransitionGrantApplicationRequest extends FormRequest
             'status' => ['required', Rule::enum(GrantApplicationStatus::class)],
             'note' => ['nullable', 'string', 'max:2000'],
             'accept_missing' => ['boolean'],
+
+            // L'avviso al cliente, dove il passaggio lo prevede.
+            'client_notice' => ['nullable', ClientNotice::rule()],
+            'client_text' => ['nullable', 'string', 'max:1000'],
 
             'granted_at' => ['nullable', 'date', 'before_or_equal:today', new FourDigitYear],
             'granted_aid_amount' => ['nullable', 'numeric', 'min:0'],

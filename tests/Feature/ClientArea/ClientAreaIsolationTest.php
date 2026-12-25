@@ -538,6 +538,9 @@ class ClientAreaIsolationTest extends TestCase
                 'uploaded_via' => 'cliente',
             ])->id,
 
+            // «Questa spesa è ammissibile?» sulla fattura di un'altra azienda.
+            'expense' => $this->makeExpense($otherGranted)->id,
+
             // Una riga di fattura dell'altra azienda: «a quale voce corrisponde?» (§5.3).
             'line' => ExpenseLine::query()->create([
                 'expense_id' => Expense::query()->create([

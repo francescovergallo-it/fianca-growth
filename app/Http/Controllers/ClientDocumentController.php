@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\ClientNotice;
 use App\Http\Requests\StoreClientDocumentRequest;
 use App\Models\Client;
 use App\Models\ClientDocument;
@@ -195,12 +196,13 @@ class ClientDocumentController extends Controller
 
         $validated = $request->validate([
             'reason' => ['required', 'string', 'max:1000'],
+            'notice' => ['nullable', ClientNotice::rule()],
         ], [
             'reason.required' => 'Indica il motivo del rifiuto: il cliente lo legge.',
         ]);
 
         try {
-            $this->documents->reject($clientDocument, $validated['reason'], $request->user());
+            $this->documents->reject($clientDocument, $validated['reason'], $request->user(), ClientNotice::wantsEmail($validated['notice'] ?? null));
         } catch (RuntimeException $exception) {
             return back()->with('error', $exception->getMessage());
         }

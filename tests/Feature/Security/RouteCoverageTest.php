@@ -219,6 +219,9 @@ class RouteCoverageTest extends TestCase
         // NON salva niente. E' una domanda, non una decisione (27/11/2026).
         'grant-applications.dossier.variation.simulate',
         'grant-applications.dossier.purchase.simulate',
+
+        // «Visualizza come cliente»: accende una vista in sola lettura.
+        'clients.preview.start',
     ];
 
     public function test_il_viewer_non_puo_scrivere_nemmeno_sui_propri_clienti(): void

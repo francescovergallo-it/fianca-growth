@@ -91,7 +91,11 @@ class ExpenseController extends Controller
             // Sempre una stima: sulle spese confermate, e sul piano intero.
             'aidEstimate' => [
                 'confirmed' => $this->aid->estimate($grantApplication, array_column($compass['categories'], 'confirmed', 'id')),
-                'planned' => $this->aid->estimate($grantApplication, array_column($compass['categories'], 'planned', 'id')),
+                'planned' => $this->aid->estimate(
+                    $grantApplication,
+                    array_column($compass['categories'], 'planned', 'id'),
+                    'Nel piano manca la spesa prevista.',
+                ),
             ],
             'application' => [
                 'id' => $grantApplication->id,
@@ -411,7 +415,8 @@ class ExpenseController extends Controller
         abort_unless((int) $expense->grant_application_id === (int) $grantApplication->id, 404);
 
         $data = $request->validate([
-            'notice' => ['required', Rule::in([ClientNotice::Platform->value, ClientNotice::PlatformAndEmail->value])],
+            'notice' => ['required', ClientNotice::rule()],
+            'text' => ['nullable', 'string', 'max:1000'],
         ]);
         $problems = $this->codes->forClient($expense, $grantApplication);
 
@@ -419,9 +424,9 @@ class ExpenseController extends Controller
             return back()->with('error', 'Su questa fattura non c\'è niente da dire al cliente.');
         }
 
-        $email = $data['notice'] === ClientNotice::PlatformAndEmail->value;
+        $email = ClientNotice::wantsEmail($data['notice']);
 
-        if ($notifier->invoiceCodes($expense, $grantApplication->client, $problems, $email) === 0) {
+        if ($notifier->invoiceCodes($expense, $grantApplication->client, $problems, $email, $data['text'] ?? null) === 0) {
             return back()->with('error', 'Nessun messaggio inviato: il cliente l\'ha già ricevuto, oppure non ha ancora un accesso all\'Area Cliente.');
         }
 
@@ -515,7 +520,10 @@ class ExpenseController extends Controller
             'cup' => $expense->cup,
             'cig' => $expense->cig,
             'code_problems' => array_column($this->codes->problems($expense, $application), 'text'),
-            'can_notify_codes' => $application->status->isOpen() && $this->codes->forClient($expense, $application) !== [],
+            // Il testo che il cliente leggerebbe, da correggere prima di inviarlo. Null: niente da dire.
+            'codes_client_text' => $application->status->isOpen() && ($forClient = $this->codes->forClient($expense, $application)) !== []
+                ? app(ClientNotifier::class)->invoiceCodesText($expense, $forClient)
+                : null,
             'codes_notified_at' => $expense->codes_notified_at?->toDateTimeString(),
             'supplier_id' => $expense->supplier_id,
             'supplier_name' => $expense->supplier?->name,
@@ -543,6 +551,7 @@ class ExpenseController extends Controller
             // Il suggerimento si mostra solo se abbastanza solido: uno debole
             // porta l'operatore a confermare senza guardare.
             'suggestion' => $expense->hasUsableSuggestion() ? [
+                'from_client' => $expense->suggestion_source === ExpenseCategorySuggester::FROM_CLIENT,
                 'category_id' => $expense->suggested_category_id,
                 'category_code' => $expense->suggestedCategory?->code,
                 'category_name' => $expense->suggestedCategory?->name,

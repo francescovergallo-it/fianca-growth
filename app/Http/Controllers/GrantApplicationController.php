@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\ClientNotice;
 use App\Enums\GrantApplicationStatus;
 use App\Enums\GrantDeadlineType;
 use App\Enums\GrantPhase;
@@ -450,6 +451,8 @@ class GrantApplicationController extends Controller
                 $request->user(),
                 $request->input('note'),
                 $request->safe()->only(['granted_at', 'granted_aid_amount', 'admitted_investment_amount']),
+                ClientNotice::wantsEmail($request->input('client_notice')),
+                $request->input('client_text'),
             );
         } catch (RuntimeException $exception) {
             return back()->with('error', $exception->getMessage());
@@ -701,7 +704,7 @@ class GrantApplicationController extends Controller
                 'is_mandatory' => $document->is_mandatory,
                 'status' => $document->status,
                 // Lo staff e il cliente leggono due vocabolari distinti: «Rifiutato»
-                // da una parte, «Da rifare» dall'altra.
+                // da una parte, «Da sostituire» dall'altra.
                 'status_label' => GrantApplicationDocument::statusOptions()[$document->status]
                     ?? $document->status,
                 'client_status_label' => $document->clientStatusLabel(),

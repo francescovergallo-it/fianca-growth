@@ -258,6 +258,7 @@ class OpportunityService
         GrantOpportunity $opportunity,
         User $actor,
         string $clientMessage,
+        bool $email = true,
     ): GrantOpportunity {
         $clientMessage = trim($clientMessage);
 
@@ -292,6 +293,7 @@ class OpportunityService
                 client: $opportunity->client,
                 opportunityId: $opportunity->id,
                 programName: $opportunity->program->name ?? 'un bando',
+                email: $email,
             );
         }
 

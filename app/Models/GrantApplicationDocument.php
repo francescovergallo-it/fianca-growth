@@ -256,11 +256,28 @@ class GrantApplicationDocument extends Model
     {
         return match ($this->status) {
             self::STATUS_MISSING => 'Da caricare',
-            self::STATUS_PROVIDED => 'Ricevuto, in verifica',
-            self::STATUS_VERIFIED => 'Verificato',
-            self::STATUS_REJECTED => 'Da rifare',
-            self::STATUS_EXPIRED => 'Scaduto, da aggiornare',
+            self::STATUS_PROVIDED => 'In verifica',
+            self::STATUS_VERIFIED => 'Accettato',
+            self::STATUS_REJECTED, self::STATUS_EXPIRED => 'Da sostituire',
             default => 'Da caricare',
+        };
+    }
+
+    /** Aspetta un file dal cliente: quello che ha già mandato lo guarda lo studio. */
+    public function needsUpload(): bool
+    {
+        return ! in_array($this->status, [self::STATUS_PROVIDED, self::STATUS_VERIFIED], true);
+    }
+
+    /**
+     * Perché va sostituito. C'è sempre: senza, si ricarica lo stesso file.
+     */
+    public function replacementReason(): ?string
+    {
+        return match ($this->status) {
+            self::STATUS_REJECTED => $this->clientDocument?->rejectionReason() ?? ClientDocument::REJECTED_WITHOUT_REASON,
+            self::STATUS_EXPIRED => ClientDocument::expiredReason($this->clientDocument?->validUntil($this->maxAgeDays())),
+            default => null,
         };
     }
 

@@ -121,10 +121,9 @@ class CompassResource extends JsonResource
         $unpaid = $this->compass['payments']['unpaid'] ?? [];
 
         if ($unpaid !== []) {
-            $messages[] = sprintf(
-                'Ci sono %d fatture per cui non risulta il pagamento. Per rendicontarle serve la prova del bonifico.',
-                count($unpaid)
-            );
+            $messages[] = count($unpaid) === 1
+                ? 'C\'è una fattura per cui non risulta il pagamento. Per rendicontarla serve la prova del bonifico.'
+                : 'Ci sono '.count($unpaid).' fatture per cui non risulta il pagamento. Per rendicontarle serve la prova del bonifico.';
         }
 
         return $messages;

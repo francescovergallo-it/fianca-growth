@@ -132,7 +132,7 @@ class MultipleCompaniesTest extends TestCase
         $this->assertNotNull($notifica->fresh()->read_at);
     }
 
-    public function test_il_riepilogo_e_uno_solo_e_dice_di_quale_azienda(): void
+    public function test_il_riepilogo_e_uno_solo_e_conta_tutte_le_aziende_senza_nominarle(): void
     {
         $this->notifica($this->fba, 'a');
         $this->notifica($this->dbr, 'b');
@@ -143,7 +143,7 @@ class MultipleCompaniesTest extends TestCase
         Mail::assertSent(ClientDigestMail::class, function (ClientDigestMail $mail): bool {
             $html = $mail->render();
 
-            return str_contains($html, 'FBA Costruzioni') && str_contains($html, 'DBR Appalti');
+            return str_contains($html, '2 ') && ! str_contains($html, 'FBA Costruzioni') && ! str_contains($html, 'DBR Appalti');
         });
     }
 

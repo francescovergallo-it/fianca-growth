@@ -29,6 +29,19 @@ use Illuminate\Support\Collection;
  */
 class ExpenseCategorySuggester
 {
+    /** La scelta di chi ha caricato la fattura: vale più di un calcolo, ma resta una proposta. */
+    public const FROM_CLIENT = 'client';
+
+    public function proposeFromClient(Expense $expense, GrantExpenseCategory $category): void
+    {
+        $expense->update([
+            'suggested_category_id' => $category->id,
+            'suggestion_confidence' => 1,
+            'suggestion_source' => self::FROM_CLIENT,
+            'suggestion_reason' => 'Lo ha indicato il cliente caricando la fattura.',
+        ]);
+    }
+
     /**
      * Calcola il suggerimento e lo scrive sulla spesa.
      *
@@ -39,7 +52,8 @@ class ExpenseCategorySuggester
     {
         $application = $expense->application;
 
-        if ($application === null) {
+        if ($application === null
+            || ($expense->suggestion_source === self::FROM_CLIENT && $expense->suggested_category_id !== null)) {
             return $expense;
         }
 

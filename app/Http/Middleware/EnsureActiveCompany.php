@@ -26,7 +26,7 @@ class EnsureActiveCompany
     {
         $user = $request->user();
 
-        if ($user === null || ! $user->isClientUser()) {
+        if ($user === null || ! $user->isClientUser() || PreviewClientArea::isActive($request)) {
             return $next($request);
         }
 

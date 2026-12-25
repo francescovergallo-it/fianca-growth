@@ -1,4 +1,5 @@
 <script setup>
+import ClientNoticeFields from '@/Components/ClientNoticeFields.vue';
 import DangerButton from '@/Components/DangerButton.vue';
 import Modal from '@/Components/Modal.vue';
 import PracticeTabs from '@/Components/PracticeTabs.vue';
@@ -138,18 +139,37 @@ const documentStatusClasses = (status) => {
     return 'bg-gray-100 text-gray-600 ring-gray-200';
 };
 
+/** Il passaggio che avvisa il cliente: prima si rilegge il testo. */
+const announcing = ref(null);
+const clientText = ref('');
+const clientNotice = ref('platform_email');
+
+const choose = (transition) => {
+    announcing.value = transition.client_text ? transition : null;
+    clientText.value = transition.client_text ?? '';
+    if (!transition.client_text) proceed(transition);
+};
+const proceed = (transition) =>
+    transition.missing?.length ? (reviewing.value = transition) : applyTransition(transition.status);
+
 /** Il passaggio che si sta per fare con qualcosa ancora in sospeso. */
 const reviewing = ref(null);
 
 const applyTransition = (status, acceptMissing = false) => {
     router.post(
         route('grant-applications.transition', props.application.id),
-        { status, note: transitionNote.value || null, accept_missing: acceptMissing },
+        {
+            status,
+            note: transitionNote.value || null,
+            accept_missing: acceptMissing,
+            ...(announcing.value?.status === status ? { client_text: clientText.value, client_notice: clientNotice.value } : {}),
+        },
         {
             preserveScroll: true,
             onSuccess: () => {
                 transitionNote.value = '';
                 reviewing.value = null;
+                announcing.value = null;
             },
         },
     );
@@ -346,7 +366,7 @@ const destroy = () => {
                                     v-else-if="transition.allowed"
                                     type="button"
                                     class="rounded-md bg-indigo-600 px-3 py-2 text-sm font-medium text-white hover:bg-indigo-700"
-                                    @click="transition.missing?.length ? (reviewing = transition) : applyTransition(transition.status)"
+                                    @click="choose(transition)"
                                 >
                                     {{ transition.label }}
                                 </button>
@@ -369,10 +389,23 @@ const destroy = () => {
                                 passaggi successivi.
                             </p>
                         </div>
+                        <form
+                            v-if="announcing"
+                            class="mt-4 max-w-xl space-y-3 rounded-md border border-gray-300 p-4"
+                            @submit.prevent="proceed(announcing)"
+                        >
+                            <h4 class="text-sm font-semibold text-gray-900">Passaggio a «{{ announcing.label }}»: avviso al cliente</h4>
+                            <ClientNoticeFields v-model:notice="clientNotice" v-model:text="clientText" />
+                            <div class="flex gap-2">
+                                <PrimaryButton>Conferma e avvisa</PrimaryButton>
+                                <SecondaryButton type="button" @click="announcing = null">Annulla</SecondaryButton>
+                            </div>
+                        </form>
                         <GrantForm
                             v-if="registeringGrant && transitions.some((t) => t.needs_grant)"
                             :application="application"
                             :note="transitionNote"
+                            :client-text="transitions.find((t) => t.needs_grant)?.client_text ?? null"
                             @close="registeringGrant = false"
                         />
                     </div>

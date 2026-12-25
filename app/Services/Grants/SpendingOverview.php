@@ -57,6 +57,7 @@ class SpendingOverview
             'problems' => $problems,
             'next' => match (true) {
                 ! $spending['has_plan'] => $this->next('Manca il piano di investimenti: è il riferimento per tutti i controlli.', 'Apri il piano', 'piano'),
+                $expenses === 0 && (float) $spending['totals']['planned'] <= 0.0 => $this->next('Il piano è vuoto: scrivi le voci con gli importi.', 'Apri il piano', 'piano'),
                 $expenses === 0 => $this->next('Non ci sono ancora spese: registra la prima fattura.', 'Registra una spesa', 'spese'),
                 $uncategorized > 0 => $this->next('Assegna il capitolo alle spese che non ce l\'hanno.', 'Vai alle spese', 'spese'),
                 $open->isNotEmpty() => $this->next($open->count() === 1 ? 'Controlla e conferma la spesa in verifica.' : "Controlla e conferma le {$open->count()} spese in verifica.", 'Vai alle spese', 'spese'),
@@ -76,6 +77,7 @@ class SpendingOverview
 
         return match (true) {
             ! $spending['has_plan'] => 'Il piano di investimenti non c\'è ancora.',
+            $expenses === 0 && (float) $totals['committed'] === 0.0 && (float) $totals['planned'] <= 0.0 => 'Il piano di investimenti è vuoto: mancano le voci con gli importi.',
             $expenses === 0 && (float) $totals['committed'] === 0.0 => 'Piano pronto, nessuna spesa registrata.',
             default => sprintf('Impegnati %s € su %s € previsti, pagati %s €.', $this->money((float) $totals['committed']), $this->money((float) $totals['planned']), $this->money((float) $totals['paid'])),
         };

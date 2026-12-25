@@ -8,18 +8,25 @@ use App\Models\Expense;
 use App\Models\ExpenseLine;
 use App\Models\ExpenseTaxonomySubcategory;
 use App\Models\GrantApplication;
+use App\Models\GrantExpenseCategory;
 use App\Models\InvestmentPlanItem;
 use App\Models\User;
 use App\Services\ClientArea\ClientClassificationService;
+use App\Services\Grants\ExpenseCategorySuggester;
 use App\Services\Grants\ExpenseService;
 use App\Services\Grants\ExpenseTaxonomyService;
 use App\Services\Grants\FatturaPaExpenseImporter;
 use App\Services\Grants\InvoiceImporter;
+use App\Services\Grants\Opinions\ExpenseOpinionService;
+use App\Services\Grants\SpendingLimitCheck;
+use App\Support\ItalianNumber;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use RuntimeException;
 
 /**
@@ -42,6 +49,8 @@ class ExpenseController extends Controller
         private readonly ExpenseService $expenses,
         private readonly InvoiceImporter $invoices,
         private readonly ClientClassificationService $classification,
+        private readonly ExpenseCategorySuggester $suggester,
+        private readonly SpendingLimitCheck $limits,
     ) {}
 
     /**
@@ -114,6 +123,8 @@ class ExpenseController extends Controller
             ->whereKey($application)
             ->firstOrFail();
 
+        $request->merge(ItalianNumber::normalizeMoneyIn($request->all(), ['amount']));
+
         $validated = $request->validate([
             'files' => ['required', 'array', 'max:20'],
             // Solo fatture: PDF o elettronica (XML/P7M). Senza allowlist un
@@ -128,6 +139,12 @@ class ExpenseController extends Controller
             }],
             'note' => ['nullable', 'string', 'max:1000'],
 
+            // Il capitolo è una proposta, vuoto vuol dire «Non lo so».
+            'grant_expense_category_id' => ['nullable', 'integer'],
+            // Un PDF non dice da solo quanto vale: serve per l'avviso sui limiti.
+            'amount' => ['nullable', 'numeric', 'min:0', 'max:999999999'],
+            'accept_notices' => ['nullable', 'boolean'],
+
             // La classificazione dell'impresa (§5.3): facoltativa, e solo a interruttore acceso.
             'investment_plan_item_id' => ['nullable', 'integer'],
             'expense_taxonomy_subcategory_id' => ['nullable', 'integer'],
@@ -135,6 +152,32 @@ class ExpenseController extends Controller
             'files.max' => 'Si possono caricare al massimo 20 fatture per volta.',
         ]);
 
+        $capitolo = null;
+
+        if (filled($validated['grant_expense_category_id'] ?? null)) {
+            $capitolo = GrantExpenseCategory::query()
+                ->where('grant_program_id', $model->grant_program_id)
+                ->where('is_active', true)
+                ->find($validated['grant_expense_category_id']);
+
+            if ($capitolo === null) {
+                throw ValidationException::withMessages(['grant_expense_category_id' => 'Scegliete un capitolo dall\'elenco, oppure «Non lo so».']);
+            }
+        }
+
+        $amount = isset($validated['amount']) ? (float) $validated['amount'] : null;
+
+        // L'avviso arriva prima di salvare. Non è un rifiuto: chi invia
+        // conferma, e decide lo studio.
+        if (! $request->boolean('accept_notices')) {
+            $notices = $this->noticesFor($model, $request->file('files'), $capitolo, $amount);
+
+            if ($notices !== []) {
+                return back()->with('spending_notices', $notices);
+            }
+        }
+
+        $note = trim(($validated['note'] ?? '').($amount === null ? '' : "\nImporto indicato dal cliente, senza IVA: ".number_format($amount, 2, ',', '.').' €')) ?: null;
         $classifica = $this->classification->enabled();
 
         $voce = $classifica && filled($validated['investment_plan_item_id'] ?? null)
@@ -166,6 +209,10 @@ class ExpenseController extends Controller
                     ? $this->invoices->import($model, $file, $user)
                     : $this->importer->import($model, $file, $user);
 
+                if ($capitolo !== null) {
+                    $this->suggester->proposeFromClient($esito['expense'], $capitolo);
+                }
+
                 if ($classifica) {
                     $this->classification->afterUpload($esito['expense'], $voce, $sotto, $user);
                 }
@@ -182,7 +229,7 @@ class ExpenseController extends Controller
                  * un PDF lo lascerebbe senza niente da fare.
                  */
                 try {
-                    $this->storeAsPendingExpense($model, $file, $user, $validated['note'] ?? null);
+                    $this->storeAsPendingExpense($model, $file, $user, $note, $capitolo);
                     $manual++;
                 } catch (RuntimeException $inner) {
                     $errors[] = $file->getClientOriginalName().': '.$inner->getMessage();
@@ -193,10 +240,8 @@ class ExpenseController extends Controller
         $messages = [];
 
         if ($imported > 0) {
-            $messages[] = sprintf(
-                '%d fatture elettroniche lette: fornitore, numero e importi sono già a posto.',
-                $imported
-            );
+            $messages[] = ($imported === 1 ? 'Una fattura elettronica letta' : "{$imported} fatture elettroniche lette")
+                .': fornitore, numero e importi sono già a posto.';
         }
 
         if ($manual > 0) {
@@ -229,6 +274,7 @@ class ExpenseController extends Controller
         UploadedFile $file,
         User $user,
         ?string $note,
+        ?GrantExpenseCategory $category,
     ): void {
         $disk = (string) config('finanza.documents.disk', 'local');
         $prefix = trim((string) config('finanza.documents.path_prefix', 'private/clients'), '/');
@@ -249,7 +295,7 @@ class ExpenseController extends Controller
             throw new RuntimeException('Il file non è stato salvato.');
         }
 
-        $this->expenses->create(
+        $expense = $this->expenses->create(
             application: $application,
             data: [
                 'disk' => $disk,
@@ -262,6 +308,71 @@ class ExpenseController extends Controller
             actor: $user,
             source: Expense::SOURCE_CLIENT,
         );
+
+        if ($category !== null) {
+            $this->suggester->proposeFromClient($expense, $category);
+        }
+    }
+
+    /** «Questa spesa è ammissibile?»: apre la conversazione con i dati già dentro. */
+    public function askOpinion(Request $request, int $application, int $expense, ExpenseOpinionService $opinions): RedirectResponse
+    {
+        // Filtri nella query: la fattura di un'altra azienda non esiste.
+        $model = GrantApplication::query()->where('client_id', $request->user()->client_id)->findOrFail($application);
+        $invoice = $model->expenses()->findOrFail($expense);
+        $data = $request->validate(['message' => ['nullable', 'string', 'max:1500']], [], ['message' => 'domanda']);
+
+        try {
+            $thread = $opinions->ask($request->user(), $model, $invoice, $data['message'] ?? null);
+        } catch (RuntimeException $exception) {
+            return back()->with('error', $exception->getMessage());
+        }
+
+        return redirect()->route('client-area.threads.show', $thread->id)
+            ->with('success', 'La vostra domanda è qui: vi risponde una persona dello studio.');
+    }
+
+    /**
+     * Che cosa si supererebbe con queste fatture.
+     *
+     * @param  array<int, UploadedFile>  $files
+     * @return list<string>
+     */
+    private function noticesFor(GrantApplication $application, array $files, ?GrantExpenseCategory $category, ?float $amount): array
+    {
+        $total = $amount ?? 0.0;
+        $dates = [];
+
+        foreach ($files as $file) {
+            $invoice = $this->importer->peek($file);
+            $total += $invoice['amount'] ?? 0.0;
+
+            if (($invoice['date'] ?? null) !== null) {
+                $dates[] = Carbon::parse($invoice['date']);
+            }
+        }
+
+        return $this->limits->beforeUpload($application, $total, $category?->id, $dates);
+    }
+
+    /**
+     * I capitoli del bando, per nome.
+     *
+     * @return array<int, array{id: int, name: string, description: string|null}>
+     */
+    public static function chaptersFor(GrantApplication $application): array
+    {
+        return GrantExpenseCategory::query()
+            ->where('grant_program_id', $application->grant_program_id)
+            ->where('is_active', true)
+            ->orderBy('sort_order')
+            ->get()
+            ->map(fn (GrantExpenseCategory $category): array => [
+                'id' => $category->id,
+                'name' => $category->name,
+                'description' => $category->description,
+            ])
+            ->all();
     }
 
     /**
@@ -272,7 +383,7 @@ class ExpenseController extends Controller
     public static function payloadFor(GrantApplication $application): array
     {
         return $application->expenses()
-            ->with('supplier:id,name')
+            ->with(['supplier:id,name', 'category:id,name', 'suggestedCategory:id,name', 'opinion'])
             ->orderByDesc('invoice_date')
             ->get()
             ->map(fn (Expense $expense): array => [
@@ -290,6 +401,12 @@ class ExpenseController extends Controller
                 'is_fully_paid' => $expense->isFullyPaid(),
                 'has_payment_awaiting_verification' => $expense->awaitingVerificationPaid() > 0.009,
                 'original_filename' => $expense->original_filename,
+                // Quello confermato dallo studio, o quello indicato da loro.
+                // Un suggerimento calcolato non esce: sembrerebbe già deciso.
+                'chapter_name' => $expense->category->name
+                    ?? ($expense->suggestion_source === ExpenseCategorySuggester::FROM_CLIENT ? $expense->suggestedCategory?->name : null),
+                'chapter_confirmed' => $expense->grant_expense_category_id !== null,
+                'question_thread_id' => $expense->opinion?->message_thread_id,
             ])
             ->values()
             ->all();

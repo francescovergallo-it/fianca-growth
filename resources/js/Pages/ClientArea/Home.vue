@@ -185,6 +185,12 @@ const goToDocuments = () => router.visit(route('client-area.documents.index'));
                         <p v-if="document.instructions" class="mt-1 text-sm text-gray-600">
                             {{ document.instructions }}
                         </p>
+                        <p v-if="document.rejection_reason" class="mt-1 text-sm text-red-800">
+                            <strong>Perché va sostituito:</strong> {{ document.rejection_reason }}
+                        </p>
+                        <p v-if="document.due_date" class="mt-1 text-sm text-gray-700">
+                            Serve entro il {{ formatDate(document.due_date) }}
+                        </p>
                         <p class="mt-1 text-xs text-gray-500">
                             {{ document.status_label }}
                             <span v-if="document.application_code">
@@ -390,6 +396,30 @@ const goToDocuments = () => router.visit(route('client-area.documents.index'));
                     </div>
 
                     <p class="mt-2 text-sm text-gray-600">{{ application.status_description }}</p>
+
+                    <div
+                        class="mt-3 space-y-1 rounded-lg p-3 text-sm"
+                        :class="application.needs_client ? 'bg-amber-50 text-amber-900' : 'bg-gray-50 text-gray-800'"
+                    >
+                        <p><strong>Prossimo passo:</strong> {{ application.next_step }}</p>
+                        <p v-if="application.deadline">
+                            <strong>{{ application.deadline.label }}:</strong> {{ formatDate(application.deadline.date) }}
+                            <span v-if="application.deadline.is_late" class="text-red-700">(già passata)</span>
+                        </p>
+                    </div>
+
+                    <div v-if="application.documents" class="mt-3 text-sm text-gray-700">
+                        <p>
+                            Documenti accettati: {{ application.documents.accepted }} di {{ application.documents.total
+                            }}<template v-if="application.documents.in_review">, {{ application.documents.in_review }} in verifica</template>
+                        </p>
+                        <div class="mt-1 h-2 overflow-hidden rounded-full bg-gray-100">
+                            <div
+                                class="h-full rounded-full bg-indigo-600"
+                                :style="{ width: `${(application.documents.accepted / application.documents.total) * 100}%` }"
+                            />
+                        </div>
+                    </div>
 
                     <dl class="mt-3 grid grid-cols-2 gap-3 text-sm">
                         <div>

@@ -102,6 +102,8 @@ class ClientDocument extends Model
 
     public const SCAN_FAILED = 'non_riuscita';
 
+    public const REJECTED_WITHOUT_REASON = 'Il file ricevuto non va bene. Scriveteci e vi diciamo che cosa serve.';
+
     protected $fillable = [
         'tenant_id',
         'client_id',
@@ -205,6 +207,23 @@ class ClientDocument extends Model
     public function isRejected(): bool
     {
         return $this->verification_status === self::VERIFICATION_REJECTED;
+    }
+
+    /** Il motivo del rifiuto, scritto per il cliente. Su un documento verificato la nota è interna. */
+    public function rejectionReason(): ?string
+    {
+        if (! $this->isRejected()) {
+            return null;
+        }
+
+        return filled($this->verification_note) ? $this->verification_note : self::REJECTED_WITHOUT_REASON;
+    }
+
+    public static function expiredReason(?Carbon $until): string
+    {
+        return $until === null
+            ? 'Non è più valido: ce ne serve uno aggiornato.'
+            : 'Era valido fino al '.$until->format('d/m/Y').': ce ne serve uno aggiornato.';
     }
 
     /**

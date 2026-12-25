@@ -57,6 +57,24 @@ class SpendingLimitCheck
     }
 
     /**
+     * Le fatture che il cliente sta per inviare, insieme: limiti e date.
+     * CUP e CIG no, quelli li controlla lo studio.
+     *
+     * @param  list<Carbon>  $dates
+     * @return list<string>
+     */
+    public function beforeUpload(GrantApplication $application, float $amount, ?int $categoryId, array $dates): array
+    {
+        $notices = $this->limits($application, $amount, $categoryId, null, $this->summary->activeExpenses($application), []);
+
+        foreach ($dates as $date) {
+            array_push($notices, ...$this->dates($application, new Expense(['invoice_date' => $date])));
+        }
+
+        return array_values(array_unique(array_column($notices, 'text')));
+    }
+
+    /**
      * Le stesse cose, tolte quelle già vere per la spesa com'è salvata: chi
      * corregge una nota non deve rispondere di nuovo a uno sforamento noto.
      *

@@ -56,7 +56,6 @@ class SendClientDigest extends Command
             // La preferenza dell'utente. Default true: un cliente che non
             // riceve nulla non torna in piattaforma.
             ->where('email_digest_enabled', true)
-            ->with(['client:id,company_name', 'companies:id,company_name'])
             ->get();
 
         $sent = 0;
@@ -68,11 +67,7 @@ class SendClientDigest extends Command
                 ->forAllCompaniesOf($user)
                 ->unread()
                 ->notYetDigested()
-                ->orderByDesc('created_at')
-                ->get()
-                // Prima quelle che chiedono qualcosa.
-                ->sortByDesc(fn (ClientNotification $n): bool => $n->type->requiresAction())
-                ->values();
+                ->get();
 
             if ($notifications->isEmpty()) {
                 $skipped++;
@@ -81,14 +76,7 @@ class SendClientDigest extends Command
             }
 
             try {
-                Mail::to($user->email)->send(new ClientDigestMail(
-                    recipient: $user,
-                    companyName: $user->client->company_name ?? '',
-                    notifications: $notifications,
-                    companyNames: $user->companies->count() > 1
-                        ? $user->companies->pluck('company_name', 'id')->all()
-                        : [],
-                ));
+                Mail::to($user->email)->send(new ClientDigestMail($notifications));
 
                 /*
                  * Si segna SOLO dopo l'invio riuscito.

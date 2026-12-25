@@ -110,6 +110,12 @@ const formatCurrency = (value) => {
                     >
                         Associa Progetto
                     </Link>
+                    <Link
+                        :href="route('clients.preview.start', client.id)"
+                        method="post"
+                        as="button"
+                        class="text-sm text-blue-600 hover:underline"
+                    >Visualizza come cliente</Link>
                     <Link :href="route('clients.edit', client.id)" class="text-sm text-blue-600 hover:underline">Modifica</Link>
                     <Link
                         v-if="$page.props.auth?.can?.signatures_module"

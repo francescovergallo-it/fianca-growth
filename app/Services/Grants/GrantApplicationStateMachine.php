@@ -331,6 +331,9 @@ class GrantApplicationStateMachine
                 'status' => $target->value,
                 'label' => $target->label(),
                 'client_label' => $target->clientLabel(),
+
+                // Il testo dell'avviso che partirà, o null se il cliente non viene avvisato.
+                'client_text' => $target->isClientFacingMilestone() ? $target->clientDescription() : null,
                 'allowed' => $blockers === [],
                 'blockers' => $blockers,
 

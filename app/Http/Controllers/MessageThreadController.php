@@ -2,17 +2,21 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\ClientNotice;
 use App\Enums\UserRole;
 use App\Models\Client;
 use App\Models\GrantApplication;
 use App\Models\MessageThread;
 use App\Models\ThreadMessage;
 use App\Models\User;
+use App\Services\Grants\Opinions\ExpenseOpinionService;
+use App\Services\Grants\Opinions\OpinionSources;
 use App\Services\Messaging\MessageThreadService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 use RuntimeException;
@@ -27,7 +31,7 @@ use RuntimeException;
  */
 class MessageThreadController extends Controller
 {
-    public function __construct(private readonly MessageThreadService $threads) {}
+    public function __construct(private readonly MessageThreadService $threads, private readonly ExpenseOpinionService $opinions) {}
 
     public function index(Request $request): Response
     {
@@ -95,10 +99,60 @@ class MessageThreadController extends Controller
                 ->map(fn (User $u): array => ['value' => $u->id, 'label' => $u->name])
                 ->all(),
 
+            'opinion' => $this->opinionPayload($messageThread, $user),
+
             'can' => [
                 'reply' => $user->canWrite(),
             ],
         ]);
+    }
+
+    /**
+     * La domanda su una spesa: dati, bozza e fonti. Solo per lo studio.
+     *
+     * @return array<string, mixed>|null
+     */
+    private function opinionPayload(MessageThread $thread, User $user): ?array
+    {
+        $opinion = $thread->opinion?->load(['expense.supplier', 'expense.category', 'expense.suggestedCategory', 'expense.lines', 'program', 'application.client']);
+
+        if ($opinion === null) {
+            return null;
+        }
+
+        $expense = $opinion->expense;
+        $chapter = $expense === null ? null : OpinionSources::chapterOf($expense);
+
+        return [
+            'application_id' => $opinion->grant_application_id,
+            'application_code' => $opinion->application?->code,
+            'program_id' => $opinion->grant_program_id,
+            'program_name' => $opinion->program?->name,
+            'expense' => $expense === null ? null : [
+                'id' => $expense->id,
+                'invoice_number' => $expense->invoice_number,
+                'invoice_date' => $expense->invoice_date?->toDateString(),
+                'supplier_name' => $expense->supplier?->name,
+                'taxable_amount' => $expense->taxable_amount,
+                'filename' => $expense->original_filename,
+                'has_file' => filled($expense->path),
+                'chapter' => $chapter?->label(),
+                'chapter_confirmed' => $expense->grant_expense_category_id !== null,
+                'lines' => $expense->lines->pluck('description')->filter()->take(10)->values()->all(),
+            ],
+            'draft' => $opinion->draft,
+            'sources' => $opinion->sources ?? [],
+            'drafted_with' => $opinion->drafted_with,
+            'drafted_at' => $opinion->drafted_at?->toDateTimeString(),
+            'to_complete' => ExpenseOpinionService::TO_COMPLETE,
+            'answered_at' => $opinion->answered_at?->toDateTimeString(),
+            'ai_consent' => (bool) $opinion->application?->client?->ai_processing_consent,
+            'note' => $opinion->answered_at === null || $opinion->program === null ? null : [
+                'status' => $opinion->program_note_status,
+                'text' => $opinion->program_note ?? $this->opinions->noteStartingText($opinion),
+                'adds_directly' => $user->can('update', $opinion->program),
+            ],
+        ];
     }
 
     /**
@@ -115,6 +169,7 @@ class MessageThreadController extends Controller
             'application_id' => ['nullable', 'integer'],
             'subject' => ['nullable', 'string', 'max:120'],
             'body' => ['required', 'string', 'min:5', 'max:5000'],
+            'notice' => ['nullable', ClientNotice::rule()],
         ], [], ['body' => 'messaggio']);
 
         $client = Client::query()->findOrFail($validated['client_id']);
@@ -139,7 +194,8 @@ class MessageThreadController extends Controller
                 $client,
                 (string) ($validated['subject'] ?? ''),
                 (string) $validated['body'],
-                $application
+                $application,
+                ClientNotice::wantsEmail($validated['notice'] ?? null),
             );
         } catch (RuntimeException $exception) {
             return back()->with('error', $exception->getMessage());
@@ -170,15 +226,33 @@ class MessageThreadController extends Controller
                 ThreadMessage::SOURCE_PLATFORM,
                 ThreadMessage::SOURCE_PHONE,
             ])],
+            'notice' => ['nullable', ClientNotice::rule()],
         ], [], ['body' => 'messaggio']);
+
+        // Un parere su una spesa parte solo se chi risponde dice di averlo
+        // controllato: la bozza da sola non basta mai.
+        $opinion = $messageThread->opinion;
+
+        if ($opinion !== null && str_contains((string) $validated['body'], ExpenseOpinionService::TO_COMPLETE)) {
+            throw ValidationException::withMessages(['body' => 'Nel testo c\'è ancora la parte da completare: scrivi se la spesa è ammissibile e perché.']);
+        }
+
+        if ($opinion !== null && $opinion->answered_at === null && ! $request->boolean('confirmed')) {
+            throw ValidationException::withMessages(['confirmed' => 'Conferma di aver controllato la risposta e le fonti prima di inviarla.']);
+        }
 
         try {
             $this->threads->reply(
                 $messageThread,
                 $user,
                 (string) $validated['body'],
-                (string) ($validated['source'] ?? ThreadMessage::SOURCE_PLATFORM)
+                (string) ($validated['source'] ?? ThreadMessage::SOURCE_PLATFORM),
+                ClientNotice::wantsEmail($validated['notice'] ?? null),
             );
+
+            if ($opinion !== null) {
+                $this->opinions->answered($opinion, $user);
+            }
         } catch (RuntimeException $exception) {
             return back()->with('error', $exception->getMessage());
         }

@@ -5,11 +5,16 @@ import SecondaryButton from '@/Components/SecondaryButton.vue';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import { Head, Link, router, useForm, usePage } from '@inertiajs/vue3';
 import { computed } from 'vue';
+import ClientNoticeFields from '@/Components/ClientNoticeFields.vue';
+import InputError from '@/Components/InputError.vue';
+import OpinionPanel from './Partials/OpinionPanel.vue';
 
 const props = defineProps({
     thread: { type: Object, required: true },
     messages: { type: Array, required: true },
     assignable: { type: Array, required: true },
+    // La domanda su una spesa, con bozza e fonti: null nelle altre conversazioni.
+    opinion: { type: Object, default: null },
     can: { type: Object, required: true },
 });
 
@@ -20,12 +25,23 @@ const flashError = computed(() => page.props.flash?.error || '');
 const form = useForm({
     body: '',
     source: 'platform',
+    notice: 'platform_email',
+    confirmed: false,
 });
+
+// Finché non si è risposto, serve dire di aver controllato bozza e fonti.
+const needsConfirm = computed(() => props.opinion !== null && !props.opinion.answered_at);
+
+const useDraft = (draft) => {
+    form.body = draft;
+    form.confirmed = false;
+    document.getElementById('reply_body')?.focus();
+};
 
 const rispondi = () => {
     form.post(route('threads.reply', props.thread.id), {
         preserveScroll: true,
-        onSuccess: () => form.reset('body'),
+        onSuccess: () => form.reset('body', 'confirmed'),
     });
 };
 
@@ -184,6 +200,14 @@ const quando = (valore) =>
                     </div>
                 </div>
 
+                <OpinionPanel
+                    v-if="opinion"
+                    :thread-id="thread.id"
+                    :opinion="opinion"
+                    :can-reply="can.reply && !thread.is_closed"
+                    @use="useDraft"
+                />
+
                 <!-- La risposta -->
                 <form
                     v-if="can.reply && !thread.is_closed"
@@ -191,8 +215,10 @@ const quando = (valore) =>
                     @submit.prevent="rispondi"
                 >
                     <textarea
+                        id="reply_body"
                         v-model="form.body"
-                        rows="4"
+                        aria-label="Risposta al cliente"
+                        :rows="opinion ? 10 : 4"
                         maxlength="5000"
                         placeholder="Scrivi la risposta al cliente…"
                         class="block w-full rounded-md border-gray-300 text-sm shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
@@ -200,6 +226,16 @@ const quando = (valore) =>
                     <p v-if="form.errors.body" class="text-xs text-rose-600">
                         {{ form.errors.body }}
                     </p>
+
+                    <ClientNoticeFields v-model:notice="form.notice" />
+
+                    <div v-if="needsConfirm">
+                        <label class="flex items-start gap-2 text-sm text-gray-800">
+                            <input v-model="form.confirmed" type="checkbox" class="mt-0.5 rounded border-gray-300 text-growth-700" />
+                            Ho controllato la risposta e le fonti: si può inviare al cliente.
+                        </label>
+                        <InputError class="mt-1" :message="form.errors.confirmed" />
+                    </div>
 
                     <div class="flex flex-wrap items-center justify-between gap-3">
                         <label class="text-sm text-gray-600">
@@ -216,14 +252,13 @@ const quando = (valore) =>
                             </select>
                         </label>
 
-                        <PrimaryButton :disabled="form.processing">
+                        <PrimaryButton :disabled="form.processing || (needsConfirm && !form.confirmed)">
                             Invia al cliente
                         </PrimaryButton>
                     </div>
 
                     <p class="text-xs text-gray-500">
-                        Il cliente lo legge nella sua area e riceve una
-                        notifica. Qui dentro non ci sono messaggi interni: per
+                        Il cliente lo legge nella sua area. Qui dentro non ci sono messaggi interni: per
                         gli appunti usa le note dell'azienda.
                     </p>
                 </form>

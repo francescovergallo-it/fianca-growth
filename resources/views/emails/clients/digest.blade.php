@@ -1,40 +1,32 @@
 {{--
-    Riepilogo giornaliero per il cliente.
+    Riepilogo giornaliero per il cliente: dice che c'è qualcosa, non che cosa.
 
-    Prima cosa che si legge: cosa serve da lui. Gli aggiornamenti vengono
-    dopo, perché sono la parte che rassicura e non quella che serve.
-
-    Nessun importo e nessun dettaglio di pratica: solo titolo e testo delle
-    notifiche, che sono già scritti per il cliente. Il resto sta in
-    piattaforma, dove l'accesso viene registrato.
+    Un'email può finire sul telefono sbagliato: niente titoli, testi, nomi di
+    pratiche o di aziende. Il contenuto si legge solo dopo l'accesso.
 --}}
 <x-mail::message>
 # Buongiorno
 
-@if($azioni->isNotEmpty())
-## Serve qualcosa da voi
-
-@foreach($azioni as $notification)
-- **{{ $notification->title }}**@isset($companyNames[$notification->client_id]) ({{ $companyNames[$notification->client_id] }})@endisset
-{{ $notification->body }}
-@endforeach
-
+@if($azioni === 1)
+Nella vostra area riservata c'è **una cosa da fare**.
+@elseif($azioni > 1)
+Nella vostra area riservata ci sono **{{ $azioni }} cose da fare**.
 @endif
-@if($aggiornamenti->isNotEmpty())
-## Aggiornamenti
 
-@foreach($aggiornamenti as $notification)
-- **{{ $notification->title }}**@isset($companyNames[$notification->client_id]) ({{ $companyNames[$notification->client_id] }})@endisset
-{{ $notification->body }}
-@endforeach
-
+@if($aggiornamenti === 1)
+C'è {{ $azioni > 0 ? 'anche ' : '' }}**un aggiornamento** da leggere.
+@elseif($aggiornamenti > 1)
+Ci sono {{ $azioni > 0 ? 'anche ' : '' }}**{{ $aggiornamenti }} aggiornamenti** da leggere.
 @endif
-<x-mail::button :url="route('client-area.index')">
+
+<x-mail::button :url="route('client-area.notifications.index')">
 Apri l'area riservata
 </x-mail::button>
 
-Questa è l'unica email automatica che inviamo: un riepilogo al giorno, e solo
-quando c'è qualcosa da dire. Potete disattivarla dal vostro profilo.
+Per riservatezza qui non scriviamo i dettagli: li trovate dopo l'accesso.
+
+Inviamo un solo riepilogo al giorno, e solo quando c'è qualcosa da dire. Potete
+disattivarlo dall'area riservata, alla voce Notifiche.
 
 @include('partials.software-footer')
 </x-mail::message>

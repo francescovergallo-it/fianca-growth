@@ -3,7 +3,7 @@
  * Archivio documenti, lato cliente.
  *
  * L'archivio serve a una cosa sola: non far ricaricare dieci volte la stessa
- * visura. Quindi in cima stanno i documenti da rifare e quelli in scadenza, e
+ * visura. Quindi in cima stanno i documenti da sostituire e quelli in scadenza, e
  * sotto l'elenco di quello che c'è già.
  */
 import { computed, ref } from 'vue';
@@ -18,21 +18,18 @@ const props = defineProps({
     documentTypes: { type: Array, default: () => [] },
     // Timbro e firma: solo lo stato, mai l'immagine. null a modulo spento.
     signatures: { type: Array, default: null },
+    uploadRules: { type: Object, required: true },
 });
 
 const formatDate = (value) =>
     value ? new Date(value).toLocaleDateString('it-IT') : '—';
 
 const toRedo = computed(() =>
-    props.documents.filter(
-        (document) => document.status_label === 'Da rifare' || document.is_expired
-    )
+    props.documents.filter((document) => document.needs_replacement)
 );
 
 const current = computed(() =>
-    props.documents.filter(
-        (document) => document.status_label !== 'Da rifare' && !document.is_expired
-    )
+    props.documents.filter((document) => !document.needs_replacement)
 );
 
 const showForm = ref(false);
@@ -173,10 +170,12 @@ const submit = () => {
                         <input
                             id="file"
                             type="file"
+                            :accept="uploadRules.accept"
                             class="mt-1 block w-full text-sm text-gray-700 file:mr-3 file:rounded-lg file:border-0 file:bg-indigo-50 file:px-4 file:py-2 file:text-sm file:font-medium file:text-indigo-700"
                             required
                             @change="form.file = $event.target.files[0]"
                         />
+                        <p class="mt-1 text-xs text-gray-600">{{ uploadRules.text }}</p>
                         <p v-if="form.errors.file" class="mt-1 text-sm text-red-600">
                             {{ form.errors.file }}
                         </p>
@@ -234,10 +233,10 @@ const submit = () => {
                 <p v-if="signatureForm.errors.file" class="mt-1 text-sm text-red-600">{{ signatureForm.errors.file }}</p>
             </section>
 
-            <!-- Da rifare o scaduti: in cima, perché sono le azioni. -->
+            <!-- Da sostituire o scaduti: in cima, perché sono le azioni. -->
             <section v-if="toRedo.length" class="space-y-3">
                 <h2 class="text-base font-semibold text-gray-900 sm:text-lg">
-                    Documenti da rifare
+                    Documenti da sostituire
                 </h2>
 
                 <article
@@ -248,14 +247,8 @@ const submit = () => {
                     <h3 class="font-medium text-gray-900">{{ document.title }}</h3>
                     <p class="text-xs text-gray-600">{{ document.type_name }}</p>
 
-                    <p
-                        v-if="document.rejection_reason"
-                        class="mt-2 rounded-lg bg-white p-3 text-sm text-gray-800"
-                    >
-                        {{ document.rejection_reason }}
-                    </p>
-                    <p v-else-if="document.is_expired" class="mt-2 text-sm text-amber-900">
-                        È scaduto il {{ formatDate(document.expires_at) }}: ce ne serve uno nuovo.
+                    <p class="mt-2 rounded-lg bg-white p-3 text-sm text-gray-800">
+                        <strong>Perché va sostituito:</strong> {{ document.rejection_reason }}
                     </p>
                 </article>
             </section>
