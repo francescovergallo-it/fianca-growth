@@ -246,6 +246,16 @@ class GrantApplication extends Model
     }
 
     /**
+     * Il registro di comunicazioni e PEC.
+     *
+     * @return HasMany<GrantCommunication, $this>
+     */
+    public function communications(): HasMany
+    {
+        return $this->hasMany(GrantCommunication::class)->orderByDesc('communicated_at')->orderByDesc('id');
+    }
+
+    /**
      * I blocchi del bando superati su questa pratica, anche quelli revocati.
      *
      * @return HasMany<GrantRuleOverride, $this>

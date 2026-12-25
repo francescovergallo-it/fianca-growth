@@ -11,15 +11,20 @@ use App\Models\Supplier;
 use App\Rules\FourDigitYear;
 use App\Services\Ai\AiGateway;
 use App\Services\Drive\DriveCopyService;
+use App\Services\Grants\AidEstimator;
 use App\Services\Grants\CompassService;
 use App\Services\Grants\ExpenseCategorySuggester;
 use App\Services\Grants\ExpenseService;
 use App\Services\Grants\InvoiceCodeCheck;
 use App\Services\Grants\InvoiceImporter;
+use App\Services\Grants\SpendingLimitCheck;
+use App\Services\Grants\SpendingOverview;
+use App\Services\Grants\SpendingSummary;
 use App\Services\Notifications\ClientNotifier;
 use App\Support\ItalianNumber;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
@@ -44,6 +49,10 @@ class ExpenseController extends Controller
         private readonly DriveCopyService $driveCopies,
         private readonly InvoiceCodeCheck $codes,
         private readonly AiGateway $ai,
+        private readonly SpendingLimitCheck $limits,
+        private readonly SpendingSummary $spending,
+        private readonly SpendingOverview $overview,
+        private readonly AidEstimator $aid,
     ) {}
 
     public function index(Request $request, GrantApplication $grantApplication): Response
@@ -73,7 +82,17 @@ class ExpenseController extends Controller
             ->with(['items.category', 'items.supplier'])
             ->first();
 
+        $compass = $this->compass->forApplication($grantApplication);
+        $spending = $this->spending->forApplication($grantApplication);
+
         return Inertia::render('Grants/Expenses/Index', [
+            'spending' => $spending,
+            'overview' => $this->overview->build($grantApplication, $compass, $spending),
+            // Sempre una stima: sulle spese confermate, e sul piano intero.
+            'aidEstimate' => [
+                'confirmed' => $this->aid->estimate($grantApplication, array_column($compass['categories'], 'confirmed', 'id')),
+                'planned' => $this->aid->estimate($grantApplication, array_column($compass['categories'], 'planned', 'id')),
+            ],
             'application' => [
                 'id' => $grantApplication->id,
                 'code' => $grantApplication->code,
@@ -85,7 +104,7 @@ class ExpenseController extends Controller
                 'cig' => $grantApplication->cig,
             ],
             'expenses' => $expenses,
-            'compass' => $this->compass->forApplication($grantApplication),
+            'compass' => $compass,
             'filters' => ['status' => $status],
             'aiService' => $this->ai->serviceLabel(),
             'statusOptions' => ExpenseStatus::options(),
@@ -152,7 +171,7 @@ class ExpenseController extends Controller
 
         $result['warnings'] = [
             ...$result['warnings'],
-            ...array_column($this->codes->problems($result['expense'], $grantApplication), 'text'),
+            ...array_column($this->limits->expense($grantApplication, $result['expense']), 'text'),
         ];
 
         if ($result['warnings'] !== []) {
@@ -187,7 +206,14 @@ class ExpenseController extends Controller
 
         $duplicates = $this->expenses->findPossibleDuplicates($grantApplication, $validated);
 
-        $expense = $this->expenses->create(
+        $preview = new Expense(Arr::except($validated, ['notes']));
+        $notices = $this->limits->expense($grantApplication, $preview);
+
+        if ($notices !== [] && ! $request->boolean('accept_warnings')) {
+            return back()->with('spending_notices', $notices);
+        }
+
+        $this->expenses->create(
             application: $grantApplication,
             data: $validated,
             actor: $request->user(),
@@ -198,14 +224,12 @@ class ExpenseController extends Controller
 
         if ($duplicates->isNotEmpty()) {
             $message .= sprintf(
-                ' ATTENZIONE: ci sono già %d spese con lo stesso fornitore e numero.',
+                ' ATTENZIONE: spese già registrate con lo stesso fornitore e numero: %d.',
                 $duplicates->count()
             );
         }
 
-        $codes = array_column($this->codes->problems($expense, $grantApplication), 'text');
-
-        return back()->with($codes === [] ? 'success' : 'warning', trim($message.' '.implode(' ', $codes)));
+        return back()->with($notices === [] ? 'success' : 'warning', trim($message.' '.implode(' ', array_column($notices, 'text'))));
     }
 
     public function update(
@@ -216,6 +240,13 @@ class ExpenseController extends Controller
         Gate::authorize('update', $grantApplication);
 
         $validated = $this->validatePayload($request, $grantApplication, required: false);
+
+        $changed = $expense->replicate()->forceFill(['id' => $expense->id, ...$validated]);
+        $notices = $this->limits->change($grantApplication, $expense, $changed);
+
+        if ($notices !== [] && ! $request->boolean('accept_warnings')) {
+            return back()->with('spending_notices', $notices);
+        }
 
         try {
             $this->expenses->update($expense, $validated, $request->user());
@@ -325,6 +356,12 @@ class ExpenseController extends Controller
             'has_grant_reference' => ['boolean'],
             'notes' => ['nullable', 'string', 'max:1000'],
         ]);
+
+        $notices = $this->limits->payment($grantApplication, new ExpensePayment($validated));
+
+        if ($notices !== [] && ! $request->boolean('accept_warnings')) {
+            return back()->with('spending_notices', $notices);
+        }
 
         try {
             $this->expenses->addPayment($expense, $validated, $request->user());

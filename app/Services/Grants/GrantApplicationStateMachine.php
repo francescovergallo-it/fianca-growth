@@ -26,6 +26,7 @@ class GrantApplicationStateMachine
     public function __construct(
         private readonly CompassService $compass,
         private readonly GrantPhaseService $phases,
+        private readonly ClosingCheck $closing,
     ) {}
 
     /**
@@ -302,6 +303,16 @@ class GrantApplicationStateMachine
     }
 
     /**
+     * Spese e documenti che mancano prima di rendicontare o chiudere.
+     *
+     * @return list<string>
+     */
+    public function missingBefore(GrantApplication $application, Status $to): array
+    {
+        return in_array($to, [Status::RendicontazioneFinale, Status::Chiusa], true) ? $this->closing->missing($application) : [];
+    }
+
+    /**
      * Transizioni proponibili all'operatore, con l'indicazione di cosa manca.
      *
      * L'interfaccia mostra anche le transizioni bloccate, con il motivo: un
@@ -322,6 +333,9 @@ class GrantApplicationStateMachine
                 'client_label' => $target->clientLabel(),
                 'allowed' => $blockers === [],
                 'blockers' => $blockers,
+
+                // Non fermano, ma si leggono prima di confermare.
+                'missing' => $this->missingBefore($application, $target),
 
                 // Data, importo e provvedimento si scrivono nel passaggio.
                 'needs_grant' => $target === Status::Ammessa,

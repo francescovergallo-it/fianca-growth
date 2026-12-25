@@ -435,6 +435,14 @@ class GrantApplicationController extends Controller
     ): RedirectResponse {
         Gate::authorize('transition', $grantApplication);
 
+        $missing = $request->targetStatus() === GrantApplicationStatus::Chiusa && ! $request->boolean('accept_missing')
+            ? $this->stateMachine->missingBefore($grantApplication, GrantApplicationStatus::Chiusa)
+            : [];
+
+        if ($missing !== []) {
+            return back()->with('error', 'La pratica non è stata chiusa. Prima di confermare controlla che cosa manca: '.implode(' ', $missing));
+        }
+
         try {
             $updated = $this->applications->transition(
                 $grantApplication,

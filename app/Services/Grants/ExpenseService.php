@@ -340,8 +340,10 @@ class ExpenseService
 
         if ($expense->total_amount > 0 && $alreadyPaid + $amount > $expense->total_amount + 0.01) {
             throw new RuntimeException(sprintf(
-                'I pagamenti registrati supererebbero il totale della fattura (%s euro): verifica l\'importo.',
-                number_format($expense->total_amount, 2, ',', '.')
+                'I pagamenti registrati supererebbero il totale della fattura: limite %s euro, si arriverebbe a %s euro, %s euro in più. Verifica l\'importo.',
+                number_format($expense->total_amount, 2, ',', '.'),
+                number_format($alreadyPaid + $amount, 2, ',', '.'),
+                number_format($alreadyPaid + $amount - $expense->total_amount, 2, ',', '.')
             ));
         }
 
@@ -375,6 +377,12 @@ class ExpenseService
         $supplierId = $this->nullableInt($data['supplier_id'] ?? null);
         $date = $this->toDate($data['invoice_date'] ?? null);
         $hash = $this->nullableString($data['file_hash'] ?? null);
+
+        // Senza niente da confrontare il filtro qui sotto sarebbe vuoto, e ogni
+        // spesa della pratica passerebbe per un doppione.
+        if ($hash === null && ($number === null || $supplierId === null)) {
+            return new Collection;
+        }
 
         return Expense::query()
             ->where('grant_application_id', $application->id)

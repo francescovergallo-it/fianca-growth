@@ -2,15 +2,21 @@
 import DangerButton from '@/Components/DangerButton.vue';
 import InputError from '@/Components/InputError.vue';
 import InputLabel from '@/Components/InputLabel.vue';
+import Modal from '@/Components/Modal.vue';
 import MoneyInput from '@/Components/MoneyInput.vue';
+import PracticeNav from '@/Components/PracticeNav.vue';
 import PrimaryButton from '@/Components/PrimaryButton.vue';
 import SecondaryButton from '@/Components/SecondaryButton.vue';
 import TextInput from '@/Components/TextInput.vue';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import { chapterLimits } from '@/utils/grantRules';
+import { formatEuro } from '@/utils/money';
 import { parseItalianNumber, sumMoney } from '@/utils/number';
-import { Head, Link, router, useForm, usePage } from '@inertiajs/vue3';
-import { computed, ref } from 'vue';
+import { planDiff } from '@/utils/planDiff';
+import PlanDiff from './Partials/PlanDiff.vue';
+import PlanImport from './Partials/PlanImport.vue';
+import { Head, router, useForm, usePage } from '@inertiajs/vue3';
+import { computed, nextTick, ref } from 'vue';
 
 const props = defineProps({
     application: { type: Object, required: true },
@@ -18,38 +24,13 @@ const props = defineProps({
     currentVersionId: { type: Number, default: null },
     categories: { type: Array, required: true },
     suppliers: { type: Array, required: true },
+    /** Documenti dell'azienda che si possono collegare come preventivo. */
+    quoteDocuments: { type: Array, default: () => [] },
     kindOptions: { type: Object, required: true },
     can: { type: Object, required: true },
 });
 
 const page = usePage();
-
-const importForm = useForm({ file: null });
-
-// Le righe scartate arrivano dal server una per una: «28 su 31 importate»
-// lascerebbe a chi legge il compito di scoprire quali tre mancano, e su un
-// piano di spesa sono decine di migliaia di euro che non tornano.
-const importSkipped = computed(() => usePage().props.flash?.import_skipped ?? []);
-
-const submitImport = (event) => {
-    importForm.file = event.target.files[0] ?? null;
-
-    if (!importForm.file) {
-        return;
-    }
-
-    importForm.post(
-        route('grant-applications.plan.import', props.application.id),
-        {
-            preserveScroll: true,
-            forceFormData: true,
-            onFinish: () => {
-                importForm.reset();
-                event.target.value = '';
-            },
-        },
-    );
-};
 
 const flashSuccess = computed(() => page.props.flash?.success || '');
 const flashError = computed(() => page.props.flash?.error || '');
@@ -58,11 +39,7 @@ const currentVersion = computed(() =>
     props.versions.find((version) => version.id === props.currentVersionId),
 );
 
-const formatAmount = (value) =>
-    new Intl.NumberFormat('it-IT', {
-        style: 'currency',
-        currency: 'EUR',
-    }).format(value || 0);
+const formatAmount = formatEuro;
 
 const formatDate = (value) =>
     value ? new Date(value).toLocaleDateString('it-IT') : '—';
@@ -75,13 +52,26 @@ const emptyItem = () => ({
     planned_amount: '',
     supplier_id: '',
     quote_reference: '',
+    quote_document_id: '',
     expected_invoice_date: '',
     notes: '',
 });
 
-const defaultKind = computed(() =>
-    props.versions.length === 0 ? 'submitted' : 'variant',
+// Dopo la presentazione si va avanti solo per varianti: qui si offrono i soli
+// tipi che il server accetta.
+const confirmedKinds = computed(() => props.versions.filter((version) => !version.is_draft).map((version) => version.kind));
+const kindOptions = computed(() =>
+    Object.fromEntries(
+        Object.entries(props.kindOptions).filter(
+            ([kind]) =>
+                !(kind === 'submitted' && props.application.is_submitted && confirmedKinds.value.length) &&
+                !(kind === 'admitted' && confirmedKinds.value.includes('admitted')) &&
+                !(kind === 'variant' && !currentVersion.value),
+        ),
+    ),
 );
+
+const defaultKind = computed(() => (kindOptions.value.submitted ? 'submitted' : 'variant'));
 
 const form = useForm({
     kind: defaultKind.value,
@@ -89,22 +79,61 @@ const form = useForm({
     items: [emptyItem()],
 });
 
-const copyFromCurrent = () => {
-    if (!currentVersion.value) return;
-
-    form.items = currentVersion.value.items.map((item) => ({
+// Le fatture seguono la riga anche se la descrizione cambia (`previous_item_id`);
+// `origin` è la voce del piano vigente con cui si mostrano le differenze.
+const copyItems = (version, origin) =>
+    version.items.map((item) => ({
         grant_expense_category_id: item.grant_expense_category_id,
         description: item.description,
         planned_amount: item.planned_amount,
         supplier_id: item.supplier_id ?? '',
         quote_reference: item.quote_reference ?? '',
+        quote_document_id: item.quote_document_id ?? '',
         expected_invoice_date: item.expected_invoice_date ?? '',
         notes: item.notes ?? '',
-        // Le fatture della riga seguono la nuova versione anche se la
-        // descrizione viene riscritta.
         previous_item_id: item.id,
+        origin: origin(item),
     }));
+
+/** La versione che si sta correggendo; null quando se ne scrive una nuova. */
+const editing = ref(null);
+const showForm = ref(props.versions.length === 0);
+const formSection = ref(null);
+
+const openForm = () => {
+    showForm.value = true;
+    nextTick(() => formSection.value?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
 };
+
+const startNew = () => {
+    editing.value = null;
+    form.clearErrors();
+    form.kind = defaultKind.value;
+    form.reason = '';
+    // Una variante parte sempre dal piano vigente.
+    form.items = currentVersion.value ? copyItems(currentVersion.value, (item) => item.id) : [emptyItem()];
+    openForm();
+};
+
+const startEdit = (version) => {
+    editing.value = version;
+    form.clearErrors();
+    form.kind = version.kind;
+    form.reason = version.reason ?? '';
+    form.items = version.items.length ? copyItems(version, (item) => (version.is_draft ? item.previous_item_id : item.id)) : [emptyItem()];
+    openForm();
+};
+
+const diff = computed(() =>
+    currentVersion.value
+        ? planDiff(
+              currentVersion.value.items,
+              form.items
+                  .filter((item) => item.grant_expense_category_id && item.description.trim())
+                  .map((item) => ({ ...item, previous_item_id: item.origin })),
+          )
+        : null,
+);
 
 const addItem = () => form.items.push(emptyItem());
 
@@ -149,34 +178,53 @@ const formTotalsByCategory = computed(() => {
         });
 });
 
-const submit = () => {
+const submit = (asDraft = false) => {
     form.transform((data) => ({
         ...data,
+        is_draft: asDraft,
         items: data.items
-            .filter(
-                (item) =>
-                    item.grant_expense_category_id && item.description.trim(),
-            )
+            .filter((item) => item.grant_expense_category_id && item.description.trim())
             .map((item, index) => ({ ...item, sort_order: index })),
-    })).post(route('grant-applications.plan.store', props.application.id), {
+    }));
+
+    const options = {
         preserveScroll: true,
-        onSuccess: () => {
-            form.reset();
+        onSuccess: (result) => {
+            // Il server può rifiutare con un messaggio: allora il lavoro resta qui.
+            if (result.props.flash?.error) return;
+            editing.value = null;
+            showForm.value = false;
             form.items = [emptyItem()];
-            form.kind = defaultKind.value;
+            form.reason = '';
         },
-    });
+    };
+
+    return editing.value
+        ? form.put(route('grant-applications.plan.update', [props.application.id, editing.value.id]), options)
+        : form.post(route('grant-applications.plan.store', props.application.id), options);
 };
 
-const confirmDraft = (versionId) => {
-    router.post(
-        route('grant-applications.plan.confirm', [
-            props.application.id,
-            versionId,
-        ]),
-        {},
-        { preserveScroll: true },
-    );
+// Una bozza diventa il piano vigente: tipo e motivo si decidono adesso.
+const confirming = ref(null);
+const confirmForm = useForm({ kind: '', reason: '' });
+
+const askConfirm = (version) => {
+    confirming.value = version;
+    confirmForm.kind = kindOptions.value[version.kind] ? version.kind : defaultKind.value;
+    confirmForm.reason = version.reason ?? '';
+};
+
+const confirmDiff = computed(() =>
+    confirming.value && currentVersion.value ? planDiff(currentVersion.value.items, confirming.value.items) : null,
+);
+
+const confirmDraft = () => {
+    confirmForm.post(route('grant-applications.plan.confirm', [props.application.id, confirming.value.id]), {
+        preserveScroll: true,
+        onSuccess: (result) => {
+            if (!result.props.flash?.error) confirming.value = null;
+        },
+    });
 };
 
 const discardDraft = (versionId) => {
@@ -230,43 +278,7 @@ const submitSupplier = () => {
 
     <AuthenticatedLayout>
         <template #header>
-            <div class="flex flex-wrap items-start justify-between gap-3">
-                <div>
-                    <p class="text-xs uppercase tracking-wide text-gray-500">
-                        Piano investimenti ·
-                        {{ application.client_name }}
-                    </p>
-                    <h2 class="text-xl font-semibold leading-tight text-gray-800">
-                        {{ application.code || `Pratica #${application.id}` }}
-                    </h2>
-                    <p class="mt-1 text-sm text-gray-500">
-                        {{ application.program_name }} ·
-                        {{ application.status_label }}
-                    </p>
-                </div>
-                <div class="flex flex-wrap items-center gap-2">
-                    <a
-                        v-if="currentVersion"
-                        :href="
-                            route('grant-applications.plan.pdf', [
-                                application.id,
-                                currentVersion.id,
-                            ])
-                        "
-                    >
-                        <SecondaryButton type="button">
-                            Scarica PDF su carta intestata
-                        </SecondaryButton>
-                    </a>
-                    <Link
-                        :href="
-                            route('grant-applications.show', application.id)
-                        "
-                    >
-                        <SecondaryButton>Torna alla pratica</SecondaryButton>
-                    </Link>
-                </div>
-            </div>
+            <PracticeNav :application="application" current="grant-applications.plan.index" />
         </template>
 
         <div class="py-8">
@@ -316,9 +328,17 @@ const submitSupplier = () => {
                                 </span>
                             </p>
                         </div>
-                        <p class="text-lg font-semibold text-gray-800">
-                            {{ formatAmount(currentVersion.total_planned) }}
-                        </p>
+                        <div class="flex flex-wrap items-center gap-3">
+                            <p class="text-2xl font-semibold text-gray-900">
+                                {{ formatAmount(currentVersion.total_planned) }}
+                            </p>
+                            <PrimaryButton v-if="can.manage && currentVersion.can_edit" type="button" @click="startEdit(currentVersion)">Modifica importi e voci</PrimaryButton>
+                            <PrimaryButton v-else-if="can.manage && categories.length" type="button" @click="startNew">Prepara una variante</PrimaryButton>
+                            <a :href="route('grant-applications.plan.pdf', [application.id, currentVersion.id])"><SecondaryButton type="button">Scarica PDF</SecondaryButton></a>
+                            <a :href="route('grant-applications.plan.pdf', { grantApplication: application.id, planVersion: currentVersion.id, stampa: 1 })" target="_blank" rel="noopener">
+                                <SecondaryButton type="button">Stampa</SecondaryButton>
+                            </a>
+                        </div>
                     </div>
 
                     <div class="overflow-x-auto">
@@ -353,12 +373,14 @@ const submitSupplier = () => {
                                     </td>
                                     <td class="px-4 py-2">
                                         {{ item.description }}
-                                        <p
-                                            v-if="item.quote_reference"
-                                            class="text-xs text-gray-500"
-                                        >
-                                            preventivo
-                                            {{ item.quote_reference }}
+                                        <p v-if="item.quote_reference || item.quote_document_id" class="text-xs text-gray-600">
+                                            Preventivo {{ item.quote_reference }}
+                                            <a
+                                                v-if="item.quote_document_id"
+                                                :href="route('clients.documents.download', [application.client_id, item.quote_document_id])"
+                                                class="text-indigo-700 underline"
+                                                >{{ item.quote_document_title || 'apri il file' }}</a
+                                            >
                                         </p>
                                     </td>
                                     <td class="px-4 py-2 text-gray-700">
@@ -371,7 +393,7 @@ const submitSupplier = () => {
                                             )
                                         }}
                                     </td>
-                                    <td class="px-4 py-2 text-right font-medium">
+                                    <td class="whitespace-nowrap px-4 py-2 text-right text-base font-semibold">
                                         {{ formatAmount(item.planned_amount) }}
                                     </td>
                                 </tr>
@@ -388,97 +410,27 @@ const submitSupplier = () => {
                     è quella che va presentata all'ente.
                 </div>
 
-                <!-- Nuova versione -->
-                <!-- Import da Excel -->
-                <div
-                    v-if="can.manage && categories.length"
-                    class="rounded-lg bg-white p-6 shadow-sm"
-                >
-                    <div class="flex flex-wrap items-start justify-between gap-3">
-                        <div>
-                            <h3 class="text-base font-semibold text-gray-800">
-                                Importa il piano da Excel
-                            </h3>
-                            <p class="mt-1 text-sm text-gray-500">
-                                I piani nascono quasi sempre in un foglio. Qui si
-                                carica, e diventa una <strong>bozza</strong>: il piano
-                                su cui stai lavorando non viene toccato finché non la
-                                confermi.
-                            </p>
-                        </div>
-                        <a
-                            :href="
-                                route(
-                                    'grant-applications.plan.template',
-                                    application.id,
-                                )
-                            "
-                        >
-                            <SecondaryButton type="button">
-                                Scarica il modello
-                            </SecondaryButton>
-                        </a>
-                    </div>
-
-                    <div class="mt-3">
-                        <input
-                            type="file"
-                            accept=".xlsx,.xls,.ods,.csv"
-                            class="block w-full text-sm text-gray-700 file:mr-3 file:rounded-md file:border-0 file:bg-indigo-50 file:px-3 file:py-2 file:text-sm file:font-medium file:text-indigo-700"
-                            :disabled="importForm.processing"
-                            @change="submitImport"
-                        />
-                        <p class="mt-1 text-xs text-gray-500">
-                            Servono le colonne «Capitolo», «Descrizione» e «Importo».
-                            Una riga il cui capitolo non è fra quelli del bando non
-                            viene importata: assegnarla al più simile metterebbe una
-                            spesa nel posto sbagliato, e non si scoprirebbe fino alla
-                            rendicontazione.
-                        </p>
-                    </div>
-
-                    <div
-                        v-if="importSkipped.length"
-                        class="mt-3 rounded-md border border-amber-200 bg-amber-50 p-3"
-                    >
-                        <p class="text-sm font-medium text-amber-900">
-                            Righe lasciate fuori dall'ultimo import
-                        </p>
-                        <ul class="mt-1 space-y-0.5 text-xs text-amber-800">
-                            <li v-for="(riga, indice) in importSkipped" :key="indice">
-                                {{ riga }}
-                            </li>
-                        </ul>
-                    </div>
-                </div>
+                <PlanImport v-if="can.manage && categories.length" :application-id="application.id" />
 
                 <div
-                    v-if="can.manage && categories.length"
+                    v-if="can.manage && categories.length && showForm"
+                    ref="formSection"
                     class="space-y-4 rounded-lg bg-white p-6 shadow-sm"
                 >
-                    <div class="flex flex-wrap items-start justify-between gap-3">
-                        <div>
-                            <h3 class="text-base font-semibold text-gray-800">
-                                Nuova versione del piano
-                            </h3>
-                            <p class="mt-1 text-sm text-gray-500">
-                                Il piano non si sovrascrive: ogni modifica
-                                crea una versione, e la precedente resta. In
-                                rendicontazione va dimostrato lo scostamento
-                                rispetto a ciò che l'ente ha approvato.
-                            </p>
-                        </div>
-                        <SecondaryButton
-                            v-if="currentVersion"
-                            type="button"
-                            @click="copyFromCurrent"
-                        >
-                            Parti dal piano vigente
-                        </SecondaryButton>
+                    <div>
+                        <h3 class="text-base font-semibold text-gray-800">
+                            <template v-if="editing">Correggi la versione {{ editing.version_number }}{{ editing.is_draft ? ' (bozza)' : '' }}</template>
+                            <template v-else>{{ currentVersion ? 'Nuova versione del piano' : 'Prima versione del piano' }}</template>
+                        </h3>
+                        <p class="mt-1 text-sm text-gray-600">
+                            <template v-if="editing && !editing.is_draft">La domanda non è ancora stata presentata: puoi correggere il piano così com'è.</template>
+                            <template v-else-if="currentVersion">Il piano vigente resta nello storico. Le voci qui sotto sono già quelle di oggi: cambia solo quello che serve.</template>
+                            <template v-else>È il piano da presentare all'ente.</template>
+                        </p>
                     </div>
 
-                    <form class="space-y-4" @submit.prevent="submit">
-                        <div class="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                    <form class="space-y-4" @submit.prevent="submit(false)">
+                        <div v-if="!editing" class="grid grid-cols-1 gap-4 sm:grid-cols-3">
                             <div>
                                 <InputLabel for="kind" value="Tipo di versione" />
                                 <select
@@ -502,7 +454,7 @@ const submitSupplier = () => {
                             <div class="sm:col-span-2">
                                 <InputLabel
                                     for="reason"
-                                    value="Motivo (obbligatorio per le varianti)"
+                                    :value="form.kind === 'variant' ? 'Motivo della variante (obbligatorio)' : 'Nota (facoltativa)'"
                                 />
                                 <TextInput
                                     id="reason"
@@ -620,7 +572,20 @@ const submitSupplier = () => {
                                     />
                                     <InputError class="mt-2" :message="form.errors[`items.${index}.expected_invoice_date`]" />
                                 </div>
-                                <div class="sm:col-span-12">
+                                <div class="sm:col-span-4">
+                                    <InputLabel :for="`quote_${index}`" value="Numero o data del preventivo" />
+                                    <TextInput :id="`quote_${index}`" v-model="item.quote_reference" class="mt-1 block w-full" />
+                                    <InputError class="mt-1" :message="form.errors[`items.${index}.quote_reference`]" />
+                                </div>
+                                <div class="sm:col-span-6">
+                                    <InputLabel :for="`quote_doc_${index}`" value="File del preventivo, dall'archivio dell'azienda" />
+                                    <select :id="`quote_doc_${index}`" v-model="item.quote_document_id" class="mt-1 block w-full rounded-md border-gray-300 text-sm shadow-sm">
+                                        <option value="">Nessun file collegato</option>
+                                        <option v-for="document in quoteDocuments" :key="document.id" :value="document.id">{{ document.label }}</option>
+                                    </select>
+                                    <InputError class="mt-1" :message="form.errors[`items.${index}.quote_document_id`]" />
+                                </div>
+                                <div class="flex items-end sm:col-span-2">
                                     <DangerButton
                                         type="button"
                                         @click="form.items.splice(index, 1)"
@@ -687,9 +652,16 @@ const submitSupplier = () => {
                             </ul>
                         </div>
 
-                        <PrimaryButton :disabled="form.processing">
-                            Salva versione
-                        </PrimaryButton>
+                        <div v-if="currentVersion && diff" class="rounded-md border border-gray-200 p-4">
+                            <h4 class="mb-2 text-sm font-semibold text-gray-800">Differenze rispetto al piano vigente</h4>
+                            <PlanDiff :diff="diff" />
+                        </div>
+
+                        <div class="flex flex-wrap gap-3">
+                            <PrimaryButton :disabled="form.processing">{{ editing ? 'Salva le modifiche' : 'Salva e rendi vigente' }}</PrimaryButton>
+                            <SecondaryButton v-if="!editing" type="button" :disabled="form.processing" @click="submit(true)">Salva come bozza</SecondaryButton>
+                            <SecondaryButton v-if="versions.length" type="button" :disabled="form.processing" @click="showForm = false">Annulla</SecondaryButton>
+                        </div>
                     </form>
                 </div>
 
@@ -813,12 +785,8 @@ const submitSupplier = () => {
                                 v-if="can.manage && version.is_draft"
                                 class="flex gap-2"
                             >
-                                <PrimaryButton
-                                    type="button"
-                                    @click="confirmDraft(version.id)"
-                                >
-                                    Conferma
-                                </PrimaryButton>
+                                <PrimaryButton type="button" @click="askConfirm(version)">Rendi vigente</PrimaryButton>
+                                <SecondaryButton type="button" @click="startEdit(version)">Apri e correggi</SecondaryButton>
                                 <DangerButton
                                     type="button"
                                     @click="discardDraft(version.id)"
@@ -886,5 +854,29 @@ const submitSupplier = () => {
                 </div>
             </div>
         </div>
+
+        <Modal :show="confirming !== null" @close="confirming = null">
+            <form v-if="confirming" class="space-y-4 p-6" @submit.prevent="confirmDraft">
+                <h3 class="text-lg font-semibold text-gray-900">Rendi vigente la bozza v{{ confirming.version_number }}</h3>
+                <p class="text-sm text-gray-600">Da qui in poi spese e controlli si misurano su questa versione. Quella di prima resta nello storico.</p>
+                <div>
+                    <InputLabel for="confirm_kind" value="Che piano è" />
+                    <select id="confirm_kind" v-model="confirmForm.kind" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm">
+                        <option v-for="(label, value) in kindOptions" :key="value" :value="value">{{ label }}</option>
+                    </select>
+                </div>
+                <div>
+                    <InputLabel for="confirm_reason" :value="confirmForm.kind === 'variant' ? 'Motivo della variante (obbligatorio)' : 'Nota (facoltativa)'" />
+                    <TextInput id="confirm_reason" v-model="confirmForm.reason" class="mt-1 block w-full" :required="confirmForm.kind === 'variant'" />
+                    <InputError class="mt-1" :message="confirmForm.errors.reason" />
+                </div>
+                <div v-if="confirmDiff" class="max-h-64 overflow-y-auto rounded-md border border-gray-200 p-4"><PlanDiff :diff="confirmDiff" /></div>
+                <p v-if="flashError" class="text-sm text-rose-700" role="alert">{{ flashError }}</p>
+                <div class="flex flex-wrap gap-3">
+                    <PrimaryButton :disabled="confirmForm.processing">Conferma</PrimaryButton>
+                    <SecondaryButton type="button" @click="confirming = null">Annulla</SecondaryButton>
+                </div>
+            </form>
+        </Modal>
     </AuthenticatedLayout>
 </template>

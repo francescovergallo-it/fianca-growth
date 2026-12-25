@@ -167,6 +167,24 @@ class LetterheadService
         return self::LOGO_DIRECTORY.'/'.$tenantId.'.'.$extension;
     }
 
+    /** Uno solo per studio: con due formati vincerebbe il vecchio. */
+    public function installLogo(string $tenantId, string $extension, string $content): void
+    {
+        $this->removeLogo($tenantId);
+
+        Storage::disk('local')->put($this->logoPathFor($tenantId, $extension), $content);
+    }
+
+    public function removeLogo(string $tenantId): void
+    {
+        Storage::disk('local')->delete(array_map(fn (string $extension): string => $this->logoPathFor($tenantId, $extension), self::LOGO_EXTENSIONS));
+    }
+
+    public function hasOwnLogo(string $tenantId): bool
+    {
+        return array_filter(self::LOGO_EXTENSIONS, fn (string $extension): bool => Storage::disk('local')->exists($this->logoPathFor($tenantId, $extension))) !== [];
+    }
+
     /**
      * @return array<int, string>
      */

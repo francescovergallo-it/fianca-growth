@@ -60,6 +60,19 @@ class InvestmentPlanImporter
         'notes' => ['note', 'annotazioni'],
     ];
 
+    private const REQUIRED = ['category', 'description', 'amount'];
+
+    /** Le colonne da abbinare, come si leggono in pagina. */
+    public const FIELDS = [
+        'category' => 'Capitolo',
+        'description' => 'Descrizione',
+        'amount' => 'Importo',
+        'supplier' => 'Fornitore',
+        'quote' => 'Preventivo',
+        'date' => 'Data prevista',
+        'notes' => 'Note',
+    ];
+
     public function __construct(private readonly InvestmentPlanService $plans) {}
 
     /**
@@ -69,9 +82,11 @@ class InvestmentPlanImporter
      * import che si scopre sbagliato dopo averlo eseguito costa la ricostruzione
      * della versione precedente.
      *
+     * @param  array<string, int>|null  $mapping  le colonne scelte da chi importa: campo => colonna
+     * @param  array<int, int>  $excluded  righe del foglio da lasciare fuori, scelte una per una
      * @return array<string, mixed>
      */
-    public function preview(GrantApplication $application, string $path): array
+    public function preview(GrantApplication $application, string $path, ?array $mapping = null, array $excluded = []): array
     {
         $categorie = $this->categories($application);
 
@@ -82,20 +97,21 @@ class InvestmentPlanImporter
             );
         }
 
-        $righe = $this->readRows($path);
-
-        if ($righe === []) {
-            throw new RuntimeException(
-                'Nel foglio non è stata trovata nessuna riga con intestazioni riconoscibili. '
-                .'Servono almeno le colonne «Capitolo», «Descrizione» e «Importo».'
-            );
-        }
+        $sheet = $this->readSheet($path, $mapping);
+        $missing = array_diff(self::REQUIRED, array_keys($sheet['mapping']));
 
         $importabili = [];
         $scartate = [];
+        $rows = [];
         $totale = 0.0;
 
-        foreach ($righe as $riga) {
+        foreach ($missing === [] ? $sheet['rows'] : [] as $riga) {
+            $rows[] = ['row' => $riga['row'], 'raw' => $riga['raw'], 'excluded' => in_array($riga['row'], $excluded, true)];
+
+            if (in_array($riga['row'], $excluded, true)) {
+                continue;
+            }
+
             $esito = $this->resolveRow($riga, $categorie);
 
             if ($esito['item'] === null) {
@@ -112,7 +128,13 @@ class InvestmentPlanImporter
             $totale += (float) $esito['item']['planned_amount'];
         }
 
+        $reasons = array_column($scartate, 'reason', 'row');
+
         return [
+            'columns' => $sheet['columns'],
+            'mapping' => $sheet['mapping'],
+            'missing' => array_values($missing),
+            'rows' => array_map(fn (array $row): array => [...$row, 'error' => $reasons[$row['row']] ?? null], $rows),
             'items' => $importabili,
             'skipped' => $scartate,
             'total' => round($totale, 2),
@@ -130,24 +152,39 @@ class InvestmentPlanImporter
     /**
      * Importa, creando una **bozza**.
      *
+     * Tutto o niente: con una riga sbagliata non si salva nulla, finché chi
+     * importa non corregge il foglio o la esclude di persona.
+     *
+     * @param  array<string, int>|null  $mapping
+     * @param  array<int, int>  $excluded
      * @return array<string, mixed>
      */
-    public function import(GrantApplication $application, string $path, User $actor): array
+    public function import(GrantApplication $application, string $path, User $actor, ?array $mapping = null, array $excluded = []): array
     {
-        $anteprima = $this->preview($application, $path);
+        $anteprima = $this->preview($application, $path, $mapping, $excluded);
+
+        if ($anteprima['missing'] !== []) {
+            throw new RuntimeException('Non è stato salvato niente: indica quali colonne contengono capitolo, descrizione e importo.');
+        }
+
+        if ($anteprima['skipped'] !== []) {
+            throw new RuntimeException('Non è stato salvato niente. Righe da correggere: '.$this->skippedSummary($anteprima['skipped']));
+        }
 
         if ($anteprima['items'] === []) {
-            throw new RuntimeException(
-                'Nessuna riga importabile: '.$this->skippedSummary($anteprima['skipped'])
-            );
+            throw new RuntimeException('Nel foglio non c\'è nessuna riga da importare.');
         }
+
+        // Con la domanda già partita il foglio può essere solo una variante.
+        $variant = $application->submitted_at !== null && $this->plans->currentVersion($application) !== null;
 
         $version = $this->plans->createVersion(
             application: $application,
-            kind: InvestmentPlanVersion::KIND_SUBMITTED,
+            kind: $variant ? InvestmentPlanVersion::KIND_VARIANT : InvestmentPlanVersion::KIND_SUBMITTED,
             items: $anteprima['items'],
             actor: $actor,
-            reason: sprintf('Importato da foglio Excel (%d righe).', count($anteprima['items'])),
+            // Il motivo di una variante lo scrive una persona, alla conferma.
+            reason: $variant ? null : sprintf('Importato da foglio Excel (%d righe).', count($anteprima['items'])),
             source: InvestmentPlanVersion::SOURCE_EXCEL,
 
             /*
@@ -229,92 +266,88 @@ class InvestmentPlanImporter
     // ------------------------------------------------------------------
 
     /**
-     * Le righe del foglio, con l'indice di riga per poterle nominare.
+     * Le colonne e le righe del foglio, con il numero di riga per nominarle.
      *
-     * @return array<int, array{row: int, raw: array<string, string>}>
+     * Le intestazioni sono la prima riga in cui si riconoscono le tre colonne
+     * essenziali; se non ce n'è una, la prima con almeno due celle piene, e
+     * l'abbinamento lo fa chi importa.
+     *
+     * @param  array<string, int>|null  $mapping
+     * @return array{columns: array<int, array{index: int, label: string, sample: string}>, mapping: array<string, int>, rows: array<int, array{row: int, raw: array<string, string>}>}
      */
-    private function readRows(string $path): array
+    private function readSheet(string $path, ?array $mapping): array
     {
         try {
-            $spreadsheet = IOFactory::load($path);
+            $lines = IOFactory::load($path)->getActiveSheet()->toArray(null, true, false, false);
         } catch (Throwable $exception) {
-            throw new RuntimeException(
-                'Il file non si legge come foglio di calcolo: '.$exception->getMessage()
-            );
+            throw new RuntimeException('Il file non si legge come foglio di calcolo: '.$exception->getMessage());
         }
 
-        $foglio = $spreadsheet->getActiveSheet();
-        $righe = $foglio->toArray(null, true, false, false);
+        $filled = fn (array $line): int => count(array_filter($line, fn (mixed $value): bool => trim((string) $value) !== ''));
+        $header = null;
+        $fallback = null;
 
-        if ($righe === []) {
-            return [];
+        foreach ($lines as $index => $line) {
+            if (array_diff(self::REQUIRED, array_keys($this->headerMap($line))) === []) {
+                $header = $index;
+
+                break;
+            }
+
+            $fallback ??= $filled($line) >= 2 ? $index : null;
         }
 
-        $mappa = null;
-        $risultato = [];
+        $header ??= $fallback;
 
-        foreach ($righe as $indice => $riga) {
-            if ($mappa === null) {
-                $mappa = $this->headerMap($riga);
-
-                continue;
-            }
-
-            $valori = [];
-
-            foreach ($mappa as $campo => $colonna) {
-                $valori[$campo] = trim((string) ($riga[$colonna] ?? ''));
-            }
-
-            // Riga completamente vuota: le code dei fogli ne hanno sempre.
-            if (implode('', $valori) === '') {
-                continue;
-            }
-
-            $risultato[] = ['row' => $indice + 1, 'raw' => $valori];
+        if ($header === null) {
+            throw new RuntimeException('Nel foglio non c\'è nessuna tabella da leggere: servono almeno le colonne capitolo, descrizione e importo.');
         }
 
-        return $mappa === null ? [] : $risultato;
+        $body = array_slice($lines, $header + 1, preserve_keys: true);
+        $columns = [];
+
+        foreach ($lines[$header] as $column => $label) {
+            $sample = collect($body)->map(fn (array $line): string => trim((string) ($line[$column] ?? '')))->first(fn (string $value): bool => $value !== '');
+
+            if (trim((string) $label) !== '' || $sample !== null) {
+                $columns[] = ['index' => (int) $column, 'label' => trim((string) $label) ?: 'Colonna '.($column + 1), 'sample' => mb_substr((string) $sample, 0, 60)];
+            }
+        }
+
+        $mapping ??= $this->headerMap($lines[$header]);
+        $rows = [];
+
+        foreach ($body as $index => $line) {
+            $values = array_map(fn (int $column): string => trim((string) ($line[$column] ?? '')), $mapping);
+
+            // Le code dei fogli hanno sempre righe vuote.
+            if ($filled($line) > 0 && implode('', $values) !== '') {
+                $rows[] = ['row' => $index + 1, 'raw' => $values];
+            }
+        }
+
+        return ['columns' => $columns, 'mapping' => $mapping, 'rows' => $rows];
     }
 
     /**
-     * Trova le colonne dalle intestazioni.
+     * Le colonne che si riconoscono dalle intestazioni.
      *
      * @param  array<int, mixed>  $riga
-     * @return array<string, int>|null
+     * @return array<string, int>
      */
-    private function headerMap(array $riga): ?array
+    private function headerMap(array $riga): array
     {
         $mappa = [];
 
         foreach ($riga as $colonna => $valore) {
             $testo = $this->normalize((string) $valore);
 
-            if ($testo === '') {
-                continue;
-            }
-
             foreach (self::HEADERS as $campo => $varianti) {
-                if (isset($mappa[$campo])) {
-                    continue;
+                if ($testo !== '' && ! isset($mappa[$campo]) && in_array($testo, array_map($this->normalize(...), $varianti), true)) {
+                    $mappa[$campo] = (int) $colonna;
+
+                    break;
                 }
-
-                foreach ($varianti as $variante) {
-                    if ($testo === $this->normalize($variante)) {
-                        $mappa[$campo] = (int) $colonna;
-
-                        break 2;
-                    }
-                }
-            }
-        }
-
-        // Senza le tre colonne essenziali non è la riga di intestazione.
-        $essenziali = ['category', 'description', 'amount'];
-
-        foreach ($essenziali as $campo) {
-            if (! isset($mappa[$campo])) {
-                return null;
             }
         }
 
@@ -426,7 +459,9 @@ class InvestmentPlanImporter
             // l'uno o l'altro, e a volte «PROD - Attivi produttivi».
             $index[$this->normalize((string) $category->code)] = (int) $category->id;
             $index[$this->normalize((string) $category->name)] = (int) $category->id;
-            $index[$this->normalize($category->code.' - '.$category->name)] = (int) $category->id;
+            foreach (['-', '–', '—'] as $dash) {
+                $index[$this->normalize("{$category->code} {$dash} {$category->name}")] = (int) $category->id;
+            }
         }
 
         return ['by_id' => $byId, 'index' => $index];

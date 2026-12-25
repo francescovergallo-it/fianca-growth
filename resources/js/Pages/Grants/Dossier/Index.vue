@@ -3,10 +3,12 @@ import DangerButton from '@/Components/DangerButton.vue';
 import InputError from '@/Components/InputError.vue';
 import InputLabel from '@/Components/InputLabel.vue';
 import MoneyInput from '@/Components/MoneyInput.vue';
+import PracticeNav from '@/Components/PracticeNav.vue';
 import PrimaryButton from '@/Components/PrimaryButton.vue';
 import SecondaryButton from '@/Components/SecondaryButton.vue';
 import TextInput from '@/Components/TextInput.vue';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
+import PurchaseSimulator from './Partials/PurchaseSimulator.vue';
 import { Head, Link, router, useForm, usePage } from '@inertiajs/vue3';
 import { computed, ref } from 'vue';
 
@@ -46,13 +48,14 @@ const flashError = computed(() => page.props.flash?.error || '');
 const tabs = [
     { key: 'acquisti', label: 'Acquisti' },
     { key: 'coda', label: 'Da abbinare' },
-    { key: 'variazioni', label: 'Variazioni' },
+    { key: 'variazioni', label: 'Simula e varia' },
     { key: 'titoli', label: 'Titoli tecnici' },
     { key: 'integrazioni', label: 'Integrazioni' },
     { key: 'ente', label: "Riepilogo per l'ente" },
     { key: 'import', label: 'Import' },
 ];
-const tab = ref('acquisti');
+const asked = new URLSearchParams(window.location.search).get('scheda');
+const tab = ref(tabs.some((item) => item.key === asked) ? asked : 'acquisti');
 
 const formatAmount = (value) =>
     value === null || value === undefined
@@ -318,6 +321,16 @@ const variationForm = useForm({
     to_expense_taxonomy_subcategory_id: '',
     amount: '',
 });
+/** Che cosa si simula: un acquisto nuovo o uno spostamento fra voci. */
+const simulationKind = ref('acquisto');
+const variationSection = ref(null);
+
+const fromPurchase = (data) => {
+    variationForm.reset();
+    Object.assign(variationForm, data);
+    variationSection.value?.scrollIntoView({ behavior: 'smooth' });
+};
+
 const fromSimulation = () => {
     variationForm.from_investment_plan_item_id = simForm.value.from_investment_plan_item_id;
     variationForm.to_grant_expense_category_id = simForm.value.to_grant_expense_category_id;
@@ -380,26 +393,11 @@ const cancelImport = (id) =>
 </script>
 
 <template>
-    <Head title="Dossier di spesa" />
+    <Head title="Acquisti e variazioni" />
 
     <AuthenticatedLayout>
         <template #header>
-            <div class="flex flex-wrap items-start justify-between gap-3">
-                <div>
-                    <p class="text-xs uppercase tracking-wide text-gray-500">
-                        Dossier di spesa · {{ application.client_name }}
-                    </p>
-                    <h2 class="text-xl font-semibold leading-tight text-gray-800">
-                        {{ application.code || `Pratica #${application.id}` }}
-                    </h2>
-                    <p class="mt-1 text-sm text-gray-500">
-                        {{ application.program_name }}
-                    </p>
-                </div>
-                <Link :href="route('grant-applications.show', application.id)">
-                    <SecondaryButton>Torna alla pratica</SecondaryButton>
-                </Link>
-            </div>
+            <PracticeNav :application="application" current="grant-applications.dossier.index" />
         </template>
 
         <div class="py-8">
@@ -767,13 +765,25 @@ const cancelImport = (id) =>
 
                 <!-- ============ VARIAZIONI ============ -->
                 <section v-if="tab === 'variazioni'" class="space-y-4">
-                    <div class="rounded-lg bg-white p-4 shadow-sm">
-                        <h3 class="text-sm font-semibold text-gray-800">
-                            Simulatore: «cosa succede se»
-                        </h3>
-                        <p class="mt-1 text-xs text-gray-500">
-                            Non salva niente: è una domanda, non una decisione.
-                        </p>
+                    <div class="rounded-lg border-2 border-dashed border-sky-400 bg-sky-50 p-4">
+                        <div class="flex flex-wrap items-center gap-3">
+                            <span class="rounded-full bg-sky-700 px-3 py-1 text-xs font-semibold uppercase text-white">Simulazione</span>
+                            <p class="text-sm text-sky-950">Qui non si salva niente: spese, piano e disponibilità restano come sono.</p>
+                        </div>
+                        <div class="mt-3 flex flex-wrap gap-4 text-sm text-gray-800">
+                            <label class="flex items-center gap-2"><input v-model="simulationKind" type="radio" value="acquisto" /> E se comprassi qualcosa?</label>
+                            <label class="flex items-center gap-2"><input v-model="simulationKind" type="radio" value="spostamento" /> E se spostassi un importo?</label>
+                        </div>
+                        <PurchaseSimulator
+                            v-if="simulationKind === 'acquisto'"
+                            class="mt-3"
+                            :application-id="application.id"
+                            :plan-items="planItems"
+                            :chapters="chapters"
+                            :can-propose="can.update"
+                            @propose="fromPurchase"
+                        />
+                        <div v-show="simulationKind === 'spostamento'">
                         <div class="mt-3 grid gap-3 sm:grid-cols-4">
                             <div>
                                 <InputLabel value="Dalla voce" />
@@ -861,7 +871,11 @@ const cancelImport = (id) =>
                                                 {{ q.share_after ?? '—' }}%
                                             </td>
                                             <td>
-                                                {{ q.max_share_percent ? q.max_share_percent + '%' : '—' }}
+                                                <template v-if="q.limit_max === null">—</template>
+                                                <span v-else :class="q.over_by ? 'font-semibold text-red-700' : ''">
+                                                    {{ formatAmount(q.limit_max) }}
+                                                    <template v-if="q.over_by">(superato di {{ formatAmount(q.over_by) }})</template>
+                                                </span>
                                             </td>
                                         </tr>
                                     </tbody>
@@ -926,9 +940,11 @@ const cancelImport = (id) =>
                             </template>
                         </div>
                     </div>
+                    </div>
 
                     <form
                         v-if="can.update"
+                        ref="variationSection"
                         class="grid gap-3 rounded-lg bg-white p-4 shadow-sm sm:grid-cols-3"
                         @submit.prevent="submitVariation"
                     >
@@ -954,6 +970,26 @@ const cancelImport = (id) =>
                             <InputLabel value="Che cosa cambia" />
                             <TextInput v-model="variationForm.description" class="mt-1 block w-full" />
                             <InputError :message="variationForm.errors.description" />
+                        </div>
+                        <div>
+                            <InputLabel for="variation_from" value="Dalla voce" />
+                            <select id="variation_from" v-model="variationForm.from_investment_plan_item_id" class="mt-1 block w-full rounded-md border-gray-300 text-sm">
+                                <option value="">Non indicata</option>
+                                <option v-for="item in planItems" :key="item.id" :value="item.id">{{ item.description }} ({{ formatAmount(item.planned_amount) }})</option>
+                            </select>
+                            <p class="mt-1 text-xs text-gray-600">Se non la indichi, dopo l'approvazione il piano va aggiornato a mano.</p>
+                        </div>
+                        <div>
+                            <InputLabel for="variation_to" value="Verso il capitolo" />
+                            <select id="variation_to" v-model="variationForm.to_grant_expense_category_id" class="mt-1 block w-full rounded-md border-gray-300 text-sm">
+                                <option value="">Lo stesso</option>
+                                <option v-for="chapter in chapters" :key="chapter.id" :value="chapter.id">{{ chapter.name }}</option>
+                            </select>
+                            <InputError :message="variationForm.errors.to_grant_expense_category_id" />
+                        </div>
+                        <div>
+                            <InputLabel for="variation_amount" value="Importo" />
+                            <MoneyInput id="variation_amount" v-model="variationForm.amount" :error="variationForm.errors.amount" />
                         </div>
                         <div class="sm:col-span-3">
                             <InputLabel value="Perché" />

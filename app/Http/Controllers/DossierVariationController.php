@@ -8,6 +8,9 @@ use App\Models\GrantApplication;
 use App\Models\GrantExpenseCategory;
 use App\Models\InvestmentPlanItem;
 use App\Models\VariationRequest;
+use App\Services\Grants\AidEstimator;
+use App\Services\Grants\SpendingLimitCheck;
+use App\Services\Grants\SpendingSummary;
 use App\Services\Grants\VariationRequestService;
 use App\Services\Grants\VariationSimulator;
 use App\Support\ItalianNumber;
@@ -31,7 +34,51 @@ class DossierVariationController extends Controller
     public function __construct(
         private readonly VariationSimulator $simulator,
         private readonly VariationRequestService $requests,
+        private readonly SpendingLimitCheck $limits,
+        private readonly SpendingSummary $spending,
+        private readonly AidEstimator $aid,
     ) {}
+
+    /**
+     * «E se comprassi questo?»: effetto sui limiti, senza salvare niente.
+     */
+    public function simulatePurchase(Request $request, GrantApplication $grantApplication): JsonResponse
+    {
+        Gate::authorize('view', $grantApplication);
+
+        $request->merge(ItalianNumber::normalizeMoneyIn($request->all(), ['amount']));
+
+        $data = $request->validate([
+            'amount' => ['required', 'numeric', 'gt:0'],
+            'investment_plan_item_id' => ['nullable', 'integer'],
+            'grant_expense_category_id' => ['nullable', 'required_without:investment_plan_item_id', 'integer'],
+        ], ['grant_expense_category_id.required_without' => 'Scegli una voce del piano o un capitolo.'], ['amount' => 'importo']);
+
+        $plan = $this->spending->currentPlan($grantApplication);
+        $item = filled($data['investment_plan_item_id'] ?? null) ? $plan?->items->firstWhere('id', (int) $data['investment_plan_item_id']) : null;
+        $category = GrantExpenseCategory::query()
+            ->where('grant_program_id', $grantApplication->grant_program_id)
+            ->find($item->grant_expense_category_id ?? $data['grant_expense_category_id'] ?? null);
+
+        if ($category === null || (filled($data['investment_plan_item_id'] ?? null) && $item === null)) {
+            return response()->json(['message' => 'La voce o il capitolo non appartengono a questa pratica.'], 422);
+        }
+
+        $result = $this->limits->purchase($grantApplication, (float) $data['amount'], (int) $category->id, $item?->id);
+        $before = $result['amounts'];
+        $before[$category->id] -= (float) $data['amount'];
+
+        return response()->json([
+            'amount' => (float) $data['amount'],
+            'item' => $item?->description,
+            'category_id' => $category->id,
+            'category' => $category->name,
+            'has_plan' => $plan !== null,
+            'rows' => $result['rows'],
+            'notices' => $result['notices'],
+            'aid' => ['before' => $this->aid->estimate($grantApplication, $before), 'after' => $this->aid->estimate($grantApplication, $result['amounts'])],
+        ]);
+    }
 
     public function simulate(Request $request, GrantApplication $grantApplication): JsonResponse
     {

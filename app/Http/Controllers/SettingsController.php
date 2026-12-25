@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Mail\SettingsTestMail;
 use App\Models\AppSetting;
 use App\Models\User;
+use App\Services\Documents\LetterheadService;
 use App\Services\Grants\Validation\GrantValidationService;
 use App\Services\Settings\SettingsApplier;
 use App\Services\Settings\SettingsManager;
@@ -29,7 +30,7 @@ use Throwable;
  */
 class SettingsController extends Controller
 {
-    public function index(Request $request, SettingsManager $settings): Response
+    public function index(Request $request, SettingsManager $settings, LetterheadService $letterhead): Response
     {
         $this->authorize('manageSettings', User::class);
 
@@ -37,6 +38,10 @@ class SettingsController extends Controller
             'groups' => SettingsRegistry::groups(),
             'settings' => $this->settingRows($settings),
             'lastUpdate' => $this->lastUpdate(),
+            'logo' => [
+                'image' => $letterhead->logoDataUri(),
+                'own' => $letterhead->hasOwnLogo((string) $request->user()?->tenant_id),
+            ],
 
             /*
              * Le voci di piattaforma le vede e le cambia solo il superadmin.

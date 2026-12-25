@@ -265,7 +265,6 @@ class VariationSimulator
         $totaleDopo = array_sum($dopo);
 
         $capitoli = $programma->expenseCategories->keyBy('id');
-
         $righe = [];
 
         foreach (array_keys($prima + $dopo) as $id) {
@@ -276,6 +275,8 @@ class VariationSimulator
                 continue;
             }
 
+            $massimo = $capitoli->get($id)?->limitsFor($totaleDopo)['max'];
+
             $righe[] = [
                 'category_id' => (int) $id,
                 'category' => (string) ($capitoli->get($id)?->label() ?: '—'),
@@ -285,6 +286,8 @@ class VariationSimulator
                 'share_before' => $totalePrima > 0 ? round($importoPrima / $totalePrima * 100, 2) : null,
                 'share_after' => $totaleDopo > 0 ? round($importoDopo / $totaleDopo * 100, 2) : null,
                 'max_share_percent' => $capitoli->get($id)?->max_share_percent,
+                'limit_max' => $massimo,
+                'over_by' => $massimo !== null && $importoDopo > $massimo + 0.005 ? round($importoDopo - $massimo, 2) : null,
             ];
         }
 

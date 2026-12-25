@@ -17,9 +17,8 @@ use Illuminate\Support\Facades\Storage;
  * impostazioni con il percorso sarebbe una cosa in più da sbagliare, e il
  * giorno in cui il file si sposta resterebbe a puntare nel vuoto.
  *
- * Da riga di comando perché è un'operazione che si fa una volta per studio,
- * quando lo si attiva: una pagina di caricamento aperta una volta l'anno costa
- * più di quello che rende.
+ * Chi amministra lo studio lo carica anche dalle Configurazioni; da qui si può
+ * indicare un altro studio.
  */
 #[Signature('fianca:studio-logo
     {file? : Percorso del file PNG, JPG o SVG}
@@ -64,20 +63,7 @@ class StudioLogo extends Command
             return self::FAILURE;
         }
 
-        /*
-         * Si rimuovono le altre estensioni dello stesso studio.
-         *
-         * Senza, caricando un PNG dopo un SVG resterebbero entrambi, e a
-         * vincere sarebbe quello che viene prima nell'ordine di ricerca —
-         * cioè il vecchio, con il nuovo lì accanto che non compare mai.
-         */
-        foreach (['png', 'jpg', 'jpeg', 'svg'] as $vecchia) {
-            Storage::disk('local')->delete($letterhead->logoPathFor($tenantId, $vecchia));
-        }
-
-        $destinazione = $letterhead->logoPathFor($tenantId, $estensione);
-
-        Storage::disk('local')->put($destinazione, (string) file_get_contents($origine));
+        $letterhead->installLogo($tenantId, $estensione, (string) file_get_contents($origine));
 
         $this->info(sprintf(
             'Logo installato per lo studio «%s» (%s).',

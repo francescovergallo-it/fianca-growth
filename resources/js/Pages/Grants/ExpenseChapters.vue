@@ -44,17 +44,17 @@ const totali = computed(() => props.board.totals);
 </script>
 
 <template>
-    <Head title="Capitoli di spesa" />
+    <Head title="Spese di tutte le pratiche" />
 
     <AuthenticatedLayout>
         <template #header>
             <div>
                 <h2 class="text-xl font-semibold leading-tight text-gray-800">
-                    Capitoli di spesa
+                    Spese di tutte le pratiche
                 </h2>
                 <p class="mt-1 text-sm text-gray-500">
-                    Su cosa si sta spendendo, e dove il pianificato non si sta
-                    trasformando in speso.
+                    Il totale di ogni capitolo, sommando le pratiche. Per una
+                    pratica sola apri la pratica e poi «Spese».
                 </p>
             </div>
         </template>

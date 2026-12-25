@@ -1,5 +1,7 @@
 <script setup>
 import DangerButton from '@/Components/DangerButton.vue';
+import Modal from '@/Components/Modal.vue';
+import PracticeTabs from '@/Components/PracticeTabs.vue';
 import PrimaryButton from '@/Components/PrimaryButton.vue';
 import SecondaryButton from '@/Components/SecondaryButton.vue';
 import InputError from '@/Components/InputError.vue';
@@ -136,14 +138,18 @@ const documentStatusClasses = (status) => {
     return 'bg-gray-100 text-gray-600 ring-gray-200';
 };
 
-const applyTransition = (status) => {
+/** Il passaggio che si sta per fare con qualcosa ancora in sospeso. */
+const reviewing = ref(null);
+
+const applyTransition = (status, acceptMissing = false) => {
     router.post(
         route('grant-applications.transition', props.application.id),
-        { status, note: transitionNote.value || null },
+        { status, note: transitionNote.value || null, accept_missing: acceptMissing },
         {
             preserveScroll: true,
             onSuccess: () => {
                 transitionNote.value = '';
+                reviewing.value = null;
             },
         },
     );
@@ -207,46 +213,6 @@ const destroy = () => {
                     <Link
                         :href="
                             route(
-                                'grant-applications.plan.index',
-                                application.id,
-                            )
-                        "
-                    >
-                        <SecondaryButton>Piano investimenti</SecondaryButton>
-                    </Link>
-                    <Link
-                        :href="
-                            route(
-                                'grant-applications.expenses.index',
-                                application.id,
-                            )
-                        "
-                    >
-                        <SecondaryButton>Spese e bussola</SecondaryButton>
-                    </Link>
-                    <Link
-                        :href="
-                            route(
-                                'grant-applications.dossier.index',
-                                application.id,
-                            )
-                        "
-                    >
-                        <SecondaryButton>Dossier di spesa</SecondaryButton>
-                    </Link>
-                    <Link
-                        :href="
-                            route(
-                                'grant-applications.reports.index',
-                                application.id,
-                            )
-                        "
-                    >
-                        <SecondaryButton>Rendicontazione</SecondaryButton>
-                    </Link>
-                    <Link
-                        :href="
-                            route(
                                 'clients.documents.index',
                                 application.client_id,
                             )
@@ -264,6 +230,7 @@ const destroy = () => {
                     </Link>
                 </div>
             </div>
+            <PracticeTabs :application-id="application.id" current="grant-applications.show" />
         </template>
 
         <div class="py-8">
@@ -379,7 +346,7 @@ const destroy = () => {
                                     v-else-if="transition.allowed"
                                     type="button"
                                     class="rounded-md bg-indigo-600 px-3 py-2 text-sm font-medium text-white hover:bg-indigo-700"
-                                    @click="applyTransition(transition.status)"
+                                    @click="transition.missing?.length ? (reviewing = transition) : applyTransition(transition.status)"
                                 >
                                     {{ transition.label }}
                                 </button>
@@ -1018,5 +985,18 @@ const destroy = () => {
                 </div>
             </div>
         </div>
+        <Modal :show="reviewing !== null" @close="reviewing = null">
+            <div v-if="reviewing" class="space-y-4 p-6">
+                <h3 class="text-lg font-semibold text-gray-900">Prima di passare a «{{ reviewing.label }}»</h3>
+                <p class="text-sm text-gray-600">Risultano ancora in sospeso:</p>
+                <ul class="list-disc space-y-2 pl-5 text-sm text-gray-900">
+                    <li v-for="line in reviewing.missing" :key="line">{{ line }}</li>
+                </ul>
+                <div class="flex flex-wrap gap-3">
+                    <SecondaryButton type="button" @click="reviewing = null">Torna alla pratica</SecondaryButton>
+                    <PrimaryButton type="button" @click="applyTransition(reviewing.status, true)">Procedi comunque</PrimaryButton>
+                </div>
+            </div>
+        </Modal>
     </AuthenticatedLayout>
 </template>

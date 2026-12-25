@@ -42,6 +42,7 @@ class TransitionGrantApplicationRequest extends FormRequest
         return [
             'status' => ['required', Rule::enum(GrantApplicationStatus::class)],
             'note' => ['nullable', 'string', 'max:2000'],
+            'accept_missing' => ['boolean'],
 
             'granted_at' => ['nullable', 'date', 'before_or_equal:today', new FourDigitYear],
             'granted_aid_amount' => ['nullable', 'numeric', 'min:0'],

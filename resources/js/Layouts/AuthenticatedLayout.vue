@@ -41,7 +41,7 @@ const grantsMenu = computed(() =>
               can.value.manage && { label: 'Documenti da riconoscere', route: 'document-intakes.index', active: 'document-intakes.*' },
               { label: 'Radar bandi', route: 'radar.index', active: 'radar.*' },
               // Su cosa si sta spendendo: la domanda che le altre non coprono.
-              { label: 'Capitoli di spesa', route: 'grants.expense-chapters', active: 'grants.expense-chapters' },
+              { label: 'Spese di tutte le pratiche', route: 'grants.expense-chapters', active: 'grants.expense-chapters' },
           ].filter(Boolean)
         : [],
 );

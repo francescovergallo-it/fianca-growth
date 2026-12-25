@@ -726,6 +726,43 @@ class AlertEngine
     }
 
     /**
+     * Le comunicazioni con un termine per rispondere. Solo per lo studio.
+     *
+     * @return array<int, string>
+     */
+    private function communicationReplyAlerts(GrantApplication $application): array
+    {
+        $keys = [];
+        $steps = (array) config('finanza.alerts.integration_request_steps', [10, 5, 2]);
+
+        foreach ($application->communications()->awaitingReply()->where('reply_due_at', '<=', today()->addDays(max([...$steps, 0])))->get() as $row) {
+            $due = $row->reply_due_at;
+
+            if ($due === null) {
+                continue;
+            }
+
+            $late = $due->isBefore(today());
+
+            $this->raise(
+                AlertType::CommunicationReplyDue,
+                $keys[] = "communication_reply:{$row->id}",
+                (int) $application->client_id,
+                sprintf('%s il %s: «%s».', $late ? 'Risposta non ancora data, il termine era' : 'Risposta da dare entro', $due->format('d/m/Y'), $row->subject),
+                [
+                    'tenant_id' => $application->tenant_id ?? 'default',
+                    'grant_application_id' => $application->id,
+                    'due_date' => $due,
+                    'assigned_to' => $application->owner_user_id,
+                    'severity' => $late ? RuleSeverity::Blocking : RuleSeverity::Warning,
+                ]
+            );
+        }
+
+        return $keys;
+    }
+
+    /**
      * Pagamenti sospesi su un acquisto, e il termine entro cui pagarli.
      *
      * Non è «la fattura non è pagata»: è «questo acquisto ha un residuo e il
@@ -1055,7 +1092,7 @@ class AlertEngine
         $keys = array_merge($keys, $this->suspendedPaymentAlerts($application));
 
         // --- Richieste d'integrazione in scadenza ---
-        $keys = array_merge($keys, $this->integrationRequestAlerts($application));
+        $keys = array_merge($keys, $this->integrationRequestAlerts($application), $this->communicationReplyAlerts($application));
 
         // --- Pratica ferma ---
         $staleDays = (int) config('finanza.alerts.stale_application_days', 45);

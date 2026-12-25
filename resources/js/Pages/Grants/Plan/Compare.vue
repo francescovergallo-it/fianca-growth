@@ -1,7 +1,9 @@
 <script setup>
-import SecondaryButton from '@/Components/SecondaryButton.vue';
+import PracticeNav from '@/Components/PracticeNav.vue';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
-import { Head, Link } from '@inertiajs/vue3';
+import { planDiff } from '@/utils/planDiff';
+import PlanDiff from './Partials/PlanDiff.vue';
+import { Head } from '@inertiajs/vue3';
 import { computed } from 'vue';
 
 const props = defineProps({
@@ -41,27 +43,11 @@ const totalTo = computed(() =>
 
     <AuthenticatedLayout>
         <template #header>
-            <div class="flex flex-wrap items-start justify-between gap-3">
-                <div>
-                    <p class="text-xs uppercase tracking-wide text-gray-500">
-                        Confronto piani · {{ application.client_name }}
-                    </p>
-                    <h2 class="text-xl font-semibold leading-tight text-gray-800">
-                        v{{ from.version_number }} ({{ from.kind_label }}) →
-                        v{{ to.version_number }} ({{ to.kind_label }})
-                    </h2>
-                </div>
-                <Link
-                    :href="
-                        route(
-                            'grant-applications.plan.index',
-                            application.id,
-                        )
-                    "
-                >
-                    <SecondaryButton>Torna al piano</SecondaryButton>
-                </Link>
-            </div>
+            <PracticeNav
+                :application="application"
+                current="grant-applications.plan.index"
+                :page="`Confronto: v${from.version_number} (${from.kind_label}) → v${to.version_number} (${to.kind_label})`"
+            />
         </template>
 
         <div class="py-8">
@@ -137,12 +123,10 @@ const totalTo = computed(() =>
                     </div>
                 </div>
 
-                <p class="text-sm text-gray-500">
-                    Il confronto è per capitolo di spesa, non per singola voce:
-                    è il capitolo l'unità su cui si rendiconta, e una voce che
-                    cambia fornitore restando nello stesso capitolo non è una
-                    variazione del piano.
-                </p>
+                <div class="rounded-lg bg-white p-6 shadow-sm">
+                    <h3 class="mb-2 text-base font-semibold text-gray-800">Voce per voce</h3>
+                    <PlanDiff :diff="planDiff(from.items, to.items)" />
+                </div>
             </div>
         </div>
     </AuthenticatedLayout>

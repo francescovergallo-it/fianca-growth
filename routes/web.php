@@ -43,6 +43,7 @@ use App\Http\Controllers\ExpenseTaxonomyController;
 use App\Http\Controllers\GoogleWorkspaceController;
 use App\Http\Controllers\GrantApplicationController;
 use App\Http\Controllers\GrantApplicationDocumentController;
+use App\Http\Controllers\GrantCommunicationController;
 use App\Http\Controllers\GrantDashboardController;
 use App\Http\Controllers\GrantPhaseConversionController;
 use App\Http\Controllers\GrantProgramController;
@@ -65,6 +66,7 @@ use App\Http\Controllers\RadarController;
 use App\Http\Controllers\ReportingDossierController;
 use App\Http\Controllers\SalesPerformanceController;
 use App\Http\Controllers\SettingsController;
+use App\Http\Controllers\StudioLogoController;
 use App\Http\Controllers\SupplierReleaseController;
 use App\Http\Controllers\SupplierReleaseUploadController;
 use App\Http\Controllers\SurveyController;
@@ -606,6 +608,10 @@ Route::middleware('auth')->group(function () {
             ->name('settings.update');
         Route::post('/configurazioni/reset', [SettingsController::class, 'reset'])
             ->name('settings.reset');
+        Route::post('/configurazioni/logo', [StudioLogoController::class, 'store'])
+            ->name('settings.logo.store');
+        Route::delete('/configurazioni/logo', [StudioLogoController::class, 'destroy'])
+            ->name('settings.logo.destroy');
         /*
         |------------------------------------------------------------------
         | Testi dell'Area Cliente
@@ -1277,6 +1283,8 @@ Route::middleware('auth')->group(function () {
                 ->name('grant-applications.dossier.release.facsimile');
 
             // Il simulatore non salva niente: basta poter vedere la pratica.
+            Route::post('/pratiche/{grantApplication}/dossier/acquisti/simula', [DossierVariationController::class, 'simulatePurchase'])
+                ->name('grant-applications.dossier.purchase.simulate');
             Route::post('/pratiche/{grantApplication}/dossier/variazioni/simula', [DossierVariationController::class, 'simulate'])
                 ->name('grant-applications.dossier.variation.simulate');
         });
@@ -1411,6 +1419,11 @@ Route::middleware('auth')->group(function () {
         });
 
         Route::middleware('role:staff')->group(function () {
+            Route::get('/pratiche/{grantApplication}/comunicazioni', [GrantCommunicationController::class, 'index'])
+                ->name('grant-applications.communications.index');
+            Route::get('/pratiche/{grantApplication}/comunicazioni/{communication}/allegati/{file}', [GrantCommunicationController::class, 'download'])
+                ->whereNumber('file')
+                ->name('grant-applications.communications.download');
             Route::get('/pratiche/{grantApplication}/spese', [ExpenseController::class, 'index'])
                 ->name('grant-applications.expenses.index');
             Route::get('/pratiche/{grantApplication}/spese/{expense}/scarica', [ExpenseController::class, 'download'])
@@ -1418,6 +1431,16 @@ Route::middleware('auth')->group(function () {
         });
 
         Route::middleware('role:write')->group(function () {
+            Route::post('/pratiche/{grantApplication}/comunicazioni', [GrantCommunicationController::class, 'store'])
+                ->name('grant-applications.communications.store');
+            // POST e non PUT: con i file allegati PHP non legge il corpo di una PUT.
+            Route::post('/pratiche/{grantApplication}/comunicazioni/{communication}', [GrantCommunicationController::class, 'update'])
+                ->name('grant-applications.communications.update');
+            Route::post('/pratiche/{grantApplication}/comunicazioni/{communication}/risposta', [GrantCommunicationController::class, 'replied'])
+                ->name('grant-applications.communications.replied');
+            Route::delete('/pratiche/{grantApplication}/comunicazioni/{communication}', [GrantCommunicationController::class, 'destroy'])
+                ->name('grant-applications.communications.destroy');
+
             Route::post('/pratiche/{grantApplication}/spese', [ExpenseController::class, 'store'])
                 ->name('grant-applications.expenses.store');
             Route::post('/pratiche/{grantApplication}/spese/importa', [ExpenseController::class, 'importInvoice'])
@@ -1492,6 +1515,8 @@ Route::middleware('auth')->group(function () {
 
             // L'import crea una BOZZA: un foglio sbagliato non deve poter
             // sostituire il piano su cui si sta lavorando.
+            Route::post('/pratiche/{grantApplication}/piano/importa/anteprima', [InvestmentPlanController::class, 'previewImport'])
+                ->name('grant-applications.plan.import.preview');
             Route::post('/pratiche/{grantApplication}/piano/importa', [InvestmentPlanController::class, 'import'])
                 ->name('grant-applications.plan.import');
         });

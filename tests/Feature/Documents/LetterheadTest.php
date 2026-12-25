@@ -8,6 +8,7 @@ use App\Services\Documents\LetterheadService;
 use App\Services\Tenancy\TenantContext;
 use App\Services\Tenancy\TenantRuntime;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
@@ -139,5 +140,23 @@ class LetterheadTest extends TestCase
         );
 
         return $base.$marker;
+    }
+
+    public function test_chi_amministra_carica_il_logo_dalle_configurazioni(): void
+    {
+        $url = route('settings.logo.store');
+        $png = fn (): UploadedFile => UploadedFile::fake()->image('logo.png', 60, 20);
+
+        $this->actingAs(User::factory()->create(['role' => 'editor', 'must_change_password' => false]))->post($url, ['logo' => $png()])->assertForbidden();
+
+        $admin = User::factory()->admin()->create(['must_change_password' => false]);
+        $path = $this->letterhead()->logoPathFor((string) $admin->tenant_id);
+        $this->actingAs($admin)->post($url, ['logo' => UploadedFile::fake()->create('logo.svg', 1, 'image/svg+xml')])->assertSessionHasErrors('logo');
+        $this->post($url, ['logo' => $png()])->assertSessionHasNoErrors();
+        Storage::disk('local')->assertExists($path);
+        $this->assertStringStartsWith('data:image/png', (string) $this->letterhead()->logoDataUri());
+
+        $this->delete(route('settings.logo.destroy'));
+        Storage::disk('local')->assertMissing($path);
     }
 }

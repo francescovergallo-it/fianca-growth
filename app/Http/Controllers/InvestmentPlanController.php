@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\ClientDocument;
+use App\Models\DocumentType;
 use App\Models\GrantApplication;
 use App\Models\InvestmentPlanVersion;
 use App\Models\Supplier;
@@ -10,8 +12,11 @@ use App\Services\Grants\InvestmentPlanExporter;
 use App\Services\Grants\InvestmentPlanImporter;
 use App\Services\Grants\InvestmentPlanService;
 use App\Support\ItalianNumber;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
@@ -53,7 +58,8 @@ class InvestmentPlanController extends Controller
 
         return response($binary, 200, [
             'Content-Type' => 'application/pdf',
-            'Content-Disposition' => 'attachment; filename="'.$this->exporter->filename($planVersion).'"',
+            // «inline» apre il PDF nel browser, da dove si stampa.
+            'Content-Disposition' => ($request->boolean('stampa') ? 'inline' : 'attachment').'; filename="'.$this->exporter->filename($planVersion).'"',
         ]);
     }
 
@@ -89,49 +95,74 @@ class InvestmentPlanController extends Controller
     }
 
     /**
-     * Importa un piano da foglio Excel: crea una BOZZA.
+     * Che cosa succederebbe importando il foglio: non salva niente.
+     */
+    public function previewImport(Request $request, GrantApplication $grantApplication): JsonResponse
+    {
+        Gate::authorize('update', $grantApplication);
+
+        $data = $this->validateImport($request);
+
+        try {
+            $preview = $this->importer->preview($grantApplication, $data['path'], $data['mapping'], $data['excluded']);
+        } catch (RuntimeException $exception) {
+            return response()->json(['message' => $exception->getMessage()], 422);
+        }
+
+        return response()->json([
+            ...Arr::only($preview, ['columns', 'mapping', 'missing', 'rows', 'total']),
+            'fields' => InvestmentPlanImporter::FIELDS,
+        ]);
+    }
+
+    /**
+     * Importa un piano da foglio Excel: crea una BOZZA, o non salva niente.
      */
     public function import(Request $request, GrantApplication $grantApplication): RedirectResponse
     {
         Gate::authorize('update', $grantApplication);
 
-        $request->validate([
-            'file' => ['required', 'file', 'mimes:xlsx,xls,ods,csv', 'max:5120'],
-        ], [], ['file' => 'foglio di calcolo']);
+        $data = $this->validateImport($request);
 
         try {
-            $esito = $this->importer->import(
-                $grantApplication,
-                $request->file('file')->getRealPath(),
-                $request->user()
-            );
+            $esito = $this->importer->import($grantApplication, $data['path'], $request->user(), $data['mapping'], $data['excluded']);
         } catch (RuntimeException $exception) {
             return back()->with('error', $exception->getMessage());
         }
 
-        $messaggio = sprintf(
-            '%d voci importate in una bozza da confermare (%s).',
+        return back()->with('success', sprintf(
+            '%d voci importate in una bozza da confermare (%s €).',
             $esito['imported'],
-            number_format($esito['total'], 2, ',', '.').' EUR'
-        );
+            number_format($esito['total'], 2, ',', '.')
+        ));
+    }
 
-        if ($esito['skipped'] !== []) {
-            /*
-             * Le righe scartate si dicono, non si contano soltanto.
-             *
-             * «28 su 31 importate» lascia a chi legge il compito di scoprire
-             * quali tre mancano: su un piano di spesa, tre righe assenti sono
-             * decine di migliaia di euro che non tornano.
-             */
-            return back()
-                ->with('warning', $messaggio)
-                ->with('import_skipped', array_map(
-                    fn (array $riga): string => sprintf('riga %d: %s', $riga['row'], $riga['reason']),
-                    $esito['skipped']
-                ));
-        }
+    /**
+     * @return array{path: string, mapping: array<string, int>|null, excluded: array<int, int>}
+     */
+    private function validateImport(Request $request): array
+    {
+        $data = $request->validate([
+            // Un CSV è testo semplice: dal contenuto risulta «txt».
+            'file' => ['required', 'file', 'extensions:xlsx,xls,ods,csv', 'mimes:xlsx,xls,ods,csv,txt', 'max:5120'],
+            'mapping' => ['nullable', 'array:'.implode(',', array_keys(InvestmentPlanImporter::FIELDS))],
+            'mapping.*' => ['nullable', 'integer', 'min:0', 'max:500'],
+            'excluded' => ['nullable', 'array', 'max:5000'],
+            'excluded.*' => ['integer', 'min:1'],
+        ], [
+            'file.required' => 'Scegli il foglio di calcolo.',
+            'file.extensions' => 'Il file deve essere un foglio Excel, ODS o CSV.',
+            'file.mimes' => 'Il file deve essere un foglio Excel, ODS o CSV.',
+            'file.max' => 'Il file è troppo grande: al massimo 5 MB.',
+        ], ['file' => 'foglio di calcolo']);
 
-        return back()->with('success', $messaggio);
+        return [
+            'path' => (string) $request->file('file')->getRealPath(),
+            'mapping' => isset($data['mapping'])
+                ? array_map(intval(...), array_filter($data['mapping'], fn (mixed $column): bool => $column !== null))
+                : null,
+            'excluded' => array_map(intval(...), $data['excluded'] ?? []),
+        ];
     }
 
     public function index(GrantApplication $grantApplication): Response
@@ -144,6 +175,7 @@ class InvestmentPlanController extends Controller
             'program.expenseCategories',
             'planVersions.items.category',
             'planVersions.items.supplier',
+            'planVersions.items.quoteDocument:id,title',
             'planVersions.creator:id,name',
             'planVersions.confirmer:id,name',
         ]);
@@ -184,6 +216,7 @@ class InvestmentPlanController extends Controller
                 ->orderBy('name')
                 ->get(['id', 'name', 'vat_number'])
                 ->all(),
+            'quoteDocuments' => $this->quoteDocuments($grantApplication),
             'kindOptions' => InvestmentPlanVersion::kindOptions(),
             'can' => [
                 'manage' => Gate::allows('update', $grantApplication),
@@ -204,12 +237,15 @@ class InvestmentPlanController extends Controller
                 items: $validated['items'] ?? [],
                 actor: $request->user(),
                 reason: $validated['reason'] ?? null,
+                isDraft: $request->boolean('is_draft'),
             );
         } catch (RuntimeException $exception) {
             return back()->with('error', $exception->getMessage());
         }
 
-        return back()->with('success', 'Versione del piano salvata.');
+        return back()->with('success', $request->boolean('is_draft')
+            ? 'Bozza salvata: il piano vigente non è cambiato.'
+            : 'Versione del piano salvata.');
     }
 
     public function update(
@@ -237,8 +273,13 @@ class InvestmentPlanController extends Controller
     ): RedirectResponse {
         Gate::authorize('update', $grantApplication);
 
+        $data = $request->validate([
+            'kind' => ['nullable', Rule::in(array_keys(InvestmentPlanVersion::kindOptions()))],
+            'reason' => ['nullable', 'string', 'max:2000'],
+        ]);
+
         try {
-            $this->plans->confirmDraft($planVersion, $request->user());
+            $this->plans->confirmDraft($planVersion, $request->user(), $data['kind'] ?? null, $data['reason'] ?? null);
         } catch (RuntimeException $exception) {
             return back()->with('error', $exception->getMessage());
         }
@@ -286,9 +327,11 @@ class InvestmentPlanController extends Controller
                 'id' => $grantApplication->id,
                 'code' => $grantApplication->code,
                 'client_name' => $grantApplication->client?->company_name,
+                'program_name' => $grantApplication->program?->name,
+                'status_label' => $grantApplication->status->label(),
             ],
-            'from' => $this->versionPayload($from->load('items.category')),
-            'to' => $this->versionPayload($to->load('items.category')),
+            'from' => $this->versionPayload($from->load(['items.category', 'items.supplier'])),
+            'to' => $this->versionPayload($to->load(['items.category', 'items.supplier'])),
             'rows' => $this->plans->compare($from, $to),
         ]);
     }
@@ -363,6 +406,7 @@ class InvestmentPlanController extends Controller
             // Stessa ragione: un fornitore di un altro cliente non deve
             // comparire sul piano di questo.
             'items.*.supplier_id' => ['nullable', 'integer', Rule::in($supplierIds)],
+            'items.*.quote_document_id' => ['nullable', 'integer', Rule::in($this->quoteDocuments($application)->pluck('id'))],
             'items.*.quote_reference' => ['nullable', 'string', 'max:255'],
             'items.*.expected_invoice_date' => ['nullable', 'date', new FourDigitYear],
             'items.*.notes' => ['nullable', 'string', 'max:1000'],
@@ -373,8 +417,34 @@ class InvestmentPlanController extends Controller
             'items.*.previous_item_id' => ['nullable', 'integer'],
         ], [
             'items.*.grant_expense_category_id.in' => 'Il capitolo di spesa non appartiene al bando di questa pratica.',
+            'items.*.quote_document_id.in' => "Il preventivo scelto non è nell'archivio di quest'azienda.",
             'items.*.supplier_id.in' => "Il fornitore non è in anagrafica per quest'azienda.",
         ]);
+    }
+
+    /**
+     * I documenti dell'azienda che si possono collegare come preventivo.
+     *
+     * Quelli già collegati restano anche se sostituiti da una versione nuova.
+     *
+     * @return Collection<int, array{id: int, label: string}>
+     */
+    private function quoteDocuments(GrantApplication $application): Collection
+    {
+        return ClientDocument::query()
+            ->where('client_id', $application->client_id)
+            ->where(fn ($query) => $query->where('is_current', true)
+                ->orWhereIn('id', $application->planVersions()->join('investment_plan_items', 'investment_plan_items.investment_plan_version_id', '=', 'investment_plan_versions.id')
+                    ->whereNotNull('quote_document_id')->select('quote_document_id')))
+            ->whereDoesntHave('documentType', fn ($query) => $query->whereIn('code', DocumentType::RESERVED_CODES))
+            ->with('documentType:id,name')
+            ->orderByDesc('id')
+            ->get()
+            ->map(fn (ClientDocument $document): array => [
+                'id' => (int) $document->id,
+                'label' => $document->title.($document->documentType === null ? '' : " ({$document->documentType->name})"),
+            ])
+            ->toBase();
     }
 
     /**
@@ -392,6 +462,7 @@ class InvestmentPlanController extends Controller
             'reason' => $version->reason,
             'is_current' => $version->is_current,
             'is_draft' => $version->is_draft,
+            'can_edit' => $this->plans->isEditable($version),
             'created_by_name' => $version->creator?->name,
             'confirmed_by_name' => $version->confirmer?->name,
             'confirmed_at' => $version->confirmed_at?->toDateTimeString(),
@@ -399,6 +470,7 @@ class InvestmentPlanController extends Controller
             'total_planned' => $version->totalPlanned(),
             'items' => $version->items->map(fn ($item): array => [
                 'id' => $item->id,
+                'previous_item_id' => $item->previous_item_id,
                 'grant_expense_category_id' => $item->grant_expense_category_id,
                 'category_code' => $item->category?->code,
                 'category_name' => $item->category?->name,
@@ -407,6 +479,8 @@ class InvestmentPlanController extends Controller
                 'supplier_id' => $item->supplier_id,
                 'supplier_name' => $item->supplier?->name,
                 'quote_reference' => $item->quote_reference,
+                'quote_document_id' => $item->quote_document_id,
+                'quote_document_title' => $item->quoteDocument?->title,
                 'expected_invoice_date' => $item->expected_invoice_date?->toDateString(),
                 'notes' => $item->notes,
                 'sort_order' => $item->sort_order,

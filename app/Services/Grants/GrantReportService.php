@@ -51,6 +51,7 @@ class GrantReportService
     public function __construct(
         private readonly CompassService $compass,
         private readonly AuditLogger $audit,
+        private readonly SpendingSummary $spending,
     ) {}
 
     /**
@@ -119,6 +120,9 @@ class GrantReportService
     /**
      * Spese che si possono ancora rendicontare, con il residuo.
      *
+     * Se il bando riconosce le spese pagate in parte, di una fattura non
+     * saldata si propone solo la quota pagata; il resto entra nel SAL dopo.
+     *
      * @return Collection<int, array{expense: Expense, already: float, remaining: float}>
      */
     public function reportableExpenses(GrantApplication $application)
@@ -128,9 +132,12 @@ class GrantReportService
             ->whereNotNull('grant_expense_category_id')
             ->with(['category', 'supplier', 'payments'])
             ->get();
+        $proQuota = $application->program?->partial_payment_reporting === 'pro_quota';
 
         return $expenses
-            ->map(function (Expense $expense): array {
+            ->map(function (Expense $expense) use ($proQuota): array {
+                $amount = $proQuota && $expense->totalPaid() > 0 ? $this->spending->paidShare($expense) : $expense->reportableAmount();
+
                 // Quanto è già stato dichiarato su SAL INVIATI. Le bozze non
                 // contano: una bozza si può ancora cambiare, e scalarla
                 // renderebbe invisibili spese ancora rendicontabili.
@@ -143,13 +150,13 @@ class GrantReportService
                 return [
                     'expense' => $expense,
                     'already' => round($already, 2),
-                    'remaining' => round(max(0.0, $expense->reportableAmount() - $already), 2),
+                    'remaining' => round(max(0.0, $amount - $already), 2),
                 ];
             })
             // Una spesa già rendicontata per intero non si ripropone:
             // dichiararla due volte è il modo più rapido per far decadere
             // l'intera pratica.
-            ->filter(fn (array $row): bool => $row['remaining'] > 0.009)
+            ->filter(fn (array $row): bool => round($row['remaining'], 2) > 0)
             ->values();
     }
 

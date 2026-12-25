@@ -5,17 +5,24 @@ import DriveCopyStatus from '@/Components/DriveCopyStatus.vue';
 import InputError from '@/Components/InputError.vue';
 import InputLabel from '@/Components/InputLabel.vue';
 import MoneyInput from '@/Components/MoneyInput.vue';
+import PracticeNav from '@/Components/PracticeNav.vue';
 import PrimaryButton from '@/Components/PrimaryButton.vue';
 import SecondaryButton from '@/Components/SecondaryButton.vue';
 import TextInput from '@/Components/TextInput.vue';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
-import { Head, Link, router, useForm, usePage } from '@inertiajs/vue3';
+import SpendingNotices from './Partials/SpendingNotices.vue';
+import SpendingOverview from './Partials/SpendingOverview.vue';
+import SpendingTable from './Partials/SpendingTable.vue';
+import { Head, router, useForm, usePage } from '@inertiajs/vue3';
 import { computed, ref } from 'vue';
 
 const props = defineProps({
     application: { type: Object, required: true },
     expenses: { type: Array, required: true },
     compass: { type: Object, required: true },
+    spending: { type: Object, required: true },
+    overview: { type: Object, required: true },
+    aidEstimate: { type: Object, required: true },
     aiService: { type: String, default: '' },
     filters: { type: Object, required: true },
     statusOptions: { type: Object, required: true },
@@ -40,6 +47,40 @@ const formatAmount = (value) =>
 
 const formatDate = (value) =>
     value ? new Date(value).toLocaleDateString('it-IT') : '—';
+
+// --- Una cosa alla volta: si apre sulla panoramica, il resto su richiesta ---
+const VIEWS = { panoramica: 'Panoramica', spese: 'Spese e fatture', riepilogo: 'Riepilogo per capitolo', regole: 'Regole del bando', pagamenti: 'Pagamenti' };
+const asked = new URLSearchParams(window.location.search);
+const view = ref(VIEWS[asked.get('vista')] ? asked.get('vista') : asked.has('status') ? 'spese' : 'panoramica');
+
+const openView = (target) => {
+    const pages = {
+        piano: ['grant-applications.plan.index', props.application.id],
+        rendicontazione: ['grant-applications.reports.index', props.application.id],
+        simula: ['grant-applications.dossier.index', { grantApplication: props.application.id, scheda: 'variazioni' }],
+    };
+
+    if (pages[target]) {
+        router.visit(route(...pages[target]));
+    } else {
+        view.value = target;
+    }
+};
+
+// --- Che cosa non torna: si legge prima di salvare, e si può salvare lo stesso ---
+const pending = ref(null);
+
+const send = (form, method, url, done, accept = false) =>
+    form.transform((data) => ({ ...data, accept_warnings: accept }))[method](url, {
+        preserveScroll: true,
+        onSuccess: (result) => {
+            const notices = result.props.flash?.spending_notices ?? [];
+
+            pending.value = notices.length ? { notices, confirm: () => send(form, method, url, done, true) } : null;
+            if (!notices.length && !result.props.flash?.error) done();
+        },
+        onError: () => (pending.value = null),
+    });
 
 // --- Import fattura elettronica ---
 const importForm = useForm({ file: null });
@@ -73,18 +114,18 @@ const manualForm = useForm({
     notes: '',
 });
 
-const submitManual = () => {
-    manualForm.post(
-        route('grant-applications.expenses.store', props.application.id),
-        {
-            preserveScroll: true,
-            onSuccess: () => {
-                manualForm.reset();
-                showManualForm.value = false;
-            },
-        },
-    );
+const submitManual = () =>
+    send(manualForm, 'post', route('grant-applications.expenses.store', props.application.id), () => {
+        manualForm.reset();
+        showManualForm.value = false;
+    });
+
+// La voce del piano porta con sé il suo capitolo.
+const followItem = (form) => {
+    const item = props.planItems.find((row) => row.id === form.investment_plan_item_id);
+    if (item) form.grant_expense_category_id = item.grant_expense_category_id;
 };
+const itemsFor = (categoryId) => props.planItems.filter((row) => !categoryId || row.grant_expense_category_id === categoryId);
 
 // --- Classificazione e conferma ---
 const editing = ref(null);
@@ -112,20 +153,8 @@ const startEdit = (expense) => {
     editForm.notes = expense.notes ?? '';
 };
 
-const submitEdit = (expenseId) => {
-    editForm.put(
-        route('grant-applications.expenses.update', [
-            props.application.id,
-            expenseId,
-        ]),
-        {
-            preserveScroll: true,
-            onSuccess: () => {
-                editing.value = null;
-            },
-        },
-    );
-};
+const submitEdit = (expenseId) =>
+    send(editForm, 'put', route('grant-applications.expenses.update', [props.application.id, expenseId]), () => (editing.value = null));
 
 const confirmExpense = (expenseId) => {
     router.post(
@@ -200,21 +229,11 @@ const paymentForm = useForm({
     notes: '',
 });
 
-const submitPayment = (expenseId) => {
-    paymentForm.post(
-        route('grant-applications.expenses.payments.store', [
-            props.application.id,
-            expenseId,
-        ]),
-        {
-            preserveScroll: true,
-            onSuccess: () => {
-                paymentForm.reset();
-                payingFor.value = null;
-            },
-        },
-    );
-};
+const submitPayment = (expenseId) =>
+    send(paymentForm, 'post', route('grant-applications.expenses.payments.store', [props.application.id, expenseId]), () => {
+        paymentForm.reset();
+        payingFor.value = null;
+    });
 
 const status = ref(props.filters.status || '');
 
@@ -228,41 +247,11 @@ const applyFilter = () => {
 </script>
 
 <template>
-    <Head title="Spese e bussola" />
+    <Head title="Spese" />
 
     <AuthenticatedLayout>
         <template #header>
-            <div class="flex flex-wrap items-start justify-between gap-3">
-                <div>
-                    <p class="text-xs uppercase tracking-wide text-gray-500">
-                        Spese e bussola · {{ application.client_name }}
-                    </p>
-                    <h2 class="text-xl font-semibold leading-tight text-gray-800">
-                        {{ application.code || `Pratica #${application.id}` }}
-                    </h2>
-                    <p class="mt-1 text-sm text-gray-500">
-                        {{ application.program_name }} ·
-                        {{ application.status_label }}
-                    </p>
-                </div>
-                <div class="flex flex-wrap gap-2">
-                    <Link
-                        :href="
-                            route(
-                                'grant-applications.plan.index',
-                                application.id,
-                            )
-                        "
-                    >
-                        <SecondaryButton>Piano investimenti</SecondaryButton>
-                    </Link>
-                    <Link
-                        :href="route('grant-applications.show', application.id)"
-                    >
-                        <SecondaryButton>Torna alla pratica</SecondaryButton>
-                    </Link>
-                </div>
-            </div>
+            <PracticeNav :application="application" current="grant-applications.expenses.index" />
         </template>
 
         <div class="py-8">
@@ -292,92 +281,27 @@ const applyFilter = () => {
                     {{ flashWarning }}
                 </div>
 
-                <!-- ============ BUSSOLA ============ -->
-                <div class="rounded-lg bg-white p-6 shadow-sm">
-                    <h3 class="text-base font-semibold text-gray-800">
-                        Dove siamo
-                    </h3>
-
-                    <div
-                        v-if="!compass.has_plan"
-                        class="mt-3 rounded-md border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900"
+                <nav aria-label="Che cosa vedere" class="flex flex-wrap gap-2">
+                    <button
+                        v-for="(label, key) in VIEWS"
+                        :key="key"
+                        type="button"
+                        :aria-pressed="view === key"
+                        class="rounded-full px-4 py-2 text-sm font-medium ring-1"
+                        :class="view === key ? 'bg-indigo-600 text-white ring-indigo-600' : 'bg-white text-gray-700 ring-gray-300 hover:bg-gray-50'"
+                        @click="view = key"
                     >
-                        Nessun piano investimenti vigente: senza il piano la
-                        bussola non ha un riferimento su cui misurare
-                        l'avanzamento.
-                        <Link
-                            :href="
-                                route(
-                                    'grant-applications.plan.index',
-                                    application.id,
-                                )
-                            "
-                            class="font-medium underline"
-                            >Compila il piano</Link
-                        >.
-                    </div>
+                        {{ label }}
+                    </button>
+                </nav>
 
-                    <dl
-                        v-else
-                        class="mt-4 grid grid-cols-2 gap-4 text-sm lg:grid-cols-5"
-                    >
-                        <div>
-                            <dt class="text-gray-500">Previsto</dt>
-                            <dd class="text-lg font-semibold text-gray-800">
-                                {{ formatAmount(compass.totals.planned) }}
-                            </dd>
-                        </div>
-                        <div>
-                            <dt class="text-gray-500">Confermato</dt>
-                            <dd class="text-lg font-semibold text-emerald-700">
-                                {{ formatAmount(compass.totals.confirmed) }}
-                                <span
-                                    v-if="
-                                        compass.totals.progress_percent !== null
-                                    "
-                                    class="text-sm font-normal text-gray-500"
-                                >
-                                    ({{ compass.totals.progress_percent }}%)
-                                </span>
-                            </dd>
-                        </div>
-                        <!--
-                            «In verifica» si mostra a parte: sapere che ci sono
-                            cambia la lettura. «Siamo al 60%» e «siamo al 60%
-                            più un 15% in verifica» portano a decisioni diverse.
-                        -->
-                        <div>
-                            <dt class="text-gray-500">In verifica</dt>
-                            <dd class="text-lg font-semibold text-sky-700">
-                                {{ formatAmount(compass.totals.pending) }}
-                            </dd>
-                        </div>
-                        <div>
-                            <dt class="text-gray-500">Fatture attese</dt>
-                            <dd class="text-lg font-semibold text-gray-700">
-                                {{ formatAmount(compass.totals.expected) }}
-                            </dd>
-                        </div>
-                        <div>
-                            <dt class="text-gray-500">Ancora da spendere</dt>
-                            <dd class="text-lg font-semibold text-gray-800">
-                                {{ formatAmount(compass.totals.remaining) }}
-                            </dd>
-                        </div>
-                    </dl>
+                <SpendingOverview v-if="view === 'panoramica'" :overview="overview" :available="spending.totals.available" @open="openView" />
 
-                    <p
-                        v-if="compass.totals.unclassified > 0"
-                        class="mt-3 rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900"
-                    >
-                        {{ formatAmount(compass.totals.unclassified) }} di spese
-                        non hanno ancora un capitolo assegnato: non entrano in
-                        nessuno dei numeri qui sopra.
-                    </p>
-
+                <div v-if="view === 'riepilogo'" class="space-y-6">
+                <SpendingTable :spending="spending" :aid="aidEstimate" />
                     <p
                         v-if="compass.totals.differs_from_application"
-                        class="mt-2 text-xs text-gray-500"
+                        class="text-sm text-gray-700"
                     >
                         L'importo dichiarato sulla pratica
                         ({{ formatAmount(compass.totals.application_reference) }})
@@ -388,7 +312,7 @@ const applyFilter = () => {
 
                 <!-- Regole del bando -->
                 <div
-                    v-if="compass.rules.length"
+                    v-if="view === 'regole'"
                     class="rounded-lg bg-white p-6 shadow-sm"
                 >
                     <div class="flex flex-wrap items-center justify-between gap-2">
@@ -402,6 +326,7 @@ const applyFilter = () => {
                         </p>
                     </div>
 
+                    <p v-if="!compass.rules.length" class="mt-3 text-sm text-gray-700">Sul bando non ci sono regole sugli importi.</p>
                     <ul class="mt-4 space-y-2">
                         <li
                             v-for="rule in compass.rules"
@@ -465,12 +390,12 @@ const applyFilter = () => {
 
                 <!-- Capitoli -->
                 <div
-                    v-if="compass.categories.length"
+                    v-if="view === 'riepilogo' && compass.categories.length"
                     class="overflow-hidden rounded-lg bg-white shadow-sm"
                 >
                     <div class="border-b px-6 py-4">
                         <h3 class="text-base font-semibold text-gray-800">
-                            Avanzamento per capitolo
+                            Spese confermate, capitolo per capitolo
                         </h3>
                     </div>
                     <div class="overflow-x-auto">
@@ -584,7 +509,7 @@ const applyFilter = () => {
 
                 <!-- Fatture attese per voce di piano -->
                 <div
-                    v-if="compass.plan_items.length"
+                    v-if="view === 'riepilogo' && compass.plan_items.length"
                     class="overflow-hidden rounded-lg bg-white shadow-sm"
                 >
                     <div class="border-b px-6 py-4">
@@ -693,8 +618,9 @@ const applyFilter = () => {
                 <!-- Pagamenti mancanti -->
                 <div
                     v-if="
-                        compass.payments.unpaid.length ||
-                        compass.payments.without_grant_reference.length
+                        view === 'pagamenti' &&
+                        (compass.payments.unpaid.length ||
+                        compass.payments.without_grant_reference.length)
                     "
                     class="rounded-lg border border-amber-200 bg-amber-50 p-6"
                 >
@@ -741,9 +667,11 @@ const applyFilter = () => {
                     </ul>
                 </div>
 
+                <p v-else-if="view === 'pagamenti'" class="rounded-lg bg-white p-6 text-sm text-gray-700 shadow-sm">Nessun pagamento da sistemare.</p>
+
                 <!-- ============ CARICAMENTO ============ -->
                 <div
-                    v-if="can.manage"
+                    v-if="view === 'spese' && can.manage"
                     class="grid grid-cols-1 gap-6 lg:grid-cols-2"
                 >
                     <div class="space-y-3 rounded-lg bg-white p-6 shadow-sm">
@@ -789,6 +717,22 @@ const applyFilter = () => {
                             class="grid grid-cols-1 gap-3 sm:grid-cols-2"
                             @submit.prevent="submitManual"
                         >
+                            <div>
+                                <InputLabel for="m_item" value="Voce del piano" />
+                                <select id="m_item" v-model="manualForm.investment_plan_item_id" class="mt-1 block w-full rounded-md border-gray-300 text-sm shadow-sm" @change="followItem(manualForm)">
+                                    <option value="">Non indicata</option>
+                                    <option v-for="item in itemsFor(manualForm.grant_expense_category_id)" :key="item.id" :value="item.id">{{ item.label }}</option>
+                                </select>
+                                <InputError :message="manualForm.errors.investment_plan_item_id" />
+                            </div>
+                            <div>
+                                <InputLabel for="m_category" value="Capitolo di spesa" />
+                                <select id="m_category" v-model="manualForm.grant_expense_category_id" class="mt-1 block w-full rounded-md border-gray-300 text-sm shadow-sm" @change="manualForm.investment_plan_item_id = ''">
+                                    <option value="">Lo assegno dopo</option>
+                                    <option v-for="category in categories" :key="category.id" :value="category.id">{{ category.name }}</option>
+                                </select>
+                                <InputError :message="manualForm.errors.grant_expense_category_id" />
+                            </div>
                             <div>
                                 <InputLabel
                                     for="m_supplier"
@@ -894,7 +838,7 @@ const applyFilter = () => {
                 </div>
 
                 <!-- ============ ELENCO SPESE ============ -->
-                <div class="overflow-hidden rounded-lg bg-white shadow-sm">
+                <div v-if="view === 'spese'" class="overflow-hidden rounded-lg bg-white shadow-sm">
                     <div
                         class="flex flex-wrap items-end justify-between gap-3 border-b px-6 py-4"
                     >
@@ -1493,5 +1437,11 @@ const applyFilter = () => {
                 </div>
             </div>
         </div>
+        <SpendingNotices
+            :notices="pending?.notices ?? []"
+            :busy="manualForm.processing || editForm.processing || paymentForm.processing"
+            @close="pending = null"
+            @confirm="pending.confirm()"
+        />
     </AuthenticatedLayout>
 </template>

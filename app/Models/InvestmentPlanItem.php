@@ -18,6 +18,7 @@ use Illuminate\Support\Carbon;
  *
  * @property int $id
  * @property int $investment_plan_version_id
+ * @property int|null $previous_item_id la voce della versione precedente da cui è stata copiata
  * @property int $grant_expense_category_id
  * @property string $description
  * @property float $planned_amount
@@ -37,6 +38,7 @@ class InvestmentPlanItem extends Model
 
     protected $fillable = [
         'investment_plan_version_id',
+        'previous_item_id',
         'grant_expense_category_id',
         'description',
         'planned_amount',

@@ -117,6 +117,9 @@ enum AlertType: string
      */
     case IntegrationRequestDue = 'integration_request_due';
 
+    /* Una comunicazione del registro aspetta una risposta. */
+    case CommunicationReplyDue = 'communication_reply_due';
+
     /* Un canone di leasing scaduto e non pagato. */
     case LeaseInstalmentOverdue = 'lease_instalment_overdue';
 
@@ -209,6 +212,7 @@ enum AlertType: string
             self::PaperIdentityCardDeadline => "Carta d'identita' cartacea da sostituire",
             self::SuspendedPayments => 'Pagamenti sospesi',
             self::IntegrationRequestDue => 'Integrazione da inviare',
+            self::CommunicationReplyDue => 'Risposta da dare',
             self::LeaseInstalmentOverdue => 'Canone di leasing scaduto',
             self::DocumentRejected => 'Documento rifiutato',
             self::PlanVariantCreated => 'Variante al piano',
@@ -259,6 +263,7 @@ enum AlertType: string
             self::SuspendedPayments,
             self::LeaseInstalmentOverdue,
             self::IntegrationRequestDue,
+            self::CommunicationReplyDue,
         ];
     }
 
@@ -303,6 +308,7 @@ enum AlertType: string
             self::SuspendedPayments,
             self::LeaseInstalmentOverdue,
             self::IntegrationRequestDue,
+            self::CommunicationReplyDue,
 
             self::DocumentRequestOverdue,
             self::DocumentExpiring,

@@ -3,6 +3,8 @@
 namespace Tests\Feature\Grants;
 
 use App\Models\Client;
+use App\Models\ClientDocument;
+use App\Models\DocumentType;
 use App\Models\GrantApplication;
 use App\Models\GrantExpenseCategory;
 use App\Models\GrantProgram;
@@ -11,6 +13,7 @@ use App\Models\Supplier;
 use App\Models\User;
 use App\Services\Grants\GrantApplicationService;
 use App\Services\Grants\InvestmentPlanService;
+use Database\Seeders\DocumentTypeSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use RuntimeException;
 use Tests\TestCase;
@@ -228,6 +231,46 @@ class InvestmentPlanTest extends TestCase
         $this->expectExceptionMessageMatches('/variante/i');
 
         $this->plans()->updateItems($version, $this->items(50000, 50000), $this->admin);
+    }
+
+    public function test_dopo_la_presentazione_non_nasce_un_altro_presentato(): void
+    {
+        $presented = $this->plans()->createVersion($this->application, InvestmentPlanVersion::KIND_SUBMITTED, $this->items(), $this->admin);
+        $draft = $this->plans()->createVersion($this->application, InvestmentPlanVersion::KIND_SUBMITTED, $this->items(1, 2), $this->admin, isDraft: true);
+        $this->application->update(['submitted_at' => now()->toDateString()]);
+        $confirm = route('grant-applications.plan.confirm', [$this->application, $draft]);
+
+        // Né a mano, né confermando una bozza da Excel, né senza motivo.
+        $this->actingAs($this->admin)->post(route('grant-applications.plan.store', $this->application), ['kind' => 'submitted', 'items' => $this->items(5, 5)])->assertSessionHas('error');
+        $this->post($confirm)->assertSessionHas('error');
+        $this->post($confirm, ['kind' => 'variant'])->assertSessionHas('error');
+        $this->assertTrue($presented->fresh()->is_current);
+
+        $this->post($confirm, ['kind' => 'variant', 'reason' => 'Fornitore cambiato'])->assertSessionHas('success');
+        $this->assertTrue($draft->fresh()->is_current);
+        $this->assertSame(100000.0, $presented->fresh()->totalPlanned());
+    }
+
+    public function test_il_preventivo_collegato_resta_nella_variante_ed_e_dell_azienda(): void
+    {
+        $this->seed(DocumentTypeSeeder::class);
+        $type = DocumentType::query()->firstOrFail();
+        $document = fn (Client $client): ClientDocument => ClientDocument::query()->create([
+            'tenant_id' => 'default', 'client_id' => $client->id, 'document_type_id' => $type->id, 'title' => 'Preventivo', 'version' => 1, 'is_current' => true,
+            'disk' => 'local', 'path' => 'x/'.$client->id.'.pdf', 'original_filename' => 'preventivo.pdf', 'source' => ClientDocument::SOURCE_STAFF, 'verification_status' => 'verificato', 'scan_status' => 'non_eseguita',
+        ]);
+        $other = Client::query()->create(['tenant_id' => 'default', 'company_name' => 'Altra', 'company_size' => 'micro']);
+        $save = fn (ClientDocument $quote, array $extra = []) => $this->actingAs($this->admin)->post(route('grant-applications.plan.store', $this->application), [
+            'kind' => 'submitted', 'items' => [[...$this->items()[0], 'quote_document_id' => $quote->id, 'quote_reference' => 'N. 5']], ...$extra,
+        ]);
+
+        $save($document($other))->assertSessionHasErrors('items.0.quote_document_id');
+        $save($document($this->client))->assertSessionHasNoErrors();
+
+        $first = $this->application->planVersions()->sole()->items->sole();
+        $save($document($this->client), ['kind' => 'variant', 'reason' => 'Prova', 'items' => [[...$this->items()[0], 'previous_item_id' => $first->id, 'quote_document_id' => $first->quote_document_id, 'quote_reference' => 'N. 5']]])->assertSessionHasNoErrors();
+        $copy = $this->application->planVersions()->where('is_current', true)->sole()->items->sole();
+        $this->assertSame([$first->quote_document_id, 'N. 5', $first->id], [$copy->quote_document_id, $copy->quote_reference, $copy->previous_item_id]);
     }
 
     public function test_prima_della_presentazione_il_piano_si_modifica(): void

@@ -15,7 +15,16 @@ const props = defineProps({
     environment: { type: Object, required: true },
     canEditPlatform: { type: Boolean, default: false },
     studio: { type: Object, default: () => ({}) },
+    logo: { type: Object, default: () => ({ image: null, own: false }) },
 });
+
+const logoForm = useForm({ logo: null });
+const uploadLogo = (event) => {
+    logoForm.logo = event.target.files[0] ?? null;
+    if (logoForm.logo) {
+        logoForm.post(route('settings.logo.store'), { preserveScroll: true, onFinish: () => (event.target.value = '') });
+    }
+};
 
 const page = usePage();
 const flashSuccess = computed(() => page.props.flash?.success || '');
@@ -181,6 +190,27 @@ const testAi = (provider) => {
                         Una voce vuota eredita il valore del file <code>.env</code>.
                     </p>
                 </div>
+
+                <section class="rounded bg-white p-6 shadow">
+                    <h3 class="text-base font-semibold text-gray-900">Logo sui documenti</h3>
+                    <p class="mt-1 text-sm text-gray-600">
+                        Compare in testa ai PDF, come il piano di investimenti. Nome, indirizzo e partita IVA si cambiano qui sotto.
+                    </p>
+                    <div class="mt-4 flex flex-wrap items-center gap-6">
+                        <img v-if="logo.image" :src="logo.image" alt="Logo in uso" class="max-h-20 max-w-[16rem] rounded border border-gray-200 p-2" />
+                        <p v-else class="text-sm text-gray-600">Nessun logo.</p>
+                        <div>
+                            <label for="studio_logo" class="block text-sm font-medium text-gray-700">
+                                {{ logo.own ? 'Cambia il logo' : 'Carica il logo del tuo studio' }} (PNG o JPG, fino a 2 MB)
+                            </label>
+                            <input id="studio_logo" type="file" accept=".png,.jpg,.jpeg" :disabled="logoForm.processing" class="mt-1 block text-sm" @change="uploadLogo" />
+                            <InputError class="mt-1" :message="logoForm.errors.logo" />
+                        </div>
+                        <SecondaryButton v-if="logo.own" type="button" @click="router.delete(route('settings.logo.destroy'), { preserveScroll: true })">
+                            Togli il logo
+                        </SecondaryButton>
+                    </div>
+                </section>
 
                 <section
                     v-for="group in visibleGroups"

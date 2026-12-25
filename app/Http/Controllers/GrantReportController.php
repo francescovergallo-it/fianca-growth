@@ -8,6 +8,7 @@ use App\Models\GrantReport;
 use App\Models\GrantReportTemplate;
 use App\Rules\FourDigitYear;
 use App\Services\Audit\AuditLogger;
+use App\Services\Grants\ClosingCheck;
 use App\Services\Grants\GrantReportService;
 use App\Support\ItalianNumber;
 use Illuminate\Http\RedirectResponse;
@@ -33,6 +34,7 @@ class GrantReportController extends Controller
     public function __construct(
         private readonly GrantReportService $reports,
         private readonly AuditLogger $audit,
+        private readonly ClosingCheck $closing,
     ) {}
 
     public function index(GrantApplication $grantApplication): Response
@@ -63,6 +65,7 @@ class GrantReportController extends Controller
                 'already_reported' => $row['already'],
                 'remaining' => $row['remaining'],
                 'is_fully_paid' => $row['expense']->isFullyPaid(),
+                'partly_paid' => ! $row['expense']->isFullyPaid() && $row['expense']->totalPaid() > 0,
             ])
             ->values()
             ->all();
@@ -79,6 +82,9 @@ class GrantReportController extends Controller
             ],
             'reports' => $reports,
             'reportable' => $reportable,
+            // Il bando riconosce le spese pagate in parte?
+            'partialPayments' => $grantApplication->program?->partial_payment_reporting === 'pro_quota',
+            'missing' => $this->closing->missing($grantApplication),
             'templates' => $this->reports->templatesFor($grantApplication)
                 ->map(fn (GrantReportTemplate $template): array => [
                     'id' => $template->id,
@@ -105,6 +111,8 @@ class GrantReportController extends Controller
                 'id' => $grantApplication->id,
                 'code' => $grantApplication->code,
                 'client_name' => $grantApplication->client?->company_name,
+                'program_name' => $grantApplication->program?->name,
+                'status_label' => $grantApplication->status->label(),
             ],
             'report' => $this->payload($grantReport),
             'summary' => $this->reports->summary($grantReport),

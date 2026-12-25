@@ -104,14 +104,8 @@ class HandleInertiaRequests extends Middleware
                 // L'anteprima di una modifica ai documenti che tocca pratiche aperte.
                 'document_changes' => fn () => $request->session()->get('document_changes'),
 
-                /*
-                 * Il dettaglio di cio' che un import ha lasciato fuori.
-                 *
-                 * Un elenco e non un numero: «28 su 31 importate» lascia a chi
-                 * legge il compito di scoprire quali tre mancano, e su un piano
-                 * di spesa sono decine di migliaia di euro che non tornano.
-                 */
-                'import_skipped' => fn () => $request->session()->get('import_skipped'),
+                // Che cosa non torna in una spesa o in un pagamento non ancora salvato.
+                'spending_notices' => fn () => $request->session()->get('spending_notices'),
             ],
             /*
              * Notifiche non lette, per la campanella dell'Area Cliente.

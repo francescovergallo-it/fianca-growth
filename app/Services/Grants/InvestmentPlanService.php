@@ -46,10 +46,9 @@ class InvestmentPlanService
         bool $isDraft = false,
     ): InvestmentPlanVersion {
         // Una variante senza motivazione, a mesi di distanza, non si ricostruisce.
-        if ($kind === InvestmentPlanVersion::KIND_VARIANT && trim((string) $reason) === '') {
-            throw new RuntimeException(
-                'Indica il motivo della variante: in rendicontazione va spiegato perché il piano è cambiato.'
-            );
+        // Una bozza può aspettare: il motivo si scrive alla conferma.
+        if (! $isDraft) {
+            $this->assertCanBecomeCurrent($application, $kind, $reason);
         }
 
         return DB::transaction(function () use (
@@ -83,6 +82,42 @@ class InvestmentPlanService
     }
 
     /**
+     * Un «Presentato» dopo la presentazione, o un secondo «Ammesso», farebbero
+     * sparire il piano su cui l'ente ha deciso: da lì in poi solo varianti.
+     */
+    private function assertCanBecomeCurrent(GrantApplication $application, string $kind, ?string $reason): void
+    {
+        if ($kind === InvestmentPlanVersion::KIND_VARIANT) {
+            if (trim((string) $reason) === '') {
+                throw new RuntimeException(
+                    'Indica il motivo della variante: in rendicontazione va spiegato perché il piano è cambiato.'
+                );
+            }
+
+            return;
+        }
+
+        $confirmed = $application->planVersions()->where('is_draft', false);
+
+        if ($kind === InvestmentPlanVersion::KIND_SUBMITTED && $application->submitted_at !== null && (clone $confirmed)->exists()) {
+            throw new RuntimeException('La domanda è già stata presentata: per cambiare il piano crea una variante.');
+        }
+
+        if ($kind === InvestmentPlanVersion::KIND_ADMITTED && (clone $confirmed)->where('kind', $kind)->exists()) {
+            throw new RuntimeException('Il piano ammesso c\'è già: per cambiarlo crea una variante.');
+        }
+    }
+
+    /** Si corregge una bozza, o il piano vigente finché la domanda non è partita. */
+    public function isEditable(InvestmentPlanVersion $version): bool
+    {
+        return $version->is_draft
+            || ($version->is_current
+                && $version->kind === InvestmentPlanVersion::KIND_SUBMITTED
+                && $version->application?->submitted_at === null);
+    }
+
+    /**
      * Modifica le voci di una versione.
      *
      * Ammesso SOLO su bozze e sulla prima versione non ancora presentata: da
@@ -92,17 +127,13 @@ class InvestmentPlanService
      */
     public function updateItems(InvestmentPlanVersion $version, array $items, User $actor): InvestmentPlanVersion
     {
-        $application = $version->application;
-
-        if ($application === null) {
+        if ($version->application === null) {
             throw new RuntimeException('Versione senza pratica collegata.');
         }
 
-        $locked = $application->submitted_at !== null && ! $version->is_draft;
-
-        if ($locked) {
+        if (! $this->isEditable($version)) {
             throw new RuntimeException(
-                'La domanda è già stata presentata: per modificare il piano crea una variante, '
+                'Questa versione del piano non si modifica più: per cambiarlo crea una variante, '
                 .'altrimenti si perde traccia di cosa era stato approvato.'
             );
         }
@@ -116,9 +147,16 @@ class InvestmentPlanService
 
     /**
      * Conferma una bozza e la rende il piano vigente.
+     *
+     * Tipo e motivo si possono decidere adesso: chi importa un foglio non
+     * sempre lo sa già.
      */
-    public function confirmDraft(InvestmentPlanVersion $version, User $actor): InvestmentPlanVersion
-    {
+    public function confirmDraft(
+        InvestmentPlanVersion $version,
+        User $actor,
+        ?string $kind = null,
+        ?string $reason = null,
+    ): InvestmentPlanVersion {
         if (! $version->is_draft) {
             throw new RuntimeException('Questa versione non è una bozza.');
         }
@@ -127,15 +165,26 @@ class InvestmentPlanService
             throw new RuntimeException('La bozza non contiene voci: non si può confermare un piano vuoto.');
         }
 
-        return DB::transaction(function () use ($version, $actor): InvestmentPlanVersion {
+        $kind ??= $version->kind;
+        $reason = trim((string) $reason) === '' ? $version->reason : trim((string) $reason);
+
+        if ($version->application === null) {
+            throw new RuntimeException('Versione senza pratica collegata.');
+        }
+
+        $this->assertCanBecomeCurrent($version->application, $kind, $reason);
+
+        return DB::transaction(function () use ($version, $actor, $kind, $reason): InvestmentPlanVersion {
             $version->update([
+                'kind' => $kind,
+                'reason' => $reason,
                 'is_draft' => false,
                 'confirmed_by' => $actor->id,
                 'confirmed_at' => Carbon::now(),
             ]);
 
             $this->makeCurrent($version);
-            $this->relinkFromOtherVersions($version);
+            $this->relinkFromOtherVersions($version, $version->items()->whereNotNull('previous_item_id')->pluck('previous_item_id', 'id')->all());
 
             return $version->fresh() ?? $version;
         });
@@ -305,6 +354,12 @@ class InvestmentPlanService
         $vecchie = $version->items()->get();
         $origini = [];
 
+        // Un id estraneo alla pratica non vale come provenienza.
+        $previous = array_filter(array_column($items, 'previous_item_id'), is_numeric(...));
+        $known = $previous === [] ? [] : InvestmentPlanItem::query()->whereKey($previous)
+            ->whereHas('version', fn ($query) => $query->where('grant_application_id', $version->grant_application_id))
+            ->pluck('previous_item_id', 'id')->all();
+
         foreach (array_values($items) as $index => $row) {
             $categoryId = isset($row['grant_expense_category_id'])
                 ? (int) $row['grant_expense_category_id']
@@ -316,8 +371,14 @@ class InvestmentPlanService
                 continue;
             }
 
+            $origine = is_numeric($row['previous_item_id'] ?? null) && array_key_exists((int) $row['previous_item_id'], $known)
+                ? (int) $row['previous_item_id']
+                : null;
+
             $voce = InvestmentPlanItem::query()->create([
                 'investment_plan_version_id' => $version->id,
+                // Correggendo la stessa versione la provenienza resta quella di prima.
+                'previous_item_id' => $origine !== null && $vecchie->contains('id', $origine) ? $known[$origine] : $origine,
                 'grant_expense_category_id' => $categoryId,
                 'description' => $description,
                 'planned_amount' => is_numeric($row['planned_amount'] ?? null)
@@ -335,8 +396,8 @@ class InvestmentPlanService
                 'sort_order' => (int) ($row['sort_order'] ?? $index),
             ]);
 
-            if (is_numeric($row['previous_item_id'] ?? null)) {
-                $origini[(int) $voce->id] = (int) $row['previous_item_id'];
+            if ($origine !== null) {
+                $origini[(int) $voce->id] = $origine;
             }
         }
 

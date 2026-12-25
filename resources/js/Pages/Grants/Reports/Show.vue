@@ -2,11 +2,12 @@
 import DangerButton from '@/Components/DangerButton.vue';
 import InputLabel from '@/Components/InputLabel.vue';
 import MoneyInput from '@/Components/MoneyInput.vue';
+import PracticeNav from '@/Components/PracticeNav.vue';
 import PrimaryButton from '@/Components/PrimaryButton.vue';
 import SecondaryButton from '@/Components/SecondaryButton.vue';
 import TextInput from '@/Components/TextInput.vue';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
-import { Head, Link, router, useForm, usePage } from '@inertiajs/vue3';
+import { Head, router, useForm, usePage } from '@inertiajs/vue3';
 import { computed, ref } from 'vue';
 
 const props = defineProps({
@@ -82,31 +83,8 @@ const hasBlockers = computed(
 
     <AuthenticatedLayout>
         <template #header>
-            <div class="flex flex-wrap items-start justify-between gap-3">
-                <div>
-                    <p class="text-xs uppercase tracking-wide text-gray-500">
-                        {{ application.client_name }} ·
-                        {{ application.code }}
-                    </p>
-                    <h2 class="text-xl font-semibold leading-tight text-gray-800">
-                        {{ report.kind_label }}
-                    </h2>
-                    <p class="mt-1 text-sm text-gray-500">
-                        {{ report.status_label }} · riferimento
-                        {{ formatDate(report.reference_date) }}
-                    </p>
-                </div>
-                <Link
-                    :href="
-                        route(
-                            'grant-applications.reports.index',
-                            application.id,
-                        )
-                    "
-                >
-                    <SecondaryButton>Tutte le rendicontazioni</SecondaryButton>
-                </Link>
-            </div>
+            <PracticeNav :application="application" current="grant-applications.reports.index" :page="report.kind_label" />
+            <p class="mt-2 text-sm text-gray-600">{{ report.status_label }} · riferimento {{ formatDate(report.reference_date) }}</p>
         </template>
 
         <div class="py-8">

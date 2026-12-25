@@ -305,38 +305,65 @@ class InvestmentPlanDocumentTest extends TestCase
         $this->assertContains(2.5, $importi);
     }
 
-    public function test_le_righe_scartate_vengono_dichiarate_una_per_una(): void
+    /**
+     * Tutto o niente: un piano importato a metà non torna, e nessuno sa quali
+     * righe mancano. Le righe sbagliate si correggono o si escludono a mano.
+     */
+    public function test_un_foglio_con_righe_sbagliate_le_indica_e_non_salva_niente(): void
     {
-        $percorso = $this->makeSheet([
-            ['Capitolo', 'Descrizione', 'Importo'],
-            ['PROD', 'Macchinario buono', '10000'],
-            ['SCONOSCIUTO', 'Voce con capitolo inventato', '5000'],
-            ['INN', 'Voce con importo illeggibile', 'da definire'],
+        $send = fn (string $route, array $extra = []) => $this->actingAs($this->admin)->post(route($route, $this->application), [
+            'file' => new UploadedFile($this->makeSheet([
+                ['Capitolo', 'Descrizione', 'Importo'],
+                ['PROD', 'Macchinario buono', '10000'],
+                ['SCONOSCIUTO', 'Voce con capitolo inventato', '5000'],
+                ['INN', 'Voce con importo illeggibile', 'da definire'],
+            ]), 'piano.xlsx', null, null, true),
+            ...$extra,
         ]);
 
-        $risposta = $this->actingAs($this->admin)
-            ->post(route('grant-applications.plan.import', $this->application), [
-                'file' => new UploadedFile($percorso, 'piano.xlsx', null, null, true),
-            ]);
+        $rows = array_column($send('grant-applications.plan.import.preview')->assertOk()->json('rows'), 'error', 'row');
+        $this->assertNull($rows[2]);
+        $this->assertStringContainsString('capitolo', $rows[3]);
+        $this->assertStringContainsString('non è un numero', $rows[4]);
 
-        $risposta->assertRedirect();
-        $risposta->assertSessionHas('warning');
+        $send('grant-applications.plan.import')->assertSessionHas('error', fn (string $text): bool => str_contains($text, 'Non è stato salvato niente'));
+        $send('grant-applications.plan.import', ['excluded' => [3]])->assertSessionHas('error');
+        $this->assertSame(0, InvestmentPlanVersion::query()->count());
 
-        $scartate = session('import_skipped');
+        $send('grant-applications.plan.import', ['excluded' => [3, 4]])->assertSessionHas('success');
+        $this->assertSame(['Macchinario buono'], InvestmentPlanVersion::query()->sole()->items->pluck('description')->all());
+    }
 
-        /*
-         * Due righe fuori, e si dice quali.
-         *
-         * «1 su 3 importate» lascerebbe a chi legge il compito di scoprire
-         * quali mancano: su un piano di spesa sono migliaia di euro che non
-         * tornano, e il controllo finisce in rendicontazione.
-         */
-        $this->assertCount(2, $scartate);
-        $this->assertStringContainsString('capitolo', $scartate[0]);
-        $this->assertStringContainsString('non è un numero', $scartate[1]);
+    public function test_anche_un_csv_con_il_punto_e_virgola_si_legge(): void
+    {
+        $file = UploadedFile::fake()->createWithContent('piano.csv', "Capitolo;Descrizione;Importo\nPROD;Fresa;50000\nXXX;Altro;1000\n");
 
-        $version = InvestmentPlanVersion::query()->latest('id')->firstOrFail();
-        $this->assertCount(1, $version->items);
+        $rows = $this->actingAs($this->admin)->postJson(route('grant-applications.plan.import.preview', $this->application), ['file' => $file])->assertOk()->json('rows');
+
+        $this->assertNull($rows[0]['error']);
+        $this->assertNotNull($rows[1]['error']);
+        $this->postJson(route('grant-applications.plan.import.preview', $this->application), ['file' => UploadedFile::fake()->create('piano.pdf', 1, 'application/pdf')])
+            ->assertJsonValidationErrors(['file' => 'Excel, ODS o CSV']);
+    }
+
+    public function test_le_colonne_si_possono_abbinare_a_mano(): void
+    {
+        $send = fn (string $route, array $extra = []) => $this->actingAs($this->admin)->post(route($route, $this->application), [
+            'file' => new UploadedFile($this->makeSheet([
+                ['Che cosa', 'Dove', 'Quanto'],
+                ['Tornio', 'PROD', '1.500,00'],
+            ], comeTesto: true), 'piano.xlsx', null, null, true),
+            ...$extra,
+        ]);
+
+        $send('grant-applications.plan.import.preview')->assertOk()
+            ->assertJsonPath('columns.1.label', 'Dove')->assertJsonPath('columns.1.sample', 'PROD')->assertJsonPath('rows', []);
+        $mapping = ['mapping' => ['description' => 0, 'category' => 1, 'amount' => 2]];
+        $send('grant-applications.plan.import.preview', $mapping)->assertJsonPath('total', 1500)->assertJsonPath('missing', []);
+        $this->assertSame(0, InvestmentPlanVersion::query()->count());
+
+        $send('grant-applications.plan.import', $mapping)->assertSessionHas('success');
+        $this->assertSame(1500.0, InvestmentPlanVersion::query()->sole()->totalPlanned());
     }
 
     public function test_un_capitolo_sconosciuto_non_viene_indovinato(): void

@@ -2,8 +2,8 @@
 import InputError from '@/Components/InputError.vue';
 import Checkbox from '@/Components/Checkbox.vue';
 import InputLabel from '@/Components/InputLabel.vue';
+import PracticeNav from '@/Components/PracticeNav.vue';
 import PrimaryButton from '@/Components/PrimaryButton.vue';
-import SecondaryButton from '@/Components/SecondaryButton.vue';
 import TextInput from '@/Components/TextInput.vue';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import { Head, Link, useForm, usePage } from '@inertiajs/vue3';
@@ -14,6 +14,8 @@ const props = defineProps({
     reports: { type: Array, required: true },
     reportable: { type: Array, required: true },
     templates: { type: Array, required: true },
+    partialPayments: { type: Boolean, default: false },
+    missing: { type: Array, default: () => [] },
     kindOptions: { type: Object, required: true },
     can: { type: Object, required: true },
 });
@@ -31,9 +33,10 @@ const formatAmount = (value) =>
 const formatDate = (value) =>
     value ? new Date(value).toLocaleDateString('it-IT') : '—';
 
-// Tutte selezionate per default: il caso normale è rendicontare tutto il
-// rendicontabile, e deselezionare è più rapido che selezionare ottanta righe.
-const selected = ref(props.reportable.map((row) => row.expense_id));
+// Una fattura non saldata l'ente la rifiuta: si parte da quelle a posto. Le
+// pagate in parte entrano solo se il bando le riconosce, per la quota pagata.
+const ready = (row) => row.is_fully_paid || (props.partialPayments && row.partly_paid);
+const selected = ref(props.reportable.filter(ready).map((row) => row.expense_id));
 
 const allSelected = computed(
     () => selected.value.length === props.reportable.length,
@@ -53,7 +56,7 @@ const selectedTotal = computed(() =>
 
 const unpaidSelected = computed(() =>
     props.reportable.filter(
-        (row) => selected.value.includes(row.expense_id) && !row.is_fully_paid,
+        (row) => selected.value.includes(row.expense_id) && !ready(row),
     ),
 );
 
@@ -75,39 +78,7 @@ const submit = () => {
 
     <AuthenticatedLayout>
         <template #header>
-            <div class="flex flex-wrap items-start justify-between gap-3">
-                <div>
-                    <p class="text-xs uppercase tracking-wide text-gray-500">
-                        Rendicontazione · {{ application.client_name }}
-                    </p>
-                    <h2 class="text-xl font-semibold leading-tight text-gray-800">
-                        {{ application.code || `Pratica #${application.id}` }}
-                    </h2>
-                    <p class="mt-1 text-sm text-gray-500">
-                        {{ application.program_name }}
-                        <span v-if="application.cup">
-                            · CUP {{ application.cup }}</span
-                        >
-                    </p>
-                </div>
-                <div class="flex flex-wrap gap-2">
-                    <Link
-                        :href="
-                            route(
-                                'grant-applications.expenses.index',
-                                application.id,
-                            )
-                        "
-                    >
-                        <SecondaryButton>Spese e bussola</SecondaryButton>
-                    </Link>
-                    <Link
-                        :href="route('grant-applications.show', application.id)"
-                    >
-                        <SecondaryButton>Torna alla pratica</SecondaryButton>
-                    </Link>
-                </div>
-            </div>
+            <PracticeNav :application="application" current="grant-applications.reports.index" />
         </template>
 
         <div class="py-8">
@@ -255,8 +226,11 @@ const submit = () => {
                                 >{{ unpaidSelected.length }} fatture
                                 selezionate non risultano saldate.</strong
                             >
-                            Una fattura non pagata l'ente la rifiuta. Registra
-                            i pagamenti o deselezionala.
+                            {{
+                                partialPayments
+                                    ? "Il bando riconosce la quota già pagata: registra i pagamenti o deselezionale."
+                                    : "Il bando non riconosce le spese pagate solo in parte: registra i pagamenti o deselezionale."
+                            }}
                             <ul class="mt-2 list-inside list-disc text-xs">
                                 <li
                                     v-for="row in unpaidSelected"
@@ -267,6 +241,13 @@ const submit = () => {
                                 </li>
                             </ul>
                         </div>
+
+                        <details v-if="missing.length" class="rounded-md border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950">
+                            <summary class="cursor-pointer font-semibold">Che cosa manca prima di chiudere la pratica ({{ missing.length }})</summary>
+                            <ul class="mt-2 list-disc space-y-1 pl-5">
+                                <li v-for="line in missing" :key="line">{{ line }}</li>
+                            </ul>
+                        </details>
 
                         <form class="space-y-4" @submit.prevent="submit">
                             <div class="grid grid-cols-1 gap-4 sm:grid-cols-3">

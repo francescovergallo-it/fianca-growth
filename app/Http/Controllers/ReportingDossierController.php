@@ -644,6 +644,7 @@ class ReportingDossierController extends Controller
             'code' => $pratica->code,
             'client_name' => $pratica->client?->company_name,
             'program_name' => $pratica->program?->name,
+            'status_label' => $pratica->status->label(),
         ];
     }
 

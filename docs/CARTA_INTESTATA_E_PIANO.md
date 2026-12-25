@@ -28,6 +28,9 @@ Convenzione, non configurazione: `storage/app/branding/<studio>.png` (o `.jpg`,
 `.svg`). Un campo con il percorso sarebbe una cosa in più da sbagliare, e il
 giorno in cui il file si sposta resterebbe a puntare nel vuoto.
 
+Chi amministra lo carica da **Configurazioni → Logo sui documenti** (PNG o JPG,
+fino a 2 MB). Dal server resta il comando, che accetta anche un SVG:
+
 ```bash
 php artisan fianca:studio-logo percorso/al/logo.png
 php artisan fianca:studio-logo percorso/al/logo.png --tenant=studio-rossi
@@ -96,12 +99,12 @@ sparire niente.
 la conferma: un foglio sbagliato non deve poter sostituire il piano su cui si
 sta lavorando.
 
-### Le righe scartate si dicono, non si contano
+### Prima l'anteprima, poi tutto o niente
 
-«28 su 31 importate» lascia a chi legge il compito di scoprire quali tre
-mancano. Su un piano di spesa sono decine di migliaia di euro che non tornano,
-e il controllo finisce in rendicontazione. La pagina elenca riga per riga il
-numero e il motivo.
+Scelto il foglio si vedono le colonne riconosciute, che si possono abbinare a
+mano, e ogni riga con il suo esito. Finché una riga ha un errore non si salva
+niente: si corregge il foglio, oppure si esclude quella riga con la spunta. Un
+piano importato a metà non torna, e nessuno ricorda quali righe mancano.
 
 ### Cosa legge
 
@@ -154,7 +157,7 @@ capisca cosa manca.
 | intestazione dello studio | nome, P.IVA e **sottotitolo** dalla configurazione, e nessuna traccia delle diciture scritte nel codice |
 | modello Excel | riaperto dopo la scrittura: un writer che fallisce a metà lascia un file che esiste e non si apre |
 | import | bozza, non vigente; «1.234,56» → 1234.56; fornitore nelle note e nessun duplicato in anagrafica |
-| righe scartate | contate **e** nominate, una per una |
+| righe sbagliate | nominate una per una; non si salva niente finché ci sono |
 | capitolo sconosciuto | non viene indovinato |
 | foglio senza intestazioni | rifiutato con un messaggio che dice cosa serve |
 | visualizzatore | non importa |

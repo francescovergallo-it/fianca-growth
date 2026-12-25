@@ -218,6 +218,7 @@ class RouteCoverageTest extends TestCase
         // Il simulatore di variazione: POST per il corpo della richiesta, ma
         // NON salva niente. E' una domanda, non una decisione (27/11/2026).
         'grant-applications.dossier.variation.simulate',
+        'grant-applications.dossier.purchase.simulate',
     ];
 
     public function test_il_viewer_non_puo_scrivere_nemmeno_sui_propri_clienti(): void

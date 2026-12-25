@@ -3,6 +3,7 @@ import DangerButton from '@/Components/DangerButton.vue';
 import InputError from '@/Components/InputError.vue';
 import InputLabel from '@/Components/InputLabel.vue';
 import MoneyInput from '@/Components/MoneyInput.vue';
+import PracticeNav from '@/Components/PracticeNav.vue';
 import PrimaryButton from '@/Components/PrimaryButton.vue';
 import SecondaryButton from '@/Components/SecondaryButton.vue';
 import TextInput from '@/Components/TextInput.vue';
@@ -222,29 +223,11 @@ const setEligibility = (r, value) => {
 
     <AuthenticatedLayout>
         <template #header>
-            <div class="flex flex-wrap items-start justify-between gap-3">
-                <div>
-                    <p class="text-xs uppercase tracking-wide text-gray-500">
-                        Acquisto ·
-                        {{ application.code || `Pratica #${application.id}` }}
-                        · {{ application.client_name }}
-                    </p>
-                    <h2 class="text-xl font-semibold leading-tight text-gray-800">
-                        {{ procurement.description }}
-                    </h2>
-                    <p class="mt-1 text-sm text-gray-500">
-                        {{ procurement.supplier || 'fornitore non indicato' }}
-                        · {{ procurement.nature_label }} ·
-                        {{ procurement.invoicing_mode_label }} ·
-                        <strong>{{ procurement.status_label }}</strong>
-                    </p>
-                </div>
-                <Link
-                    :href="route('grant-applications.dossier.index', application.id)"
-                >
-                    <SecondaryButton>Torna al dossier</SecondaryButton>
-                </Link>
-            </div>
+            <PracticeNav :application="application" current="grant-applications.dossier.index" :page="procurement.description" />
+            <p class="mt-2 text-sm text-gray-600">
+                {{ procurement.supplier || 'fornitore non indicato' }} · {{ procurement.nature_label }} · {{ procurement.invoicing_mode_label }} ·
+                <strong>{{ procurement.status_label }}</strong>
+            </p>
         </template>
 
         <div class="py-8">
