@@ -218,6 +218,14 @@ return [
     ],
 
     /*
+     * Lo Spazio AI dei bandi: domande dello studio sui documenti. Spento, le
+     * risposte già date restano leggibili.
+     */
+    'grant_space' => [
+        'enabled' => (bool) env('FIANCA_GRANT_SPACE_ENABLED', true),
+    ],
+
+    /*
      * Lettura della visura caricata dal cliente in «La mia azienda».
      * Serve sempre il consenso dell'azienda; spenta, il cliente compila a mano.
      */

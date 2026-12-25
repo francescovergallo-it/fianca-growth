@@ -125,6 +125,9 @@ const destroy = () => {
                     <Link :href="route('grant-programs.index')">
                         <SecondaryButton>Torna al catalogo</SecondaryButton>
                     </Link>
+                    <Link :href="route('grant-programs.space', program.id)">
+                        <SecondaryButton>Spazio AI</SecondaryButton>
+                    </Link>
                     <Link :href="route('grant-programs.fit', program.id)">
                         <SecondaryButton>Aziende adatte</SecondaryButton>
                     </Link>

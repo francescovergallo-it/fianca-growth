@@ -384,6 +384,16 @@ class GrantProgram extends Model
         return $this->hasMany(GrantProgramDocument::class)->orderByDesc('is_current')->orderBy('id');
     }
 
+    /**
+     * I documenti aggiunti dallo studio allo Spazio AI.
+     *
+     * @return HasMany<GrantSpaceFile, $this>
+     */
+    public function spaceFiles(): HasMany
+    {
+        return $this->hasMany(GrantSpaceFile::class)->orderBy('id');
+    }
+
     /** @return HasOne<GrantProgramReading, $this> */
     public function reading(): HasOne
     {

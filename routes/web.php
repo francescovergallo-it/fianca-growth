@@ -53,6 +53,7 @@ use App\Http\Controllers\GrantProgramController;
 use App\Http\Controllers\GrantReadingController;
 use App\Http\Controllers\GrantReportController;
 use App\Http\Controllers\GrantSourceController;
+use App\Http\Controllers\GrantSpaceController;
 use App\Http\Controllers\IntegrationsController;
 use App\Http\Controllers\InterventionController;
 use App\Http\Controllers\InvestmentPlanController;
@@ -917,10 +918,26 @@ Route::middleware('auth')->group(function () {
             ->name('grant-programs.reading');
         Route::get('/bandi/{grantProgram}/documenti-ufficiali/{document}', [GrantReadingController::class, 'document'])
             ->name('grant-programs.documents.show');
+        Route::get('/bandi/{grantProgram}/spazio-ai', [GrantSpaceController::class, 'show'])
+            ->name('grant-programs.space');
+        Route::get('/bandi/{grantProgram}/spazio-ai/documenti/{file}', [GrantSpaceController::class, 'file'])
+            ->name('grant-programs.space.file');
 
         // Non è degli amministratori: decide il permesso «Valida bandi».
         Route::post('/bandi/{grantProgram}/valida', [GrantProgramController::class, 'validateProgram'])
             ->name('grant-programs.validate');
+    });
+
+    // Chiedere spende credito: chi legge soltanto vede le risposte e basta.
+    Route::middleware('role:write')->group(function () {
+        Route::post('/bandi/{grantProgram}/spazio-ai', [GrantSpaceController::class, 'ask'])
+            ->name('grant-programs.space.ask');
+        Route::delete('/bandi/{grantProgram}/spazio-ai/domande/{question}', [GrantSpaceController::class, 'destroyQuestion'])
+            ->name('grant-programs.space.questions.destroy');
+        Route::post('/bandi/{grantProgram}/spazio-ai/documenti', [GrantSpaceController::class, 'upload'])
+            ->name('grant-programs.space.files.store');
+        Route::delete('/bandi/{grantProgram}/spazio-ai/documenti/{file}', [GrantSpaceController::class, 'destroyFile'])
+            ->name('grant-programs.space.files.destroy');
     });
 
     Route::middleware('role:write')->post('/bandi/{grantProgram}/aziende/avvisa', [GrantFitController::class, 'notify'])

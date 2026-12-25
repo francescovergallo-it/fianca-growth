@@ -56,6 +56,12 @@ class GrantReadingPlanner
         return min(self::HUB_MAX_EUR, ceil($cost * 1.25));
     }
 
+    /** Il costo di una richiesta sola, istruzioni comprese. */
+    public static function costOf(int $tokens): float
+    {
+        return round(($tokens + self::PROMPT_TOKENS) / 1_000_000 * self::EUR_PER_MILLION_TOKENS + self::EUR_PER_ANSWER, 2);
+    }
+
     /**
      * @param  Collection<int, GrantProgramDocument>  $documents
      * @param  array<int, array<int, string>>  $questions  i gruppi di campi di ogni domanda

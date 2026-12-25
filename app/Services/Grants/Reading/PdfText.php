@@ -128,6 +128,16 @@ class PdfText
         return $found[0] ?? null;
     }
 
+    /**
+     * Come `locate`, ma sulle pagine come sono scritte.
+     *
+     * @param  array<int, string>  $texts
+     */
+    public function find(string $passage, int $page, array $texts): ?int
+    {
+        return $this->locate($passage, $page, array_map($this->reduce(...), $texts));
+    }
+
     /** Solo lettere e cifre: spazi, a capo e trattini nei PDF non sono affidabili. */
     private function reduce(string $text): string
     {

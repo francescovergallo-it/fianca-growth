@@ -8,9 +8,8 @@ use App\Models\GrantExpenseCategory;
 use App\Models\GrantProgram;
 use App\Models\GrantProgramDocument;
 use App\Models\GrantProgramField;
-use App\Services\Grants\Reading\PdfText;
+use App\Services\Grants\Space\DocumentPages;
 use App\Services\Grants\SpendingLimitCheck;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
 /**
@@ -37,7 +36,7 @@ class OpinionSources
         'come', 'sono', 'essere', 'possiamo', 'vorremmo', 'buongiorno', 'grazie', 'relativo', 'relativi', 'relative', 'euro', 'codice',
     ];
 
-    public function __construct(private readonly SpendingLimitCheck $limits, private readonly PdfText $pdf) {}
+    public function __construct(private readonly SpendingLimitCheck $limits, private readonly DocumentPages $pages) {}
 
     /** @return list<Source> */
     public function for(ExpenseOpinion $opinion): array
@@ -120,10 +119,7 @@ class OpinionSources
             ->filter(fn (GrantProgramDocument $document): bool => $document->isPdf());
 
         foreach ($documents as $document) {
-            $content = Storage::disk($document->disk)->get($document->path);
-            $pages = is_string($content) ? $this->pdf->read($content)['texts'] : [];
-
-            foreach ($pages as $page => $text) {
+            foreach ($this->pages->texts($document) as $page => $text) {
                 foreach ($this->chunks($text) as $chunk) {
                     $score = $this->score($chunk, $keywords);
 

@@ -7,6 +7,7 @@ use App\Models\GrantProgramDocument;
 use App\Models\User;
 use App\Services\Documents\Contracts\FileScanner;
 use App\Services\Drive\DriveCopyService;
+use App\Services\Grants\Space\DocumentPages;
 use App\Services\Radar\BandoPdfCollector;
 use Illuminate\Http\Client\Response;
 use Illuminate\Http\UploadedFile;
@@ -44,6 +45,7 @@ class GrantDocumentStore
         private readonly FileScanner $scanner,
         private readonly DriveCopyService $drive,
         private readonly PdfText $text,
+        private readonly DocumentPages $pages,
     ) {}
 
     /**
@@ -222,6 +224,8 @@ class GrantDocumentStore
             'pages' => $text['count'] ?? null,
             'scan_status' => $verdict->status,
         ]);
+
+        $this->pages->store($document, $text['texts'] ?? []);
 
         if ($previous !== null) {
             (clone $documents)->where('source_url', $url)->where('id', '!=', $document->id)->update(['is_current' => false]);
