@@ -42,7 +42,10 @@ const form = useForm({ question: '', scope: 'mirata', follows_id: null });
 const box = ref(null);
 const followed = computed(() => props.questions.find((question) => question.id === form.follows_id));
 
+// «Richiedi» e «Cerca in tutti i documenti»: la scelta di rifarla è già fatta.
+const again = ref(null);
 const write = (values) => {
+    again.value = values.question || null;
     Object.assign(form, values);
     nextTick(() => {
         box.value?.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -52,15 +55,26 @@ const write = (values) => {
 // Le risposte simili valgono per la domanda com'era quando si è premuto.
 const asked = ref(null);
 const suggested = computed(() => (asked.value !== null && asked.value === form.question ? props.similar : []));
+// Non basta `reset`: dopo un invio riporta al testo appena inviato.
+const clear = () => Object.assign(form, { question: '', scope: 'mirata', follows_id: null });
+// Se la migliore è incerta, la scelta in evidenza è chiedere di nuovo.
+const doubtful = computed(() => suggested.value[0]?.claims_complete || suggested.value[0]?.stale);
+const suggestion = ref(null);
 const ask = (anyway = false) => {
     asked.value = form.question;
-    form.transform((data) => ({ ...data, anyway })).post(route('grant-programs.space.ask', props.program.id), {
+    form.transform((data) => ({ ...data, anyway: anyway || form.question === again.value })).post(route('grant-programs.space.ask', props.program.id), {
         preserveScroll: true,
-        onSuccess: () => !page.props.flash?.error && !props.similar.length && form.reset(),
+        onSuccess: () => {
+            if (props.similar.length) {
+                nextTick(() => suggestion.value?.scrollIntoView({ behavior: 'smooth', block: 'center' }));
+            } else if (!page.props.flash?.error) {
+                clear();
+            }
+        },
     });
 };
 const keep = () => {
-    form.reset();
+    clear();
     asked.value = null;
 };
 const toFaq = ref(null);
@@ -142,22 +156,28 @@ const when = (date) => new Date(date).toLocaleString('it-IT', { dateStyle: 'shor
                             </label>
                         </fieldset>
 
-                        <div v-if="suggested.length" class="mt-4 rounded-md bg-sky-50 p-4 text-sm ring-1 ring-sky-200" role="status">
-                            <p class="font-semibold text-gray-900">Una domanda simile ha già una risposta</p>
-                            <p class="mt-1 text-gray-700">Non è stato speso niente. Leggi se ti basta: due domande simili possono avere risposte diverse.</p>
-                            <details v-for="row in suggested" :key="`${row.checked}-${row.id}`" class="mt-3 rounded-md bg-white p-3 ring-1 ring-gray-200" :open="suggested.length === 1">
+                        <div v-if="suggested.length" ref="suggestion" class="mt-4 rounded-md bg-sky-50 p-4 text-sm ring-1 ring-sky-200" role="status">
+                            <p class="font-semibold text-gray-900">La tua domanda non è ancora partita</p>
+                            <p class="mt-1 text-gray-700">
+                                {{ suggested.length === 1 ? 'Una domanda simile ha già una risposta' : 'Alcune domande simili hanno già una risposta' }}: leggi se ti basta, oppure chiedi lo stesso. Finora non hai speso niente.
+                            </p>
+                            <div class="mt-3 flex flex-wrap items-center gap-3">
+                                <component :is="doubtful ? SecondaryButton : PrimaryButton" type="button" :class="{ 'order-last': doubtful }" @click="keep">Mi basta questa risposta</component>
+                                <component :is="doubtful ? PrimaryButton : SecondaryButton" type="button" :disabled="form.processing || waiting" @click="ask(true)">Chiedi lo stesso, circa {{ formatEuro(costs[form.scope]) }}</component>
+                            </div>
+                            <details v-for="row in suggested" :key="`${row.checked}-${row.id}`" class="group mt-3 rounded-md bg-white p-3 ring-1 ring-gray-200">
                                 <summary class="cursor-pointer break-words font-medium text-gray-900">
                                     {{ row.question }}
                                     <span class="ml-1 whitespace-nowrap rounded px-1.5 py-0.5 text-xs font-medium" :class="row.checked && !row.stale ? 'bg-emerald-100 text-emerald-900' : 'bg-amber-100 text-amber-900'">{{ row.stale ? 'FAQ da ricontrollare' : row.checked ? 'FAQ controllata' : 'Risposta dell\'AI, non controllata' }}</span>
+                                    <span v-if="row.claims_complete" class="mt-1 block font-normal text-amber-900">Dice che non ci sono altri casi: le fonti non lo provano.</span>
+                                    <span class="mt-1 block group-open:hidden">
+                                        <span class="line-clamp-2 font-normal text-gray-700">{{ row.answer }}</span>
+                                        <span class="font-medium text-growth-700 underline">Leggi tutto</span>
+                                    </span>
                                 </summary>
-                                <p v-if="row.claims_complete" class="mt-3 text-amber-900">La risposta dice che non ci sono altri casi: le fonti non lo provano. Controllalo sull'Avviso.</p>
                                 <AnswerText class="mt-3" :text="row.answer" />
                                 <CitationList v-if="row.citations.length" :program-id="program.id" :citations="row.citations" />
                             </details>
-                            <div class="mt-4 flex flex-wrap items-center gap-3">
-                                <PrimaryButton type="button" @click="keep">Usa questa risposta</PrimaryButton>
-                                <SecondaryButton type="button" :disabled="form.processing || waiting" @click="ask(true)">Chiedi lo stesso, circa {{ formatEuro(costs[form.scope]) }}</SecondaryButton>
-                            </div>
                         </div>
                         <div v-else class="mt-4 flex flex-wrap items-center gap-3">
                             <PrimaryButton :disabled="form.processing || waiting || !form.question.trim()" :class="{ 'opacity-50': waiting || !form.question.trim() }">

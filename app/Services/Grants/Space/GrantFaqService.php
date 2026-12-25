@@ -24,7 +24,7 @@ use RuntimeException;
  */
 class GrantFaqService
 {
-    private const SIMILAR = 0.5;
+    public const SIMILAR = 0.55;
 
     private const MAX_SIMILAR = 3;
 

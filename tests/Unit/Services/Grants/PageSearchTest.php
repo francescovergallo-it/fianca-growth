@@ -2,7 +2,9 @@
 
 namespace Tests\Unit\Services\Grants;
 
+use App\Services\Grants\Space\GrantFaqService;
 use App\Services\Grants\Space\PageSearch;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 class PageSearchTest extends TestCase
@@ -47,6 +49,24 @@ class PageSearchTest extends TestCase
     {
         $this->assertContains(7, $this->scelte('Che dice l\'art. 7?'));
         $this->assertContains(15, $this->scelte('Il 25.62 è ammesso?'));
+    }
+
+    #[DataProvider('coppie')]
+    public function test_due_domande_si_somigliano_per_l_argomento_non_per_le_parole_di_ogni_domanda(string $one, string $other, bool $similar): void
+    {
+        $this->assertSame($similar, (new PageSearch)->likeness($one, $other) >= GrantFaqService::SIMILAR);
+    }
+
+    /** @return array<int, array{0: string, 1: string, 2: bool}> */
+    public static function coppie(): array
+    {
+        return [
+            ['Quali spese di formazione sono ammesse?', 'Quali spese di consulenza sono ammesse?', false],
+            ['Le consulenze sono ammissibili?', 'Quali spese di consulenza sono ammesse?', true],
+            ['Quali spese sono ammesse?', 'Quali spese di consulenza sono ammesse?', false],
+            ['Qual è il contributo massimo?', 'Qual è il contributo minimo?', false],
+            ['Quanto dura il vincolo sui beni?', 'Per quanti anni dura il vincolo sui beni acquistati?', true],
+        ];
     }
 
     public function test_non_supera_mai_lo_spazio_e_resta_in_ordine(): void

@@ -205,7 +205,7 @@ const linkButton = 'font-medium text-growth-700 underline disabled:opacity-50';
                     <section class="rounded-lg bg-white p-6 shadow-sm">
                         <h3 class="text-base font-semibold text-gray-800">Documento</h3>
                         <p class="mt-2 text-sm text-gray-700">
-                            È una bozza: Growth non la manda a nessuno. L'AI può saltare un requisito: prima di usarla confronta ogni elenco con l'Avviso.
+                            È una bozza: Growth non la manda a nessuno. L'AI può saltare un requisito: prima di usarla confronta ogni elenco con l'Avviso. Growth segnala le cifre che non trova nelle fonti; quelle non segnalate esistono nelle fonti, ma possono riferirsi ad altro: controllale tutte.
                             <template v-if="draft.open_points"> Punti da completare o verificare: <strong>{{ draft.open_points }}</strong>.</template>
                         </p>
                         <a :href="route('grant-programs.drafts.word', ids)" class="mt-3 inline-block text-sm font-medium text-growth-700 underline">Scarica in Word</a>

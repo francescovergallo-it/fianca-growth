@@ -25,6 +25,11 @@ class PageSearch
         'puoi', 'qual', 'quale', 'quali', 'quando', 'quanto', 'quanti', 'quella', 'quello', 'questa', 'questo', 'sono', 'sulla', 'sulle', 'tutti', 'tutte',
     ];
 
+    /** Radici che stanno in quasi ogni domanda su un bando: da sole non dicono di che cosa si parla. */
+    private const GENERIC = '/\\\\b(?:spes|ammess|ammiss|ammett|ammonta|preved|previst|contribut|impres|aziend|domand|bandi|requisit|richied|richiest|investiment|progett|finanzia|possibil|può|posso)/u';
+
+    private const GENERIC_WEIGHT = 0.25;
+
     /**
      * @param  list<Page>  $pages
      * @return list<Page> nell'ordine in cui stanno nei documenti
@@ -93,7 +98,10 @@ class PageSearch
         return $scores;
     }
 
-    /** Quanto due domande dicono la stessa cosa, da 0 a 1: la parte di parole che hanno in comune. */
+    /**
+     * Quanto due domande dicono la stessa cosa, da 0 a 1: la parte di parole
+     * in comune, dove «consulenza» conta più di «spese» e «ammesse».
+     */
     public function likeness(string $one, string $other): float
     {
         [$first, $second] = [$this->patterns($one), $this->patterns($other)];
@@ -102,9 +110,12 @@ class PageSearch
             return 0.0;
         }
 
-        $in = fn (array $patterns, string $text): int => count(array_filter($patterns, fn (string $pattern): bool => preg_match($pattern, mb_strtolower($text)) === 1));
+        $weigh = fn (array $patterns): float => array_sum(array_map(
+            fn (string $pattern): float => preg_match(self::GENERIC, $pattern) === 1 ? self::GENERIC_WEIGHT : 1.0, $patterns
+        ));
+        $in = fn (array $patterns, string $text): float => $weigh(array_filter($patterns, fn (string $pattern): bool => preg_match($pattern, mb_strtolower($text)) === 1));
 
-        return ($in($first, $other) + $in($second, $one)) / (count($first) + count($second));
+        return ($in($first, $other) + $in($second, $one)) / ($weigh($first) + $weigh($second));
     }
 
     /** @return list<string> */
