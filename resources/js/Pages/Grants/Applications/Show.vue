@@ -960,10 +960,9 @@ const destroy = () => {
                             </p>
                             <p
                                 v-if="change.note"
-                                class="mt-1 text-xs text-gray-600"
+                                class="mt-1 whitespace-pre-line break-words text-xs text-gray-600"
+                                >{{ change.note }}</p
                             >
-                                {{ change.note }}
-                            </p>
                         </li>
                     </ol>
                 </details>

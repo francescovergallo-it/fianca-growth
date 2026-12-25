@@ -58,8 +58,15 @@ const save = () =>
 
 const replied = (row) => router.post(route('grant-applications.communications.replied', [props.application.id, row.id]), {}, { preserveScroll: true });
 const remove = (row) => {
-    if (confirm(`Togliere «${row.subject}» dal registro?`)) {
+    if (confirm(`Eliminare «${row.subject}»${row.files.length ? ' e i suoi allegati' : ''}? Non si può recuperare.`)) {
         router.delete(route('grant-applications.communications.destroy', [props.application.id, row.id]), { preserveScroll: true });
+    }
+};
+/** Gli allegati di quella aperta, sempre aggiornati dopo un'eliminazione. */
+const currentFiles = computed(() => props.communications.find((row) => row.id === editing.value?.id)?.files ?? []);
+const removeFile = (file) => {
+    if (confirm(`Eliminare l'allegato «${file.name}»? Non si può recuperare.`)) {
+        router.delete(route('grant-applications.communications.files.destroy', [props.application.id, editing.value.id, file.id]), { preserveScroll: true, preserveState: true });
     }
 };
 const fileErrors = computed(() => Object.entries(form.errors).filter(([key]) => key.startsWith('files')).map(([, message]) => message).join(' '));
@@ -129,6 +136,15 @@ const fileErrors = computed(() => Object.entries(form.errors).filter(([key]) => 
                         <textarea id="communication_notes" v-model="form.notes" rows="3" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm"></textarea>
                         <InputError class="mt-1" :message="form.errors.notes" />
                     </div>
+                    <div v-if="currentFiles.length" class="text-sm sm:col-span-2">
+                        <p class="font-medium text-gray-700">Allegati già caricati</p>
+                        <ul class="mt-1 space-y-1">
+                            <li v-for="file in currentFiles" :key="file.id" class="flex flex-wrap items-center justify-between gap-3">
+                                <span class="min-w-0 break-all text-gray-900">{{ file.name }}</span>
+                                <button type="button" class="font-medium text-rose-700 underline" :aria-label="`Elimina l'allegato ${file.name}`" @click="removeFile(file)">Elimina</button>
+                            </li>
+                        </ul>
+                    </div>
                     <div class="sm:col-span-2">
                         <InputLabel for="communication_files" :value="editing === 'new' ? 'Allegati (fino a 10)' : 'Aggiungi allegati (fino a 10)'" />
                         <input id="communication_files" type="file" multiple class="mt-1 block w-full text-sm" @change="form.files = [...$event.target.files]" />
@@ -164,7 +180,7 @@ const fileErrors = computed(() => Object.entries(form.errors).filter(([key]) => 
                         <div v-if="can.manage" class="flex flex-wrap gap-2">
                             <SecondaryButton v-if="row.reply_due_at" type="button" @click="replied(row)">{{ row.replied_at ? 'Riapri' : 'Ho risposto' }}</SecondaryButton>
                             <SecondaryButton type="button" @click="open(row)">Modifica</SecondaryButton>
-                            <DangerButton type="button" @click="remove(row)">Togli</DangerButton>
+                            <DangerButton type="button" @click="remove(row)">Elimina</DangerButton>
                         </div>
                     </li>
                 </ul>

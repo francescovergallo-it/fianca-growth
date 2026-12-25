@@ -16,7 +16,7 @@ class StudioLogoController extends Controller
     {
         $this->authorize('manageSettings', User::class);
 
-        // Niente SVG da qui: può contenere codice e finisce dentro i PDF.
+        // Niente SVG da qui: puÃ² contenere codice e finisce dentro i PDF.
         $request->validate(['logo' => ['required', 'file', 'mimes:png,jpg,jpeg', 'max:2048', 'dimensions:max_width=4000,max_height=4000']]);
 
         $file = $request->file('logo');

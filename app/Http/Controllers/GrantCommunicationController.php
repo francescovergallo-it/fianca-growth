@@ -10,16 +10,21 @@ use App\Models\IntegrationRequest;
 use App\Rules\FourDigitYear;
 use App\Services\Audit\AuditLogger;
 use App\Services\Documents\Contracts\FileScanner;
+use Closure;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
+use RuntimeException;
 use Symfony\Component\HttpFoundation\StreamedResponse;
+use Throwable;
 
 /**
  * Il registro di comunicazioni e PEC di una pratica.
@@ -80,13 +85,11 @@ class GrantCommunicationController extends Controller
         Gate::authorize('update', $grantApplication);
 
         $data = $this->validated($request);
-        $communication = $grantApplication->communications()->create([
+        $this->save($request, $grantApplication, fn (): GrantCommunication => $grantApplication->communications()->create([
             ...Arr::except($data, ['files']),
             'tenant_id' => $grantApplication->tenant_id,
             'created_by' => $request->user()?->id,
-        ]);
-
-        $this->storeFiles($request, $grantApplication, $communication);
+        ]));
 
         return back()->with('success', 'Comunicazione registrata.');
     }
@@ -95,8 +98,12 @@ class GrantCommunicationController extends Controller
     {
         Gate::authorize('update', $grantApplication);
 
-        $communication->update(Arr::except($this->validated($request), ['files']));
-        $this->storeFiles($request, $grantApplication, $communication);
+        $data = $this->validated($request);
+        $this->save($request, $grantApplication, function () use ($communication, $data): GrantCommunication {
+            $communication->update(Arr::except($data, ['files']));
+
+            return $communication;
+        });
 
         return back()->with('success', 'Comunicazione aggiornata.');
     }
@@ -110,14 +117,48 @@ class GrantCommunicationController extends Controller
         return back()->with('success', $communication->replied_at === null ? 'La risposta è di nuovo da dare.' : 'Risposta segnata come data.');
     }
 
-    /** Sparisce dal registro; riga e allegati restano, come per i documenti. */
-    public function destroy(GrantApplication $grantApplication, GrantCommunication $communication): RedirectResponse
+    /** Cancella davvero, allegati compresi: resta solo la traccia di chi l'ha fatto. */
+    public function destroy(Request $request, GrantApplication $grantApplication, GrantCommunication $communication): RedirectResponse
     {
         Gate::authorize('update', $grantApplication);
 
-        $communication->delete();
+        $files = $communication->files()->get();
 
-        return back()->with('success', 'Comunicazione tolta dal registro.');
+        if (! $this->erase($files, fn () => $communication->forceDelete())) {
+            return back()->with('error', 'Un allegato non si riesce a cancellare: la comunicazione è rimasta. Riprova.');
+        }
+
+        $this->audit->log(
+            action: AuditAction::DocumentDeleted,
+            subject: $communication,
+            meta: ['comunicazione_del' => $communication->communicated_at->toDateString(), 'allegati' => $files->count()],
+            actor: $request->user(),
+            clientId: (int) $grantApplication->client_id,
+        );
+
+        return back()->with('success', 'Comunicazione eliminata.');
+    }
+
+    /** Toglie un allegato caricato per errore. */
+    public function destroyFile(Request $request, GrantApplication $grantApplication, GrantCommunication $communication, int $file): RedirectResponse
+    {
+        Gate::authorize('update', $grantApplication);
+
+        $row = $communication->files()->findOrFail($file);
+
+        if (! $this->erase(collect([$row]), fn () => $row->delete())) {
+            return back()->with('error', "«{$row->original_filename}» non si riesce a cancellare. Riprova.");
+        }
+
+        $this->audit->logDocument(
+            action: AuditAction::DocumentDeleted,
+            subject: $communication,
+            filename: $row->original_filename,
+            clientId: (int) $grantApplication->client_id,
+            actor: $request->user(),
+        );
+
+        return back()->with('success', "Allegato «{$row->original_filename}» eliminato.");
     }
 
     public function download(Request $request, GrantApplication $grantApplication, GrantCommunication $communication, int $file): StreamedResponse
@@ -174,19 +215,70 @@ class GrantCommunicationController extends Controller
         return $data;
     }
 
-    private function storeFiles(Request $request, GrantApplication $application, GrantCommunication $communication): void
+    /**
+     * O si salva tutto o niente: un allegato perso non deve sembrare registrato.
+     *
+     * @param  Closure(): GrantCommunication  $write
+     */
+    private function save(Request $request, GrantApplication $application, Closure $write): void
     {
         $disk = (string) config('finanza.documents.disk', 'local');
-        $directory = trim((string) config('finanza.documents.path_prefix', 'private/clients'), '/')."/{$application->client_id}/comunicazioni/{$communication->id}";
+        $prefix = trim((string) config('finanza.documents.path_prefix', 'private/clients'), '/')."/{$application->client_id}/comunicazioni";
+        $stored = [];
 
-        foreach ($request->file('files') ?? [] as $file) {
-            $communication->files()->create([
-                'disk' => $disk,
-                'path' => (string) $file->store($directory, ['disk' => $disk]),
-                'original_filename' => mb_substr($file->getClientOriginalName(), 0, 500),
-                'mime_type' => $file->getMimeType(),
-                'size_bytes' => $file->getSize(),
-            ]);
+        try {
+            DB::transaction(function () use ($request, $write, $disk, $prefix, &$stored): void {
+                $communication = $write();
+
+                foreach ($request->file('files') ?? [] as $file) {
+                    $path = $file->store("{$prefix}/{$communication->id}", ['disk' => $disk]);
+
+                    if (! is_string($path) || $path === '') {
+                        throw ValidationException::withMessages(['files' => "«{$file->getClientOriginalName()}» non si riesce a salvare: non è stato registrato niente. Riprova."]);
+                    }
+
+                    $stored[] = $path;
+                    $communication->files()->create([
+                        'disk' => $disk,
+                        'path' => $path,
+                        'original_filename' => mb_substr($file->getClientOriginalName(), 0, 500),
+                        'mime_type' => $file->getMimeType(),
+                        'size_bytes' => $file->getSize(),
+                    ]);
+                }
+            });
+        } catch (Throwable $exception) {
+            Storage::disk($disk)->delete($stored);
+
+            throw $exception;
         }
+    }
+
+    /**
+     * Righe e file insieme: se un file non si cancella, le righe restano.
+     *
+     * @param  Collection<int, GrantCommunicationFile>  $files
+     */
+    private function erase(Collection $files, Closure $deleteRows): bool
+    {
+        try {
+            DB::transaction(function () use ($files, $deleteRows): void {
+                $deleteRows();
+
+                foreach ($files as $file) {
+                    $disk = Storage::disk($file->disk);
+
+                    if (! $disk->delete($file->path) && $disk->exists($file->path)) {
+                        throw new RuntimeException('Allegato non cancellato.');
+                    }
+                }
+            });
+        } catch (RuntimeException $exception) {
+            report($exception);
+
+            return false;
+        }
+
+        return true;
     }
 }

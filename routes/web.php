@@ -1440,6 +1440,9 @@ Route::middleware('auth')->group(function () {
                 ->name('grant-applications.communications.replied');
             Route::delete('/pratiche/{grantApplication}/comunicazioni/{communication}', [GrantCommunicationController::class, 'destroy'])
                 ->name('grant-applications.communications.destroy');
+            Route::delete('/pratiche/{grantApplication}/comunicazioni/{communication}/allegati/{file}', [GrantCommunicationController::class, 'destroyFile'])
+                ->whereNumber('file')
+                ->name('grant-applications.communications.files.destroy');
 
             Route::post('/pratiche/{grantApplication}/spese', [ExpenseController::class, 'store'])
                 ->name('grant-applications.expenses.store');

@@ -245,6 +245,13 @@ class GrantApplicationService
         $updated = DB::transaction(function () use ($application, $to, $actor, $note): GrantApplication {
             $from = $application->status;
 
+            // Chi conferma lo ha letto: qui resta scritto che cosa mancava.
+            $missing = $this->stateMachine->missingBefore($application, $to);
+
+            if ($missing !== []) {
+                $note = trim($note."\nConfermato anche se mancava: ".implode(' ', $missing));
+            }
+
             // Prima del cambio: le fasi di una vecchia pratica dipendono dallo stato.
             $this->phases->materialize($application);
 

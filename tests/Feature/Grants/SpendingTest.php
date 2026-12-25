@@ -2,9 +2,11 @@
 
 namespace Tests\Feature\Grants;
 
+use App\Enums\AuditAction;
 use App\Enums\ExpenseStatus;
 use App\Enums\GrantApplicationStatus as Status;
 use App\Enums\ValidationState;
+use App\Models\AuditLog;
 use App\Models\Client;
 use App\Models\Expense;
 use App\Models\ExpensePayment;
@@ -300,7 +302,13 @@ class SpendingTest extends TestCase
         $this->actingAs($this->admin)->post($url, ['status' => Status::Chiusa->value])->assertSessionHas('error', fn (string $text): bool => str_contains($text, 'F-77'));
         $this->assertSame(Status::Erogata, $this->application->fresh()->status);
 
-        $this->post($url, ['status' => Status::Chiusa->value, 'accept_missing' => true]);
+        $this->post($url, ['status' => Status::Chiusa->value, 'accept_missing' => true, 'note' => 'Accordo con il cliente']);
         $this->assertSame(Status::Chiusa, $this->application->fresh()->status);
+
+        // Resta scritto che cosa mancava, accanto alla nota di chi ha chiuso.
+        $note = (string) $this->application->statusHistory()->where('to_status', Status::Chiusa->value)->sole()->note;
+        $this->assertStringContainsString('Accordo con il cliente', $note);
+        $this->assertStringContainsString('F-77', $note);
+        $this->assertStringContainsString('F-77', (string) json_encode(AuditLog::query()->where('action', AuditAction::GrantApplicationStatusChanged->value)->latest('id')->firstOrFail()->meta));
     }
 }
