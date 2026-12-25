@@ -102,6 +102,7 @@ const limit = (chapter) =>
                                     <FitBadge :outcome="p.fit.outcome" :label="p.fit.label" />
                                     <ul class="mt-2 space-y-1">
                                         <li v-for="check in p.fit.required.filter((item) => item.outcome !== 'compatibile')" :key="check.key">{{ check.label }}: {{ check.text }}</li>
+                                        <li v-if="p.fit.other_requirements">Altri requisiti: da leggere sull'Avviso.</li>
                                     </ul>
                                 </td>
                             </tr>

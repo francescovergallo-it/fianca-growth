@@ -35,7 +35,8 @@ class GrantFitController extends Controller
         Gate::authorize('view', $grantProgram);
 
         $clients = $this->eligibility->clientsFor($request->user());
-        $results = $this->results($clients, GrantRequirements::fromProgram($grantProgram));
+        $requirements = GrantRequirements::fromProgram($grantProgram);
+        $results = $this->results($clients, $requirements);
         $recipients = $this->notices->recipients($grantProgram, $clients, array_map(fn (array $r): FitOutcome => $r['outcome'], $results));
 
         return Inertia::render('Grants/Fit/Index', [
@@ -43,6 +44,9 @@ class GrantFitController extends Controller
                 'kind' => 'program', 'id' => $grantProgram->id, 'name' => $grantProgram->name,
                 'budget' => $grantProgram->total_budget, 'beneficiaries' => $grantProgram->beneficiaries,
                 'validated' => $grantProgram->validation_state?->isValidated() ?? false,
+                'other_requirements' => GrantRequirements::hasOther($grantProgram),
+                'unconfirmed' => $requirements->unconfirmed !== [],
+                'empty_to_confirm' => GrantRequirements::emptyToConfirm($grantProgram),
             ],
             'rows' => $this->rows($clients, $results, $recipients),
             'notice' => $request->user()->canWrite() ? [
@@ -72,6 +76,7 @@ class GrantFitController extends Controller
                 'budget_text' => $radarItem->sheet['dotazione_finanziaria'] ?? null,
                 'beneficiaries' => $radarItem->sheet['beneficiari'] ?? null,
                 'readable' => $requirements !== null,
+                'other_requirements' => filled($radarItem->sheet['beneficiari'] ?? null),
             ],
             'rows' => $requirements === null ? [] : $this->rows($clients, $this->results($clients, $requirements), []),
             'notice' => null,

@@ -55,6 +55,11 @@ class EligibilityCheck
             'scheme' => ['Regime di aiuto', $this->scheme($client, $grant)],
         ];
 
+        // Vale anche se il dato scritto sul bando oggi escluderebbe l'azienda.
+        foreach ($grant->unconfirmed as $key) {
+            $required[$key][1] = [FitOutcome::ToVerify, 'Nei documenti del bando c\'è un valore letto dal PDF, da confermare.'];
+        }
+
         $needs = $client->needs->filter(fn (ClientNeed $need): bool => in_array($need->category->value, $grant->needs, true));
 
         return [

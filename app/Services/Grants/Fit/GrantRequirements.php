@@ -5,18 +5,34 @@ namespace App\Services\Grants\Fit;
 use App\Enums\AidScheme;
 use App\Enums\CompanySizeClass;
 use App\Models\GrantProgram;
+use App\Models\GrantProgramField;
+use App\Models\GrantProgramValidation;
 use App\Models\RadarItem;
+use App\Services\Grants\Reading\GrantFieldCatalog;
+use App\Services\Grants\Validation\GrantProgramSnapshot;
 use App\Services\Radar\RadarPromotionService;
 
 /**
  * I requisiti di un bando che si possono confrontare con un'azienda.
  *
  * Nullo vuol dire «nessuno l'ha letto», elenco vuoto «il bando non mette
- * limiti»: solo il secondo può portare a «Compatibile».
+ * limiti»: solo il secondo può portare a «Compatibile», e vale solo se una
+ * persona l'ha confermato validando. Un valore letto dai PDF che dice altro,
+ * finché nessuno decide, lascia il requisito da verificare.
  */
 class GrantRequirements
 {
     private const NATIONAL = '/\b(nazionale|tutta italia|intero territorio|tutto il territorio|italia)\b/iu';
+
+    /** Da quale campo letto dipende ogni requisito. */
+    private const FIELDS = [
+        'territory' => 'territory',
+        'territory_level' => 'territory',
+        'ateco_included' => 'ateco',
+        'ateco_excluded' => 'ateco',
+        'eligible_company_sizes' => 'size',
+        'aid_scheme' => 'scheme',
+    ];
 
     /** Dentro una regione, solo una parte: la sede giusta va guardata sull'Avviso. */
     private const PARTIAL_AREA = '/\b(zes|zfu|aree?|zon[ae]|comun[ei]|distrett\w*|cratere|esclus\w*|tranne|eccett\w*)\b/iu';
@@ -26,6 +42,7 @@ class GrantRequirements
      * @param  array<int, string>|null  $atecoIncluded
      * @param  array<int, string>  $atecoExcluded
      * @param  array<int, string>  $needs
+     * @param  array<int, string>  $unconfirmed  requisiti con un valore letto dal PDF che aspetta una decisione
      */
     public function __construct(
         public readonly ?array $sizes,
@@ -37,30 +54,93 @@ class GrantRequirements
         public readonly string $deMinimisSector = 'general',
         public readonly ?float $minAid = null,
         public readonly array $needs = [],
+        public readonly array $unconfirmed = [],
     ) {}
 
     public static function fromProgram(GrantProgram $program): self
     {
-        // Un campo vuoto su un bando validato è una risposta, altrimenti una lacuna.
-        $validated = $program->validation_state?->isValidated() ?? false;
-        $list = fn (?array $values): ?array => ($values ?? []) !== [] ? array_map(strval(...), $values) : ($validated ? [] : null);
+        // Validato non basta: prima il riepilogo non mostrava i campi vuoti, e
+        // le validazioni più vecchie non dicono che cosa si era controllato.
+        $seen = $program->validation_state?->isValidated() === true
+            ? $program->validations()->where('event', GrantProgramValidation::VALIDATED)->first()->snapshot ?? []
+            : [];
+        $list = fn (?array $values, string $key): ?array => match (true) {
+            ($values ?? []) !== [] => array_map(strval(...), $values),
+            ($seen[$key]['value'] ?? null) === GrantProgramSnapshot::NO_LIMIT => [],
+            default => null,
+        };
 
         // Un elenco di sole lettere («C») non si confronta con un codice numerico.
-        $included = $list($program->ateco_included);
+        $included = $list($program->ateco_included, 'ateco_included');
         $readable = $included === null ? null : array_values(array_filter($included, fn (string $code): bool => CompanyTraits::digits($code) !== ''));
 
         return new self(
-            sizes: $list($program->eligible_company_sizes),
+            sizes: $list($program->eligible_company_sizes, 'company_sizes'),
             atecoIncluded: $included !== [] && $readable === [] ? null : $readable,
             atecoExcluded: array_map(strval(...), $program->ateco_excluded ?? []),
             territory: filled($program->territory) ? $program->territory : null,
             territoryLevel: $program->territory_level,
             // «Non applicabile» è anche il valore di partenza.
-            scheme: $program->aid_scheme === AidScheme::NotApplicable && ! $validated ? null : $program->aid_scheme,
+            scheme: $program->aid_scheme === AidScheme::NotApplicable && ($seen['aid_scheme']['value'] ?? null) !== AidScheme::NotApplicable->label() ? null : $program->aid_scheme,
             deMinimisSector: $program->de_minimis_sector ?: 'general',
             minAid: $program->min_aid_amount,
             needs: array_map(strval(...), $program->need_categories ?? []),
+            unconfirmed: self::unconfirmed($program),
         );
+    }
+
+    /**
+     * I campi vuoti di un bando già validato che nessuno ha ancora detto se
+     * vogliano dire «nessun limite». Quelli con un valore letto dal PDF si
+     * decidono là, non qui.
+     *
+     * @return array<int, string>
+     */
+    public static function emptyToConfirm(GrantProgram $program): array
+    {
+        if ($program->validation_state?->isValidated() !== true) {
+            return [];
+        }
+
+        $grant = self::fromProgram($program);
+
+        return array_values(array_filter([
+            $grant->atecoIncluded === null && blank($program->ateco_included) && ! in_array('ateco', $grant->unconfirmed, true) ? 'settori (ATECO)' : null,
+            $grant->sizes === null && ! in_array('size', $grant->unconfirmed, true) ? 'dimensioni d\'impresa' : null,
+            $grant->scheme === null && ! in_array('scheme', $grant->unconfirmed, true) ? 'regime di aiuto' : null,
+        ]));
+    }
+
+    /** Ci sono requisiti scritti a parole, che il confronto non sa leggere? */
+    public static function hasOther(GrantProgram $program): bool
+    {
+        return filled($program->beneficiaries)
+            || $program->readFields()->where('field', 'beneficiaries')->where('status', GrantProgramField::PROPOSED)->exists();
+    }
+
+    /**
+     * I requisiti per cui il PDF dice qualcosa di diverso dal bando e nessuno
+     * ha ancora deciso. Se la lettura dà lo stesso valore non c'è dubbio.
+     *
+     * @return array<int, string>
+     */
+    private static function unconfirmed(GrantProgram $program): array
+    {
+        $catalog = app(GrantFieldCatalog::class);
+        $found = [];
+
+        foreach ($program->readFields()->whereIn('field', array_keys(self::FIELDS))->get() as $field) {
+            $waiting = $field->isDecided() ? $field->new_candidates : $field->candidates;
+            $current = $catalog->canonical($field->field, $catalog->current($program, $field->field));
+
+            foreach ($waiting ?? [] as $candidate) {
+                if ($catalog->canonical($field->field, $candidate['value'] ?? null) !== $current) {
+                    $found[] = self::FIELDS[$field->field];
+                }
+            }
+        }
+
+        return array_values(array_unique($found));
     }
 
     /**

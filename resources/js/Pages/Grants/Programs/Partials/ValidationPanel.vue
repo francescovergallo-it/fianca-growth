@@ -16,7 +16,9 @@ const props = defineProps({
 const state = computed(() => props.program.validation_state);
 // Validato, ma con righe aggiunte quando le modifiche non toglievano la validazione.
 const leftovers = computed(() => state.value === 'validata' && props.program.has_unvalidated_rules);
-const quiet = computed(() => state.value === 'validata' && !leftovers.value);
+// Validato quando il riepilogo non mostrava i campi vuoti.
+const empty = computed(() => props.validation.empty_to_confirm ?? []);
+const quiet = computed(() => state.value === 'validata' && !leftovers.value && !empty.value.length);
 
 const open = ref(false);
 const form = useForm({ token: '', note: '' });
@@ -49,14 +51,17 @@ const moment = (value) => new Date(value).toLocaleString('it-IT', { dateStyle: '
                     Dati controllati<template v-if="program.validated_by_name"> da {{ program.validated_by_name }}</template> il {{ moment(program.validated_at) }}.
                 </p>
                 <p v-if="leftovers" class="mt-1">Alcune regole sono state aggiunte dopo la validazione e non risultano controllate.</p>
+                <p v-if="empty.length" class="mt-1">
+                    Il bando resta validato. Da confermare che questi campi vuoti sono giusti così: {{ empty.join(', ') }}. Fino ad allora le aziende risultano «Da verificare».
+                </p>
                 <p v-if="state === 'da_validare'" class="mt-1">
                     Nessuno ha ancora controllato questi dati sul bando ufficiale.
                 </p>
                 <p v-if="state === 'da_rivalidare'" class="mt-1">Era validato, poi sono cambiati dei dati rilevanti.</p>
                 <p v-if="validation.blocks" class="mt-1 font-medium">Finché non è validato non si possono associare clienti.</p>
-                <p v-if="state !== 'validata' && !canValidate" class="mt-1">Lo valida chi ha il permesso «Valida bandi».</p>
+                <p v-if="(state !== 'validata' || empty.length) && !canValidate" class="mt-1">Lo conferma chi ha il permesso «Valida bandi».</p>
             </div>
-            <PrimaryButton v-if="canValidate && !quiet" type="button" @click="show">Valida bando</PrimaryButton>
+            <PrimaryButton v-if="canValidate && !quiet" type="button" @click="show">{{ state === 'validata' && !leftovers ? 'Conferma i campi vuoti' : 'Valida bando' }}</PrimaryButton>
         </div>
 
         <div v-if="state === 'da_rivalidare' && validation.changes.length" class="mt-3">

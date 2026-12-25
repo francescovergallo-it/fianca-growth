@@ -29,6 +29,12 @@ class GrantProgramSnapshot
     ];
 
     /**
+     * Dove un elenco vuoto cambia l'esito per le aziende, si scrive: chi
+     * valida lo legge e lo conferma, invece di non vedere niente.
+     */
+    public const NO_LIMIT = 'Nessun elenco: vale come «nessun limite»';
+
+    /**
      * @return array<string, array{group: string, label: string, value: string|null}>
      */
     public function of(GrantProgram $program): array
@@ -111,8 +117,8 @@ class GrantProgramSnapshot
                 'company_sizes' => ['Dimensioni ammesse', $this->list(array_map(
                     fn (mixed $size): string => CompanySizeClass::tryFrom((string) $size)?->label() ?? (string) $size,
                     $p->eligible_company_sizes ?? []
-                ))],
-                'ateco_included' => ['ATECO ammessi', $this->list($p->ateco_included)],
+                )) ?: self::NO_LIMIT],
+                'ateco_included' => ['ATECO ammessi', $this->list($p->ateco_included) ?: self::NO_LIMIT],
                 'ateco_excluded' => ['ATECO esclusi', $this->list($p->ateco_excluded)],
             ],
             'territory' => [

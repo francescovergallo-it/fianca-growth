@@ -68,6 +68,7 @@ class GrantComparison
                 'outcome' => $fit['outcome']->value,
                 'label' => $fit['outcome']->label(),
                 'required' => $fit['required'],
+                'other_requirements' => GrantRequirements::hasOther($program),
             ],
             'chapters' => $program->expenseCategories->where('is_active', true)->map(fn (GrantExpenseCategory $row): array => [
                 'name' => $row->name,

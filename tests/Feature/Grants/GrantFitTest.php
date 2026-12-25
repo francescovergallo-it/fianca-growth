@@ -20,6 +20,8 @@ use App\Services\Grants\Fit\EligibilityCheck;
 use App\Services\Grants\Fit\FundableProjects;
 use App\Services\Grants\Fit\GrantNoticeService;
 use App\Services\Grants\Fit\GrantRequirements;
+use App\Services\Grants\Validation\GrantProgramSnapshot;
+use App\Services\Grants\Validation\GrantValidationService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Mail;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -121,6 +123,72 @@ class GrantFitTest extends TestCase
         $program = $this->bando(['ateco_included' => null, 'validation_state' => ValidationState::DaValidare]);
 
         $this->assertSame(FitOutcome::ToVerify, $this->esito($this->azienda(), $program));
+    }
+
+    public function test_un_campo_vuoto_vale_nessun_limite_solo_se_chi_valida_lo_ha_visto(): void
+    {
+        $azienda = $this->azienda();
+        $program = $this->bando(['ateco_included' => null, 'eligible_company_sizes' => null]);
+
+        // Validato senza riepilogo, o con un riepilogo che non mostrava i campi vuoti.
+        $this->assertSame(FitOutcome::ToVerify, $this->esito($azienda, $program));
+        $program->validations()->create(['tenant_id' => 'default', 'event' => 'validated', 'snapshot' => ['ateco_included' => ['group' => 'beneficiaries', 'label' => 'ATECO', 'value' => null]]]);
+        $this->assertSame(FitOutcome::ToVerify, $this->esito($azienda, $program));
+
+        // Un bando già validato resta validato: si chiede solo questa conferma.
+        $this->assertSame(['settori (ATECO)', 'dimensioni d\'impresa'], GrantRequirements::emptyToConfirm($program));
+        $this->actingAs($this->admin)->get(route('grant-programs.show', $program))
+            ->assertInertia(fn ($page) => $page->has('validation.empty_to_confirm', 2)->where('program.validation_state', 'validata'));
+
+        $validation = app(GrantValidationService::class);
+        $summary = $validation->summary($program);
+        $this->assertContains(['label' => 'ATECO ammessi', 'value' => GrantProgramSnapshot::NO_LIMIT], $summary['groups'][1]['rows']);
+
+        $validation->validate($program, $this->admin, $summary['token']);
+        $this->assertSame([], GrantRequirements::emptyToConfirm($program));
+        $this->assertSame(FitOutcome::Compatible, $this->esito($azienda, $program));
+    }
+
+    public function test_un_valore_letto_dal_pdf_e_non_confermato_lascia_da_verificare(): void
+    {
+        $program = $this->bando();
+        $azienda = $this->azienda();
+        $campo = fn (string $field, mixed $value, string $status = GrantProgramField::PROPOSED): GrantProgramField => GrantProgramField::query()->updateOrCreate(
+            ['grant_program_id' => $program->id, 'field' => $field],
+            ['tenant_id' => 'default', 'status' => $status, 'candidates' => [['value' => $value]]],
+        );
+
+        // Stesso valore, in un altro ordine: nessun dubbio.
+        $campo('eligible_company_sizes', ['piccola', 'micro']);
+        $this->assertSame(FitOutcome::Compatible, $this->esito($azienda, $program));
+
+        // In conflitto col valore scritto, che oggi direbbe «Compatibile».
+        $ateco = $campo('ateco_included', ['10']);
+        $this->assertSame(FitOutcome::ToVerify, $this->esito($azienda, $program));
+        // E anche con quello che direbbe «Non compatibile».
+        $this->assertSame(FitOutcome::ToVerify, $this->esito($this->azienda(['ateco_code' => '47.11.00']), $program));
+
+        $this->actingAs($this->admin)->get(route('grant-programs.fit', $program))
+            ->assertInertia(fn ($page) => $page->where('source.unconfirmed', true));
+
+        // Deciso da una persona: vale il bando, finché una lettura nuova non dice altro.
+        $ateco->update(['status' => GrantProgramField::CONFIRMED]);
+        $this->assertSame(FitOutcome::Compatible, $this->esito($azienda, $program));
+        $ateco->update(['new_candidates' => [['value' => ['11']]]]);
+        $this->assertSame(FitOutcome::ToVerify, $this->esito($azienda, $program));
+    }
+
+    public function test_i_requisiti_scritti_a_parole_si_ricordano_senza_cambiare_l_esito(): void
+    {
+        $program = $this->bando(['beneficiaries' => null]);
+        $azienda = $this->azienda();
+        $pagina = fn (bool $atteso) => $this->actingAs($this->admin)->get(route('grant-programs.fit', $program))
+            ->assertInertia(fn ($page) => $page->where('source.other_requirements', $atteso));
+
+        $pagina(false);
+        GrantProgramField::query()->create(['tenant_id' => 'default', 'grant_program_id' => $program->id, 'field' => 'beneficiaries', 'status' => GrantProgramField::PROPOSED, 'candidates' => [['value' => 'Fatturato minimo']]]);
+        $pagina(true);
+        $this->assertSame(FitOutcome::Compatible, $this->esito($azienda, $program));
     }
 
     public function test_senza_visura_ne_aiuti_registrati_il_de_minimis_va_verificato(): void

@@ -25,6 +25,7 @@ use App\Rules\FourDigitYear;
 use App\Services\Drive\DriveFolderProvisioner;
 use App\Services\Grants\Documents\DocumentChangeApproval;
 use App\Services\Grants\Fit\FundableProjects;
+use App\Services\Grants\Fit\GrantRequirements;
 use App\Services\Grants\GrantCatalogueService;
 use App\Services\Grants\GrantPhaseConversion;
 use App\Services\Grants\GrantPhaseService;
@@ -234,6 +235,7 @@ class GrantProgramController extends Controller
                 'blocks' => $this->validation->blocks($grantProgram),
                 'changes' => $this->validation->changesSinceValidation($grantProgram),
                 'history' => $this->validation->history($grantProgram),
+                'empty_to_confirm' => GrantRequirements::emptyToConfirm($grantProgram),
                 'summary' => Gate::allows('validate', $grantProgram) ? $this->validation->summary($grantProgram) : null,
             ],
 

@@ -104,8 +104,16 @@ const send = () =>
                                 ? 'Anteprima: i requisiti vengono dalla pagina dell\'avviso e nessuno li ha ancora controllati.'
                                 : 'Il bando non è ancora validato: i risultati possono cambiare.' }}
                         </p>
+                        <p v-if="source.empty_to_confirm?.length" class="mt-3 rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900 ring-1 ring-amber-200">
+                            Campi vuoti su cui nessuno ha confermato che il bando non mette limiti: {{ source.empty_to_confirm.join(', ') }}.
+                            <Link :href="route('grant-programs.show', source.id)" class="font-medium underline">Vai alla scheda</Link>
+                        </p>
+                        <p v-if="source.unconfirmed" class="mt-3 rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900 ring-1 ring-amber-200">
+                            Alcuni requisiti sono stati letti dai PDF e nessuno li ha ancora confermati.
+                            <Link :href="route('grant-programs.reading', source.id)" class="font-medium underline">Controllali</Link>
+                        </p>
                         <p class="mt-3 text-sm text-gray-700">
-                            Il confronto guarda territorio, settore, dimensione e regime di aiuto. Gli altri requisiti si leggono sull'Avviso.
+                            Il confronto guarda territorio, settore, dimensione e regime di aiuto. «Compatibile» vale solo per questi quattro: gli altri requisiti si leggono sull'Avviso.
                             Se un dato manca, l'azienda risulta «Da verificare».
                         </p>
                     </template>
@@ -193,6 +201,7 @@ const send = () =>
                                                 <span class="sr-only">{{ { compatibile: 'Sì.', da_verificare: 'Da verificare.', non_compatibile: 'No.' }[check.outcome] }}</span>
                                                 {{ check.label }}: {{ check.text }}
                                             </li>
+                                            <li v-if="source.other_requirements" class="text-gray-700"><span aria-hidden="true">?</span> Altri requisiti: da leggere sull'Avviso.</li>
                                         </ul>
                                     </div>
                                     <div>
