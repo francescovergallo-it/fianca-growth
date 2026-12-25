@@ -8,6 +8,7 @@ use App\Models\GrantSpaceFile;
 use App\Models\GrantSpaceQuestion;
 use App\Models\User;
 use App\Services\Grants\Space\DocumentPages;
+use App\Services\Grants\Space\GrantMaterialReader;
 use App\Services\Grants\Space\GrantSpaceService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -28,7 +29,7 @@ class GrantSpaceController extends Controller
 
     public function __construct(private readonly GrantSpaceService $space) {}
 
-    public function show(Request $request, GrantProgram $grantProgram, DocumentPages $pages): Response
+    public function show(Request $request, GrantProgram $grantProgram, DocumentPages $pages, GrantMaterialReader $materials): Response
     {
         Gate::authorize('view', $grantProgram);
 
@@ -39,7 +40,7 @@ class GrantSpaceController extends Controller
         return Inertia::render('Grants/Programs/Space', [
             'program' => $grantProgram->only(['id', 'name']),
             'validated' => $grantProgram->validation_state?->isValidated() ?? false,
-            'documents' => $this->space->documents($grantProgram)->map(fn (GrantProgramDocument|GrantSpaceFile $document): array => [
+            'documents' => $materials->documents($grantProgram)->map(fn (GrantProgramDocument|GrantSpaceFile $document): array => [
                 'id' => $document->id,
                 'studio' => $document instanceof GrantSpaceFile,
                 'title' => $document->label(),

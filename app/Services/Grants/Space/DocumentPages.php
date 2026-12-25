@@ -37,7 +37,8 @@ class DocumentPages
         $stored = $this->query($document)->orderBy('page')->pluck('text', 'page')->all();
 
         if ($stored !== []) {
-            return $stored;
+            // I testi conservati prima della pulizia si puliscono qui.
+            return array_map($this->pdf->tidy(...), $stored);
         }
 
         $content = Storage::disk($document->disk)->get($document->path);

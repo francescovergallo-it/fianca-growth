@@ -51,6 +51,7 @@ enum AuditAction: string
     case RadarItemPromoted = 'radar.item_promoted';
     case RadarItemDiscarded = 'radar.item_discarded';
     case GrantProgramDeleted = 'grant_program.deleted';
+    case GrantDraftDeleted = 'grant_draft.deleted';
 
     // Pratiche di finanza agevolata.
     case GrantApplicationCreated = 'grant_application.created';
@@ -147,6 +148,7 @@ enum AuditAction: string
             self::GrantProgramUpdated => 'Bando modificato',
             self::GrantProgramValidated => 'Bando validato',
             self::GrantProgramDeleted => 'Bando eliminato',
+            self::GrantDraftDeleted => 'Bozza di progetto eliminata',
             self::RadarItemPromoted => 'Avviso del radar portato nel catalogo',
             self::RadarItemDiscarded => 'Avviso del radar scartato',
             self::GrantApplicationCreated => 'Pratica creata',
@@ -218,7 +220,7 @@ enum AuditAction: string
             self::DocumentDeleted => 'Documenti',
 
             self::GrantProgramCreated, self::GrantProgramEditionCreated, self::GrantProgramUpdated,
-            self::GrantProgramValidated, self::GrantProgramDeleted,
+            self::GrantProgramValidated, self::GrantProgramDeleted, self::GrantDraftDeleted,
             self::GrantPhasesConverted, self::GrantValidationPermissionChanged,
             self::RadarItemPromoted, self::RadarItemDiscarded => 'Catalogo bandi',
 

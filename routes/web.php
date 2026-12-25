@@ -47,6 +47,7 @@ use App\Http\Controllers\GrantApplicationController;
 use App\Http\Controllers\GrantApplicationDocumentController;
 use App\Http\Controllers\GrantCommunicationController;
 use App\Http\Controllers\GrantDashboardController;
+use App\Http\Controllers\GrantDraftController;
 use App\Http\Controllers\GrantFitController;
 use App\Http\Controllers\GrantPhaseConversionController;
 use App\Http\Controllers\GrantProgramController;
@@ -922,6 +923,12 @@ Route::middleware('auth')->group(function () {
             ->name('grant-programs.space');
         Route::get('/bandi/{grantProgram}/spazio-ai/documenti/{file}', [GrantSpaceController::class, 'file'])
             ->name('grant-programs.space.file');
+        Route::get('/bandi/{grantProgram}/spazio-ai/bozze', [GrantDraftController::class, 'index'])
+            ->name('grant-programs.drafts');
+        Route::get('/bandi/{grantProgram}/spazio-ai/bozze/{draft}', [GrantDraftController::class, 'show'])
+            ->name('grant-programs.drafts.show');
+        Route::get('/bandi/{grantProgram}/spazio-ai/bozze/{draft}/word', [GrantDraftController::class, 'word'])
+            ->name('grant-programs.drafts.word');
 
         // Non è degli amministratori: decide il permesso «Valida bandi».
         Route::post('/bandi/{grantProgram}/valida', [GrantProgramController::class, 'validateProgram'])
@@ -938,6 +945,20 @@ Route::middleware('auth')->group(function () {
             ->name('grant-programs.space.files.store');
         Route::delete('/bandi/{grantProgram}/spazio-ai/documenti/{file}', [GrantSpaceController::class, 'destroyFile'])
             ->name('grant-programs.space.files.destroy');
+        Route::post('/bandi/{grantProgram}/spazio-ai/bozze', [GrantDraftController::class, 'store'])
+            ->name('grant-programs.drafts.store');
+        Route::put('/bandi/{grantProgram}/spazio-ai/bozze/{draft}', [GrantDraftController::class, 'update'])
+            ->name('grant-programs.drafts.update');
+        Route::put('/bandi/{grantProgram}/spazio-ai/bozze/{draft}/indice', [GrantDraftController::class, 'outline'])
+            ->name('grant-programs.drafts.outline');
+        Route::put('/bandi/{grantProgram}/spazio-ai/bozze/{draft}/sezioni/{section}', [GrantDraftController::class, 'section'])
+            ->name('grant-programs.drafts.section');
+        Route::post('/bandi/{grantProgram}/spazio-ai/bozze/{draft}/scrivi', [GrantDraftController::class, 'write'])
+            ->name('grant-programs.drafts.write');
+        Route::post('/bandi/{grantProgram}/spazio-ai/bozze/{draft}/versioni/{version}', [GrantDraftController::class, 'restore'])
+            ->name('grant-programs.drafts.restore');
+        Route::delete('/bandi/{grantProgram}/spazio-ai/bozze/{draft}', [GrantDraftController::class, 'destroy'])
+            ->name('grant-programs.drafts.destroy');
     });
 
     Route::middleware('role:write')->post('/bandi/{grantProgram}/aziende/avvisa', [GrantFitController::class, 'notify'])

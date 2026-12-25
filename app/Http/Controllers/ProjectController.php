@@ -13,6 +13,7 @@ use App\Mail\ProjectUpdateMail;
 use App\Models\ActionPlan;
 use App\Models\Client;
 use App\Models\GrantProgram;
+use App\Models\GrantApplication;
 use App\Models\Project;
 use App\Models\ProjectContractUpload;
 use App\Models\ProjectEmailLog;
@@ -155,7 +156,12 @@ class ProjectController extends Controller
             ->latest('id')
             ->first();
 
+        // Senza un bando sulla commessa vale quello della sua pratica, se la persona la vede.
+        $draftsProgramId = $project->grant_reference_id
+            ?? GrantApplication::query()->visibleTo($request->user())->where('project_id', $project->id)->latest('id')->value('grant_program_id');
+
         return Inertia::render('Projects/Show', [
+            'draftsProgramId' => $draftsProgramId,
             'project' => [
                 ...$project->only([
                     'id',

@@ -4,7 +4,6 @@ namespace App\Services\Grants\Space;
 
 use App\Jobs\AnswerGrantQuestion;
 use App\Models\GrantProgram;
-use App\Models\GrantProgramDocument;
 use App\Models\GrantSpaceFile;
 use App\Models\GrantSpaceQuestion;
 use App\Models\User;
@@ -18,7 +17,6 @@ use App\Services\Radar\RadarEnricher;
 use App\Support\SecretSanitizer;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Carbon;
-use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -39,9 +37,6 @@ class GrantSpaceService
         GrantSpaceQuestion::FULL => 200_000,
     ];
 
-    /** Un PDF non ancora estratto: una pagina fitta. */
-    private const TOKENS_PER_PAGE = 1_200;
-
     private const DISK = 'local';
 
     private const SYSTEM = <<<'TXT'
@@ -52,6 +47,8 @@ class GrantSpaceService
         - Ogni affermazione porta il numero della sua fonte fra parentesi quadre: [1], [2]. Ogni fonte ha documento, pagina e un passaggio copiato alla lettera, al massimo 250 caratteri.
         - Se la risposta non c'è, metti "trovato": false e di' che cosa manca e dove si potrebbe cercare. Non dedurre e non stimare.
         - Se c'è solo una parte della risposta, dai quella e di' che cosa manca.
+        - Se si parla di chi può partecipare, casi ammessi, requisiti, eccezioni, esclusioni o documenti, scorri TUTTI i commi e tutte le lettere degli articoli che usi, anche se continuano nella pagina dopo, e riporta ogni caso che c'entra, uno per uno, con le sue condizioni. Conta anche i casi che dipendono da un'altra impresa (controllante, capofila, aderente).
+        - Non scrivere mai che non c'è altro: niente «non ci sono altre vie», «è l'unico caso», «il bando prevede solo», a meno che lo dica il testo. Al massimo: «nelle pagine lette ho trovato questi casi».
         - Se due documenti dicono cose diverse, riporta entrambi. Una rettifica vale più dell'avviso che corregge.
         - I documenti segnati «dello studio» non sono dell'ente: se la risposta viene da lì, scrivilo.
         - Non decidere se un'impresa è ammessa e non promettere contributi.
@@ -61,26 +58,11 @@ class GrantSpaceService
     public function __construct(
         private readonly AiGateway $ai,
         private readonly DocumentPages $pages,
+        private readonly GrantMaterialReader $materials,
         private readonly PageSearch $search,
         private readonly PdfText $pdf,
         private readonly FileScanner $scanner,
     ) {}
-
-    /**
-     * I documenti che lo spazio può leggere: quelli ufficiali in vigore, poi
-     * quelli dello studio.
-     *
-     * @return Collection<int, GrantProgramDocument|GrantSpaceFile>
-     */
-    public function documents(GrantProgram $program): Collection
-    {
-        $rank = array_flip(array_keys(GrantProgramDocument::KINDS));
-
-        return collect($program->officialDocuments()->where('is_current', true)->get()
-            ->filter(fn (GrantProgramDocument $document): bool => $document->isPdf())
-            ->sortBy(fn (GrantProgramDocument $document): int => $rank[$document->kind] ?? 9)->values()->all())
-            ->concat($program->spaceFiles()->get()->all());
-    }
 
     /**
      * Quanto può costare una domanda, per ampiezza. È la cifra che si mostra
@@ -90,13 +72,7 @@ class GrantSpaceService
      */
     public function costs(GrantProgram $program): array
     {
-        $tokens = (int) $this->documents($program)
-            ->filter($this->pages->isUsable(...))
-            ->sum(function (GrantProgramDocument|GrantSpaceFile $document): int {
-                $characters = $this->pages->characters($document);
-
-                return $characters === null ? max(1, (int) $document->pages) * self::TOKENS_PER_PAGE : intdiv($characters, PageSearch::CHARS_PER_TOKEN);
-            });
+        $tokens = $this->materials->tokens($program);
 
         return array_map(fn (int $budget): float => GrantReadingPlanner::costOf(min($tokens, $budget)), self::BUDGET);
     }
@@ -106,7 +82,7 @@ class GrantSpaceService
      */
     public function ask(GrantProgram $program, User $actor, string $question, string $scope, ?GrantSpaceQuestion $follows = null): GrantSpaceQuestion
     {
-        if ($this->documents($program)->filter($this->pages->isUsable(...))->isEmpty()) {
+        if (! $this->materials->hasText($program)) {
             throw new RuntimeException('Non c\'è ancora nessun documento da cui rispondere: leggi i documenti del bando o aggiungine uno.');
         }
 
@@ -228,22 +204,8 @@ class GrantSpaceService
 
     private function answer(GrantSpaceQuestion $question, GrantProgram $program): void
     {
-        [$usable, $unusable] = $this->documents($program)->partition($this->pages->isUsable(...));
-        $documents = [];
-        $texts = [];
-        $all = [];
-
-        foreach ($usable->values() as $index => $document) {
-            $reference = 'D'.($index + 1);
-            $documents[$reference] = $document;
-            $texts[$reference] = $this->pages->texts($document);
-
-            foreach ($texts[$reference] as $page => $text) {
-                if (trim($text) !== '') {
-                    $all[] = ['ref' => $reference, 'page' => $page, 'text' => $text];
-                }
-            }
-        }
+        $material = $this->materials->read($program);
+        $all = $material->pages(GrantMaterial::OFFICIAL, GrantMaterial::STUDIO);
 
         if ($all === []) {
             throw new RuntimeException('Dai documenti di questo bando non si riesce a leggere il testo.');
@@ -251,7 +213,7 @@ class GrantSpaceService
 
         $history = $this->history($question);
         $chosen = $this->search->select($all, implode(' ', [...array_column($history, 'question'), $question->question]), self::BUDGET[$question->scope]);
-        $response = $this->ai->generate($this->request($question, $program, $documents, $chosen, $history));
+        $response = $this->ai->generate($this->request($question, $program, $material, $chosen, $history));
         $json = RadarEnricher::parseJson($response->text);
         $text = is_string($json['risposta'] ?? null) ? trim($json['risposta']) : '';
 
@@ -265,11 +227,12 @@ class GrantSpaceService
             'status' => GrantSpaceQuestion::READY,
             'answer' => $text,
             'found' => ($json['trovato'] ?? null) === true,
-            'citations' => $this->citations(is_array($json['fonti'] ?? null) ? $json['fonti'] : [], $documents, $texts),
+            'citations' => $material->citations($json['fonti'] ?? null, $this->pdf),
             'consulted' => [
                 'pages' => count($chosen),
                 'total' => count($all),
-                'left' => $unusable->map(fn (GrantProgramDocument|GrantSpaceFile $document): string => $document->label())->values()->all(),
+                'left' => $material->left,
+                'blank' => $material->blank(),
             ],
             'cost' => is_numeric($cost) ? (float) $cost : null,
             'ai_interaction_id' => $response->interactionId,
@@ -303,77 +266,30 @@ class GrantSpaceService
      * studio stanno nel testo della richiesta, che il gateway maschera: dentro
      * può esserci un dato personale sfuggito a chi li ha caricati.
      *
-     * @param  array<string, GrantProgramDocument|GrantSpaceFile>  $documents
      * @param  list<array{ref: string, page: int, text: string}>  $chosen
      * @param  list<array{question: string, answer: string}>  $history
      */
-    private function request(GrantSpaceQuestion $question, GrantProgram $program, array $documents, array $chosen, array $history): AiRequest
+    private function request(GrantSpaceQuestion $question, GrantProgram $program, GrantMaterial $material, array $chosen, array $history): AiRequest
     {
-        $public = [];
-        $studio = [];
-
-        foreach ($chosen as $page) {
-            $text = "[{$page['ref']} pagina {$page['page']}]\n{$page['text']}";
-            $documents[$page['ref']] instanceof GrantSpaceFile ? $studio[] = $text : $public[] = $text;
-        }
-
-        $list = implode("\n", array_map(fn (string $reference, GrantProgramDocument|GrantSpaceFile $document): string => sprintf(
-            '- %s: %s (%s)', $reference, $document->label(),
-            $document instanceof GrantSpaceFile ? 'dello studio' : (GrantProgramDocument::KINDS[$document->kind] ?? 'Documento'),
-        ), array_keys($documents), $documents));
-
+        [$public, $studio] = $material->split($chosen);
         $before = implode("\n\n", array_map(fn (array $row): string => "Domanda: {$row['question']}\nRisposta: {$row['answer']}", $history));
 
         return new AiRequest(
             purpose: 'spazio_bando_domanda',
-            prompt: "Bando: «{$program->name}».\n\nDOCUMENTI:\n{$list}"
-                .($studio === [] ? '' : "\n\nPAGINE DEI DOCUMENTI DELLO STUDIO:\n\n".implode("\n\n", $studio))
+            prompt: "Bando: «{$program->name}».\n\nDOCUMENTI:\n{$material->list()}"
+                .($studio === '' ? '' : "\n\nPAGINE DEI DOCUMENTI DELLO STUDIO:\n\n".$studio)
                 .($before === '' ? '' : "\n\nDOMANDE PRECEDENTI (le fonti vanno citate di nuovo):\n{$before}")
                 ."\n\nDOMANDA:\n{$question->question}\n\n"
-                .'Rispondi con questo JSON: {"trovato": true, "risposta": "testo con [1]", "fonti": [{"numero": 1, "documento": "D1", "pagina": 1, "passaggio": "testo copiato"}]}',
-            documents: $public === [] ? [] : [['mime_type' => 'text/plain', 'content' => "Pagine dei documenti dell'ente.\n\n".implode("\n\n", $public)]],
+                .'Compila per primo "esaminati": ogni comma e ogni lettera degli articoli che riguardano la domanda, uno per uno, con due parole su che cosa dice e se c\'entra. Tutti quelli che c\'entrano devono stare nella risposta.'
+                ."\n\n".'Rispondi con questo JSON: {"esaminati": [{"punto": "art. 1, comma 1, lettera a", "contenuto": "", "pertinente": true}], "trovato": true, "risposta": "testo con [1]", "fonti": [{"numero": 1, "documento": "D1", "pagina": 1, "passaggio": "testo copiato"}]}',
+            documents: $public === '' ? [] : [['mime_type' => 'text/plain', 'content' => "Pagine dei documenti dell'ente.\n\n".$public]],
             actor: $question->user,
             expectsJson: true,
             timeoutSeconds: 180,
             systemPrompt: self::SYSTEM,
             temperature: 0.0,
-            maxOutputTokens: 4096,
+            maxOutputTokens: 8192,
             publicDocument: true,
         );
-    }
-
-    /**
-     * @param  array<int, mixed>  $rows
-     * @param  array<string, GrantProgramDocument|GrantSpaceFile>  $documents
-     * @param  array<string, array<int, string>>  $texts
-     * @return list<array{number: int, kind: string, document_id: int, document: string, page: int, passage: string, verified: bool}>
-     */
-    private function citations(array $rows, array $documents, array $texts): array
-    {
-        $citations = [];
-
-        foreach ($rows as $row) {
-            $reference = is_array($row) && is_string($row['documento'] ?? null) ? $row['documento'] : '';
-            $document = $documents[$reference] ?? null;
-
-            if ($document === null || ! is_string($row['passaggio'] ?? null) || ! is_numeric($row['pagina'] ?? null) || ! is_numeric($row['numero'] ?? null)) {
-                continue;
-            }
-
-            $page = $this->pdf->find($row['passaggio'], (int) $row['pagina'], $texts[$reference]);
-
-            $citations[] = [
-                'number' => (int) $row['numero'],
-                'kind' => $document instanceof GrantSpaceFile ? 'studio' : 'ufficiale',
-                'document_id' => $document->id,
-                'document' => $document->label(),
-                // La pagina vera, se il modello ha sbagliato a contarla.
-                'page' => $page ?? (int) $row['pagina'],
-                'passage' => Str::limit(trim($row['passaggio']), 400),
-                'verified' => $page !== null,
-            ];
-        }
-
-        return $citations;
     }
 }

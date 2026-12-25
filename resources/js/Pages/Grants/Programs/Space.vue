@@ -7,6 +7,7 @@ import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import { formatEuro } from '@/utils/number';
 import { Head, Link, router, useForm, usePage } from '@inertiajs/vue3';
 import { computed, nextTick, ref } from 'vue';
+import SpaceTabs from './Partials/SpaceTabs.vue';
 import ReadingProgress from './Partials/ReadingProgress.vue';
 import { useReadingRefresh } from './Partials/useReadingRefresh';
 
@@ -79,6 +80,7 @@ const when = (date) => new Date(date).toLocaleString('it-IT', { dateStyle: 'shor
             <Link :href="route('grant-programs.show', program.id)" class="text-sm text-gray-600 hover:underline">← Scheda del bando</Link>
             <h2 class="text-xl font-semibold leading-tight text-gray-800">Spazio AI</h2>
             <p class="mt-1 text-sm text-gray-600">{{ program.name }}</p>
+            <SpaceTabs :program-id="program.id" current="grant-programs.space" />
         </template>
 
         <div class="py-8">
@@ -174,6 +176,7 @@ const when = (date) => new Date(date).toLocaleString('it-IT', { dateStyle: 'shor
                             <p v-if="question.consulted" class="mt-3 text-xs text-gray-600">
                                 Pagine lette: {{ question.consulted.pages }} su {{ question.consulted.total }}.
                                 <template v-if="question.consulted.left.length">Non considerati, perché senza testo leggibile: {{ question.consulted.left.join(', ') }}.</template>
+                                <template v-if="question.consulted.blank?.length"> Pagine illeggibili o vuote, non considerate: {{ question.consulted.blank.join('; ') }}.</template>
                             </p>
                         </template>
 

@@ -230,6 +230,9 @@ const destroy = () => {
                     <Link :href="route('grant-applications.index')">
                         <SecondaryButton>Tutte le pratiche</SecondaryButton>
                     </Link>
+                    <Link :href="route('grant-programs.drafts', { grantProgram: application.grant_program_id, pratica: application.id })">
+                        <SecondaryButton>Documenti di progetto</SecondaryButton>
+                    </Link>
                     <Link
                         :href="
                             route(

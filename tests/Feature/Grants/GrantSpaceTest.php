@@ -110,12 +110,24 @@ class GrantSpaceTest extends TestCase
         $this->assertSame([$document->id, 2, true, 'ufficiale'], [
             $question->citations[0]['document_id'], $question->citations[0]['page'], $question->citations[0]['verified'], $question->citations[0]['kind'],
         ]);
-        $this->assertSame(['pages' => 2, 'total' => 2, 'left' => []], $question->consulted);
+        $this->assertSame(['pages' => 2, 'total' => 2, 'left' => [], 'blank' => []], $question->consulted);
         $this->assertSame($this->editor->id, AiInteraction::query()->sole()->user_id);
 
         $this->actingAs($this->editor)->get(route('grant-programs.space', $this->program))->assertOk()
             ->assertInertia(fn ($page) => $page->component('Grants/Programs/Space')->has('questions', 1)->where('questions.0.running', false)
                 ->has('documents', 1)->where('costs.mirata', fn ($cost) => $cost > 0));
+    }
+
+    /** Una risposta vera, con tutte le fonti giuste, aveva saltato due lettere dello stesso articolo. */
+    public function test_si_chiede_di_scorrere_tutti_i_casi_e_di_non_dire_che_non_c_e_altro(): void
+    {
+        $this->ufficiale();
+        $this->chiedi();
+
+        $sent = json_encode(json_decode((string) $this->sent), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        $this->assertStringContainsString('scorri TUTTI i commi e tutte le lettere', (string) $sent);
+        $this->assertStringContainsString('Non scrivere mai che non c\'è altro', (string) $sent);
+        $this->assertStringContainsString('esaminati', (string) $sent);
     }
 
     public function test_un_passaggio_inventato_si_vede(): void
@@ -141,6 +153,22 @@ class GrantSpaceTest extends TestCase
         $this->chiedi();
 
         $this->assertFalse(GrantSpaceQuestion::query()->sole()->found);
+    }
+
+    public function test_le_pagine_illeggibili_si_dicono(): void
+    {
+        $document = $this->ufficiale();
+        // Conservata prima della pulizia: caratteri di controllo e parole senza senso.
+        foreach ([1 => 'Ar\x00t\x01icolo 7. '.self::PASSAGE, 2 => str_repeat('3XEEOLFD GHOOD UHJLRQH ', 20)] as $page => $text) {
+            GrantTextPage::query()->create(['tenant_id' => 'default', 'grant_program_document_id' => $document->id, 'page' => $page, 'text' => stripcslashes($text)]);
+        }
+
+        $this->chiedi();
+
+        $question = GrantSpaceQuestion::query()->sole();
+        $this->assertSame(['pages' => 1, 'total' => 1, 'left' => [], 'blank' => ['Avviso: 2']], $question->consulted);
+        $this->assertSame(1, $question->citations[0]['page']);
+        $this->assertStringNotContainsString('3XEEOLFD', (string) $this->sent);
     }
 
     public function test_senza_documenti_leggibili_non_si_spende(): void

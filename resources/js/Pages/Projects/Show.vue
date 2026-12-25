@@ -21,6 +21,8 @@ const props = defineProps({
     actionsVariance: { type: Object, default: null },
     actionOptions: { type: Array, default: () => [] },
     can: { type: Object, default: () => ({ manage: false }) },
+    /** Il bando su cui si scrivono i documenti di progetto, se c'è. */
+    draftsProgramId: { type: Number, default: null },
 });
 
 const remove = () => {
@@ -395,6 +397,7 @@ onUnmounted(() => {
                     <Link :href="route('projects.interventions.index', project.id)" class="text-sm font-semibold text-amber-700 hover:underline">Priorità di Intervento</Link>
                     <Link :href="route('projects.compliance.index', project.id)" class="text-sm text-indigo-600 hover:underline">Compliance</Link>
                     <Link :href="route('projects.actions-board', project.id)" class="text-sm text-indigo-600 hover:underline">Board Azioni</Link>
+                    <Link v-if="draftsProgramId" :href="route('grant-programs.drafts', { grantProgram: draftsProgramId, commessa: project.id })" class="text-sm text-indigo-600 hover:underline">Documenti di progetto</Link>
                     <Link v-if="canManage" :href="route('projects.edit', project.id)" class="text-sm text-blue-600 hover:underline">Modifica</Link>
                     <DangerButton v-if="canManage" @click="remove">Elimina</DangerButton>
                 </div>

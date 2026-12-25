@@ -24,7 +24,7 @@ use Illuminate\Support\Carbon;
  * @property string|null $answer
  * @property bool|null $found
  * @property array<int, array{number: int, kind: string, document_id: int, document: string, page: int, passage: string, verified: bool}>|null $citations
- * @property array{pages: int, total: int, left: array<int, string>}|null $consulted
+ * @property array{pages: int, total: int, left: array<int, string>, blank?: array<int, string>}|null $consulted
  * @property float $estimated_cost
  * @property float|null $cost
  * @property string|null $error

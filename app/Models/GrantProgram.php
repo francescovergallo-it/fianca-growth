@@ -394,6 +394,12 @@ class GrantProgram extends Model
         return $this->hasMany(GrantSpaceFile::class)->orderBy('id');
     }
 
+    /** @return HasMany<GrantDraft, $this> */
+    public function drafts(): HasMany
+    {
+        return $this->hasMany(GrantDraft::class);
+    }
+
     /** @return HasOne<GrantProgramReading, $this> */
     public function reading(): HasOne
     {
