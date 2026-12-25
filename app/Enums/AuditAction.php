@@ -43,6 +43,8 @@ enum AuditAction: string
     // Catalogo bandi: una percentuale sbagliata qui si propaga su tutte
     // le pratiche collegate, quindi ogni modifica resta tracciata.
     case GrantProgramCreated = 'grant_program.created';
+
+    case GrantProgramEditionCreated = 'grant_program.edition_created';
     case GrantProgramUpdated = 'grant_program.updated';
     case GrantProgramValidated = 'grant_program.validated';
     // Radar bandi: una voce trovata sul web diventa bozza nel catalogo, o si scarta.
@@ -139,6 +141,7 @@ enum AuditAction: string
             self::UserDeleted => 'Utente eliminato',
             self::UserClientsAssigned => 'Clienti assegnati',
             self::GrantProgramCreated => 'Bando creato',
+            self::GrantProgramEditionCreated => 'Nuova edizione di un bando',
             self::GrantProgramUpdated => 'Bando modificato',
             self::GrantProgramValidated => 'Bando validato',
             self::GrantProgramDeleted => 'Bando eliminato',
@@ -210,7 +213,7 @@ enum AuditAction: string
             self::DocumentTypeCreated,
             self::DocumentDeleted => 'Documenti',
 
-            self::GrantProgramCreated, self::GrantProgramUpdated,
+            self::GrantProgramCreated, self::GrantProgramEditionCreated, self::GrantProgramUpdated,
             self::GrantProgramValidated, self::GrantProgramDeleted,
             self::GrantPhasesConverted, self::GrantValidationPermissionChanged,
             self::RadarItemPromoted, self::RadarItemDiscarded => 'Catalogo bandi',

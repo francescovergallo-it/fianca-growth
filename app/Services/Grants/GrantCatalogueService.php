@@ -17,6 +17,7 @@ use App\Models\GrantApplicationDocument;
 use App\Models\GrantDocumentRequirement;
 use App\Models\GrantProgram;
 use App\Models\GrantProgramChange;
+use App\Models\GrantProgramSource;
 use App\Models\User;
 use App\Services\Alerts\AlertEngine;
 use App\Services\Audit\AuditLogger;
@@ -77,6 +78,7 @@ class GrantCatalogueService
             $program->save();
 
             $this->recordWindow($program, [], $actor);
+            GrantProgramSource::followOfficialUrl($program);
             $this->alerts->syncProgramDeadline($program);
             $this->alerts->syncProgramsToValidate($program->tenant_id);
 
@@ -153,6 +155,7 @@ class GrantCatalogueService
     {
         return DB::transaction(function () use ($program, $data, $actor, $approval): GrantProgram {
             $before = $this->windowValues($program);
+            $officialUrl = $program->official_url;
             $validated = $this->validation->before($program);
             $this->fillKeepingStatus($program, $this->programAttributes($data));
 
@@ -169,6 +172,8 @@ class GrantCatalogueService
             $program->save();
 
             $this->recordWindow($program, $before, $actor);
+            GrantProgramSource::followOfficialUrl($program, $officialUrl);
+            $this->alerts->syncProgramSources($program);
             $this->alerts->syncProgramDeadline($program);
 
             $documentsBefore = $this->inheritance->snapshot($program);

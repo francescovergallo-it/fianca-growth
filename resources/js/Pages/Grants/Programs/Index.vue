@@ -206,10 +206,10 @@ const formatDate = (value) =>
                                             {{ program.name }}
                                         </Link>
                                         <p
-                                            v-if="program.measure"
+                                            v-if="program.measure || program.edition"
                                             class="text-xs text-gray-500"
                                         >
-                                            {{ program.measure }}
+                                            {{ [program.measure, program.edition].filter(Boolean).join(' · ') }}
                                         </p>
                                         <p
                                             v-if="!program.is_active"
@@ -244,6 +244,9 @@ const formatDate = (value) =>
                                             :class="program.needs_deadline_check ? 'font-semibold text-amber-800' : 'text-gray-500'"
                                         >
                                             Scadenza: {{ program.deadline_text }}
+                                        </p>
+                                        <p v-if="program.sources_conflict" class="mt-1 text-xs font-semibold text-amber-800">
+                                            Fonti discordanti
                                         </p>
                                     </td>
                                     <td class="px-4 py-3 text-xs text-gray-600">

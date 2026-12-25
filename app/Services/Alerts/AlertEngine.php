@@ -27,6 +27,7 @@ use App\Models\User;
 use App\Services\Grants\CompanyProfileService;
 use App\Services\Grants\CompanyStructureService;
 use App\Services\Grants\CompassService;
+use App\Services\Grants\Sources\GrantSourceReview;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -61,6 +62,7 @@ class AlertEngine
     public function __construct(
         private readonly CompassService $compass,
         private readonly CompanyProfileService $profile,
+        private readonly GrantSourceReview $sources,
     ) {}
 
     /**
@@ -1240,6 +1242,10 @@ class AlertEngine
             $keys = [...$keys, ...$this->syncProgramPhases($program)];
         }
 
+        foreach (GrantProgram::query()->whereHas('sources')->cursor() as $program) {
+            array_push($keys, ...$this->syncProgramSources($program));
+        }
+
         foreach (GrantProgram::query()->toValidate()->distinct()->pluck('tenant_id') as $tenantId) {
             $key = $this->syncProgramsToValidate((string) $tenantId);
 
@@ -1376,7 +1382,7 @@ class AlertEngine
         $key = "program_deadline:{$program->id}";
         $alerts = Alert::query()->where('dedupe_key', $key);
 
-        if (! $program->needsDeadlineCheck()) {
+        if (! $program->deadlineMissing()) {
             $alerts->open()->update([
                 'status' => Alert::STATUS_RESOLVED,
                 'resolution_note' => 'Condizione rientrata: chiuso automaticamente.',
@@ -1405,6 +1411,77 @@ class AlertEngine
                 'grant_program_id' => $program->id,
             ]
         );
+
+        return $key;
+    }
+
+    /**
+     * Quello che dicono le fonti di un bando: possibile riapertura, e novità.
+     *
+     * Un avviso per tipo e per bando. Chiuso da una persona torna solo se le
+     * fonti dicono qualcosa di nuovo: dieci letture uguali sono un avviso.
+     *
+     * @return array<int, string> le chiavi degli avvisi aperti
+     */
+    public function syncProgramSources(GrantProgram $program): array
+    {
+        $found = $this->sources->summary($program);
+        $conflict = $found['conflict'] !== null;
+
+        if ($program->sources_conflict !== $conflict) {
+            // Diretto: non è una modifica del bando fatta da qualcuno.
+            GrantProgram::query()->withoutGlobalScopes()->whereKey($program->id)->toBase()->update(['sources_conflict' => $conflict]);
+            $program->sources_conflict = $conflict;
+            $program->syncOriginalAttribute('sources_conflict');
+        }
+
+        $news = array_filter([
+            $conflict ? 'Fonti discordanti: '.$found['conflict'] : null,
+            ...$found['differences'],
+            $found['changed'] === [] ? null : 'Novità su regole, dotazione, requisiti o documenti: '.implode(', ', $found['changed']),
+        ]);
+
+        return array_values(array_filter([
+            $this->keepProgramAlert($program, AlertType::ProgramReopening, 'program_reopening', $found['reopenings'], $found['fingerprint']),
+            $this->keepProgramAlert($program, AlertType::ProgramSourceDiffers, 'program_source', $news, $found['fingerprint']),
+        ]));
+    }
+
+    /**
+     * @param  array<int, string>  $lines
+     */
+    private function keepProgramAlert(GrantProgram $program, AlertType $type, string $prefix, array $lines, string $fingerprint): ?string
+    {
+        $key = "{$prefix}:{$program->id}";
+        $alerts = Alert::query()->withoutGlobalScopes()->where('dedupe_key', $key);
+
+        if ($lines === []) {
+            $alerts->open()->update([
+                'status' => Alert::STATUS_RESOLVED,
+                'resolution_note' => 'Condizione rientrata: chiuso automaticamente.',
+                'resolved_at' => Carbon::now(),
+            ]);
+
+            return null;
+        }
+
+        $last = $alerts->latest('id')->first();
+
+        if ($last !== null && ! $last->isOpen() && $last->resolved_by !== null
+            && ($last->context['fingerprint'] ?? null) === $fingerprint) {
+            return null;
+        }
+
+        $this->raise($type, $key, null, sprintf(
+            '%s %s: %s.',
+            $type === AlertType::ProgramReopening ? 'Possibile riapertura del bando' : 'Bando',
+            $program->name,
+            implode('. ', $lines)
+        ), [
+            'tenant_id' => $program->tenant_id,
+            'grant_program_id' => $program->id,
+            'context' => ['fingerprint' => $fingerprint],
+        ]);
 
         return $key;
     }

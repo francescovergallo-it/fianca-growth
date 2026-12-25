@@ -64,6 +64,23 @@ class PdfText
         ];
     }
 
+    /** Il testo com'è scritto, per leggerci date e frasi. Null se non si estrae. */
+    public function plain(string $content): ?string
+    {
+        if (strlen($content) > self::MAX_BYTES) {
+            return null;
+        }
+
+        try {
+            $config = new Config;
+            $config->setRetainImageContent(false);
+
+            return mb_scrub((new Parser([], $config))->parseContent($content)->getText());
+        } catch (Throwable) {
+            return null;
+        }
+    }
+
     /**
      * In che pagina sta il passaggio. Null se non si ritrova.
      *

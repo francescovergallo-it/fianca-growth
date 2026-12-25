@@ -103,7 +103,10 @@ use Illuminate\Support\Collection;
  * @property-read Collection<int, GrantAidIntensity> $aidIntensities
  * @property-read Collection<int, GrantRule> $rules
  * @property-read RadarItem|null $radarItem
+ * @property bool $sources_conflict
+ * @property int|null $previous_edition_id
  * @property-read Collection<int, GrantProgramChange> $windowChanges
+ * @property-read GrantProgram|null $previousEdition
  * @property-read Collection<int, GrantDocumentRequirement> $documentRequirements
  */
 class GrantProgram extends Model
@@ -165,6 +168,7 @@ class GrantProgram extends Model
     protected $attributes = [
         'status' => 'open',
         'status_locked' => false,
+        'sources_conflict' => false,
     ];
 
     protected $fillable = [
@@ -293,6 +297,7 @@ class GrantProgram extends Model
     {
         return [
             'aid_scheme' => AidScheme::class,
+            'sources_conflict' => 'boolean',
             'retention_months' => 'integer',
             'spending_constraint' => SpendingConstraint::class,
             'requires_cup_in_payment_reason' => 'boolean',
@@ -523,6 +528,24 @@ class GrantProgram extends Model
         });
     }
 
+    /** @return HasMany<GrantProgramSource, $this> */
+    public function sources(): HasMany
+    {
+        return $this->hasMany(GrantProgramSource::class)->orderBy('id');
+    }
+
+    /** @return BelongsTo<GrantProgram, $this> */
+    public function previousEdition(): BelongsTo
+    {
+        return $this->belongsTo(self::class, 'previous_edition_id');
+    }
+
+    /** @return HasMany<GrantProgram, $this> */
+    public function nextEditions(): HasMany
+    {
+        return $this->hasMany(self::class, 'previous_edition_id')->orderBy('id');
+    }
+
     /** @return HasMany<GrantProgramValidation, $this> */
     public function validations(): HasMany
     {
@@ -609,10 +632,19 @@ class GrantProgram extends Model
     /**
      * Qualcuno deve cercare la scadenza? Su un bando chiuso non serve più.
      */
-    public function needsDeadlineCheck(): bool
+    public function deadlineMissing(): bool
     {
         return $this->deadlineType()->needsCheck()
             && $this->effectiveStatus() !== GrantProgramStatus::Closed;
+    }
+
+    /**
+     * Da guardare anche quando la data c'è, ma le fonti si contraddicono.
+     */
+    public function needsDeadlineCheck(): bool
+    {
+        return $this->deadlineMissing()
+            || ($this->sources_conflict && $this->effectiveStatus() !== GrantProgramStatus::Closed);
     }
 
     /**
@@ -652,6 +684,8 @@ class GrantProgram extends Model
             'deadline_type' => $this->deadlineType()->value,
             'deadline_text' => $this->deadlineText(),
             'needs_deadline_check' => $this->needsDeadlineCheck(),
+            'deadline_missing' => $this->deadlineMissing(),
+            'sources_conflict' => $this->sources_conflict && $this->effectiveStatus() !== GrantProgramStatus::Closed,
         ];
     }
 
@@ -712,6 +746,7 @@ class GrantProgram extends Model
         $query->where('status', '!=', GrantProgramStatus::Closed->value)
             ->where(fn (Builder $query) => $query
                 ->whereIn('deadline_type', [GrantDeadlineType::Unknown->value, GrantDeadlineType::Conflicting->value])
+                ->orWhere('sources_conflict', true)
                 // I bandi di prima che esistesse il tipo.
                 ->orWhere(fn (Builder $query) => $query->whereNull('deadline_type')->whereNull('window_closes_at')));
     }

@@ -220,6 +220,24 @@ class SettingsRegistry
                     .'nuove su bandi da validare o da rivalidare; quelle già aperte continuano. Si accende solo se '
                     .'almeno una persona ha il permesso «Valida bandi», che si dà dalla pagina Utenti.',
             ),
+            new SettingDefinition(
+                key: 'studio.source_check_days',
+                group: 'studio',
+                label: 'Ricontrolla le fonti dei bandi ogni (giorni)',
+                type: 'number',
+                rules: ['nullable', 'integer', 'min:0', 'max:90'],
+                configPath: 'finanza.source_checks.days',
+                help: 'Per i bandi aperti, in arrivo, sospesi o da verificare. 1 = ogni mattina, 0 = mai.',
+            ),
+            new SettingDefinition(
+                key: 'studio.source_check_closed_days',
+                group: 'studio',
+                label: 'Ricontrolla i bandi chiusi ogni (giorni)',
+                type: 'number',
+                rules: ['nullable', 'integer', 'min:0', 'max:90'],
+                configPath: 'finanza.source_checks.closed_days',
+                help: 'Per i bandi chiusi negli ultimi 6 mesi: serve a scoprire le riaperture. 0 = mai.',
+            ),
         ];
     }
 

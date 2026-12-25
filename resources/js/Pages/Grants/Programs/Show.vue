@@ -9,6 +9,7 @@ import { chapterLabel, chapterLimits, ruleConsequence, ruleStatement } from '@/u
 import { computed } from 'vue';
 import ReadingNotice from './Partials/ReadingNotice.vue';
 import ReportingSummary from './Partials/ReportingSummary.vue';
+import SourcesPanel from './Partials/SourcesPanel.vue';
 import ValidationPanel from './Partials/ValidationPanel.vue';
 
 const props = defineProps({
@@ -19,6 +20,7 @@ const props = defineProps({
     reportingLabels: { type: Object, required: true },
     sourceWarnings: { type: Array, default: () => [] },
     reading: { type: Object, default: null },
+    sources: { type: Object, required: true },
     validation: { type: Object, required: true },
     can: { type: Object, required: true },
 });
@@ -149,7 +151,8 @@ const destroy = () => {
                 >
                     <h3 class="font-semibold">Scadenza e stato da verificare</h3>
                     <ul class="mt-1 list-disc space-y-1 pl-5">
-                        <li v-if="program.needs_deadline_check">Scadenza: {{ program.deadline_text }}.</li>
+                        <li v-if="program.deadline_missing">Scadenza: {{ program.deadline_text }}.</li>
+                        <li v-if="sources.conflict"><strong>Fonti discordanti.</strong> {{ sources.conflict }}.</li>
                         <li v-if="program.status === 'to_verify'">Non si sa se lo sportello accetta domande.</li>
                         <li v-for="warning in sourceWarnings" :key="warning">{{ warning }}</li>
                     </ul>
@@ -162,6 +165,8 @@ const destroy = () => {
                         <template v-else>e segnala il dato a chi amministra il catalogo.</template>
                     </p>
                 </div>
+
+                <SourcesPanel :program="program" :sources="sources" :can-update="can.update" />
 
                 <ReadingNotice :program-id="program.id" :reading="reading" :can-update="can.update" />
 

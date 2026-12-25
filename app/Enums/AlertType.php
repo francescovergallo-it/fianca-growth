@@ -30,6 +30,12 @@ enum AlertType: string
     /* Bandi che aspettano una validazione: uno per studio, solo a chi può validare. */
     case ProgramsToValidate = 'programs_to_validate';
 
+    /* Un bando chiuso o sospeso sembra riaprire: lo dice una fonte, lo conferma una persona. */
+    case ProgramReopening = 'program_reopening';
+
+    /* Una fonte dice altro, le fonti si contraddicono, la pagina ha novità. */
+    case ProgramSourceDiffers = 'program_source_differs';
+
     // Stato della pratica (schedulati)
     case StaleApplication = 'stale_application';
     case MissingMandatoryDocuments = 'missing_mandatory_documents';
@@ -181,6 +187,8 @@ enum AlertType: string
             self::ProgramDeadlineUnverified => 'Scadenza del bando da verificare',
             self::ProgramPhaseToConfigure => 'Documenti del bando da configurare',
             self::ProgramsToValidate => 'Bandi da validare',
+            self::ProgramReopening => 'Possibile riapertura',
+            self::ProgramSourceDiffers => 'Novità sulle fonti del bando',
             self::StaleApplication => 'Pratica ferma',
             self::MissingMandatoryDocuments => 'Documenti obbligatori mancanti',
             self::GrantRuleViolated => 'Regola del bando non rispettata',
@@ -226,6 +234,8 @@ enum AlertType: string
             self::ProgramDeadlineUnverified,
             self::ProgramPhaseToConfigure,
             self::ProgramsToValidate,
+            self::ProgramReopening,
+            self::ProgramSourceDiffers,
             self::StaleApplication,
             self::MissingMandatoryDocuments,
             self::GrantRuleViolated,
@@ -291,6 +301,8 @@ enum AlertType: string
             self::ProgramDeadlineUnverified,
             self::ProgramPhaseToConfigure,
             self::ProgramsToValidate,
+            self::ProgramReopening,
+            self::ProgramSourceDiffers,
             self::StaleApplication,
             self::MissingMandatoryDocuments,
             self::DeMinimisNearCeiling,

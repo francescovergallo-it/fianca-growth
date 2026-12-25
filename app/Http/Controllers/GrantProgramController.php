@@ -212,6 +212,7 @@ class GrantProgramController extends Controller
             'driveFolderId' => app(DriveFolderProvisioner::class)->programFolderId($grantProgram),
             'sourceWarnings' => $this->sourceWarnings($grantProgram),
             'reading' => GrantReadingController::state($grantProgram),
+            'sources' => GrantSourceController::state($grantProgram),
             'validation' => [
                 'blocks' => $this->validation->blocks($grantProgram),
                 'changes' => $this->validation->changesSinceValidation($grantProgram),
@@ -504,7 +505,7 @@ class GrantProgramController extends Controller
                 'to' => $change->new_value,
                 'source' => $change->source,
                 'note' => $change->note,
-                'author' => $change->user?->name,
+                'author' => $change->user->name ?? (str_starts_with($change->field, 'read_') ? 'Lettura automatica' : null),
                 'at' => $change->created_at?->timezone('Europe/Rome')->format('d/m/Y H:i'),
             ])->values()->all();
     }
@@ -518,7 +519,8 @@ class GrantProgramController extends Controller
     {
         $item = $program->radarItem;
 
-        if ($item === null) {
+        // La stessa pagina, se è fra le fonti, si confronta già lì.
+        if ($item === null || $program->sources()->where('url', $item->url)->whereNotNull('last_success_at')->exists()) {
             return [];
         }
 

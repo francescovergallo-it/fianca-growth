@@ -46,6 +46,7 @@ use App\Http\Controllers\GrantPhaseConversionController;
 use App\Http\Controllers\GrantProgramController;
 use App\Http\Controllers\GrantReadingController;
 use App\Http\Controllers\GrantReportController;
+use App\Http\Controllers\GrantSourceController;
 use App\Http\Controllers\IntegrationsController;
 use App\Http\Controllers\InterventionController;
 use App\Http\Controllers\InvestmentPlanController;
@@ -881,6 +882,23 @@ Route::middleware('auth')->group(function () {
     Route::middleware('role:admin')->group(function () {
         Route::get('/bandi/{grantProgram}/modifica', [GrantProgramController::class, 'edit'])
             ->name('grant-programs.edit');
+        Route::post('/bandi/{grantProgram}/fonti', [GrantSourceController::class, 'store'])
+            ->name('grant-programs.sources.store');
+        Route::post('/bandi/{grantProgram}/fonti/controlla', [GrantSourceController::class, 'check'])
+            ->middleware('throttle:10,1')
+            ->name('grant-programs.sources.check');
+        Route::delete('/bandi/{grantProgram}/fonti/{source}', [GrantSourceController::class, 'destroy'])
+            ->name('grant-programs.sources.destroy');
+        Route::post('/bandi/{grantProgram}/fonti/{source}/letta', [GrantSourceController::class, 'read'])
+            ->name('grant-programs.sources.read');
+        Route::post('/bandi/{grantProgram}/fonti/{source}/conferma', [GrantSourceController::class, 'follow'])
+            ->name('grant-programs.sources.follow');
+        Route::post('/bandi/{grantProgram}/fonti/{source}/mantieni', [GrantSourceController::class, 'keep'])
+            ->name('grant-programs.sources.keep');
+        Route::post('/bandi/{grantProgram}/fonti/{source}/novita', [GrantSourceController::class, 'acknowledge'])
+            ->name('grant-programs.sources.acknowledge');
+        Route::post('/bandi/{grantProgram}/nuova-edizione', [GrantSourceController::class, 'edition'])
+            ->name('grant-programs.editions.store');
         Route::put('/bandi/{grantProgram}', [GrantProgramController::class, 'update'])
             ->name('grant-programs.update');
         Route::delete('/bandi/{grantProgram}', [GrantProgramController::class, 'destroy'])

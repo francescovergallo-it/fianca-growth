@@ -181,9 +181,9 @@ class RadarScoring
         );
 
         return match (true) {
-            self::matches('\b(temporaneamente sosp\w+|avviso .{0,40}sosp\w+|sosp\w+ (la |le |l.)?(presentazione|ricezione|acquisizione) delle (istanze|domande)|sospensione dei termini|sosp\w+ per esaurimento (delle )?risors|non e. possibile presentare nuove (istanze|domande))', $field) => 'sospeso',
+            self::matches('\b(temporaneamente sosp\w+|avviso .{0,40}sosp\w+|sosp\w+ (la |le |l.)?(presentazione|ricezione|acquisizione) delle (istanze|domande)|sospensione dei termini|sosp\w+ per esaurimento (delle )?risors|non e. possibile presentare nuove (istanze|domande)|(invio|presentazione|ricezione|trasmissione) (di |delle )?(nuove )?(istanze|domande) .{0,20}sospes\w+)', $field) => 'sospeso',
             self::matches('\b(sportello chiuso|termini (sono )?scadut|avviso (chiuso|scaduto|revocato|annullato)|chiusura dello sportello(?!\W{0,3}\s*(\w+\W+){0,3}\d{1,2}\W)|non piu. presentabil|esaurimento (delle )?risorse finanziari)', $field) => 'chiuso',
-            self::matches('\b(prorog\w+|riapertura (dei )?termini|nuova finestra|riaperto)', $field) => 'prorogato',
+            self::matches('\b(prorog\w+|riapertura (dei |dello |delle )?(termini|sportell\w+|domande)|nuova finestra|riaperto)', $field) => 'prorogato',
             self::matches('\b(bando aperto|avviso aperto|sportello (aperto|attivo)|domande (presentabili|dal)|aperto dal)', $field) => 'aperto',
             default => null,
         };

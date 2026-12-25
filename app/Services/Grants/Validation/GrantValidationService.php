@@ -264,7 +264,8 @@ class GrantValidationService
         $program->loadMissing(['expenseCategories', 'aidIntensities.expenseCategory', 'rules', 'documentRequirements']);
 
         return array_values(array_unique(array_filter([
-            $program->needsDeadlineCheck() ? 'Scadenza: '.mb_strtolower($program->deadlineText()).'.' : null,
+            $program->deadlineMissing() ? 'Scadenza: '.mb_strtolower($program->deadlineText()).'.' : null,
+            $program->sources_conflict ? 'Le fonti ufficiali non concordano su stato o scadenza.' : null,
             $program->effectiveStatus() === GrantProgramStatus::ToVerify ? 'Non si sa se lo sportello accetta domande.' : null,
             blank($program->beneficiaries) && blank($program->eligible_company_sizes) ? 'I beneficiari non sono indicati.' : null,
             blank($program->territory) ? 'Il territorio non è indicato.' : null,

@@ -45,6 +45,18 @@ return [
         'detail_pages' => 15,
     ],
 
+    /*
+    | Portali da proporre quando si aggiunge una fonte a un bando. `manual`:
+    | la pagina non si legge senza browser o accesso, la guarda una persona.
+    | Verificati il 25/12/2026.
+    */
+    'portals' => [
+        ['name' => 'Regione Puglia, catalogo bandi', 'host' => 'sistema.regione.puglia.it', 'role' => 'info', 'manual' => false],
+        ['name' => 'Puglia Sviluppo', 'host' => 'pugliasviluppo.eu', 'role' => 'info', 'manual' => false],
+        ['name' => 'Sistema Puglia', 'host' => 'www.sistema.puglia.it', 'role' => 'platform', 'manual' => false],
+        ['name' => 'Puglia Semplice', 'host' => 'pugliasemplice.sistema.puglia.it', 'role' => 'platform', 'manual' => true],
+    ],
+
     'sources' => [
         'cciaa_brindisi_taranto_rss' => [
             'name' => 'CCIAA Brindisi-Taranto (feed)',

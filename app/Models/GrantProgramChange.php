@@ -33,6 +33,10 @@ class GrantProgramChange extends Model
         'status' => 'Stato',
         'opens' => 'Apertura',
         'deadline' => 'Scadenza',
+
+        // Quello che dice una fonte, non quello che vale sul bando.
+        'read_status' => 'Stato letto sulla fonte',
+        'read_deadline' => 'Scadenza letta sulla fonte',
     ];
 
     protected $fillable = [

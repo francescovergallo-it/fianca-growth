@@ -29,6 +29,16 @@ return [
     'require_grant_validation' => false,
 
     /*
+    | Ogni quanti giorni si rileggono le fonti ufficiali dei bandi a catalogo.
+    | 0 = mai. I chiusi si seguono per un po', perché possono riaprire.
+    */
+    'source_checks' => [
+        'days' => 1,
+        'closed_days' => 7,
+        'closed_within_days' => 180,
+    ],
+
+    /*
     |--------------------------------------------------------------------------
     | Plafond de minimis
     |--------------------------------------------------------------------------

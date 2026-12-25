@@ -93,6 +93,18 @@ Schedule::command('fianca:drive-remove-deleted --apply')
     ->withoutOverlapping();
 
 /*
+ * Fonti ufficiali dei bandi a catalogo: sospensioni, riaperture, novità.
+ *
+ * Alle 05:10, lontano dal giro del radar (06:40) per non bussare due volte
+ * insieme agli stessi portali, e prima del ricalcolo degli avvisi.
+ */
+Schedule::command('fianca:controlla-fonti-bandi')
+    ->dailyAt('05:10')
+    ->timezone('Europe/Rome')
+    ->withoutOverlapping()
+    ->runInBackground();
+
+/*
  * Avvisi di finanza agevolata.
  *
  * Gira prima del riepilogo email delle 08:30, cosi' il digest trova gli

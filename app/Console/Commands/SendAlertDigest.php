@@ -11,6 +11,7 @@ use App\Models\User;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
 use Throwable;
@@ -61,6 +62,12 @@ class SendAlertDigest extends Command
                 ->where('type', '!=', AlertType::ProgramDeadlineUnverified->value)
                 // Stessa ragione: è una coda di lavoro, si guarda nel catalogo.
                 ->where('type', '!=', AlertType::ProgramsToValidate->value)
+                ->where('type', '!=', AlertType::ProgramSourceDiffers->value)
+                // Una riapertura può durare pochi giorni: entra nel riepilogo,
+                // ma una volta sola, quella dopo che è stata trovata.
+                ->where(fn ($query) => $query
+                    ->where('type', '!=', AlertType::ProgramReopening->value)
+                    ->orWhere('created_at', '>=', Carbon::now('Europe/Rome')->previousWeekday()->setTime(8, 0)->utc()))
                 ->with(['client:id,company_name', 'application:id,code'])
                 ->orderByDesc('severity')
                 ->orderBy('due_date')
