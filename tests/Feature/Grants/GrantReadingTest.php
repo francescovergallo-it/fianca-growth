@@ -25,6 +25,7 @@ use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request as ClientRequest;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
@@ -128,6 +129,27 @@ class GrantReadingTest extends TestCase
 
         $this->travel(GrantProgramReading::STALE_MINUTES + 1)->minutes();
         $this->assertTrue(app(GrantReadingService::class)->start($program, $this->admin), 'Un lavoro perso si può rifare.');
+    }
+
+    public function test_dalla_scheda_del_bando_si_avvia_la_lettura_una_volta_sola(): void
+    {
+        $program = GrantProgram::factory()->create(['official_url' => null]);
+        $page = fn (bool $ready) => $this->actingAs($this->admin)->get(route('grant-programs.show', $program))
+            ->assertInertia(fn (AssertableInertia $p) => $p->where('canStartReading', $ready));
+        $page(false);
+
+        GrantProgram::withoutEvents(fn () => $program->update(['official_url' => self::PAGE]));
+        $page(true);
+
+        Bus::fake([ReadGrantProgram::class]);
+        $start = fn () => $this->from(route('grant-programs.show', $program))->post(route('grant-programs.reading.start', $program))
+            ->assertRedirect(route('grant-programs.show', $program));
+        $start()->assertSessionHas('success');
+        $start()->assertSessionHas('error');
+        Bus::assertDispatchedTimes(ReadGrantProgram::class, 1);
+
+        $viewer = User::factory()->create(['role' => UserRole::Viewer]);
+        $this->actingAs($viewer)->post(route('grant-programs.reading.start', $program))->assertForbidden();
     }
 
     public function test_ogni_valore_porta_alla_pagina_giusta_anche_se_il_modello_la_sbaglia(): void

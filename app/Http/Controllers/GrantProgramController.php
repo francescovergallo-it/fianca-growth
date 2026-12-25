@@ -212,6 +212,8 @@ class GrantProgramController extends Controller
             'driveFolderId' => app(DriveFolderProvisioner::class)->programFolderId($grantProgram),
             'sourceWarnings' => $this->sourceWarnings($grantProgram),
             'reading' => GrantReadingController::state($grantProgram),
+            // Senza link ufficiale né documenti non c'è niente da leggere: prima si caricano.
+            'canStartReading' => filled($grantProgram->official_url) || $grantProgram->officialDocuments()->exists(),
             'sources' => GrantSourceController::state($grantProgram),
             'validation' => [
                 'blocks' => $this->validation->blocks($grantProgram),

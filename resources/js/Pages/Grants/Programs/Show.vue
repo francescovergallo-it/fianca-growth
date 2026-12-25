@@ -9,6 +9,7 @@ import { chapterLabel, chapterLimits, ruleConsequence, ruleStatement } from '@/u
 import { computed } from 'vue';
 import ReadingNotice from './Partials/ReadingNotice.vue';
 import ReportingSummary from './Partials/ReportingSummary.vue';
+import { readingAction } from '@/utils/readingAction';
 import SourcesPanel from './Partials/SourcesPanel.vue';
 import ValidationPanel from './Partials/ValidationPanel.vue';
 
@@ -20,12 +21,17 @@ const props = defineProps({
     reportingLabels: { type: Object, required: true },
     sourceWarnings: { type: Array, default: () => [] },
     reading: { type: Object, default: null },
+    canStartReading: { type: Boolean, default: false },
     sources: { type: Object, required: true },
     validation: { type: Object, required: true },
     can: { type: Object, required: true },
 });
 
 const page = usePage();
+
+// Se c'è qualcosa da fare, o la lettura è in corso, il riquadro sta in vista.
+const todo = computed(() => readingAction(props.reading, { canUpdate: props.can.update, canStart: props.canStartReading }));
+const readingFirst = computed(() => todo.value !== null || props.reading?.running === true);
 const flashSuccess = computed(() => page.props.flash?.success || '');
 const flashError = computed(() => page.props.flash?.error || '');
 
@@ -166,9 +172,11 @@ const destroy = () => {
                     </p>
                 </div>
 
+                <ReadingNotice v-if="readingFirst" :program-id="program.id" :reading="reading" :action="todo" :can-update="can.update" />
+
                 <SourcesPanel :program="program" :sources="sources" :can-update="can.update" />
 
-                <ReadingNotice :program-id="program.id" :reading="reading" :can-update="can.update" />
+                <ReadingNotice v-if="!readingFirst" :program-id="program.id" :reading="reading" :can-update="can.update" />
 
                 <!-- In cima: un massimale non controllato usato come certo fa sbagliare una pratica. -->
                 <ValidationPanel :program="program" :validation="validation" :can-validate="can.validate" />
