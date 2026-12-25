@@ -154,6 +154,14 @@ const testAi = (provider) => {
                 </Link>
 
                 <Link
+                    :href="route('settings.document-validity.index')"
+                    class="block rounded border border-indigo-200 bg-indigo-50 px-4 py-3 text-sm text-indigo-900 shadow-sm transition hover:border-indigo-300"
+                >
+                    <strong>Validità dei documenti</strong>: per quanti giorni vale una visura, un
+                    DURC e gli altri documenti &rarr;
+                </Link>
+
+                <Link
                     :href="route('settings.client-area-texts.index')"
                     class="block rounded border border-indigo-200 bg-indigo-50 px-4 py-3 text-sm text-indigo-900 shadow-sm transition hover:border-indigo-300"
                 >

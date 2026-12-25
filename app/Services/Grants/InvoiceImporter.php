@@ -140,6 +140,9 @@ class InvoiceImporter
             'supplier_id' => $fornitore?->id,
             'invoice_number' => $dati['invoice_number'],
             'invoice_date' => $dati['invoice_date'],
+            'due_date' => $dati['due_date'] ?? null,
+            'cup' => $dati['cup'] ?? null,
+            'cig' => $dati['cig'] ?? null,
             'taxable_amount' => $dati['taxable_amount'] ?? 0,
             'vat_amount' => $dati['vat_amount'] ?? 0,
 
@@ -218,7 +221,7 @@ class InvoiceImporter
 
         if (is_string($dati['_model'] ?? null)) {
             $righe[] = '';
-            $righe[] = 'Modello: '.$dati['_model'];
+            $righe[] = sprintf('Letta da: %s (%s).', $dati['_service'] ?? 'servizio AI', $dati['_model']);
         }
 
         return implode("\n", $righe);

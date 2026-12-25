@@ -240,6 +240,10 @@ class FatturaPaParser
         }
 
         return [
+            'codes' => [
+                'cup' => $body === null ? null : $this->codes($body, 'CodiceCUP', '/\bC\.?U\.?P\b[^A-Z0-9]{0,6}([A-Z]\d{2}[A-Z]\d{11})\b/iu'),
+                'cig' => $body === null ? null : $this->codes($body, 'CodiceCIG', '/\bC\.?I\.?G\b[^A-Z0-9]{0,6}([A-Z0-9]{10})\b/iu'),
+            ],
             'supplier' => [
                 'name' => $this->supplierName($supplierName),
                 'vat_number' => $supplierFiscal === null
@@ -263,6 +267,25 @@ class FatturaPaParser
             'lines' => $lines,
             'payments' => $payments,
         ];
+    }
+
+    /**
+     * Un codice nel campo suo o, se il fornitore l'ha messo lì, nella causale o nelle righe.
+     */
+    private function codes(SimpleXMLElement $body, string $field, string $inText): ?string
+    {
+        $found = array_map(fn (SimpleXMLElement $node): string => trim((string) $node), $body->xpath(".//*[local-name()='{$field}']") ?: []);
+
+        if (array_filter($found) === []) {
+            foreach ($body->xpath(".//*[local-name()='Causale' or local-name()='Descrizione' or local-name()='RiferimentoTesto']") ?: [] as $node) {
+                preg_match_all($inText, (string) $node, $matches);
+                $found = [...$found, ...$matches[1]];
+            }
+        }
+
+        $codes = implode(', ', array_unique(array_filter(array_map(mb_strtoupper(...), $found))));
+
+        return $codes === '' ? null : mb_substr($codes, 0, 255);
     }
 
     private function supplierName(?SimpleXMLElement $anagrafica): ?string

@@ -486,6 +486,7 @@ class GrantProgramController extends Controller
                 'internal_notes' => $requirement->internal_notes,
                 'needs_review' => $requirement->needs_review,
                 'min_investment_amount' => $requirement->min_investment_amount === null ? null : (float) $requirement->min_investment_amount,
+                'max_age_days' => $requirement->max_age_days,
                 'template_path' => $requirement->template_path,
                 'template_url' => $requirement->template_url,
                 'sort_order' => $requirement->sort_order,

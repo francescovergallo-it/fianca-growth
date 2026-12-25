@@ -231,7 +231,7 @@ class GrantFieldApplier
                 'phase' => $row->phase->current()->value,
             ] + $row->only([
                 'document_type_id', 'is_mandatory', 'client_instructions', 'internal_notes', 'needs_review',
-                'min_investment_amount', 'template_path', 'template_url', 'sort_order', 'is_active',
+                'min_investment_amount', 'max_age_days', 'template_path', 'template_url', 'sort_order', 'is_active',
             ]))
             ->keyBy(fn (array $row): string => $row['phase'].'|'.$row['document_type_id'])
             ->all();

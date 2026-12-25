@@ -16,6 +16,7 @@ const props = defineProps({
     application: { type: Object, required: true },
     expenses: { type: Array, required: true },
     compass: { type: Object, required: true },
+    aiService: { type: String, default: '' },
     filters: { type: Object, required: true },
     statusOptions: { type: Object, required: true },
     categories: { type: Array, required: true },
@@ -66,6 +67,9 @@ const manualForm = useForm({
     taxable_amount: '',
     vat_amount: '',
     total_amount: '',
+    due_date: '',
+    cup: '',
+    cig: '',
     notes: '',
 });
 
@@ -90,6 +94,9 @@ const editForm = useForm({
     investment_plan_item_id: '',
     eligible_amount: '',
     eligible_amount_note: '',
+    due_date: '',
+    cup: '',
+    cig: '',
     notes: '',
 });
 
@@ -99,6 +106,9 @@ const startEdit = (expense) => {
     editForm.investment_plan_item_id = expense.investment_plan_item_id ?? '';
     editForm.eligible_amount = expense.eligible_amount ?? '';
     editForm.eligible_amount_note = expense.eligible_amount_note ?? '';
+    editForm.due_date = expense.due_date ?? '';
+    editForm.cup = expense.cup ?? '';
+    editForm.cig = expense.cig ?? '';
     editForm.notes = expense.notes ?? '';
 };
 
@@ -146,6 +156,16 @@ const refreshSuggestions = () => {
         { preserveScroll: true },
     );
 };
+
+// --- CUP e CIG: avvisare il cliente è una scelta, mai automatica ---
+const notifying = ref(null);
+const noticeForm = useForm({ notice: 'platform' });
+
+const submitNotice = (expenseId) =>
+    noticeForm.post(route('grant-applications.expenses.notify-codes', [props.application.id, expenseId]), {
+        preserveScroll: true,
+        onSuccess: () => (notifying.value = null),
+    });
 
 // --- Scarto ---
 const discarding = ref(null);
@@ -731,9 +751,10 @@ const applyFilter = () => {
                             Importa una fattura elettronica
                         </h3>
                         <p class="text-sm text-gray-500">
-                            XML o P7M: fornitore, numero, data, righe e totali
-                            si leggono dal file. Nessun dato viene inviato a
-                            servizi esterni.
+                            XML o P7M: i dati si leggono dal file, senza inviare
+                            niente a servizi esterni. Un PDF viene letto da un
+                            servizio AI ({{ aiService }}), solo se il cliente ha
+                            dato il consenso: se hai l'XML, usa quello.
                         </p>
                         <form class="space-y-3" @submit.prevent="submitImport">
                             <input
@@ -840,6 +861,26 @@ const applyFilter = () => {
                                     id="m_total"
                                     v-model="manualForm.total_amount"
                                 />
+                            </div>
+                            <div>
+                                <InputLabel for="m_due" value="Scadenza del pagamento" />
+                                <TextInput
+                                    id="m_due"
+                                    v-model="manualForm.due_date"
+                                    type="date"
+                                    min="1900-01-01"
+                                    max="9999-12-31"
+                                    class="mt-1 block w-full"
+                                />
+                                <InputError :message="manualForm.errors.due_date" />
+                            </div>
+                            <div>
+                                <InputLabel for="m_cup" value="CUP scritto in fattura" />
+                                <TextInput id="m_cup" v-model="manualForm.cup" class="mt-1 block w-full" />
+                            </div>
+                            <div>
+                                <InputLabel for="m_cig" value="CIG scritto in fattura" />
+                                <TextInput id="m_cig" v-model="manualForm.cig" class="mt-1 block w-full" />
                             </div>
                             <div class="sm:col-span-2">
                                 <PrimaryButton
@@ -971,6 +1012,55 @@ const applyFilter = () => {
                                             }}
                                         </span>
                                     </p>
+
+                                    <p
+                                        v-if="expense.due_date || expense.cup || expense.cig"
+                                        class="mt-1 text-xs text-gray-700"
+                                    >
+                                        {{
+                                            [
+                                                expense.due_date && `Da pagare entro il ${formatDate(expense.due_date)}`,
+                                                expense.cup && `CUP ${expense.cup}`,
+                                                expense.cig && `CIG ${expense.cig}`,
+                                            ]
+                                                .filter(Boolean)
+                                                .join(', ')
+                                        }}
+                                    </p>
+
+                                    <div
+                                        v-if="expense.code_problems.length"
+                                        class="mt-2 rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900"
+                                    >
+                                        <p v-for="problem in expense.code_problems" :key="problem">{{ problem }}</p>
+                                        <p v-if="expense.codes_notified_at" class="mt-1 text-xs">
+                                            Cliente avvisato il {{ formatDate(expense.codes_notified_at) }}.
+                                        </p>
+                                        <template v-if="can.manage && expense.can_notify_codes">
+                                            <SecondaryButton
+                                                v-if="notifying !== expense.id"
+                                                class="mt-2"
+                                                type="button"
+                                                @click="notifying = expense.id"
+                                            >
+                                                Avvisa il cliente
+                                            </SecondaryButton>
+                                            <form v-else class="mt-2 space-y-2" @submit.prevent="submitNotice(expense.id)">
+                                                <label class="flex items-center gap-2">
+                                                    <input v-model="noticeForm.notice" type="radio" value="platform" class="border-gray-300 text-growth-700" />
+                                                    Solo in piattaforma
+                                                </label>
+                                                <label class="flex items-center gap-2">
+                                                    <input v-model="noticeForm.notice" type="radio" value="platform_email" class="border-gray-300 text-growth-700" />
+                                                    In piattaforma e nel prossimo riepilogo email
+                                                </label>
+                                                <div class="flex flex-wrap gap-2">
+                                                    <PrimaryButton :disabled="noticeForm.processing">Invia</PrimaryButton>
+                                                    <SecondaryButton type="button" @click="notifying = null">Annulla</SecondaryButton>
+                                                </div>
+                                            </form>
+                                        </template>
+                                    </div>
 
                                     <p class="mt-1 text-xs">
                                         <span
@@ -1231,6 +1321,28 @@ const applyFilter = () => {
                                         dall'imponibile: in rendicontazione va
                                         spiegato.
                                     </p>
+                                </div>
+                                <div class="grid gap-3 sm:col-span-2 sm:grid-cols-3">
+                                    <div>
+                                        <InputLabel :for="`e_due_${expense.id}`" value="Scadenza del pagamento" />
+                                        <TextInput
+                                            :id="`e_due_${expense.id}`"
+                                            v-model="editForm.due_date"
+                                            type="date"
+                                            min="1900-01-01"
+                                            max="9999-12-31"
+                                            class="mt-1 block w-full"
+                                        />
+                                        <InputError :message="editForm.errors.due_date" />
+                                    </div>
+                                    <div>
+                                        <InputLabel :for="`e_cup_${expense.id}`" value="CUP scritto in fattura" />
+                                        <TextInput :id="`e_cup_${expense.id}`" v-model="editForm.cup" class="mt-1 block w-full" />
+                                    </div>
+                                    <div>
+                                        <InputLabel :for="`e_cig_${expense.id}`" value="CIG scritto in fattura" />
+                                        <TextInput :id="`e_cig_${expense.id}`" v-model="editForm.cig" class="mt-1 block w-full" />
+                                    </div>
                                 </div>
                                 <div class="flex gap-2 sm:col-span-2">
                                     <PrimaryButton :disabled="editForm.processing">

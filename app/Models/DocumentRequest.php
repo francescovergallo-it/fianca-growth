@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\GrantApplicationStatus;
 use App\Models\Concerns\BelongsToTenant;
 use Illuminate\Database\Eloquent\Attributes\Scope;
 use Illuminate\Database\Eloquent\Builder;
@@ -155,6 +156,17 @@ class DocumentRequest extends Model
     protected function pending(Builder $query): void
     {
         $query->where('status', self::STATUS_PENDING);
+    }
+
+    /**
+     * Servono ancora: la pratica che le ha fatte nascere non è conclusa.
+     */
+    #[Scope]
+    protected function stillNeeded(Builder $query): void
+    {
+        $query->where(fn (Builder $q) => $q
+            ->whereNull('grant_application_id')
+            ->orWhereHas('application', fn ($a) => $a->whereIn('status', array_column(GrantApplicationStatus::open(), 'value'))));
     }
 
     /**

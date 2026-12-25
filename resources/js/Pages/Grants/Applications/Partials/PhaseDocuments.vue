@@ -15,6 +15,8 @@ const props = defineProps({
     canEdit: { type: Boolean, default: false },
     canAddToProgram: { type: Boolean, default: false },
     types: { type: Array, default: () => [] },
+    // Per ogni documento richiesto, i file dell'archivio che si possono collegare.
+    linkable: { type: Object, default: () => ({}) },
     statusClasses: { type: Function, required: true },
 });
 
@@ -41,6 +43,28 @@ const review = (document, phase) =>
     );
 
 const adding = ref(false);
+
+const linking = ref(null);
+const linkForm = useForm({ client_document_id: '' });
+const startLinking = (document) => {
+    linkForm.clearErrors();
+    linkForm.client_document_id = props.linkable[document.id][0].id;
+    linking.value = document.id;
+};
+const link = (document) =>
+    linkForm.post(route('grant-applications.documents.link', [props.application.id, document.id]), {
+        preserveScroll: true,
+        onSuccess: () => (linking.value = null),
+    });
+const fileLabel = (file) =>
+    [
+        file.title,
+        file.date ? `del ${formatDate(file.date)}` : 'senza data',
+        file.valid_until ? `valido fino al ${formatDate(file.valid_until)}` : null,
+        file.verified ? null : 'da verificare',
+    ]
+        .filter(Boolean)
+        .join(', ');
 
 const excluding = ref(null);
 const exclusion = useForm({ reason: '' });
@@ -116,6 +140,9 @@ const readmit = (document) =>
                         Collegato: {{ document.client_document_title
                         }}<span v-if="document.expires_at">, scade il {{ formatDate(document.expires_at) }}</span>
                     </p>
+                    <p v-if="document.max_age_days" class="mt-1 text-xs text-gray-700">
+                        Il bando lo vuole di non più di {{ document.max_age_days }} giorni.
+                    </p>
                     <p v-if="document.google_drive_file_url" class="mt-1 text-xs">
                         <a :href="document.google_drive_file_url" target="_blank" rel="noopener" class="text-growth-700 underline"
                             >Apri su Drive</a
@@ -141,7 +168,35 @@ const readmit = (document) =>
                         </template>
                     </div>
 
+                    <form
+                        v-if="linking === document.id && linkable[document.id]"
+                        class="mt-2 space-y-2 rounded-md bg-gray-50 p-3"
+                        @submit.prevent="link(document)"
+                    >
+                        <label :for="`link_${document.id}`" class="block text-sm text-gray-800">Quale file dell'archivio?</label>
+                        <select
+                            :id="`link_${document.id}`"
+                            v-model="linkForm.client_document_id"
+                            class="block w-full rounded-md border-gray-300 text-sm shadow-sm"
+                        >
+                            <option v-for="file in linkable[document.id]" :key="file.id" :value="file.id">{{ fileLabel(file) }}</option>
+                        </select>
+                        <InputError :message="linkForm.errors.client_document_id" />
+                        <div class="flex flex-wrap gap-2">
+                            <SecondaryButton type="submit" :disabled="linkForm.processing">Collega</SecondaryButton>
+                            <button type="button" class="text-sm text-gray-700 underline" @click="linking = null">Annulla</button>
+                        </div>
+                    </form>
+
                     <template v-if="canEdit">
+                        <button
+                            v-if="linkable[document.id] && linking !== document.id"
+                            type="button"
+                            class="mr-4 mt-1 text-xs text-growth-700 underline"
+                            @click="startLinking(document)"
+                        >
+                            {{ document.client_document_id ? 'Usa un altro file dell\'archivio' : 'Collega un file dell\'archivio' }}
+                        </button>
                         <button
                             v-if="excluding !== document.id"
                             type="button"

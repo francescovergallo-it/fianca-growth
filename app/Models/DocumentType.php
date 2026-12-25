@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Services\Documents\DocumentValidity;
 use App\Services\Tenancy\TenantContext;
 use Illuminate\Database\Eloquent\Attributes\Scope;
 use Illuminate\Database\Eloquent\Builder;
@@ -184,11 +185,34 @@ class DocumentType extends Model
             return null;
         }
 
-        if ($documentDate === null || $this->default_validity_days === null) {
-            return null;
-        }
+        $days = $this->validityDays();
 
-        return $documentDate->copy()->addDays($this->default_validity_days);
+        return $documentDate === null || $days === null ? null : $documentDate->copy()->addDays($days);
+    }
+
+    /**
+     * I giorni di validità per lo studio corrente: i suoi, o quelli comuni.
+     */
+    public function validityDays(): ?int
+    {
+        return $this->hasEditableValidity() ? app(DocumentValidity::class)->daysFor($this) : null;
+    }
+
+    /**
+     * Si può dire «vale N giorni»? Non se la data è stampata sul documento, né
+     * se vale per una domanda sola.
+     */
+    public function hasEditableValidity(): bool
+    {
+        return ! in_array($this->expiry_source, [self::EXPIRY_ON_DOCUMENT, self::EXPIRY_PER_APPLICATION], true);
+    }
+
+    /**
+     * Lo apre solo chi lavora sull'azienda, non chi la può soltanto vedere.
+     */
+    public function isReserved(): bool
+    {
+        return in_array($this->code, self::RESERVED_CODES, true);
     }
 
     /**
@@ -197,7 +221,7 @@ class DocumentType extends Model
     public function expires(): bool
     {
         return match ($this->expirySource()) {
-            self::EXPIRY_FIXED_DAYS => $this->default_validity_days !== null,
+            self::EXPIRY_FIXED_DAYS => $this->validityDays() !== null,
             self::EXPIRY_ON_DOCUMENT => true,
             default => false,
         };
@@ -257,11 +281,11 @@ class DocumentType extends Model
     {
         $valore = (string) ($this->expiry_source ?? '');
 
-        if (array_key_exists($valore, self::EXPIRY_SOURCES)) {
+        if (! $this->hasEditableValidity()) {
             return $valore;
         }
 
-        return $this->default_validity_days === null
+        return $this->validityDays() === null
             ? self::EXPIRY_NONE
             : self::EXPIRY_FIXED_DAYS;
     }

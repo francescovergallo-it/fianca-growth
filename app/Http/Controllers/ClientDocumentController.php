@@ -7,9 +7,11 @@ use App\Models\Client;
 use App\Models\ClientDocument;
 use App\Models\DocumentType;
 use App\Models\GrantApplication;
+use App\Rules\FourDigitYear;
 use App\Services\Documents\ClientDocumentService;
 use App\Services\Drive\DriveCopyRemover;
 use App\Services\Drive\DriveCopyService;
+use App\Services\Grants\Documents\ArchiveLinker;
 use App\Services\Grants\GrantApplicationService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -35,6 +37,7 @@ class ClientDocumentController extends Controller
         private readonly GrantApplicationService $applications,
         private readonly DriveCopyService $driveCopies,
         private readonly DriveCopyRemover $driveRemovals,
+        private readonly ArchiveLinker $archive,
     ) {}
 
     public function index(Request $request, Client $client): Response
@@ -71,7 +74,7 @@ class ClientDocumentController extends Controller
                     'id' => $type->id,
                     'name' => $type->name,
                     'requires_year' => $type->requires_year,
-                    'default_validity_days' => $type->default_validity_days,
+                    'default_validity_days' => $type->validityDays(),
                     'is_base_document' => $type->is_base_document,
 
                     /*
@@ -167,13 +170,20 @@ class ClientDocumentController extends Controller
         Gate::authorize('view', $client);
         Gate::authorize('verify', $clientDocument);
 
+        $dates = $request->validate([
+            'document_date' => ['nullable', 'date', 'before_or_equal:today', new FourDigitYear],
+            'expires_at' => ['nullable', 'date', new FourDigitYear],
+            'has_no_expiry' => ['nullable', 'boolean'],
+        ], [], ['document_date' => 'data del documento', 'expires_at' => 'data di scadenza']);
+
         try {
-            $this->documents->verify($clientDocument, $request->user());
+            $verified = $this->documents->verify($clientDocument, $request->user(), $dates);
         } catch (RuntimeException $exception) {
             return back()->with('error', $exception->getMessage());
         }
 
         $this->refreshLinkedApplications($clientDocument);
+        $this->archive->adoptNewVersion($verified, $request->user());
 
         return back()->with('success', 'Documento verificato: ora è utilizzabile sulle pratiche.');
     }
@@ -288,6 +298,8 @@ class ClientDocumentController extends Controller
             'drive_copy' => $this->driveCopies->describe($document),
 
             'is_usable' => $document->isUsable(),
+            'missing_date' => $document->missingDate(),
+            'can_download' => Gate::allows('download', $document),
             'notes' => $document->notes,
         ];
     }

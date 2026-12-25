@@ -73,12 +73,25 @@ const confirmReject = (id) => {
     );
 };
 
-const verify = (id) => {
-    router.post(
-        route('clients.documents.verify', [props.client.id, id]),
-        {},
-        { preserveScroll: true },
-    );
+// Un file arrivato da una cartella può non avere la data: senza, varrebbe per
+// sempre. Si chiede prima di verificarlo.
+const datingId = ref(null);
+const dateForm = useForm({ document_date: '', expires_at: '', has_no_expiry: false });
+
+const verify = (document) => {
+    if (document.missing_date && datingId.value !== document.id) {
+        dateForm.reset();
+        dateForm.clearErrors();
+        datingId.value = document.id;
+        return;
+    }
+
+    dateForm.post(route('clients.documents.verify', [props.client.id, document.id]), {
+        preserveScroll: true,
+        onSuccess: (page) => {
+            if (!page.props.flash?.error) datingId.value = null;
+        },
+    });
 };
 
 const destroy = (id) => {
@@ -502,7 +515,15 @@ const previousVersions = computed(() =>
                                 </div>
 
                                 <div class="flex flex-wrap items-center gap-2">
+                                    <span
+                                        v-if="!document.can_download"
+                                        class="text-sm text-gray-600"
+                                    >
+                                        Riservato: lo apre chi lavora
+                                        sull'azienda
+                                    </span>
                                     <a
+                                        v-else
                                         :href="
                                             route(
                                                 'clients.documents.download',
@@ -513,6 +534,18 @@ const previousVersions = computed(() =>
                                     >
                                         Scarica
                                     </a>
+                                    <SecondaryButton
+                                        v-if="
+                                            can.verify &&
+                                            document.missing_date &&
+                                            document.verification_status ===
+                                                'verificato'
+                                        "
+                                        type="button"
+                                        @click="verify(document)"
+                                    >
+                                        Scrivi la data
+                                    </SecondaryButton>
                                     <template
                                         v-if="
                                             can.verify &&
@@ -522,7 +555,7 @@ const previousVersions = computed(() =>
                                     >
                                         <PrimaryButton
                                             type="button"
-                                            @click="verify(document.id)"
+                                            @click="verify(document)"
                                         >
                                             Verifica
                                         </PrimaryButton>
@@ -547,6 +580,55 @@ const previousVersions = computed(() =>
                                     </DangerButton>
                                 </div>
                             </div>
+
+                            <p
+                                v-if="document.missing_date && datingId !== document.id"
+                                class="mt-2 text-sm text-amber-900"
+                            >
+                                Manca la data: finché non c'è, non sappiamo quando
+                                scade.
+                            </p>
+                            <form
+                                v-if="datingId === document.id"
+                                class="mt-3 rounded-md bg-gray-50 p-3"
+                                @submit.prevent="verify(document)"
+                            >
+                                <template v-if="document.missing_date === 'expires_at'">
+                                    <InputLabel :for="`exp_${document.id}`" value="Scadenza scritta sul documento" />
+                                    <TextInput
+                                        :id="`exp_${document.id}`"
+                                        v-model="dateForm.expires_at"
+                                        type="date"
+                                        min="1900-01-01"
+                                        max="9999-12-31"
+                                        class="mt-1 block"
+                                        :disabled="dateForm.has_no_expiry"
+                                    />
+                                    <label class="mt-2 flex items-center gap-2 text-sm text-gray-800">
+                                        <input v-model="dateForm.has_no_expiry" type="checkbox" class="rounded border-gray-300 text-growth-700" />
+                                        Questo documento non scade
+                                    </label>
+                                    <InputError class="mt-1" :message="dateForm.errors.expires_at" />
+                                </template>
+                                <template v-else>
+                                    <InputLabel :for="`date_${document.id}`" value="Data del documento" />
+                                    <TextInput
+                                        :id="`date_${document.id}`"
+                                        v-model="dateForm.document_date"
+                                        type="date"
+                                        min="1900-01-01"
+                                        max="9999-12-31"
+                                        class="mt-1 block"
+                                    />
+                                    <InputError class="mt-1" :message="dateForm.errors.document_date" />
+                                </template>
+                                <div class="mt-3 flex flex-wrap gap-2">
+                                    <PrimaryButton :disabled="dateForm.processing">
+                                        {{ document.verification_status === 'verificato' ? 'Salva la data' : 'Salva la data e verifica' }}
+                                    </PrimaryButton>
+                                    <SecondaryButton type="button" @click="datingId = null">Annulla</SecondaryButton>
+                                </div>
+                            </form>
 
                             <div
                                 v-if="rejectingId === document.id"
@@ -618,7 +700,13 @@ const previousVersions = computed(() =>
                                     {{ formatDate(document.document_date) }}</span
                                 >
                             </div>
+                            <span
+                                v-if="!document.can_download"
+                                class="text-sm text-gray-600"
+                                >Riservato</span
+                            >
                             <a
+                                v-else
                                 :href="
                                     route('clients.documents.download', [
                                         client.id,

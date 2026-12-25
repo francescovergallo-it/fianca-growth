@@ -32,6 +32,7 @@ use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DigitalChannelController;
 use App\Http\Controllers\DocumentRequestController;
 use App\Http\Controllers\DocumentTypeController;
+use App\Http\Controllers\DocumentValidityController;
 use App\Http\Controllers\DossierImportController;
 use App\Http\Controllers\DossierVariationController;
 use App\Http\Controllers\DriveRemovalController;
@@ -641,6 +642,11 @@ Route::middleware('auth')->group(function () {
             ->name('settings.integrations.sync');
         Route::post('/configurazioni/integrazioni/importa', [IntegrationsController::class, 'importNow'])
             ->name('settings.integrations.import');
+
+        Route::get('/configurazioni/validita-documenti', [DocumentValidityController::class, 'index'])
+            ->name('settings.document-validity.index');
+        Route::put('/configurazioni/validita-documenti', [DocumentValidityController::class, 'update'])
+            ->name('settings.document-validity.update');
 
         Route::get('/configurazioni/testi-area-cliente', [ClientAreaTextController::class, 'index'])
             ->name('settings.client-area-texts.index');
@@ -1409,6 +1415,8 @@ Route::middleware('auth')->group(function () {
                 ->name('grant-applications.expenses.accept-suggestion');
             Route::post('/pratiche/{grantApplication}/spese/{expense}/pagamenti', [ExpenseController::class, 'addPayment'])
                 ->name('grant-applications.expenses.payments.store');
+            Route::post('/pratiche/{grantApplication}/spese/{expense}/avvisa-codici', [ExpenseController::class, 'notifyCodes'])
+                ->name('grant-applications.expenses.notify-codes');
             Route::post('/pratiche/{grantApplication}/spese/{expense}/copia-drive', [ExpenseController::class, 'copyToDrive'])
                 ->name('grant-applications.expenses.drive-copy');
         });
@@ -1493,6 +1501,9 @@ Route::middleware('auth')->group(function () {
                 ->name('grant-applications.rule-overrides.destroy');
             Route::post('/pratiche/{grantApplication}/documenti', [GrantApplicationDocumentController::class, 'store'])
                 ->name('grant-applications.documents.store');
+            Route::post('/pratiche/{grantApplication}/documenti/{document}/archivio', [GrantApplicationDocumentController::class, 'link'])
+                ->whereNumber('document')
+                ->name('grant-applications.documents.link');
             Route::post('/pratiche/{grantApplication}/documenti/{document}/non-richiesto', [GrantApplicationDocumentController::class, 'exclude'])
                 ->whereNumber('document')
                 ->name('grant-applications.documents.exclude');

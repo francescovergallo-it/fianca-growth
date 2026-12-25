@@ -61,6 +61,9 @@ class ExpenseService
                 'invoice_date' => $invoiceDate,
                 // Denormalizzato per il riconoscimento dei duplicati.
                 'invoice_year' => $invoiceDate?->year,
+                'due_date' => $this->toDate($data['due_date'] ?? null),
+                'cup' => $this->nullableString($data['cup'] ?? null),
+                'cig' => $this->nullableString($data['cig'] ?? null),
 
                 'taxable_amount' => (float) ($data['taxable_amount'] ?? 0),
                 'vat_amount' => (float) ($data['vat_amount'] ?? 0),
@@ -172,9 +175,18 @@ class ExpenseService
                 'updated_by' => $actor->id,
             ]);
 
+            $changed = $expense->isDirty();
+
+            // Non toccano importi né capitolo: la conferma resta.
+            foreach (['due_date', 'cup', 'cig'] as $key) {
+                if (array_key_exists($key, $data)) {
+                    $expense->{$key} = $key === 'due_date' ? $this->toDate($data[$key]) : $this->nullableString($data[$key]);
+                }
+            }
+
             // Modificare una spesa già confermata la riporta in verifica: i
             // dati cambiati non li ha controllati nessuno.
-            if ($expense->isDirty() && $expense->status === ExpenseStatus::Confermata) {
+            if ($changed && $expense->status === ExpenseStatus::Confermata) {
                 $expense->status = ExpenseStatus::DaVerificare;
                 $expense->confirmed_by = null;
                 $expense->confirmed_at = null;

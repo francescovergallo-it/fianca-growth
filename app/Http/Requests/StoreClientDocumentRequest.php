@@ -135,7 +135,7 @@ class StoreClientDocumentRequest extends FormRequest
                 && $this->input('document_date') === null) {
                 $validator->errors()->add(
                     'document_date',
-                    "«{$type->name}» ha una validità di {$type->default_validity_days} giorni: "
+                    "«{$type->name}» ha una validità di {$type->validityDays()} giorni: "
                         .'indica la data del documento, altrimenti non si può calcolare la scadenza.'
                 );
             }

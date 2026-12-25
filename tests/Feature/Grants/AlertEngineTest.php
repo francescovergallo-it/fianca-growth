@@ -227,7 +227,7 @@ class AlertEngineTest extends TestCase
 
     public function test_un_documento_in_scadenza_genera_un_avviso_con_testo_per_il_cliente(): void
     {
-        config(['finanza.alerts.lead_days.document_expiry' => 30]);
+        config(['finanza.alerts.document_expiry_steps' => '30']);
 
         $this->makeDocument(15);
         $this->engine()->refreshAll();
@@ -242,7 +242,7 @@ class AlertEngineTest extends TestCase
 
     public function test_un_documento_oltre_il_preavviso_non_genera_avvisi(): void
     {
-        config(['finanza.alerts.lead_days.document_expiry' => 30]);
+        config(['finanza.alerts.document_expiry_steps' => '30']);
 
         $this->makeDocument(60);
         $this->engine()->refreshAll();
@@ -268,11 +268,11 @@ class AlertEngineTest extends TestCase
     {
         $this->makeDocument(45);
 
-        config(['finanza.alerts.lead_days.document_expiry' => 30]);
+        config(['finanza.alerts.document_expiry_steps' => '30']);
         $this->engine()->refreshAll();
         $this->assertSame(0, Alert::query()->where('type', AlertType::DocumentExpiring)->count());
 
-        config(['finanza.alerts.lead_days.document_expiry' => 60]);
+        config(['finanza.alerts.document_expiry_steps' => '60']);
         $this->engine()->refreshAll();
         $this->assertSame(1, Alert::query()->where('type', AlertType::DocumentExpiring)->count());
     }

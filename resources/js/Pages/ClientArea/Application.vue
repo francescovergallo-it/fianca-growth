@@ -279,6 +279,9 @@ const submitInvoices = () => {
                     <p v-if="document.instructions" class="mt-2 text-sm text-gray-700">
                         {{ document.instructions }}
                     </p>
+                    <p v-if="document.max_age_days" class="mt-2 text-sm text-gray-700">
+                        Deve avere al massimo {{ document.max_age_days }} giorni.
+                    </p>
 
                     <!-- Il motivo del rifiuto: senza, si ricarica lo stesso file. -->
                     <p

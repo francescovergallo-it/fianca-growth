@@ -81,7 +81,8 @@ class GrantProgramSnapshot
             $documents['document:'.$row->document_type_id] = [
                 (string) ($row->documentType->name ?? 'Documento'),
                 ($row->is_mandatory ? 'Obbligatorio' : 'Facoltativo')
-                    .($row->min_investment_amount === null ? '' : ', da un investimento di '.$this->euro((float) $row->min_investment_amount)),
+                    .($row->min_investment_amount === null ? '' : ', da un investimento di '.$this->euro((float) $row->min_investment_amount))
+                    .($row->max_age_days === null ? '' : ", di non più di {$row->max_age_days} giorni"),
             ];
         }
 

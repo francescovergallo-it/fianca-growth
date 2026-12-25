@@ -802,6 +802,9 @@ class GrantCatalogueService
                     'min_investment_amount' => isset($row['min_investment_amount']) && $row['min_investment_amount'] !== ''
                         ? (float) $row['min_investment_amount']
                         : null,
+                    'max_age_days' => array_key_exists('max_age_days', $row)
+                        ? (filled($row['max_age_days']) ? (int) $row['max_age_days'] : null)
+                        : $requirement->max_age_days,
                     'template_path' => array_key_exists('template_path', $row)
                         ? $this->nullableString($row['template_path'])
                         : $requirement->template_path,

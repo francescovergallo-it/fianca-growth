@@ -238,6 +238,15 @@ class SettingsRegistry
                 configPath: 'finanza.source_checks.closed_days',
                 help: 'Per i bandi chiusi negli ultimi 6 mesi: serve a scoprire le riaperture. 0 = mai.',
             ),
+            new SettingDefinition(
+                key: 'studio.document_expiry_steps',
+                group: 'studio',
+                label: 'Ricorda i documenti in scadenza (giorni prima)',
+                rules: ['nullable', 'string', 'max:40', 'regex:/^\s*[1-9]\d{0,2}(\s*,\s*[1-9]\d{0,2}){0,5}\s*$/'],
+                configPath: 'finanza.alerts.document_expiry_steps',
+                help: 'Numeri separati da virgola: con «30, 7» il cliente riceve un promemoria a 30 giorni e uno '
+                    .'a 7, più l\'avviso alla scadenza.',
+            ),
         ];
     }
 

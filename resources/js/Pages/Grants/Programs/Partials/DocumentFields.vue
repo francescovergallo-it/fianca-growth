@@ -69,7 +69,7 @@ const togglePhase = (row, key) => {
     row.phases = row.phases.includes(key) ? row.phases.filter((p) => p !== key) : [...row.phases, key];
 };
 
-const hasNotes = (row) => Boolean(row.internal_notes) || row.min_investment_amount !== '' || Boolean(row.template_url);
+const hasNotes = (row) => Boolean(row.internal_notes) || row.min_investment_amount !== '' || Boolean(row.max_age_days) || Boolean(row.template_url);
 
 const toggle = (row) => {
     const next = new Set(opened.value);
@@ -222,6 +222,11 @@ const toggle = (row) => {
                         <InputLabel :for="`threshold_${index}`" value="Richiesto solo sopra un investimento di (€)" />
                         <MoneyInput :id="`threshold_${index}`" v-model="row.min_investment_amount" />
                         <p class="mt-1 text-xs text-gray-600">Vuoto = sempre richiesto.</p>
+                    </div>
+                    <div>
+                        <InputLabel :for="`age_${index}`" value="Il documento può avere al massimo (giorni)" />
+                        <TextInput :id="`age_${index}`" v-model="row.max_age_days" type="number" min="1" max="3650" class="mt-1 block w-full" />
+                        <p class="mt-1 text-xs text-gray-600">Vuoto = vale quanto di solito.</p>
                     </div>
                     <div>
                         <InputLabel :for="`template_${index}`" value="Link al modello da compilare (lo vede il cliente)" />

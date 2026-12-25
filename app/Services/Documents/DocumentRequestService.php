@@ -128,15 +128,13 @@ class DocumentRequestService
         app(GrantApplicationService::class)->syncRequiredDocuments($application, $actor);
 
         // Solo le fasi aperte: il cliente non deve sapere di quelle future.
-        $requisiti = $application->openDocuments()->mandatory()->with('requirement')->get();
-
-        $presenti = ClientDocument::query()
-            ->where('client_id', $client->id)
-            ->current()
-            ->pluck('document_type_id')
-            ->filter()
-            ->map(fn ($id): int => (int) $id)
-            ->all();
+        $requisiti = $application->openDocuments()->mandatory()->with(['requirement', 'documentType', 'clientDocument'])->get();
+        $archivio = ClientDocument::query()->where('client_id', $client->id)->current()->get()->groupBy('document_type_id');
+        $altrove = GrantApplicationDocument::query()
+            ->whereIn('client_document_id', $archivio->flatten()->pluck('id'))
+            ->where('grant_application_id', '!=', $application->id)
+            ->pluck('client_document_id')
+            ->flip();
 
         $create = collect();
 
@@ -145,7 +143,19 @@ class DocumentRequestService
                 continue;
             }
 
-            if (in_array((int) $requisito->document_type_id, $presenti, true)) {
+            // Arrivato e ancora buono: collegato a questa pratica, o in archivio.
+            // Un documento specifico di un'altra pratica non vale per questa.
+            $specifico = $requisito->documentType?->is_base_document !== true || $requisito->documentType->isPerApplication();
+            $buoni = ($archivio->get($requisito->document_type_id) ?? collect())
+                ->when($specifico, fn ($files) => $files->reject(fn (ClientDocument $f): bool => $altrove->has($f->id)))
+                ->when($requisito->clientDocument !== null, fn ($files) => $files->push($requisito->clientDocument))
+                ->filter(fn (ClientDocument $f): bool => in_array(
+                    $requisito->statusFor($f),
+                    [GrantApplicationDocument::STATUS_PROVIDED, GrantApplicationDocument::STATUS_VERIFIED],
+                    true
+                ));
+
+            if ($buoni->isNotEmpty()) {
                 continue;
             }
 
@@ -195,6 +205,23 @@ class DocumentRequestService
         }
 
         return $richieste->count();
+    }
+
+    /**
+     * Un file già in archivio risponde a questa pratica: smette di chiederlo.
+     */
+    public function markReceivedForApplication(GrantApplicationDocument $row, ClientDocument $document): void
+    {
+        DocumentRequest::query()
+            ->where('grant_application_id', $row->grant_application_id)
+            ->where('document_type_id', $row->document_type_id)
+            ->pending()
+            ->get()
+            ->each(fn (DocumentRequest $request): bool => $request->update([
+                'status' => DocumentRequest::STATUS_RECEIVED,
+                'fulfilled_document_id' => $document->id,
+                'fulfilled_at' => Carbon::now(),
+            ]));
     }
 
     /**
@@ -274,6 +301,7 @@ class DocumentRequestService
 
         return DocumentRequest::query()
             ->overdue($reference)
+            ->stillNeeded()
             ->where(function ($query) use ($soglia): void {
                 $query->whereNull('last_reminder_at')
                     ->orWhere('last_reminder_at', '<=', $soglia);

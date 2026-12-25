@@ -16,6 +16,7 @@ const props = defineProps({
     phases: { type: Array, default: () => [] },
     openablePhases: { type: Array, default: () => [] },
     documentTypes: { type: Array, default: () => [] },
+    linkable: { type: Object, default: () => ({}) },
     grantDocument: { type: Object, default: null },
     transitions: { type: Array, required: true },
     work: { type: Object, default: () => ({ items: [], progress: {}, split: [] }) },
@@ -911,6 +912,7 @@ const destroy = () => {
                         :can-edit="can.edit_documents"
                         :can-add-to-program="can.add_to_program"
                         :types="documentTypes"
+                        :linkable="linkable"
                         :status-classes="documentStatusClasses"
                     />
                 </div>

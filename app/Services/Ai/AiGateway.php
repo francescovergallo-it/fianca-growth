@@ -99,6 +99,19 @@ class AiGateway
         }
     }
 
+    /**
+     * Il nome del servizio che legge i documenti, da dire a chi li manda.
+     */
+    public function serviceLabel(?string $provider = null): string
+    {
+        return match ($provider ?? $this->resolveProvider()->name()) {
+            'gemini_api' => 'Google Gemini',
+            'vertex_ai' => 'Google Vertex AI',
+            'hub' => 'AI di FIANCA HUB',
+            default => 'servizio AI esterno',
+        };
+    }
+
     public function resolveProvider(): AiProvider
     {
         /*

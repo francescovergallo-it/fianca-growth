@@ -9,6 +9,7 @@ use App\Enums\ProcurementDocumentRole;
 use App\Enums\ProcurementStatus;
 use App\Models\Client;
 use App\Models\ClientDocument;
+use App\Models\Expense;
 use App\Models\ExpenseTaxonomySubcategory;
 use App\Models\GrantApplication;
 use App\Models\GrantProgram;
@@ -454,9 +455,14 @@ class ProcurementService
             default => null,
         };
 
-        // Growth non legge il CUP dalla fattura: lo ricorda, non lo controlla.
-        if ($acquisto->application?->program?->requires_cup_in_invoice === true) {
-            $nota = trim($nota.' Il bando vuole il CUP anche in fattura: va controllato a mano.');
+        $codici = $acquisto->application === null ? [] : $acquisto->expenses
+            ->flatMap(fn (Expense $fattura): array => array_map(
+                fn (array $p): string => sprintf('Fattura %s: %s', $fattura->invoice_number ?? '(senza numero)', $p['text']),
+                app(InvoiceCodeCheck::class)->problems($fattura, $acquisto->application)
+            ))->all();
+
+        if ($codici !== []) {
+            $nota = trim($nota.' '.implode(' ', $codici));
         }
 
         return [

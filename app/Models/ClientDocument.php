@@ -224,6 +224,40 @@ class ClientDocument extends Model
     }
 
     /**
+     * Fino a quando vale, se chi lo chiede lo vuole più recente del solito.
+     *
+     * Vince la data più vicina: un bando può essere più severo, mai allungare
+     * la scadenza di un documento.
+     */
+    public function validUntil(?int $maxAgeDays = null): ?Carbon
+    {
+        $limit = $maxAgeDays === null ? null : $this->document_date?->copy()->addDays($maxAgeDays);
+
+        return match (true) {
+            $limit === null => $this->expires_at,
+            $this->expires_at === null => $limit,
+            default => $this->expires_at->min($limit),
+        };
+    }
+
+    /**
+     * La data che manca per sapere quando scade: senza, varrebbe per sempre.
+     *
+     * Capita ai file arrivati da una cartella: nessuno l'ha scritta.
+     */
+    public function missingDate(): ?string
+    {
+        $needed = $this->documentType?->dateNeeded();
+
+        return match ($needed) {
+            'document_date' => $this->document_date === null && $this->expires_at === null ? $needed : null,
+            // Chi carica a mano può aver detto che non scade; una cartella no.
+            'expires_at' => $this->expires_at === null && $this->source === self::SOURCE_DRIVE && ! $this->isVerified() ? $needed : null,
+            default => null,
+        };
+    }
+
+    /**
      * Utilizzabile su una pratica: verificato, non scaduto, non infetto.
      */
     public function isUsable(?Carbon $at = null): bool

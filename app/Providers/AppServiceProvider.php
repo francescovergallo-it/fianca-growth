@@ -18,6 +18,7 @@ use App\Policies\ProjectPolicy;
 use App\Policies\RadarItemPolicy;
 use App\Policies\UserPolicy;
 use App\Services\Documents\Contracts\FileScanner;
+use App\Services\Documents\DocumentValidity;
 use App\Services\Documents\Scanners\NullFileScanner;
 use App\Services\Hub\HubAiDelegation;
 use App\Services\Invoices\Contracts\InvoiceSourceConnector;
@@ -66,6 +67,7 @@ class AppServiceProvider extends ServiceProvider
          * vincolate allo studio richiesto, pur sembrando di esserlo.
          */
         $this->app->singleton(TenantContext::class);
+        $this->app->scoped(DocumentValidity::class);
 
         // La delega AI del lavoro in corso: tiene stato, come TenantContext.
         // Con un binding normale il fornitore AI dell'hub vedrebbe un'altra

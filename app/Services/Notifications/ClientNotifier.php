@@ -8,6 +8,7 @@ use App\Models\Alert;
 use App\Models\Client;
 use App\Models\ClientNotification;
 use App\Models\DocumentRequest;
+use App\Models\Expense;
 use App\Models\GrantApplication;
 use App\Models\User;
 use Illuminate\Support\Collection;
@@ -121,6 +122,20 @@ class ClientNotifier
                 continue;
             }
 
+            /*
+             * Una scadenza si ricorda a più intervalli: una chiave per ognuno.
+             *
+             * La chiave è del documento e non dell'avviso, così un avviso chiuso
+             * a mano e riaperto la mattina dopo non ripete il promemoria.
+             */
+            $reminder = $alert->context['reminder_key'] ?? null;
+
+            // I promemoria già mandati quando ce n'era uno solo per avviso.
+            if ($reminder !== null && ($alert->context['reminder_first'] ?? false)
+                && ClientNotification::query()->where('dedupe_key', 'alert:'.$alert->id)->exists()) {
+                continue;
+            }
+
             $created += $this->notify(
                 client: $alert->client,
                 type: $alert->severity->blocksProgress()
@@ -130,7 +145,7 @@ class ClientNotifier
                 // Il testo è quello che un operatore ha scritto per lui.
                 // `staff_message` non entra qui in nessun caso.
                 body: $alert->client_message,
-                dedupeKey: 'alert:'.$alert->id,
+                dedupeKey: $reminder ?? 'alert:'.$alert->id,
                 context: [
                     'alert_id' => $alert->id,
                     'application_id' => $alert->grant_application_id,
@@ -210,6 +225,37 @@ class ClientNotifier
                     ? 'client-area.documents.index'
                     : 'client-area.applications.show',
                 'parameter' => $request->grant_application_id,
+            ],
+        );
+    }
+
+    /**
+     * In fattura manca il CUP o il CIG, o è sbagliato: lo dice una persona, quando vuole.
+     *
+     * @param  list<array{code: string, problem: string, text: string}>  $problems
+     */
+    public function invoiceCodes(Expense $expense, Client $client, array $problems, bool $email): int
+    {
+        $what = array_map(fn (array $problem): string => $problem['problem'] === 'missing'
+            ? "manca il {$problem['code']}"
+            : "il {$problem['code']} non è quello giusto", $problems);
+
+        return $this->notify(
+            client: $client,
+            type: ClientNotificationType::AzioneRichiesta,
+            title: 'Una fattura da sistemare',
+            body: sprintf(
+                'Sulla fattura %s%s %s. Chiedete al fornitore come correggerla e fateci avere la nuova versione. Se avete dubbi, scriveteci.',
+                $expense->invoice_number === null ? 'del '.$expense->invoice_date?->format('d/m/Y') : 'n. '.$expense->invoice_number,
+                $expense->supplier === null ? '' : ' di '.$expense->supplier->name,
+                implode(' e ', $what)
+            ),
+            dedupeKey: sprintf('invoice-codes:%d:%s', $expense->id, substr(sha1((string) json_encode($problems)), 0, 12)),
+            context: [
+                'application_id' => $expense->grant_application_id,
+                'route' => 'client-area.applications.show',
+                'parameter' => $expense->grant_application_id,
+                'digested' => ! $email,
             ],
         );
     }

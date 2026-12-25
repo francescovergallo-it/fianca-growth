@@ -35,10 +35,15 @@ class ClientDocumentPolicy
     /**
      * Scaricare un documento è l'azione più sensibile dell'archivio: ci sono
      * documenti d'identità e bilanci. Ogni download viene registrato.
+     *
+     * Identità, centrale rischi ed estratti conto li apre solo chi lavora
+     * sull'azienda: chi può soltanto vedere sa che ci sono, e basta. Il
+     * cliente apre sempre i suoi.
      */
     public function download(User $user, ClientDocument $document): bool
     {
-        return $this->view($user, $document);
+        return $this->view($user, $document)
+            && ($user->isClientUser() || $user->canWrite() || $document->documentType?->isReserved() !== true);
     }
 
     public function verify(User $user, ClientDocument $document): bool

@@ -57,6 +57,10 @@ use Illuminate\Support\Collection;
  * @property float|null $suggestion_confidence
  * @property string|null $suggestion_source
  * @property string|null $suggestion_reason
+ * @property Carbon|null $due_date
+ * @property string|null $cup
+ * @property string|null $cig
+ * @property Carbon|null $codes_notified_at
  * @property int|null $confirmed_by
  * @property Carbon|null $confirmed_at
  * @property string|null $notes
@@ -119,6 +123,11 @@ class Expense extends Model
         'invoice_number',
         'invoice_date',
         'invoice_year',
+        'due_date',
+        // Come sono scritti in fattura: possono essere più di uno.
+        'cup',
+        'cig',
+        'codes_notified_at',
         'taxable_amount',
         'vat_amount',
         'total_amount',
@@ -156,6 +165,8 @@ class Expense extends Model
         return [
             'status' => ExpenseStatus::class,
             'invoice_date' => 'date',
+            'due_date' => 'date',
+            'codes_notified_at' => 'datetime',
             'invoice_year' => 'integer',
             'taxable_amount' => 'float',
             'vat_amount' => 'float',

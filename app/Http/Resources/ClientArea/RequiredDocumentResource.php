@@ -48,7 +48,9 @@ class RequiredDocumentResource extends ClientAreaResource
             // Il documento in archivio che soddisfa il requisito: serve a far
             // capire al cliente che non deve ricaricarlo.
             'archived_document_title' => $linked->title ?? null,
-            'expires_at' => $linked?->expires_at?->toDateString(),
+            'expires_at' => $linked?->validUntil($document->maxAgeDays())?->toDateString(),
+            // Il bando lo vuole recente: meglio dirlo prima che carichi quello vecchio.
+            'max_age_days' => $document->maxAgeDays(),
 
             // Perche' e' stato rifiutato: e' il testo che lo studio ha
             // scritto per lui.

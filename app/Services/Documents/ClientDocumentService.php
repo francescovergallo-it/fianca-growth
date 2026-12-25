@@ -179,7 +179,10 @@ class ClientDocumentService
      * È l'atto che rende il documento utilizzabile su una pratica, quindi
      * resta scritto chi l'ha compiuto.
      */
-    public function verify(ClientDocument $document, User $actor): ClientDocument
+    /**
+     * @param  array<string, mixed>  $dates  la data che mancava, se chi verifica la scrive ora
+     */
+    public function verify(ClientDocument $document, User $actor, array $dates = []): ClientDocument
     {
         // Un file che lo scanner ha trovato infetto non si verifica: sarebbe
         // una conferma a propagarlo sulle pratiche.
@@ -189,7 +192,19 @@ class ClientDocumentService
             );
         }
 
-        $document->update([
+        $missing = $document->missingDate();
+        $date = $missing === null ? null : $this->toDate($dates[$missing] ?? null);
+
+        if ($missing !== null && $date === null && ! ($missing === 'expires_at' && ($dates['has_no_expiry'] ?? false))) {
+            throw new RuntimeException($missing === 'expires_at'
+                ? 'Scrivi la scadenza indicata sul documento, o segna che non scade: senza, varrebbe per sempre.'
+                : 'Scrivi la data del documento: senza, non si sa quando scade e varrebbe per sempre.');
+        }
+
+        $document->update(($missing === null || $date === null ? [] : [
+            $missing => $date,
+            'expires_at' => $missing === 'expires_at' ? $date : $document->documentType?->expiryFor($date),
+        ]) + [
             'verification_status' => ClientDocument::VERIFICATION_VERIFIED,
             'verification_note' => null,
             'verified_by' => $actor->id,
@@ -307,7 +322,7 @@ class ClientDocumentService
      */
     public function expiringDocuments(Client $client, ?int $days = null): Collection
     {
-        $days ??= (int) config('finanza.alerts.lead_days.document_expiry', 30);
+        $days ??= max([0, ...app(DocumentValidity::class)->reminderDays()]);
 
         return ClientDocument::query()
             ->where('client_id', $client->id)

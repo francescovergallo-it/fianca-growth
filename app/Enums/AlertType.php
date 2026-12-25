@@ -47,6 +47,9 @@ enum AlertType: string
 
     // Pagamenti e spese (schedulati)
     case UnpaidInvoice = 'unpaid_invoice';
+
+    /* Il bando vuole CUP o CIG in fattura, e mancano o sono diversi. */
+    case InvoiceCodes = 'invoice_codes';
     case PaymentWithoutGrantReference = 'payment_without_grant_reference';
     case ExpenseWithoutCategory = 'expense_without_category';
 
@@ -195,6 +198,7 @@ enum AlertType: string
             self::DeMinimisNearCeiling => 'Plafond de minimis quasi esaurito',
             self::DeMinimisExceeded => 'Plafond de minimis superato',
             self::UnpaidInvoice => 'Fattura non pagata',
+            self::InvoiceCodes => 'CUP o CIG in fattura da controllare',
             self::PaymentWithoutGrantReference => 'Pagamento senza riferimento al bando',
             self::ExpenseWithoutCategory => 'Spesa senza capitolo',
             self::SiteTitleShorterThanRetention => 'Sede non coperta per il vincolo',
@@ -242,6 +246,7 @@ enum AlertType: string
             self::DeMinimisNearCeiling,
             self::DeMinimisExceeded,
             self::UnpaidInvoice,
+            self::InvoiceCodes,
             self::PaymentWithoutGrantReference,
             self::ExpenseWithoutCategory,
             self::SiteTitleShorterThanRetention,
@@ -307,6 +312,7 @@ enum AlertType: string
             self::MissingMandatoryDocuments,
             self::DeMinimisNearCeiling,
             self::UnpaidInvoice,
+            self::InvoiceCodes,
             self::DocumentRejected,
             // Una richiesta del cliente non e' informativa: qualcuno deve
             // risponderle, e un avviso informativo si scorre senza leggerlo.

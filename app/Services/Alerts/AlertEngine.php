@@ -24,9 +24,12 @@ use App\Models\IntegrationRequestItem;
 use App\Models\NotionSyncLink;
 use App\Models\Procurement;
 use App\Models\User;
+use App\Services\Documents\DocumentValidity;
 use App\Services\Grants\CompanyProfileService;
 use App\Services\Grants\CompanyStructureService;
 use App\Services\Grants\CompassService;
+use App\Services\Grants\GrantPhaseService;
+use App\Services\Grants\InvoiceCodeCheck;
 use App\Services\Grants\Sources\GrantSourceReview;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
@@ -63,6 +66,9 @@ class AlertEngine
         private readonly CompassService $compass,
         private readonly CompanyProfileService $profile,
         private readonly GrantSourceReview $sources,
+        private readonly GrantPhaseService $phases,
+        private readonly DocumentValidity $validity,
+        private readonly InvoiceCodeCheck $invoiceCodes,
     ) {}
 
     /**
@@ -253,83 +259,97 @@ class AlertEngine
     /**
      * Documenti in scadenza e scaduti.
      *
+     * Un avviso per documento, ma un promemoria al cliente per ogni intervallo
+     * scelto in Configurazioni. Niente per le versioni superate, per i file
+     * rifiutati e per chi ha solo pratiche concluse.
+     *
      * @return array<int, string>
      */
     private function documentAlerts(Client $client): array
     {
         $keys = [];
-        $leadDays = (int) config('finanza.alerts.lead_days.document_expiry', 30);
+        $open = array_column(GrantApplicationStatus::open(), 'value');
+        $applications = GrantApplication::query()->where('client_id', $client->id)->get(['id', 'status']);
+
+        // Tutto concluso: non c'è più niente da aggiornare.
+        if ($applications->isNotEmpty() && $applications->every(fn (GrantApplication $a): bool => ! $a->status->isOpen())) {
+            return [];
+        }
+
+        $uses = GrantApplicationDocument::query()
+            ->required()
+            ->whereNotNull('client_document_id')
+            ->whereIn('grant_application_id', $applications->modelKeys())
+            ->with(['application', 'requirement'])
+            ->get()
+            ->groupBy('client_document_id');
 
         $documents = ClientDocument::query()
             ->where('client_id', $client->id)
             ->current()
-            ->whereNotNull('expires_at')
+            ->where('verification_status', '!=', ClientDocument::VERIFICATION_REJECTED)
             ->with('documentType')
             ->get();
 
         foreach ($documents as $document) {
-            $days = $document->daysToExpiry();
+            $rows = $uses->get($document->id) ?? collect();
+            $active = $rows->filter(fn (GrantApplicationDocument $row): bool => in_array($row->application?->status->value, $open, true)
+                && $this->phases->frozenReason($row->application, $row->phase, $row->phase_number) === null);
 
-            if ($days === null) {
+            // Serviva solo a pratiche concluse o a fasi già presentate, e nessun'altra può riusarlo.
+            if ($rows->isNotEmpty() && $active->isEmpty() && $document->documentType?->is_base_document !== true) {
                 continue;
             }
 
-            if ($days < 0) {
-                $key = "document_expired:{$document->id}";
+            // Vince il bando più severo fra quelli che lo stanno usando.
+            $strictest = $active
+                ->filter(fn (GrantApplicationDocument $row): bool => $row->maxAgeDays() !== null)
+                ->sortBy(fn (GrantApplicationDocument $row): int => (int) $row->maxAgeDays())
+                ->first();
+            $until = $document->validUntil($strictest?->maxAgeDays());
 
-                $this->raise(
-                    AlertType::DocumentExpired,
-                    $key,
-                    (int) $client->id,
-                    sprintf(
-                        '%s è scaduto il %s: i requisiti che lo usano non sono più soddisfatti.',
-                        $document->title,
-                        $document->expires_at?->format('d/m/Y') ?? ''
-                    ),
-                    [
-                        'tenant_id' => $client->tenant_id ?? 'default',
-                        'due_date' => $document->expires_at,
-                        // Il cliente deve agire: un testo per lui ci va.
-                        'client_message' => sprintf(
-                            'Il documento «%s» è scaduto. Ci serve una versione aggiornata.',
-                            $document->title
-                        ),
-                        'context' => ['client_document_id' => $document->id],
-                    ]
-                );
-
-                $keys[] = $key;
-
+            if ($until === null) {
                 continue;
             }
 
-            if ($days <= $leadDays) {
-                $key = "document_expiring:{$document->id}";
+            $days = (int) Carbon::today()->diffInDays($until->copy()->startOfDay(), false);
+            $step = $days < 0 ? 0 : $this->validity->reminderFor($days);
 
-                $this->raise(
-                    AlertType::DocumentExpiring,
-                    $key,
-                    (int) $client->id,
-                    sprintf(
-                        '%s scade il %s (fra %d giorni).',
-                        $document->title,
-                        $document->expires_at?->format('d/m/Y') ?? '',
-                        $days
-                    ),
-                    [
-                        'tenant_id' => $client->tenant_id ?? 'default',
-                        'due_date' => $document->expires_at,
-                        'client_message' => sprintf(
-                            'Il documento «%s» scade il %s: conviene aggiornarlo prima.',
-                            $document->title,
-                            $document->expires_at?->format('d/m/Y') ?? ''
-                        ),
-                        'context' => ['client_document_id' => $document->id, 'days' => $days],
-                    ]
-                );
-
-                $keys[] = $key;
+            if ($step === null) {
+                continue;
             }
+
+            $expired = $days < 0;
+            $date = $until->format('d/m/Y');
+            $stricter = $strictest !== null && ($document->expires_at === null || $until->lessThan($document->expires_at))
+                ? sprintf(' per la pratica %s, che lo vuole di non più di %d giorni', $strictest->application->code ?? '#'.$strictest->grant_application_id, $strictest->maxAgeDays())
+                : '';
+            $key = ($expired ? 'document_expired:' : 'document_expiring:').$document->id;
+
+            $this->raise(
+                $expired ? AlertType::DocumentExpired : AlertType::DocumentExpiring,
+                $key,
+                (int) $client->id,
+                $expired
+                    ? sprintf('%s è scaduto il %s%s: i requisiti che lo usano non sono più soddisfatti.', $document->title, $date, $stricter)
+                    : sprintf('%s scade il %s (fra %d giorni)%s.', $document->title, $date, $days, $stricter),
+                [
+                    'tenant_id' => $client->tenant_id ?? 'default',
+                    'due_date' => $until,
+                    // Il cliente deve agire: un testo per lui ci va.
+                    'client_message' => $expired
+                        ? sprintf('Il documento «%s» è scaduto. Ci serve una versione aggiornata.', $document->title)
+                        : sprintf('Il documento «%s» scade il %s: caricate la nuova versione appena l\'avete.', $document->title, $date),
+                    'context' => [
+                        'client_document_id' => $document->id,
+                        'days' => $days,
+                        'reminder_key' => sprintf('document-expiry:%d:%s:%d', $document->id, $until->toDateString(), $step),
+                        'reminder_first' => $expired || $step === $this->validity->reminderDays()[0],
+                    ],
+                ]
+            );
+
+            $keys[] = $key;
         }
 
         return $keys;
@@ -357,6 +377,7 @@ class AlertEngine
         $richieste = DocumentRequest::query()
             ->where('client_id', $client->id)
             ->overdue()
+            ->stillNeeded()
             ->with('documentType:id,name')
             ->get();
 
@@ -1100,6 +1121,41 @@ class AlertEngine
 
                 $keys[] = $key;
             }
+        }
+
+        // --- CUP e CIG in fattura ---
+        $asksCodes = $application->program?->requires_cup_in_invoice === true || $application->program?->requires_cig === true;
+
+        foreach ($asksCodes ? $application->expenses()->with('supplier')->get() : [] as $expense) {
+            $problems = $this->invoiceCodes->problems($expense, $application);
+
+            if ($problems === []) {
+                continue;
+            }
+
+            $key = "invoice_codes:{$expense->id}";
+
+            // Senza messaggio per il cliente: se e come avvisarlo lo decide una persona.
+            $this->raise(
+                AlertType::InvoiceCodes,
+                $key,
+                $clientId,
+                sprintf(
+                    'Pratica %s, fattura %s%s: %s',
+                    $code,
+                    $expense->invoice_number ?? '(senza numero)',
+                    $expense->supplier === null ? '' : ' di '.$expense->supplier->name,
+                    implode(' ', array_column($problems, 'text'))
+                ),
+                [
+                    'tenant_id' => $tenantId,
+                    'grant_application_id' => $application->id,
+                    'assigned_to' => $application->owner_user_id,
+                    'context' => ['expense_id' => $expense->id, 'codes' => array_column($problems, 'code')],
+                ]
+            );
+
+            $keys[] = $key;
         }
 
         // --- Regole del bando, spese e pagamenti ---

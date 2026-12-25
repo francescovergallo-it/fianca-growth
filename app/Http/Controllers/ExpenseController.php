@@ -2,17 +2,21 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\ClientNotice;
 use App\Enums\ExpenseStatus;
 use App\Models\Expense;
 use App\Models\ExpensePayment;
 use App\Models\GrantApplication;
 use App\Models\Supplier;
 use App\Rules\FourDigitYear;
+use App\Services\Ai\AiGateway;
 use App\Services\Drive\DriveCopyService;
 use App\Services\Grants\CompassService;
 use App\Services\Grants\ExpenseCategorySuggester;
 use App\Services\Grants\ExpenseService;
+use App\Services\Grants\InvoiceCodeCheck;
 use App\Services\Grants\InvoiceImporter;
+use App\Services\Notifications\ClientNotifier;
 use App\Support\ItalianNumber;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -38,6 +42,8 @@ class ExpenseController extends Controller
         private readonly InvoiceImporter $importer,
         private readonly ExpenseCategorySuggester $suggester,
         private readonly DriveCopyService $driveCopies,
+        private readonly InvoiceCodeCheck $codes,
+        private readonly AiGateway $ai,
     ) {}
 
     public function index(Request $request, GrantApplication $grantApplication): Response
@@ -57,7 +63,7 @@ class ExpenseController extends Controller
                 fn ($query) => $query->where('status', $status)
             )
             ->get()
-            ->map(fn (Expense $expense): array => $this->payload($expense))
+            ->map(fn (Expense $expense): array => $this->payload($expense, $grantApplication))
             ->values()
             ->all();
 
@@ -75,10 +81,13 @@ class ExpenseController extends Controller
                 'client_name' => $grantApplication->client?->company_name,
                 'program_name' => $grantApplication->program?->name,
                 'status_label' => $grantApplication->status->label(),
+                'cup' => $grantApplication->cup,
+                'cig' => $grantApplication->cig,
             ],
             'expenses' => $expenses,
             'compass' => $this->compass->forApplication($grantApplication),
             'filters' => ['status' => $status],
+            'aiService' => $this->ai->serviceLabel(),
             'statusOptions' => ExpenseStatus::options(),
             'categories' => $grantApplication->program?->expenseCategories()
                 ->where('is_active', true)
@@ -141,6 +150,11 @@ class ExpenseController extends Controller
                 .'assegna il capitolo di spesa e poi confermala.'
             : 'Fattura importata dal tracciato elettronico. Assegna il capitolo di spesa e confermala.';
 
+        $result['warnings'] = [
+            ...$result['warnings'],
+            ...array_column($this->codes->problems($result['expense'], $grantApplication), 'text'),
+        ];
+
         if ($result['warnings'] !== []) {
             $message .= ' Da verificare: '.implode(' ', $result['warnings']);
         }
@@ -173,7 +187,7 @@ class ExpenseController extends Controller
 
         $duplicates = $this->expenses->findPossibleDuplicates($grantApplication, $validated);
 
-        $this->expenses->create(
+        $expense = $this->expenses->create(
             application: $grantApplication,
             data: $validated,
             actor: $request->user(),
@@ -189,7 +203,9 @@ class ExpenseController extends Controller
             );
         }
 
-        return back()->with('success', $message);
+        $codes = array_column($this->codes->problems($expense, $grantApplication), 'text');
+
+        return back()->with($codes === [] ? 'success' : 'warning', trim($message.' '.implode(' ', $codes)));
     }
 
     public function update(
@@ -343,6 +359,43 @@ class ExpenseController extends Controller
     }
 
     /**
+     * Dice al cliente che in fattura manca il CUP o il CIG.
+     *
+     * Parte solo da qui, quando lo decide chi segue la pratica: il controllo da
+     * solo non scrive a nessuno.
+     */
+    public function notifyCodes(
+        Request $request,
+        GrantApplication $grantApplication,
+        Expense $expense,
+        ClientNotifier $notifier,
+    ): RedirectResponse {
+        Gate::authorize('update', $grantApplication);
+        abort_unless((int) $expense->grant_application_id === (int) $grantApplication->id, 404);
+
+        $data = $request->validate([
+            'notice' => ['required', Rule::in([ClientNotice::Platform->value, ClientNotice::PlatformAndEmail->value])],
+        ]);
+        $problems = $this->codes->forClient($expense, $grantApplication);
+
+        if ($problems === [] || $grantApplication->client === null || ! $grantApplication->status->isOpen()) {
+            return back()->with('error', 'Su questa fattura non c\'è niente da dire al cliente.');
+        }
+
+        $email = $data['notice'] === ClientNotice::PlatformAndEmail->value;
+
+        if ($notifier->invoiceCodes($expense, $grantApplication->client, $problems, $email) === 0) {
+            return back()->with('error', 'Nessun messaggio inviato: il cliente l\'ha già ricevuto, oppure non ha ancora un accesso all\'Area Cliente.');
+        }
+
+        $expense->update(['codes_notified_at' => now()]);
+
+        return back()->with('success', $email
+            ? 'Cliente avvisato: lo vede in piattaforma e nel prossimo riepilogo email.'
+            : 'Cliente avvisato in piattaforma.');
+    }
+
+    /**
      * Rimette in coda la copia della fattura sul Drive.
      */
     public function copyToDrive(GrantApplication $grantApplication, Expense $expense): RedirectResponse
@@ -393,6 +446,9 @@ class ExpenseController extends Controller
             'invoice_number' => ['nullable', 'string', 'max:255'],
             'invoice_date' => [$required ? 'required' : 'nullable', 'date', new FourDigitYear],
 
+            'due_date' => ['nullable', 'date', new FourDigitYear],
+            'cup' => ['nullable', 'string', 'max:255'],
+            'cig' => ['nullable', 'string', 'max:255'],
             'taxable_amount' => [$required ? 'required' : 'nullable', 'numeric', 'min:0'],
             'vat_amount' => ['nullable', 'numeric', 'min:0'],
             'total_amount' => ['nullable', 'numeric', 'min:0'],
@@ -411,13 +467,19 @@ class ExpenseController extends Controller
     /**
      * @return array<string, mixed>
      */
-    private function payload(Expense $expense): array
+    private function payload(Expense $expense, GrantApplication $application): array
     {
         return [
             'id' => $expense->id,
             'invoice_number' => $expense->invoice_number,
             'invoice_date' => $expense->invoice_date?->toDateString(),
 
+            'due_date' => $expense->due_date?->toDateString(),
+            'cup' => $expense->cup,
+            'cig' => $expense->cig,
+            'code_problems' => array_column($this->codes->problems($expense, $application), 'text'),
+            'can_notify_codes' => $application->status->isOpen() && $this->codes->forClient($expense, $application) !== [],
+            'codes_notified_at' => $expense->codes_notified_at?->toDateTimeString(),
             'supplier_id' => $expense->supplier_id,
             'supplier_name' => $expense->supplier?->name,
 

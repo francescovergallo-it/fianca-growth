@@ -227,6 +227,7 @@ class StoreGrantProgramRequest extends FormRequest
             'document_requirements.*.internal_notes' => ['nullable', 'string', 'max:5000'],
             'document_requirements.*.needs_review' => ['boolean'],
             'document_requirements.*.min_investment_amount' => ['nullable', 'numeric', 'min:0'],
+            'document_requirements.*.max_age_days' => ['nullable', 'integer', 'min:1', 'max:3650'],
             'document_requirements.*.template_path' => ['nullable', 'string', 'max:500'],
             'document_requirements.*.template_url' => ['nullable', 'url', 'max:500'],
             'document_requirements.*.sort_order' => ['nullable', 'integer', 'min:0'],

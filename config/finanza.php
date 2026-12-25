@@ -426,7 +426,6 @@ return [
     'alerts' => [
         // Giorni di preavviso per le scadenze di pratica e documenti.
         'lead_days' => [
-            'document_expiry' => (int) env('FINANZA_ALERT_DOCUMENT_EXPIRY_DAYS', 30),
             'application_deadline' => (int) env('FINANZA_ALERT_APPLICATION_DEADLINE_DAYS', 30),
             'program_window_closing' => (int) env('FINANZA_ALERT_PROGRAM_WINDOW_DAYS', 15),
 
@@ -441,6 +440,9 @@ return [
              */
             'suspended_payments' => (int) env('FINANZA_ALERT_SUSPENDED_PAYMENTS_DAYS', 90),
         ],
+
+        // Quanti giorni prima si ricorda un documento in scadenza: un promemoria per numero.
+        'document_expiry_steps' => env('FINANZA_ALERT_DOCUMENT_EXPIRY_DAYS', 30).', 7',
 
         /*
          * Le soglie successive del promemoria pagamenti.

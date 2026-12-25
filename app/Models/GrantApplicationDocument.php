@@ -192,6 +192,45 @@ class GrantApplicationDocument extends Model
     }
 
     /**
+     * Quanti giorni al massimo può avere il documento, per questo bando.
+     */
+    public function maxAgeDays(): ?int
+    {
+        return $this->requirement?->max_age_days;
+    }
+
+    /**
+     * Lo stato che questo file darebbe al documento richiesto.
+     */
+    public function statusFor(?ClientDocument $file): string
+    {
+        return match (true) {
+            $file === null => self::STATUS_MISSING,
+            $file->isRejected() => self::STATUS_REJECTED,
+            $file->validUntil($this->maxAgeDays())?->lessThan(Carbon::today()) === true => self::STATUS_EXPIRED,
+            $file->isVerified() => self::STATUS_VERIFIED,
+            default => self::STATUS_PROVIDED,
+        };
+    }
+
+    /**
+     * Risponde a questo documento con un file già in archivio.
+     */
+    public function attach(ClientDocument $file, ?User $actor): void
+    {
+        $note = "Collegato dall'archivio aziendale.";
+
+        $this->update([
+            'client_document_id' => $file->id,
+            'status' => $this->statusFor($file),
+            'delivered_at' => $file->document_date ?? Carbon::today(),
+            'linked_by' => $actor?->id,
+            'linked_at' => Carbon::now(),
+            'note' => str_contains((string) $this->note, $note) ? $this->note : trim($this->note."\n".$note),
+        ]);
+    }
+
+    /**
      * Soddisfatto: il documento c'è ed è utilizzabile.
      *
      * `provided` NON basta per i controlli di avanzamento: un documento

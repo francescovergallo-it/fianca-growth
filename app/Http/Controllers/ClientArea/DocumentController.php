@@ -122,7 +122,7 @@ class DocumentController extends Controller
                     'code' => $type->code,
                     'name' => $type->name,
                     'requires_year' => $type->requires_year,
-                    'validity_days' => $type->default_validity_days,
+                    'validity_days' => $type->validityDays(),
                     'date_needed' => $type->dateNeeded(),
                     'description' => $type->description,
                 ])->values()->all(),

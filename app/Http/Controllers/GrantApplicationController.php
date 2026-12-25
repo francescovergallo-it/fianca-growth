@@ -24,6 +24,7 @@ use App\Models\User;
 use App\Rules\InOwnCatalogue;
 use App\Services\Documents\ClientDocumentService;
 use App\Services\Grants\CompassService;
+use App\Services\Grants\Documents\ArchiveLinker;
 use App\Services\Grants\GrantApplicationService;
 use App\Services\Grants\GrantApplicationStateMachine;
 use App\Services\Grants\GrantCatalogueService;
@@ -65,6 +66,7 @@ class GrantApplicationController extends Controller
         private readonly GrantRuleOverrideService $ruleOverrides,
         private readonly GrantPhaseService $phases,
         private readonly ClientDocumentService $clientDocuments,
+        private readonly ArchiveLinker $archive,
     ) {}
 
     public function index(Request $request): Response
@@ -321,6 +323,10 @@ class GrantApplicationController extends Controller
             'application' => $this->payload($grantApplication),
             'transitions' => $this->stateMachine->availableTransitions($grantApplication),
             'phases' => $this->phases->overview($grantApplication),
+            // Solo a chi può collegarli: chi guarda soltanto non deve vederne l'elenco.
+            'linkable' => $grantApplication->status->isOpen() && Gate::allows('update', $grantApplication)
+                ? $this->archive->candidates($grantApplication)
+                : (object) [],
             'openablePhases' => $this->phases->openable($grantApplication),
             'documentTypes' => DocumentType::query()->active()->orderBy('name')->get(['id', 'name', 'is_base_document']),
             'grantDocument' => $grantApplication->grantDocument === null ? null : [
@@ -693,7 +699,8 @@ class GrantApplicationController extends Controller
                 'client_status_label' => $document->clientStatusLabel(),
                 'client_document_id' => $document->client_document_id,
                 'client_document_title' => $document->clientDocument?->title,
-                'expires_at' => $document->clientDocument?->expires_at?->toDateString(),
+                'expires_at' => $document->clientDocument?->validUntil($document->maxAgeDays())?->toDateString(),
+                'max_age_days' => $document->maxAgeDays(),
                 'due_date' => $document->due_date?->toDateString(),
                 'delivered_at' => $document->delivered_at?->toDateString(),
                 'client_instructions' => $document->instructionsForClient(),

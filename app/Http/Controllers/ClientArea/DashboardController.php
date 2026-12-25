@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\ClientArea;
 
+use App\Enums\GrantApplicationStatus;
 use App\Enums\OnboardingStatus;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\ClientArea\AlertResource;
@@ -15,6 +16,7 @@ use App\Models\GrantApplication;
 use App\Models\GrantApplicationDocument;
 use App\Models\GrantOpportunity;
 use App\Models\Project;
+use App\Services\Documents\DocumentValidity;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -200,7 +202,9 @@ class DashboardController extends Controller
         return GrantApplicationDocument::query()
             ->whereHas(
                 'application',
+                // Una pratica conclusa non aspetta più niente.
                 fn ($query) => $query->where('client_id', $clientId)
+                    ->whereIn('status', array_column(GrantApplicationStatus::open(), 'value'))
             )
             ->inOpenPhases()
             ->mandatory()
@@ -226,7 +230,7 @@ class DashboardController extends Controller
      */
     private function expiringDocuments(int $clientId): array
     {
-        $days = (int) config('finanza.alerts.lead_days.document_expiry', 30);
+        $days = max([0, ...app(DocumentValidity::class)->reminderDays()]);
 
         return ClientDocument::query()
             ->where('client_id', $clientId)

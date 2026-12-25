@@ -65,6 +65,10 @@ class FatturaPaExpenseImporter
             'supplier_id' => $supplier?->id,
             'invoice_number' => $document['number'] ?? null,
             'invoice_date' => $document['date'] ?? null,
+            // Con più rate conta l'ultima: è quando la fattura va saldata del tutto.
+            'due_date' => collect($invoice['payments'] ?? [])->pluck('due_date')->filter()->max(),
+            'cup' => $invoice['codes']['cup'] ?? null,
+            'cig' => $invoice['codes']['cig'] ?? null,
             'taxable_amount' => $amounts['taxable'] ?? 0,
             'vat_amount' => $amounts['vat'] ?? 0,
             // Il totale del documento quando c'è: le fatture con ritenuta o

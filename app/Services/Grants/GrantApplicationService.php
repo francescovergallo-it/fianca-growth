@@ -738,6 +738,9 @@ class GrantApplicationService
             ->where('client_id', $application->client_id)
             ->where('document_type_id', $typeId)
             ->usable()
+            // Se il bando lo vuole recente, un file senza data non basta.
+            ->when($document->maxAgeDays() !== null, fn ($query) => $query
+                ->whereDate('document_date', '>=', Carbon::today()->subDays((int) $document->maxAgeDays())))
             ->orderByDesc('document_date')
             ->orderByDesc('id')
             ->first();
@@ -746,14 +749,7 @@ class GrantApplicationService
             return false;
         }
 
-        $document->update([
-            'client_document_id' => $candidate->id,
-            'status' => GrantApplicationDocument::STATUS_VERIFIED,
-            'delivered_at' => $candidate->document_date ?? Carbon::today(),
-            'linked_by' => $actor?->id,
-            'linked_at' => Carbon::now(),
-            'note' => trim((string) $document->note."\nCollegato dall'archivio aziendale."),
-        ]);
+        $document->attach($candidate, $actor);
 
         return true;
     }
@@ -771,18 +767,17 @@ class GrantApplicationService
     {
         $updated = 0;
 
-        $documents = $application->documents()->with('clientDocument')->get();
+        $documents = $application->documents()->with(['clientDocument', 'requirement'])->get();
 
         foreach ($documents as $document) {
-            $linked = $document->clientDocument;
+            $status = $document->statusFor($document->clientDocument);
 
-            $status = match (true) {
-                $linked === null => GrantApplicationDocument::STATUS_MISSING,
-                $linked->isRejected() => GrantApplicationDocument::STATUS_REJECTED,
-                $linked->isExpired() => GrantApplicationDocument::STATUS_EXPIRED,
-                $linked->isVerified() => GrantApplicationDocument::STATUS_VERIFIED,
-                default => GrantApplicationDocument::STATUS_PROVIDED,
-            };
+            // Scaduto dopo essere stato presentato: quando è servito era valido.
+            if ($status === GrantApplicationDocument::STATUS_EXPIRED
+                && $document->status === GrantApplicationDocument::STATUS_VERIFIED
+                && $this->phases->frozenReason($application, $document->phase, $document->phase_number) !== null) {
+                continue;
+            }
 
             if ($document->status !== $status) {
                 $document->update(['status' => $status]);

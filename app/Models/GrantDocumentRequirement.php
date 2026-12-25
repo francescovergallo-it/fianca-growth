@@ -23,6 +23,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property GrantPhase $phase
  * @property bool $is_mandatory
  * @property string $scope
+ * @property int|null $max_age_days
  * @property string|null $client_instructions
  * @property string|null $internal_notes
  * @property bool $needs_review
@@ -52,6 +53,8 @@ class GrantDocumentRequirement extends Model
         // Richiesto solo sopra questa soglia d'investimento (DA VALIDARE
         // sull'Avviso). Nullo = sempre richiesto.
         'min_investment_amount',
+        // Il documento dev'essere più recente di tanti giorni. Nullo = basta la validità solita.
+        'max_age_days',
         'scope',
         'client_instructions',
 
@@ -73,6 +76,7 @@ class GrantDocumentRequirement extends Model
             'is_mandatory' => 'boolean',
             'needs_review' => 'boolean',
             'min_investment_amount' => 'decimal:2',
+            'max_age_days' => 'integer',
             'is_active' => 'boolean',
         ];
     }

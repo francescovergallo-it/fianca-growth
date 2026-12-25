@@ -7,6 +7,7 @@ use App\Models\DocumentType;
 use App\Models\GrantApplication;
 use App\Rules\AvailableDocumentType;
 use App\Services\Grants\Documents\ApplicationDocumentExceptions;
+use App\Services\Grants\Documents\ArchiveLinker;
 use App\Services\Grants\Documents\DocumentChangeApproval;
 use App\Services\Grants\GrantCatalogueService;
 use App\Services\Grants\GrantPhaseService;
@@ -31,6 +32,7 @@ class GrantApplicationDocumentController extends Controller
         private readonly ApplicationDocumentExceptions $exceptions,
         private readonly GrantCatalogueService $catalogue,
         private readonly GrantPhaseService $phases,
+        private readonly ArchiveLinker $archive,
     ) {}
 
     public function store(Request $request, GrantApplication $grantApplication): RedirectResponse
@@ -76,6 +78,24 @@ class GrantApplicationDocumentController extends Controller
             $type->name,
             $involved === 1 ? 'una pratica' : "{$involved} pratiche"
         ));
+    }
+
+    /**
+     * Risponde a un documento richiesto con un file che è già in archivio.
+     */
+    public function link(Request $request, GrantApplication $grantApplication, int $document): RedirectResponse
+    {
+        Gate::authorize('update', $grantApplication);
+
+        $data = $request->validate(['client_document_id' => ['required', 'integer']], [], ['client_document_id' => 'file']);
+
+        try {
+            $row = $this->archive->link($grantApplication, $document, (int) $data['client_document_id'], $request->user());
+        } catch (RuntimeException $exception) {
+            return $this->refused($exception);
+        }
+
+        return back()->with('success', "«{$row->displayTitle()}»: file collegato dall'archivio.");
     }
 
     public function exclude(Request $request, GrantApplication $grantApplication, int $document): RedirectResponse
