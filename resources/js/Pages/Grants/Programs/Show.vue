@@ -11,6 +11,7 @@ import FundableProjects from './Partials/FundableProjects.vue';
 import ReadingNotice from './Partials/ReadingNotice.vue';
 import ReportingSummary from './Partials/ReportingSummary.vue';
 import { readingAction } from '@/utils/readingAction';
+import GrantFaqs from './Partials/GrantFaqs.vue';
 import SourcesPanel from './Partials/SourcesPanel.vue';
 import ValidationPanel from './Partials/ValidationPanel.vue';
 
@@ -27,6 +28,7 @@ const props = defineProps({
     sources: { type: Object, required: true },
     proposedNotes: { type: Array, default: () => [] },
     validation: { type: Object, required: true },
+    faqs: { type: Object, required: true },
     can: { type: Object, required: true },
 });
 
@@ -192,6 +194,8 @@ const destroy = () => {
 
                 <!-- In cima: un massimale non controllato usato come certo fa sbagliare una pratica. -->
                 <ValidationPanel :program="program" :validation="validation" :can-validate="can.validate" />
+
+                <GrantFaqs :program-id="program.id" :faqs="faqs.rows" :can-write="faqs.can_write" />
 
                 <FundableProjects :program-id="program.id" :projects="projects" :can-update="can.update" />
 

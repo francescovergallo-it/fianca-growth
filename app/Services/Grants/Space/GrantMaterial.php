@@ -111,6 +111,29 @@ final class GrantMaterial
     }
 
     /**
+     * Una fonte che stava in un documento sostituito, cercata in quelli di
+     * oggi: prima in quelli dello stesso tipo.
+     *
+     * @param  Citation  $citation
+     * @return Citation
+     */
+    public function relocate(array $citation, PdfText $pdf): array
+    {
+        $sources = $this->sources;
+        uasort($sources, fn (array $a, array $b): int => ($b['kind'] === $citation['kind']) <=> ($a['kind'] === $citation['kind']));
+
+        foreach ($sources as $reference => $source) {
+            $page = $pdf->find($citation['passage'], $citation['page'], $this->texts[$reference]);
+
+            if ($page !== null) {
+                return ['kind' => $source['kind'], 'document_id' => $source['id'], 'document' => $source['label'], 'page' => $page, 'verified' => true] + $citation;
+            }
+        }
+
+        return ['verified' => false] + $citation;
+    }
+
+    /**
      * Le fonti dichiarate dal modello, ognuna ricercata nella sua pagina.
      *
      * @return list<Citation>

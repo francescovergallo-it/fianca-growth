@@ -93,6 +93,20 @@ class PageSearch
         return $scores;
     }
 
+    /** Quanto due domande dicono la stessa cosa, da 0 a 1: la parte di parole che hanno in comune. */
+    public function likeness(string $one, string $other): float
+    {
+        [$first, $second] = [$this->patterns($one), $this->patterns($other)];
+
+        if ($first === [] || $second === []) {
+            return 0.0;
+        }
+
+        $in = fn (array $patterns, string $text): int => count(array_filter($patterns, fn (string $pattern): bool => preg_match($pattern, mb_strtolower($text)) === 1));
+
+        return ($in($first, $other) + $in($second, $one)) / (count($first) + count($second));
+    }
+
     /** @return list<string> */
     private function patterns(string $question): array
     {

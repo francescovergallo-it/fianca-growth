@@ -48,6 +48,7 @@ use App\Http\Controllers\GrantApplicationDocumentController;
 use App\Http\Controllers\GrantCommunicationController;
 use App\Http\Controllers\GrantDashboardController;
 use App\Http\Controllers\GrantDraftController;
+use App\Http\Controllers\GrantFaqController;
 use App\Http\Controllers\GrantFitController;
 use App\Http\Controllers\GrantPhaseConversionController;
 use App\Http\Controllers\GrantProgramController;
@@ -941,6 +942,12 @@ Route::middleware('auth')->group(function () {
             ->name('grant-programs.space.ask');
         Route::delete('/bandi/{grantProgram}/spazio-ai/domande/{question}', [GrantSpaceController::class, 'destroyQuestion'])
             ->name('grant-programs.space.questions.destroy');
+        Route::post('/bandi/{grantProgram}/spazio-ai/domande/{question}/faq', [GrantFaqController::class, 'store'])
+            ->name('grant-programs.faqs.store');
+        Route::put('/bandi/{grantProgram}/faq/{faq}', [GrantFaqController::class, 'update'])
+            ->name('grant-programs.faqs.update');
+        Route::delete('/bandi/{grantProgram}/faq/{faq}', [GrantFaqController::class, 'destroy'])
+            ->name('grant-programs.faqs.destroy');
         Route::post('/bandi/{grantProgram}/spazio-ai/documenti', [GrantSpaceController::class, 'upload'])
             ->name('grant-programs.space.files.store');
         Route::delete('/bandi/{grantProgram}/spazio-ai/documenti/{file}', [GrantSpaceController::class, 'destroyFile'])

@@ -89,6 +89,12 @@ class GrantSpaceQuestion extends Model
         return $this->belongsTo(self::class, 'follows_id');
     }
 
+    /** La risposta dice che non c'è altro: le fonti ritrovate non lo provano. */
+    public function claimsComplete(): bool
+    {
+        return preg_match('/(*UCP)\b(?:non\s+(?:ci\s+sono|esistono|sono\s+previst[ei]|prevede|ho\s+trovato|risultano)\s+altr[eiao]|nessun[\'’ao]?\s*altr[ao]|(?:è|sono)\s+(?:l[\'’]|gli\s+|le\s+)?unic[aoih]+|(?:prevede|ammette|consente)\s+(?:solo|soltanto|unicamente|esclusivamente))\b/iu', (string) $this->answer) === 1;
+    }
+
     public function isRunning(): bool
     {
         return $this->status === self::QUEUED && $this->created_at?->greaterThan(Carbon::now()->subMinutes(self::STALE_MINUTES)) === true;

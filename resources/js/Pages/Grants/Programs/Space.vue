@@ -7,6 +7,10 @@ import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import { formatEuro } from '@/utils/number';
 import { Head, Link, router, useForm, usePage } from '@inertiajs/vue3';
 import { computed, nextTick, ref } from 'vue';
+import AnswerText from './Partials/AnswerText.vue';
+import CitationList from './Partials/CitationList.vue';
+import FaqForm from './Partials/FaqForm.vue';
+import GrantFaqs from './Partials/GrantFaqs.vue';
 import SpaceTabs from './Partials/SpaceTabs.vue';
 import ReadingProgress from './Partials/ReadingProgress.vue';
 import { useReadingRefresh } from './Partials/useReadingRefresh';
@@ -17,6 +21,8 @@ const props = defineProps({
     validated: { type: Boolean, required: true },
     documents: { type: Array, required: true },
     questions: { type: Array, required: true },
+    faqs: { type: Array, required: true },
+    similar: { type: Array, default: () => [] },
     costs: { type: Object, required: true },
     can: { type: Object, required: true },
 });
@@ -43,7 +49,21 @@ const write = (values) => {
         box.value?.focus({ preventScroll: true });
     });
 };
-const ask = () => form.post(route('grant-programs.space.ask', props.program.id), { preserveScroll: true, onSuccess: () => !page.props.flash?.error && form.reset() });
+// Le risposte simili valgono per la domanda com'era quando si è premuto.
+const asked = ref(null);
+const suggested = computed(() => (asked.value !== null && asked.value === form.question ? props.similar : []));
+const ask = (anyway = false) => {
+    asked.value = form.question;
+    form.transform((data) => ({ ...data, anyway })).post(route('grant-programs.space.ask', props.program.id), {
+        preserveScroll: true,
+        onSuccess: () => !page.props.flash?.error && !props.similar.length && form.reset(),
+    });
+};
+const keep = () => {
+    form.reset();
+    asked.value = null;
+};
+const toFaq = ref(null);
 
 const upload = useForm({ file: null, no_client_data: false });
 const fileInput = ref(null);
@@ -64,10 +84,6 @@ const remove = (url) => router.delete(url, { preserveScroll: true, onFinish: () 
 
 const link = (document, pageNumber = 1) =>
     `${document.studio ? route('grant-programs.space.file', [props.program.id, document.id]) : route('grant-programs.documents.show', [props.program.id, document.id])}#page=${pageNumber}`;
-const citationLink = (citation) => {
-    const document = props.documents.find((item) => item.id === citation.document_id && item.studio === (citation.kind === 'studio'));
-    return document ? link(document, citation.page) : null;
-};
 const unsupported = (question) => question.found && !question.citations.some((citation) => citation.verified);
 const when = (date) => new Date(date).toLocaleString('it-IT', { dateStyle: 'short', timeStyle: 'short' });
 </script>
@@ -89,7 +105,9 @@ const when = (date) => new Date(date).toLocaleString('it-IT', { dateStyle: 'shor
                     <div v-if="page.props.flash?.success" class="rounded-md bg-emerald-50 px-4 py-3 text-sm text-emerald-800 ring-1 ring-emerald-200" role="status">{{ page.props.flash.success }}</div>
                     <div v-if="page.props.flash?.error" class="rounded-md bg-rose-50 px-4 py-3 text-sm text-rose-800 ring-1 ring-rose-200" role="alert">{{ page.props.flash.error }}</div>
 
-                    <form v-if="can.write && usable.length" class="rounded-lg bg-white p-6 shadow-sm" @submit.prevent="ask">
+                    <GrantFaqs v-if="faqs.length" :program-id="program.id" :faqs="faqs" :can-write="can.faq" />
+
+                    <form v-if="can.write && usable.length" class="rounded-lg bg-white p-6 shadow-sm" @submit.prevent="ask(false)">
                         <label for="question" class="text-base font-semibold text-gray-800">Chiedi ai documenti del bando</label>
                         <p v-if="followed" class="mt-2 flex items-start justify-between gap-3 rounded-md bg-gray-50 px-3 py-2 text-sm text-gray-700">
                             <span>Continua da: «{{ followed.question }}»</span>
@@ -124,7 +142,24 @@ const when = (date) => new Date(date).toLocaleString('it-IT', { dateStyle: 'shor
                             </label>
                         </fieldset>
 
-                        <div class="mt-4 flex flex-wrap items-center gap-3">
+                        <div v-if="suggested.length" class="mt-4 rounded-md bg-sky-50 p-4 text-sm ring-1 ring-sky-200" role="status">
+                            <p class="font-semibold text-gray-900">Una domanda simile ha già una risposta</p>
+                            <p class="mt-1 text-gray-700">Non è stato speso niente. Leggi se ti basta: due domande simili possono avere risposte diverse.</p>
+                            <details v-for="row in suggested" :key="`${row.checked}-${row.id}`" class="mt-3 rounded-md bg-white p-3 ring-1 ring-gray-200" :open="suggested.length === 1">
+                                <summary class="cursor-pointer break-words font-medium text-gray-900">
+                                    {{ row.question }}
+                                    <span class="ml-1 whitespace-nowrap rounded px-1.5 py-0.5 text-xs font-medium" :class="row.checked && !row.stale ? 'bg-emerald-100 text-emerald-900' : 'bg-amber-100 text-amber-900'">{{ row.stale ? 'FAQ da ricontrollare' : row.checked ? 'FAQ controllata' : 'Risposta dell\'AI, non controllata' }}</span>
+                                </summary>
+                                <p v-if="row.claims_complete" class="mt-3 text-amber-900">La risposta dice che non ci sono altri casi: le fonti non lo provano. Controllalo sull'Avviso.</p>
+                                <AnswerText class="mt-3" :text="row.answer" />
+                                <CitationList v-if="row.citations.length" :program-id="program.id" :citations="row.citations" />
+                            </details>
+                            <div class="mt-4 flex flex-wrap items-center gap-3">
+                                <PrimaryButton type="button" @click="keep">Usa questa risposta</PrimaryButton>
+                                <SecondaryButton type="button" :disabled="form.processing || waiting" @click="ask(true)">Chiedi lo stesso, circa {{ formatEuro(costs[form.scope]) }}</SecondaryButton>
+                            </div>
+                        </div>
+                        <div v-else class="mt-4 flex flex-wrap items-center gap-3">
                             <PrimaryButton :disabled="form.processing || waiting || !form.question.trim()" :class="{ 'opacity-50': waiting || !form.question.trim() }">
                                 Chiedi, circa {{ formatEuro(costs[form.scope]) }}
                             </PrimaryButton>
@@ -156,21 +191,15 @@ const when = (date) => new Date(date).toLocaleString('it-IT', { dateStyle: 'shor
                             <p v-else-if="unsupported(question)" class="mt-3 rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900 ring-1 ring-amber-200">
                                 Non ho ritrovato le fonti di questa risposta nei documenti: non usarla senza controllare.
                             </p>
-                            <p class="mt-3 whitespace-pre-line break-words text-sm leading-relaxed text-gray-800">{{ question.answer }}</p>
+                            <p v-if="question.claims_complete" class="mt-3 rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900 ring-1 ring-amber-200">
+                                La risposta dice che non ci sono altri casi: le fonti non lo provano. Controllalo sull'Avviso.
+                            </p>
+                            <AnswerText class="mt-3" :text="question.answer" />
 
                             <div v-if="question.citations.length" class="mt-4 border-t border-gray-200 pt-3">
                                 <p class="text-sm font-medium text-gray-800">Fonti</p>
-                                <ul class="mt-2 space-y-3 text-sm">
-                                    <li v-for="(citation, index) in question.citations" :key="index" class="text-gray-700">
-                                        <span class="font-medium">[{{ citation.number }}]</span>
-                                        {{ ' ' }}
-                                        <a v-if="citationLink(citation)" :href="citationLink(citation)" target="_blank" rel="noopener" class="font-medium text-growth-700 underline">{{ citation.document }}, pagina {{ citation.page }}</a>
-                                        <span v-else class="font-medium">{{ citation.document }}, pagina {{ citation.page }} (documento non più presente)</span>
-                                        <span v-if="citation.kind === 'studio'"> · documento dello studio</span>
-                                        <span class="mt-0.5 block break-words text-gray-600">«{{ citation.passage }}»</span>
-                                        <span v-if="!citation.verified" class="mt-0.5 block font-medium text-amber-900">Passaggio non ritrovato nel documento: controllalo.</span>
-                                    </li>
-                                </ul>
+                                <CitationList :program-id="program.id" :citations="question.citations" />
+                                <p class="mt-3 text-sm text-gray-700">Le fonti ritrovate provano le frasi citate, non che la risposta sia completa: prima di decidere leggi l'articolo intero.</p>
                             </div>
 
                             <p v-if="question.consulted" class="mt-3 text-xs text-gray-600">
@@ -179,6 +208,18 @@ const when = (date) => new Date(date).toLocaleString('it-IT', { dateStyle: 'shor
                                 <template v-if="question.consulted.blank?.length"> Pagine illeggibili o vuote, non considerate: {{ question.consulted.blank.join('; ') }}.</template>
                             </p>
                         </template>
+
+                        <FaqForm
+                            v-if="toFaq === question.id && question.can_faq"
+                            method="post"
+                            :url="route('grant-programs.faqs.store', [program.id, question.id])"
+                            :question="question.question"
+                            :answer="question.answer"
+                            save="Metti nelle FAQ"
+                            @close="toFaq = null"
+                        />
+                        <p v-if="question.in_faqs" class="mt-4 text-sm font-medium text-emerald-800">È fra le domande frequenti del bando.</p>
+                        <button v-if="question.can_faq && toFaq !== question.id" type="button" class="mt-4 text-sm font-medium text-growth-700 underline" @click="toFaq = question.id">Metti nelle FAQ</button>
 
                         <div v-if="can.write && !question.running" class="mt-4 flex flex-wrap items-center gap-4 text-sm">
                             <button v-if="question.answer" type="button" class="font-medium text-growth-700 underline" @click="write({ follows_id: question.id, question: '' })">Continua da qui</button>

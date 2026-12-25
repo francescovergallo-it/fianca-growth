@@ -32,6 +32,7 @@ use App\Services\Grants\GrantPhaseService;
 use App\Services\Grants\GrantRuleReview;
 use App\Services\Grants\Reading\GrantFieldCatalog;
 use App\Services\Grants\Reading\GrantReadingService;
+use App\Services\Grants\Space\GrantFaqService;
 use App\Services\Grants\Validation\GrantValidationService;
 use App\Services\Work\WorkItemTemplateService;
 use Illuminate\Http\JsonResponse;
@@ -231,6 +232,7 @@ class GrantProgramController extends Controller
                     'by' => $opinion->noteAuthor?->name,
                 ])
                 ->all() : [],
+            'faqs' => ['rows' => app(GrantFaqService::class)->rows($grantProgram), 'can_write' => $user->canWrite()],
             'validation' => [
                 'blocks' => $this->validation->blocks($grantProgram),
                 'changes' => $this->validation->changesSinceValidation($grantProgram),

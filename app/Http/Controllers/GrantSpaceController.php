@@ -2,16 +2,19 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\GrantFaq;
 use App\Models\GrantProgram;
 use App\Models\GrantProgramDocument;
 use App\Models\GrantSpaceFile;
 use App\Models\GrantSpaceQuestion;
 use App\Models\User;
 use App\Services\Grants\Space\DocumentPages;
+use App\Services\Grants\Space\GrantFaqService;
 use App\Services\Grants\Space\GrantMaterialReader;
 use App\Services\Grants\Space\GrantSpaceService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
@@ -27,7 +30,7 @@ class GrantSpaceController extends Controller
 {
     private const SHOWN = 50;
 
-    public function __construct(private readonly GrantSpaceService $space) {}
+    public function __construct(private readonly GrantSpaceService $space, private readonly GrantFaqService $faqs) {}
 
     public function show(Request $request, GrantProgram $grantProgram, DocumentPages $pages, GrantMaterialReader $materials): Response
     {
@@ -36,6 +39,9 @@ class GrantSpaceController extends Controller
         $user = $request->user();
         $questions = GrantSpaceQuestion::query()->with(['user:id,name', 'follows:id,question'])
             ->where('grant_program_id', $grantProgram->id)->latest('id')->limit(self::SHOWN)->get();
+
+        $current = $this->faqs->current($grantProgram);
+        $inFaqs = GrantFaq::query()->where('grant_program_id', $grantProgram->id)->whereNotNull('grant_space_question_id')->pluck('grant_space_question_id');
 
         return Inertia::render('Grants/Programs/Space', [
             'program' => $grantProgram->only(['id', 'name']),
@@ -47,9 +53,12 @@ class GrantSpaceController extends Controller
                 'pages' => $document->pages,
                 'usable' => $pages->isUsable($document),
             ])->all(),
-            'questions' => $questions->map(fn (GrantSpaceQuestion $question): array => $this->row($question, $user))->all(),
+            'questions' => $questions->map(fn (GrantSpaceQuestion $question): array => $this->row($question, $user, $current, $inFaqs))->all(),
+            'faqs' => $this->faqs->rows($grantProgram),
+            // Le risposte già date, quando la domanda appena scritta assomiglia a una di prima.
+            'similar' => $request->session()->get('grant_space_similar', []),
             'costs' => $this->space->costs($grantProgram),
-            'can' => ['write' => $user->canWrite() && (bool) config('fianca.grant_space.enabled', true)],
+            'can' => ['write' => $user->canWrite() && (bool) config('fianca.grant_space.enabled', true), 'faq' => $user->canWrite()],
         ]);
     }
 
@@ -62,11 +71,19 @@ class GrantSpaceController extends Controller
             'question' => ['required', 'string', 'min:5', 'max:2000'],
             'scope' => ['required', Rule::in([GrantSpaceQuestion::QUICK, GrantSpaceQuestion::FULL])],
             'follows_id' => ['nullable', 'integer'],
+            'anyway' => ['boolean'],
         ], [], ['question' => 'domanda']);
 
         $follows = isset($data['follows_id'])
             ? GrantSpaceQuestion::query()->where('grant_program_id', $grantProgram->id)->findOrFail($data['follows_id'])
             : null;
+
+        // Il seguito di una domanda dipende da quella: cercarne di simili non ha senso.
+        $similar = $follows === null && ! ($data['anyway'] ?? false) ? $this->faqs->similar($grantProgram, $data['question']) : [];
+
+        if ($similar !== []) {
+            return back()->with('grant_space_similar', $similar);
+        }
 
         try {
             $this->space->ask($grantProgram, $request->user(), $data['question'], $data['scope'], $follows);
@@ -144,15 +161,22 @@ class GrantSpaceController extends Controller
         return $user->isAdmin() || ($user->canWrite() && $question->user_id === $user->id);
     }
 
-    /** @return array<string, mixed> */
-    private function row(GrantSpaceQuestion $question, User $user): array
+    /**
+     * @param  Collection<int, string>  $current
+     * @param  Collection<int, mixed>  $inFaqs
+     * @return array<string, mixed>
+     */
+    private function row(GrantSpaceQuestion $question, User $user, Collection $current, Collection $inFaqs): array
     {
         $running = $question->isRunning();
         $lost = ! $running && $question->status === GrantSpaceQuestion::QUEUED;
 
         return [
             ...$question->only(['id', 'question', 'answer', 'found', 'scope', 'cost', 'consulted']),
-            'citations' => $question->citations ?? [],
+            'citations' => $this->faqs->mark($question->citations ?? [], $current),
+            'claims_complete' => $question->claimsComplete(),
+            'in_faqs' => $inFaqs->contains($question->id),
+            'can_faq' => $user->canWrite() && ! $inFaqs->contains($question->id) && $this->faqs->isProposable($question),
             'running' => $running,
             'error' => $lost ? 'La risposta si è fermata prima di finire. Puoi richiederla.' : $question->error,
             'follows' => $question->follows?->question,
