@@ -4,7 +4,7 @@ namespace App\Services\Grants;
 
 use App\Models\Expense;
 use App\Models\ExpensePayment;
-use App\Models\GrantProgram;
+use App\Models\GrantApplication;
 use App\Models\LeaseInstalment;
 use App\Models\Procurement;
 use App\Models\User;
@@ -28,8 +28,8 @@ use RuntimeException;
  * Quello che il servizio NON pretende
  * -----------------------------------
  * Il CUP o il riferimento alla fattura in causale **non si pretendono per
- * impostazione predefinita**: sono richieste di alcuni bandi, e il campo sul
- * bando è nullo finché nessuno l'ha letto. Un controllo su una regola
+ * impostazione predefinita**: il CUP si indica sulla pratica, il riferimento
+ * alla fattura sul bando, e i campi sono nulli finché nessuno li compila. Un controllo su una regola
  * inventata farebbe risultare non verificabili pagamenti in regola, e dopo il
  * secondo falso allarme l'avviso si ignora.
  */
@@ -85,8 +85,9 @@ class PaymentProofService
      *
      * @return array<string, mixed>
      */
-    public function review(ExpensePayment $pagamento, ?GrantProgram $bando = null): array
+    public function review(ExpensePayment $pagamento, ?GrantApplication $pratica = null): array
     {
+        $bando = $pratica?->program;
         $problemi = [];
 
         if (! $pagamento->hasExecutionReference()) {
@@ -108,18 +109,18 @@ class PaymentProofService
         }
 
         /*
-         * Il CUP in causale si pretende SOLO se il bando lo dice.
+         * Il CUP in causale si pretende SOLO se lo dice la pratica.
          *
-         * Nullo sul bando = nessuno l'ha letto, e non si pretende. Il
+         * Nullo = nessuno l'ha indicato, e non si pretende. Il
          * controllo lo dichiara non fatto invece di tacere o di inventarlo.
          */
-        $cup = $bando?->requires_cup_in_payment_reason;
+        $cup = $pratica?->requires_cup_in_payment_reason;
 
         if ($cup === true && ! $pagamento->has_grant_reference) {
             $problemi[] = [
                 'key' => 'cup',
                 'severity' => 'warning',
-                'message' => 'Questo bando pretende il CUP in causale, e la causale registrata '
+                'message' => 'Per questa pratica il CUP va nella causale, e la causale registrata '
                     .'non lo riporta. Rifare il bonifico dopo è impossibile: va verificato subito.',
             ];
         }
@@ -149,7 +150,7 @@ class PaymentProofService
              */
             'not_checked' => array_values(array_filter([
                 $cup === null
-                    ? 'CUP in causale: il bando non dichiara se lo pretende.'
+                    ? 'CUP in causale: sulla pratica non è indicato se serve.'
                     : null,
                 $fattura === null
                     ? 'Riferimento alla fattura in causale: il bando non dichiara se lo pretende.'

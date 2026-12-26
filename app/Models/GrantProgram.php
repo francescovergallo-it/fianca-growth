@@ -48,7 +48,7 @@ use Illuminate\Support\Collection;
  * @property string $partial_payment_reporting
  * @property SpendingConstraint $spending_constraint
  * @property string|null $spending_constraint_note
- * @property bool|null $requires_cup_in_payment_reason
+ * @property bool|null $requires_cup_in_payment_reason non si legge più: CUP e CIG si decidono sulla pratica
  * @property bool|null $requires_invoice_in_payment_reason
  * @property int|null $integration_response_days
  * @property bool|null $requires_supplier_release
@@ -63,7 +63,7 @@ use Illuminate\Support\Collection;
  * @property float|null $min_aid_amount
  * @property float|null $expected_aid_amount
  * @property string|null $cumulation_source
- * @property bool|null $requires_cup_in_invoice
+ * @property bool|null $requires_cup_in_invoice non si legge più, vedi sopra
  * @property string|null $sworn_appraisal
  * @property string|null $sworn_appraisal_condition
  * @property array<string, array{source?: string|null, note?: string|null}>|null $reporting_sources
@@ -90,7 +90,7 @@ use Illuminate\Support\Collection;
  * @property string|null $amount_notes
  * @property string|null $excluded_expenses
  * @property string|null $reporting_rules
- * @property bool|null $requires_cig
+ * @property bool|null $requires_cig non si legge più, vedi sopra
  * @property string|null $notes
  *                              Puo' essere null quando il modello e' stato caricato con un sottoinsieme
  *                              di colonne: il codice che la legge deve trattarla come assente, non come
@@ -165,7 +165,7 @@ class GrantProgram extends Model
         'partial_payment' => 'Spese pagate in parte',
         'variations' => 'Variazioni',
         'spending_start' => 'Avvio delle spese',
-        'cup' => 'CUP',
+        'invoice_in_payment' => 'Numero di fattura nella causale',
         'sworn_appraisal' => 'Perizia giurata',
         'supplier_release' => 'Liberatoria del fornitore',
     ];

@@ -18,6 +18,15 @@ const props = defineProps({
 
 const isEdit = computed(() => props.application !== null);
 
+// Tre risposte: '' vuol dire che nessuno l'ha ancora indicato.
+const triState = (value) => (value === true ? '1' : value === false ? '0' : '');
+
+const codeRules = [
+    ['requires_cup_in_invoice', 'CUP in fattura'],
+    ['requires_cup_in_payment_reason', 'CUP nella causale del bonifico'],
+    ['requires_cig', 'CIG in fattura'],
+];
+
 const form = useForm({
     // Dalla scheda cliente si arriva con ?client_id=: l'azienda e' gia' scelta.
     client_id:
@@ -32,6 +41,9 @@ const form = useForm({
     code: props.application?.code ?? '',
     cup: props.application?.cup ?? '',
     cig: props.application?.cig ?? '',
+    requires_cup_in_invoice: triState(props.application?.requires_cup_in_invoice),
+    requires_cup_in_payment_reason: triState(props.application?.requires_cup_in_payment_reason),
+    requires_cig: triState(props.application?.requires_cig),
     protocol_number: props.application?.protocol_number ?? '',
     owner_user_id: props.application?.owner_user_id ?? '',
     requested_at: props.application?.requested_at ?? '',
@@ -384,10 +396,6 @@ const submit = () => {
                             domanda viene presentata. Alla creazione si lasciano
                             vuoti: si inseriscono alla presentazione.
                         </p>
-                        <p v-if="selectedProgram?.requires_cup" class="mt-1 text-xs text-amber-800">
-                            Questo bando chiede il CUP nella causale dei
-                            pagamenti: quando arriva, scrivilo qui.
-                        </p>
                         <div
                             class="mt-3 grid grid-cols-1 gap-4 sm:grid-cols-3"
                         >
@@ -417,6 +425,28 @@ const submit = () => {
                                     v-model="form.protocol_number"
                                     class="mt-1 block w-full"
                                 />
+                            </div>
+                        </div>
+                        <p class="mt-4 text-sm font-medium text-gray-700">
+                            Dove vanno riportati
+                        </p>
+                        <p class="mt-1 text-xs text-gray-500">
+                            Con «Sì» Growth avvisa quando il codice manca o è
+                            diverso da quello della pratica.
+                        </p>
+                        <div class="mt-3 grid grid-cols-1 gap-4 sm:grid-cols-3">
+                            <div v-for="[key, label] in codeRules" :key="key">
+                                <InputLabel :for="key" :value="label" />
+                                <select
+                                    :id="key"
+                                    v-model="form[key]"
+                                    class="mt-1 block w-full rounded-md border-gray-300 text-sm shadow-sm"
+                                >
+                                    <option value="">Non indicato</option>
+                                    <option value="1">Sì, obbligatorio</option>
+                                    <option value="0">No</option>
+                                </select>
+                                <InputError class="mt-1" :message="form.errors[key]" />
                             </div>
                         </div>
                     </div>

@@ -139,7 +139,6 @@ class GrantCatalogueService
             'measure' => $program->measure,
             'funding_entity' => $program->funding_entity,
             'territory' => $program->territory,
-            'requires_cup' => $program->requires_cup_in_payment_reason === true || $program->requires_cup_in_invoice === true,
             'to_validate' => ! ($program->validation_state?->isValidated() ?? false),
             'validation_label' => $program->validation_state?->programLabel(),
         ];
@@ -157,7 +156,13 @@ class GrantCatalogueService
             $before = $this->windowValues($program);
             $officialUrl = $program->official_url;
             $validated = $this->validation->before($program);
+            $sources = $program->reporting_sources ?? [];
             $this->fillKeepingStatus($program, $this->programAttributes($data));
+
+            // La fonte del CUP, scritta quando la regola stava sul bando, non si perde salvando.
+            if (isset($sources['cup'])) {
+                $program->reporting_sources = ($program->reporting_sources ?? []) + ['cup' => $sources['cup']];
+            }
 
             if (array_key_exists('slug', $data) || $program->slug === null) {
                 $program->slug = $this->uniqueSlug(
@@ -364,7 +369,6 @@ class GrantCatalogueService
             'partial_payment_reporting',
             'spending_constraint',
             'spending_constraint_note',
-            'requires_cup_in_payment_reason',
             'requires_invoice_in_payment_reason',
             'integration_response_days',
             'requires_supplier_release',
@@ -372,7 +376,6 @@ class GrantCatalogueService
             'requires_sworn_appraisal_related',
             'max_aid_amount',
             'min_aid_amount',
-            'requires_cup_in_invoice',
             'sworn_appraisal',
             'sworn_appraisal_condition',
             'supplier_release_url',
@@ -388,7 +391,6 @@ class GrantCatalogueService
             'amount_notes',
             'excluded_expenses',
             'reporting_rules',
-            'requires_cig',
             'incentive_reference_event',
             'incentive_reference_date',
         ];

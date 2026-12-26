@@ -34,6 +34,8 @@ const page = usePage();
 const flashSuccess = computed(() => page.props.flash?.success || '');
 const flashError = computed(() => page.props.flash?.error || '');
 
+const yesNo = (value) => (value === null || value === undefined ? 'non indicato' : value ? 'sì' : 'no');
+
 const transitionNote = ref('');
 const registeringGrant = ref(false);
 
@@ -434,11 +436,18 @@ const destroy = () => {
                             <dd class="font-mono text-gray-800">
                                 {{ application.cup || '—' }}
                             </dd>
+                            <dd class="mt-1 text-xs text-gray-500">
+                                In fattura: {{ yesNo(application.requires_cup_in_invoice) }}<br />
+                                Nella causale del bonifico: {{ yesNo(application.requires_cup_in_payment_reason) }}
+                            </dd>
                         </div>
                         <div>
                             <dt class="text-gray-500">CIG</dt>
                             <dd class="font-mono text-gray-800">
                                 {{ application.cig || '—' }}
+                            </dd>
+                            <dd class="mt-1 text-xs text-gray-500">
+                                In fattura: {{ yesNo(application.requires_cig) }}
                             </dd>
                         </div>
                         <div>

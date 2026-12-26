@@ -367,7 +367,7 @@ class GrantReadingTest extends TestCase
             $this->found('aid_intensities', ['percentage' => 50, 'company_size' => 'micro', 'chapter' => 'Impianti'], 2, $passage),
             $this->found('document_requirements', ['title' => 'DURC in corso di validità', 'type' => 'durc_prova'], 2, $passage),
             $this->found('document_requirements', ['title' => 'Lettera del sindaco', 'type' => 'inventato'], 2, $passage),
-            $this->found('requires_cup_in_invoice', true, 2, $passage),
+            $this->found('requires_supplier_release', true, 2, $passage),
         ];
         $program = $this->read(['notes' => null]);
         $program->expenseCategories()->create(['code' => 'CONS', 'name' => 'Consulenze', 'is_active' => true, 'sort_order' => 0]);
@@ -376,7 +376,7 @@ class GrantReadingTest extends TestCase
         $this->actingAs($this->admin);
         $this->post(route('grant-programs.reading.confirm', $program), ['field' => 'aid_intensities', 'picked' => [0]])
             ->assertSessionHasErrors(['field' => 'L\'intensità riguarda il capitolo «Impianti», che nel bando non c\'è: conferma prima i capitoli di spesa.']);
-        foreach (['expense_categories' => [0, 1], 'aid_intensities' => [0], 'document_requirements' => [0], 'requires_cup_in_invoice' => [0]] as $field => $picked) {
+        foreach (['expense_categories' => [0, 1], 'aid_intensities' => [0], 'document_requirements' => [0], 'requires_supplier_release' => [0]] as $field => $picked) {
             $this->post(route('grant-programs.reading.confirm', $program), compact('field', 'picked'))->assertSessionHasNoErrors();
         }
 
@@ -387,8 +387,8 @@ class GrantReadingTest extends TestCase
         $this->assertEquals(80000, $chapters['IMPIANTI']->max_amount);
         $this->assertSame($chapters['IMPIANTI']->id, $program->aidIntensities()->sole()->grant_expense_category_id);
         $this->assertSame($type->id, $program->documentRequirements()->sole()->document_type_id);
-        $this->assertTrue($program->requires_cup_in_invoice);
-        $this->assertStringContainsString('pagina 2', (string) $program->reporting_sources['cup']['source']);
+        $this->assertTrue($program->requires_supplier_release);
+        $this->assertStringContainsString('pagina 2', (string) $program->reporting_sources['supplier_release']['source']);
     }
 
     public function test_confermare_un_documento_mostra_prima_le_pratiche_che_cambiano(): void
@@ -571,13 +571,13 @@ class GrantReadingTest extends TestCase
         $this->site['https://ente.example/files/tabella.docx'] = 'contenuto word';
         $this->answer = [
             $this->found('document_requirements', ['title' => 'Statuto', 'type' => 'statuto_prova'], 1, 'ALLEGA: atto costitutivo e statuto', 'D2'),
-            $this->found('requires_cup_in_invoice', true, 1, 'Su tutte le fatture è obbligatoria l\'apposizione del CUP', 'D2'),
+            $this->found('requires_supplier_release', true, 1, 'Su tutte le fatture è obbligatoria l\'apposizione del CUP', 'D2'),
         ];
         $program = $this->read();
 
         $form = GrantProgramDocument::query()->where('kind', 'modulistica')->sole();
         $this->assertSame($form->id, $this->field($program, 'document_requirements')->candidates[0]['document_id']);
-        $this->assertTrue($this->field($program, 'requires_cup_in_invoice')->candidates[0]['found']);
+        $this->assertTrue($this->field($program, 'requires_supplier_release')->candidates[0]['found']);
         $this->assertSame(['Allegato 6'], array_column($program->reading->problems, 'title'));
         $this->assertStringContainsString('non l\'ho letto', $program->reading->problems[0]['reason']);
     }
@@ -688,25 +688,41 @@ class GrantReadingTest extends TestCase
     {
         $this->site['https://ente.example/files/avviso.pdf'] = $this->pdf('obblighi');
         $this->answer = [
-            $this->found('requires_cup_in_invoice', false, 1, 'è generato un CUP per ogni impresa'),
-            $this->found('requires_cup_in_payment_reason', false, 1, 'Le fatture senza CUP non sono ammesse'),
-            $this->found('requires_cig', false, 1, 'Non è richiesto il CIG'),
+            $this->found('requires_supplier_release', false, 1, 'Le fatture senza liberatoria non sono ammesse'),
             $this->found('sworn_appraisal', 'not_required', 1, 'è generato un CUP per ogni impresa'),
         ];
         $program = $this->read();
 
-        foreach (['requires_cup_in_invoice', 'requires_cup_in_payment_reason', 'sworn_appraisal'] as $key) {
+        foreach (['requires_supplier_release', 'sworn_appraisal'] as $key) {
             $this->assertSame(GrantProgramField::NOT_FOUND, $this->field($program, $key)->status, $key);
         }
-        $this->assertFalse($this->field($program, 'requires_cig')->candidates[0]['value']);
-        $this->assertTrue($this->row($program, 'requires_cig')['clear']);
+
+        $this->answer = [$this->found('requires_supplier_release', false, 1, 'Non è richiesta la quietanza liberatoria')];
+        $program = $this->read();
+        $this->assertFalse($this->field($program, 'requires_supplier_release')->candidates[0]['value']);
+        $this->assertTrue($this->row($program, 'requires_supplier_release')['clear']);
 
         // Una proposta salvata prima di questa regola non si conferma più in blocco.
-        $old = $this->field($program, 'requires_cig')->candidates[0];
-        $this->field($program, 'requires_cup_in_invoice')->update(['status' => 'proposto', 'candidates' => [['passage' => 'è generato un CUP per ogni impresa'] + $old]]);
-        $row = $this->row($program, 'requires_cup_in_invoice');
+        $old = $this->field($program, 'requires_supplier_release')->candidates[0];
+        $this->field($program, 'requires_supplier_release')->update(['status' => 'proposto', 'candidates' => [['passage' => 'è generato un CUP per ogni impresa'] + $old]]);
+        $row = $this->row($program, 'requires_supplier_release');
         $this->assertFalse($row['clear']);
         $this->assertStringContainsString('non dice che non serve', (string) $row['candidates'][0]['issue']);
+    }
+
+    public function test_cup_e_cig_non_si_cercano_piu_nel_bando(): void
+    {
+        $this->site['https://ente.example/files/avviso.pdf'] = $this->pdf('obblighi');
+        $this->answer = [$this->found('requires_cig', true, 1, 'è generato un CUP per ogni impresa')];
+        $program = $this->read();
+        // Una riga rimasta da una lettura di prima non si mostra più.
+        $program->readFields()->create(['tenant_id' => 'default', 'field' => 'requires_cup_in_invoice', 'status' => GrantProgramField::PROPOSED, 'candidates' => []]);
+
+        $this->assertSame([], array_values(array_filter(
+            array_column(app(GrantReadingService::class)->rows($program->refresh()), 'key'),
+            fn (string $key): bool => str_contains($key, 'cup') || str_contains($key, 'cig')
+        )));
+        $this->assertNull($program->requires_cig);
     }
 
     public function test_la_perizia_si_propone_senza_dubbi_solo_se_il_passaggio_ne_parla(): void
@@ -961,6 +977,18 @@ class GrantReadingTest extends TestCase
         $this->assertStringContainsString('la perizia riporta il valore', $passages[0]);
     }
 
+    public function test_una_frase_sulla_perizia_ripresa_a_meta_si_ricompone(): void
+    {
+        $this->site['https://ente.example/files/avviso.pdf'] = $this->pdf('perizie_a_meta');
+        $this->answer = [$this->found('sworn_appraisal', 'conditional', 1, 'perizia giurata')];
+        $passages = array_column($this->row($this->read(), 'sworn_appraisal')['appraisals'], 'passage');
+
+        $this->assertCount(1, $passages);
+        $this->assertStringStartsWith('d) copia degli atti e dei contratti, registrati', $passages[0]);
+        $this->assertStringContainsString('la perizia riporta il valore', $passages[0]);
+        $this->assertSame(1, substr_count($passages[0], 'registrati e trascritti'));
+    }
+
     public function test_piu_casi_di_perizia_letti_dal_modello_restano_tutti(): void
     {
         $this->site['https://ente.example/files/avviso.pdf'] = $this->pdf('perizie');
@@ -1104,7 +1132,7 @@ class GrantReadingTest extends TestCase
 
         $this->assertSame(2, $mention['page']);
         $this->assertStringContainsString('quietanza liberatoria del fornitore', $mention['passage']);
-        $this->assertNull($this->row($program, 'requires_cig')['mention']);
+        $this->assertNull($this->row($program, 'sworn_appraisal')['mention']);
         $this->assertNull($program->requires_supplier_release);
 
         // Il caso peggiore: sul bando c'è «No» e il testo dice il contrario.
@@ -1154,7 +1182,7 @@ class GrantReadingTest extends TestCase
                 .'<p>La domanda si presenta entro il 31 marzo 2027.</p>'
                 .'<p style="page-break-before: always">Articolo 5. Il contributo massimo è pari a 150.000 euro per ciascuna impresa beneficiaria.</p>',
             'modulo' => '<p>Domanda di accesso. Il sottoscritto ______ ALLEGA: atto costitutivo e statuto.</p><p>Su tutte le fatture è obbligatoria l\'apposizione del CUP, pena l\'inammissibilità.</p>',
-            'obblighi' => '<p>Avviso pubblico di prova: è generato un CUP per ogni impresa. Le fatture senza CUP non sono ammesse. Non è richiesto il CIG.</p>'
+            'obblighi' => '<p>Avviso pubblico di prova: è generato un CUP per ogni impresa. Le fatture senza liberatoria non sono ammesse. Non è richiesta la quietanza liberatoria.</p>'
                 .'<p>Le attività 38.21 sono trattate alle condizioni dell\'articolo 4. Sono escluse le attività 01.11.</p>',
             'ateco' => '<p>Avviso di prova per le imprese della regione. Allegato 3. Codici ATECO ammessi</p><p>10 Industrie alimentari</p><p>19 Fabbricazione di prodotti della raffinazione</p><p>19.20.40 Miscelazione di gas</p>'
                 .'<p>43.50.00 Lavori di ingegneria civile</p><p>43.99.02 Altri lavori specializzati</p><p>Domande dal 12.05.2026 e contributo fino a 10.000 euro</p>'
@@ -1168,6 +1196,8 @@ class GrantReadingTest extends TestCase
                 .'<p style="page-break-before: always">Esempio di calcolo per un progetto: contributo formazione pari al 70%.</p><p>Fra i documenti di spesa: dichiarazione di quietanza liberatoria del fornitore.</p>',
             'perizie_doppie' => '<p>Avviso di prova. '.str_repeat('Contratti e preventivi si conservano in ordine, ', 5).'fino al saldo; Per gli immobili occorre una perizia giurata '
                 .str_repeat('redatta da un tecnico abilitato e iscritto, ', 4).'con data certa; la perizia riporta il valore di mercato. Fine.</p>',
+            'perizie_a_meta' => '<p>Avviso di prova. Si allegano: d) copia degli atti e dei contratti, registrati e trascritti, con perizia giurata '
+                .str_repeat('redatta da un tecnico abilitato e iscritto, ', 8).'con data certa; per gli immobili la perizia riporta il valore di mercato. Fine.</p>',
             'perizie' => '<p>Avviso di prova per le imprese. Sono ammessi i macchinari. Le spese per l\'acquisto del suolo ai sensi dell\'art. 5 possono essere ammissibili a condizione che siano supportate da perizia giurata di un tecnico abilitato.</p>'
                 .'<p style="page-break-before: always">Per i beni usati serve una perizia asseverata sul valore di mercato; le fatture vanno quietanzate.</p><p>b) attrezzature da imprese collegate; è necessaria la perizia tecnica. c) Le spese per consulenze. Allegare la composizione della fornitura oggetto di perizia.</p>',
             'riduzione' => '<p>Determina di prova: la dotazione è stata ridotta di 1.000.000 euro con atto precedente.</p>',

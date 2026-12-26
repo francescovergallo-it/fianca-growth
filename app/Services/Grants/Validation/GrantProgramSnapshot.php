@@ -149,10 +149,7 @@ class GrantProgramSnapshot
                 ]))],
                 'partial_payment' => ['Spese pagate in parte', $p->partial_payment_reporting === 'pro_quota' ? 'Ammesse in proporzione' : 'Non ammesse'],
                 'reporting_rules' => ['Regole di rendicontazione', $p->reporting_rules],
-                'cup_invoice' => ['CUP in fattura', $yesNo($p->requires_cup_in_invoice)],
-                'cup_payment' => ['CUP nella causale', $yesNo($p->requires_cup_in_payment_reason)],
                 'invoice_payment' => ['Fattura nella causale', $yesNo($p->requires_invoice_in_payment_reason)],
-                'cig' => ['CIG richiesto', $yesNo($p->requires_cig)],
                 'sworn_appraisal' => ['Perizia giurata', implode('. ', array_filter([
                     GrantProgram::APPRAISALS[$p->sworn_appraisal] ?? null, $p->sworn_appraisal_condition,
                 ]))],

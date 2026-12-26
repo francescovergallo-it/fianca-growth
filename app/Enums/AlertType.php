@@ -51,7 +51,7 @@ enum AlertType: string
     // Pagamenti e spese (schedulati)
     case UnpaidInvoice = 'unpaid_invoice';
 
-    /* Il bando vuole CUP o CIG in fattura, e mancano o sono diversi. */
+    /* La pratica vuole CUP o CIG in fattura, e mancano o sono diversi. */
     case InvoiceCodes = 'invoice_codes';
     case PaymentWithoutGrantReference = 'payment_without_grant_reference';
     case ExpenseWithoutCategory = 'expense_without_category';

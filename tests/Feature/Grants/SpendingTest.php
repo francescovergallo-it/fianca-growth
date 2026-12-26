@@ -157,8 +157,7 @@ class SpendingTest extends TestCase
 
     public function test_data_e_cup_fuori_regola_si_dicono_prima(): void
     {
-        $this->program->update(['requires_cup_in_invoice' => true]);
-        $this->application->update(['submitted_at' => '2026-05-01', 'investment_end_date' => '2026-12-31', 'cup' => 'A11B22000000001']);
+        $this->application->update(['requires_cup_in_invoice' => true, 'submitted_at' => '2026-05-01', 'investment_end_date' => '2026-12-31', 'cup' => 'A11B22000000001']);
 
         $this->record(['taxable_amount' => 100, 'invoice_date' => '2026-04-21', 'cup' => 'Z99Z99000000009']);
         $this->assertEqualsCanonicalizing(['data:prima', 'codice:CUP'], array_keys($this->notices()));
@@ -171,7 +170,7 @@ class SpendingTest extends TestCase
 
     public function test_un_pagamento_oltre_la_fattura_o_senza_cup_avvisa_prima(): void
     {
-        $this->program->update(['requires_cup_in_payment_reason' => true]);
+        $this->application->update(['requires_cup_in_payment_reason' => true]);
         $expense = $this->expense(1000);
         $url = route('grant-applications.expenses.payments.store', [$this->application, $expense]);
 

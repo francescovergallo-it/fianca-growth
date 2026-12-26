@@ -27,7 +27,7 @@ const rows = computed(() => {
                 : 'Non si rendiconta finché non è pagata per intero.',
         variations: [props.labels.constraints[p.spending_constraint], p.spending_constraint_note].filter(Boolean).join('. '),
         spending_start: start,
-        cup: `In fattura: ${yesNo(p.requires_cup_in_invoice)}. Nella causale del bonifico: ${yesNo(p.requires_cup_in_payment_reason)}.`,
+        invoice_in_payment: `Obbligatorio: ${yesNo(p.requires_invoice_in_payment_reason)}.`,
         sworn_appraisal: [
             props.labels.appraisals[p.sworn_appraisal] ?? 'Non letto',
             ['conditional', 'required'].includes(p.sworn_appraisal) && p.sworn_appraisal_condition ? `Per che cosa: ${p.sworn_appraisal_condition}` : null,

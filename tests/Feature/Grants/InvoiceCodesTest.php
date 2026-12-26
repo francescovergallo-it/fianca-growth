@@ -43,9 +43,9 @@ class InvoiceCodesTest extends TestCase
 
         $this->admin = User::factory()->admin()->create(['must_change_password' => false]);
         $this->client = Client::query()->create(['tenant_id' => 'default', 'company_name' => 'Alfa', 'company_size' => 'micro']);
-        $this->program = GrantProgram::factory()->create(['requires_cup_in_invoice' => true]);
+        $this->program = GrantProgram::factory()->create();
         $this->practice = app(GrantApplicationService::class)->create([
-            'client_id' => $this->client->id, 'grant_program_id' => $this->program->id, 'cup' => self::CUP,
+            'client_id' => $this->client->id, 'grant_program_id' => $this->program->id, 'cup' => self::CUP, 'requires_cup_in_invoice' => true,
         ], $this->admin);
     }
 
@@ -95,7 +95,7 @@ XML);
         $this->assertSame(self::CUP, $inText->cup);
     }
 
-    public function test_senza_cup_avvisa_solo_se_il_bando_lo_chiede(): void
+    public function test_senza_cup_avvisa_solo_se_la_pratica_lo_chiede(): void
     {
         $expense = $this->import($this->xml(), 'warning');
         $this->assertSame(1, $this->alerts());
@@ -106,12 +106,49 @@ XML);
         $this->assertSame(ExpenseStatus::Caricata, $expense->refresh()->status);
 
         foreach ([null, false] as $notRequired) {
-            $this->program->update(['requires_cup_in_invoice' => $notRequired]);
+            $this->practice->update(['requires_cup_in_invoice' => $notRequired]);
             $this->assertSame(0, $this->alerts());
         }
 
-        $this->program->update(['requires_cig' => true]);
+        // Il bando non conta più: vale quello che è scritto sulla pratica.
+        $this->program->update(['requires_cup_in_invoice' => true, 'requires_cig' => true]);
+        $this->assertSame(0, $this->alerts());
+
+        $this->practice->update(['requires_cig' => true]);
         $this->assertSame(1, $this->alerts());
+    }
+
+    public function test_dove_vanno_cup_e_cig_si_decide_sulla_pratica(): void
+    {
+        $data = ['client_id' => $this->client->id, 'grant_program_id' => $this->program->id];
+        $this->actingAs($this->admin)
+            ->put(route('grant-applications.update', $this->practice), $data + ['requires_cup_in_invoice' => '0', 'requires_cup_in_payment_reason' => '1', 'requires_cig' => ''])
+            ->assertSessionHasNoErrors();
+
+        $this->get(route('grant-applications.show', $this->practice))->assertInertia(fn (AssertableInertia $p) => $p
+            ->where('application.requires_cup_in_invoice', false)
+            ->where('application.requires_cup_in_payment_reason', true)
+            ->where('application.requires_cig', null));
+
+        $this->put(route('grant-applications.update', $this->practice), $data + ['requires_cig' => 'forse'])->assertSessionHasErrors('requires_cig');
+    }
+
+    public function test_le_pratiche_aperte_ricevono_le_risposte_del_loro_bando(): void
+    {
+        $migration = require database_path('migrations/2027_01_12_100000_move_cup_and_cig_rules_to_grant_applications.php');
+        $silent = GrantProgram::factory()->create();
+        $other = app(GrantApplicationService::class)->create(['client_id' => $this->client->id, 'grant_program_id' => $silent->id], $this->admin);
+        $this->program->update(['requires_cup_in_payment_reason' => true, 'requires_cig' => false]);
+
+        $migration->down();
+        $migration->up();
+
+        $practice = $this->practice->fresh();
+        $this->assertTrue($practice->requires_cup_in_payment_reason);
+        $this->assertFalse($practice->requires_cig);
+        $this->assertNull($practice->requires_cup_in_invoice);
+        $this->assertNull($other->fresh()->requires_cup_in_payment_reason);
+        $this->assertTrue($this->program->fresh()->requires_cup_in_payment_reason, 'sul bando non si cancella niente');
     }
 
     public function test_un_cup_diverso_si_segnala_e_si_corregge_a_mano(): void

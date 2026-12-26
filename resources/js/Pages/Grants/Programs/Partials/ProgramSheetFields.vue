@@ -41,15 +41,6 @@ const box = 'mt-1 block w-full rounded-md border-gray-300 shadow-sm';
             <InputLabel :for="field.key" :value="field.label" />
             <MoneyInput :id="field.key" v-model="form[field.key]" class="mt-1" :error="form.errors[field.key]" />
         </div>
-        <div>
-            <InputLabel for="requires_cig" value="CIG richiesto" />
-            <select id="requires_cig" v-model="form.requires_cig" :class="box">
-                <option value="">Non letto</option>
-                <option value="1">Sì</option>
-                <option value="0">No</option>
-            </select>
-            <InputError class="mt-2" :message="form.errors.requires_cig" />
-        </div>
         <div v-for="field in texts" :key="field.key" class="sm:col-span-2">
             <InputLabel :for="field.key" :value="field.label" />
             <textarea :id="field.key" v-model="form[field.key]" rows="3" :class="box" />

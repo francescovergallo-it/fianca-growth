@@ -218,7 +218,7 @@ class PaymentProofTest extends TestCase
     // Quello che il bando pretende, e quello che non si sa
     // ------------------------------------------------------------------
 
-    public function test_il_cup_non_si_pretende_se_il_bando_non_lo_dice(): void
+    public function test_il_cup_non_si_pretende_se_la_pratica_non_lo_dice(): void
     {
         $pagamento = $this->pagamento($this->fattura(), 1000, [
             'bank_reference' => 'TRN-1',
@@ -226,7 +226,7 @@ class PaymentProofTest extends TestCase
             'beneficiary_name' => 'Fornitore S.p.A.',
         ]);
 
-        $esito = $this->service->review($pagamento, $this->programma);
+        $esito = $this->service->review($pagamento, $this->pratica);
 
         /*
          * Un controllo su una regola inventata farebbe risultare non
@@ -243,9 +243,9 @@ class PaymentProofTest extends TestCase
         $this->assertStringContainsString('non dichiara', implode(' ', $esito['not_checked']));
     }
 
-    public function test_se_il_bando_pretende_il_cup_la_mancanza_si_segnala(): void
+    public function test_se_la_pratica_pretende_il_cup_la_mancanza_si_segnala(): void
     {
-        $this->programma->update(['requires_cup_in_payment_reason' => true]);
+        $this->pratica->update(['requires_cup_in_payment_reason' => true]);
 
         $pagamento = $this->pagamento($this->fattura(), 1000, [
             'bank_reference' => 'TRN-1',
@@ -254,23 +254,22 @@ class PaymentProofTest extends TestCase
             'has_grant_reference' => false,
         ]);
 
-        $esito = $this->service->review($pagamento, $this->programma->fresh());
+        $esito = $this->service->review($pagamento, $this->pratica->fresh());
 
         $this->assertContains('cup', array_column($esito['problems'], 'key'));
 
         /*
          * Il CUP non e' piu' fra i non controllati, ma il riferimento alla
-         * fattura si': sono due pretese diverse, e il bando ne ha dichiarata
-         * una sola.
+         * fattura si': il primo lo dice la pratica, il secondo il bando.
          */
         $nonControllati = implode(' ', $esito['not_checked']);
         $this->assertStringNotContainsString('CUP', $nonControllati);
         $this->assertStringContainsString('fattura', $nonControllati);
     }
 
-    public function test_se_il_bando_dichiara_di_non_pretenderlo_non_si_segnala(): void
+    public function test_se_la_pratica_dice_che_non_serve_non_si_segnala(): void
     {
-        $this->programma->update(['requires_cup_in_payment_reason' => false]);
+        $this->pratica->update(['requires_cup_in_payment_reason' => false]);
 
         $pagamento = $this->pagamento($this->fattura(), 1000, [
             'bank_reference' => 'TRN-1',
@@ -278,13 +277,13 @@ class PaymentProofTest extends TestCase
             'beneficiary_name' => 'Fornitore S.p.A.',
         ]);
 
-        $esito = $this->service->review($pagamento, $this->programma->fresh());
+        $esito = $this->service->review($pagamento, $this->pratica->fresh());
 
         $this->assertSame([], array_column($esito['problems'], 'key'));
 
         // `false` è una risposta: il controllo è stato fatto e non serve.
         $this->assertNotContains(
-            'CUP in causale: il bando non dichiara se lo pretende.',
+            'CUP in causale: sulla pratica non è indicato se serve.',
             $esito['not_checked']
         );
     }
@@ -293,7 +292,7 @@ class PaymentProofTest extends TestCase
     {
         $pagamento = $this->pagamento($this->fattura(), 1000, ['bank_reference' => 'TRN-1']);
 
-        $esito = $this->service->review($pagamento, $this->programma);
+        $esito = $this->service->review($pagamento, $this->pratica);
 
         /*
          * Un bonifico pagato da un conto che non è dell'impresa, o a un

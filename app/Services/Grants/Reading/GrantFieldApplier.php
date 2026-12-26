@@ -22,8 +22,6 @@ class GrantFieldApplier
 {
     /** La regola di rendicontazione di cui il campo porta la fonte. */
     private const REPORTING = [
-        'requires_cup_in_invoice' => 'cup',
-        'requires_cup_in_payment_reason' => 'cup',
         'partial_payment_reporting' => 'partial_payment',
         'sworn_appraisal' => 'sworn_appraisal',
         'requires_supplier_release' => 'supplier_release',

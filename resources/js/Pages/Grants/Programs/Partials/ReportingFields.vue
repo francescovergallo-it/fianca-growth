@@ -177,28 +177,25 @@ const upload = (event) => {
         </div>
 
         <div class="border-t pt-4">
-            <p class="text-sm font-medium text-gray-700">CUP obbligatorio: dove</p>
-            <div class="mt-2 grid gap-4 sm:grid-cols-3">
-                <div v-for="campo in [
-                    ['requires_cup_in_invoice', 'In fattura'],
-                    ['requires_cup_in_payment_reason', 'Nella causale del bonifico'],
-                    ['requires_invoice_in_payment_reason', 'Numero di fattura nella causale'],
-                ]" :key="campo[0]">
-                    <InputLabel :for="campo[0]" :value="campo[1]" />
-                    <select :id="campo[0]" v-model="form[campo[0]]" :class="selectClasses">
-                        <option value="">Non letto</option>
-                        <option value="1">Sì, obbligatorio</option>
-                        <option value="0">No</option>
-                    </select>
-                    <InputError class="mt-1" :message="form.errors[campo[0]]" />
-                </div>
-            </div>
+            <InputLabel for="requires_invoice_in_payment_reason" value="Numero di fattura nella causale del bonifico" />
+            <select
+                id="requires_invoice_in_payment_reason"
+                v-model="form.requires_invoice_in_payment_reason"
+                :class="selectClasses"
+                class="sm:max-w-md"
+            >
+                <option value="">Non letto</option>
+                <option value="1">Sì, obbligatorio</option>
+                <option value="0">No</option>
+            </select>
+            <InputError class="mt-1" :message="form.errors.requires_invoice_in_payment_reason" />
+            <p class="mt-2 text-xs text-gray-500">CUP e CIG si indicano nella pratica del cliente.</p>
             <SourceNote
-                id="cup"
-                v-model:source="form.reporting_sources.cup.source"
-                v-model:note="form.reporting_sources.cup.note"
+                id="invoice_in_payment"
+                v-model:source="form.reporting_sources.invoice_in_payment.source"
+                v-model:note="form.reporting_sources.invoice_in_payment.note"
                 :errors="form.errors"
-                error-key="reporting_sources.cup"
+                error-key="reporting_sources.invoice_in_payment"
             />
         </div>
 

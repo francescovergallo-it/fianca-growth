@@ -66,6 +66,9 @@ class StoreGrantApplicationRequest extends FormRequest
             'code' => ['nullable', 'string', 'max:255'],
             'cup' => ['nullable', 'string', 'max:50'],
             'cig' => ['nullable', 'string', 'max:50'],
+            'requires_cup_in_invoice' => ['nullable', 'boolean'],
+            'requires_cup_in_payment_reason' => ['nullable', 'boolean'],
+            'requires_cig' => ['nullable', 'boolean'],
             'protocol_number' => ['nullable', 'string', 'max:255'],
             'owner_user_id' => ['nullable', 'integer', 'exists:users,id'],
 

@@ -448,7 +448,6 @@ class GrantCatalogueTest extends TestCase
         $this->actingAs($admin)->post(route('grant-programs.store'), $this->validPayload([
             'partial_payment_reporting' => 'pro_quota',
             'spending_constraint' => 'vincolo_categoria',
-            'requires_cup_in_payment_reason' => '1',
             'requires_invoice_in_payment_reason' => '0',
             'integration_response_days' => 15,
             'requires_supplier_release' => '1',
@@ -462,7 +461,6 @@ class GrantCatalogueTest extends TestCase
 
         $this->assertSame('pro_quota', $program->partial_payment_reporting);
         $this->assertSame('vincolo_categoria', $program->spending_constraint->value);
-        $this->assertTrue($program->requires_cup_in_payment_reason);
         $this->assertFalse($program->requires_invoice_in_payment_reason);
         $this->assertSame(15, $program->integration_response_days);
         $this->assertTrue($program->requires_supplier_release);
@@ -485,13 +483,13 @@ class GrantCatalogueTest extends TestCase
         // Il modulo manda '' per «non letto»: deve arrivare null, non false.
         $this->actingAs($admin)->post(route('grant-programs.store'), $this->validPayload([
             'requires_supplier_release' => '',
-            'requires_cup_in_payment_reason' => '',
+            'requires_invoice_in_payment_reason' => '',
         ]))->assertSessionHasNoErrors();
 
         $program = GrantProgram::query()->where('name', 'Bando di prova')->firstOrFail();
 
         $this->assertNull($program->requires_supplier_release);
-        $this->assertNull($program->requires_cup_in_payment_reason);
+        $this->assertNull($program->requires_invoice_in_payment_reason);
     }
 
     public function test_la_data_fissa_vuole_la_data(): void

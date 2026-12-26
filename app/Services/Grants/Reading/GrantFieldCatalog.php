@@ -73,9 +73,6 @@ class GrantFieldCatalog
 
         'document_requirements' => ['Documenti richiesti', 'documenti', 'requirements', 'una voce per ogni documento da allegare alla domanda: {"title": "nome del documento", "type": "codice dall\'elenco TIPI DOCUMENTO"|null, "mandatory": true|false, "notes": "condizioni"|null}'],
 
-        'requires_cup_in_invoice' => ['CUP in fattura', 'rendicontazione', 'bool', 'true se le fatture o i giustificativi di spesa devono riportare il CUP; false SOLO se è scritto che non serve, altrimenti ometti'],
-        'requires_cup_in_payment_reason' => ['CUP nella causale del bonifico', 'rendicontazione', 'bool', 'true se la causale del pagamento deve riportare il CUP; false SOLO se è scritto che non serve, altrimenti ometti'],
-        'requires_cig' => ['CIG richiesto', 'rendicontazione', 'bool', 'true se è richiesto il CIG; false SOLO se è scritto che non serve, altrimenti ometti'],
         'partial_payment_reporting' => ['Spese pagate in parte', 'rendicontazione', 'choice', 'se una spesa pagata in parte si rendiconta'],
         'sworn_appraisal' => ['Perizia giurata', 'rendicontazione', 'choice', 'se serve una perizia giurata o asseverata: {"value": una delle scelte, "condition": "per quali spese, beni o casi serve, con le parole del documento"|null}. Una voce per ogni caso diverso'],
         'requires_supplier_release' => ['Liberatoria del fornitore', 'rendicontazione', 'bool', 'true se servono le liberatorie o quietanze liberatorie dei fornitori, anche se lo chiede solo un allegato o un modulo; false SOLO se è scritto che non servono, altrimenti ometti'],
@@ -109,14 +106,11 @@ class GrantFieldCatalog
 
     /** Gli obblighi che si possono negare, e di che cosa deve parlare il passaggio che li nega. */
     private const DENIALS = [
-        'requires_cup_in_invoice' => '/(*UCP)\b(cup|codice\s+unico)\b/iu',
-        'requires_cup_in_payment_reason' => '/(*UCP)\b(cup|codice\s+unico)\b/iu',
-        'requires_cig' => '/(*UCP)\b(cig|codice\s+identificativo)\b/iu',
         'requires_supplier_release' => '/(*UCP)liberatori/iu',
         'sworn_appraisal' => '/(*UCP)(perizi|asseverat|giurat)/iu',
     ];
 
-    /** Non basta un «non»: «le fatture senza CUP non sono ammesse» dice il contrario. */
+    /** Non basta un «non»: «le fatture senza liberatoria non sono ammesse» dice il contrario. */
     private const NEGATION = '/(*UCP)(\bnon\s+(\w+\s+){0,3}(richiest|necessari|obbligator|previst|dovut|serv|occorr|tenut|applic)|\bnessun\w*\s+obblig|\bsenza\s+(l.)?obblig|\besent|\besoner|\bfacoltativ)/iu';
 
     private const EXCLUSION = '/(*UCP)(\besclus|\besclud|inammissibil|\bvietat|\bnon\s+(\w+\s+){0,3}(ammess|ammissibil|finanziabil|agevolabil|finanziat|possono|può))/iu';

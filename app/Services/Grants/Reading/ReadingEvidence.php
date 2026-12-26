@@ -37,9 +37,6 @@ class ReadingEvidence
 
     /** Dove il testo parla di un obbligo che la lettura non ha trovato. */
     private const MENTIONS = [
-        'requires_cup_in_invoice' => '/(*UCP)(fattur[^.]{0,120}\b(cup|codice\s+unico)\b|\b(cup|codice\s+unico)\b[^.]{0,120}fattur)/iu',
-        'requires_cup_in_payment_reason' => '/(*UCP)((causale|bonific)[^.]{0,120}\b(cup|codice\s+unico)\b|\b(cup|codice\s+unico)\b[^.]{0,120}(causale|bonific))/iu',
-        'requires_cig' => '/(*UCP)\b(cig|codice\s+identificativo\s+(di\s+)?gara)\b/iu',
         'requires_supplier_release' => '/(*UCP)\bliberatori[ae]\b/iu',
         'sworn_appraisal' => '/(*UCP)\bperizi[ae]\b/iu',
     ];
@@ -155,13 +152,13 @@ class ReadingEvidence
 
                     $passage = $this->sentence($text, $offset);
 
-                    // Tagliata all'inizio e con dentro una frase già trovata: comincia da quella.
+                    // Tagliata all'inizio: se riprende una frase già trovata, comincia da quella.
                     foreach (str_starts_with($passage, '…') ? $found : [] as $known) {
-                        $at = $known['page'] === $page && $known['document_id'] === $document->id && ! str_starts_with($known['passage'], '…')
-                            ? mb_strpos($passage, rtrim($known['passage'], ' .;')) : false;
+                        $joined = $known['page'] === $page && $known['document_id'] === $document->id && ! str_starts_with($known['passage'], '…')
+                            ? $this->continued(rtrim($known['passage'], ' .;…'), mb_substr($passage, 1)) : null;
 
-                        if ($at !== false) {
-                            $passage = mb_substr($passage, $at);
+                        if ($joined !== null) {
+                            $passage = $joined;
                             break;
                         }
                     }
@@ -171,13 +168,37 @@ class ReadingEvidence
             }
         }
 
-        // Una frase già compresa in un'altra non aggiunge niente.
+        // Una frase già compresa in un'altra non aggiunge niente. Se è tagliata in fondo, l'ultima parola può essere a metà.
         $found = array_filter($found, fn (array $one, string $slug): bool => array_filter(
             $found, fn (array $other, string $longer): bool => $longer !== $slug && $other['page'] === $one['page']
-                && $other['document_id'] === $one['document_id'] && str_contains('-'.$longer.'-', '-'.$slug.'-'), ARRAY_FILTER_USE_BOTH
+                && $other['document_id'] === $one['document_id'] && str_contains('-'.$longer.'-', '-'.$slug.(str_ends_with($one['passage'], '…') ? '' : '-')), ARRAY_FILTER_USE_BOTH
         ) === [], ARRAY_FILTER_USE_BOTH);
 
         return array_slice(array_values($found), 0, self::MAX_APPRAISALS);
+    }
+
+    /**
+     * La frase già trovata seguita da ciò che aggiunge il passaggio tagliato:
+     * lui può contenerla tutta o cominciare a metà di lei. Null se non si toccano.
+     */
+    private function continued(string $known, string $passage): ?string
+    {
+        $at = mb_strpos($passage, $known);
+
+        if ($at !== false) {
+            return mb_substr($passage, $at);
+        }
+
+        // Poche parole in comune possono essere un caso.
+        $opening = mb_substr($passage, 0, 40);
+
+        for ($from = 0; mb_strlen($opening) === 40 && ($from = mb_strpos($known, $opening, $from)) !== false; $from++) {
+            if (str_starts_with($passage, mb_substr($known, $from))) {
+                return mb_substr($known, 0, $from).$passage;
+            }
+        }
+
+        return null;
     }
 
     /** La frase intorno a una posizione. «Art. 5» e «lett. a)» non la chiudono. */

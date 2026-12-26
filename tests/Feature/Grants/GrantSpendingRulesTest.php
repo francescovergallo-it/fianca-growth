@@ -439,22 +439,34 @@ class GrantSpendingRulesTest extends TestCase
         $this->post(route('grant-programs.store'), $this->dati([
             'partial_payment_reporting' => 'pro_quota',
             'spending_constraint' => 'vincolo_categoria_preventivo',
-            'requires_cup_in_invoice' => '1',
-            'requires_cup_in_payment_reason' => '0',
+            'requires_invoice_in_payment_reason' => '1',
             'sworn_appraisal' => 'conditional',
             'sworn_appraisal_condition' => 'Oltre 100.000 euro',
             'supplier_release_url' => 'https://ente.test/modello',
             'aid_forms' => array_map(fn (AidForm $f): string => $f->value, AidForm::cases()),
-            'reporting_sources' => ['cup' => ['source' => 'Art. 12', 'note' => null]],
+            'reporting_sources' => ['invoice_in_payment' => ['source' => 'Art. 12', 'note' => null]],
         ]))->assertSessionHasNoErrors();
 
         $bando = GrantProgram::query()->sole();
         $this->assertSame(SpendingConstraint::CategoriaEPreventivo, $bando->spending_constraint);
         $this->assertTrue($bando->spending_constraint->requiresRequestForItemChange());
-        $this->assertTrue($bando->requires_cup_in_invoice);
-        $this->assertFalse($bando->requires_cup_in_payment_reason);
-        $this->assertSame('Art. 12', $bando->reporting_sources['cup']['source']);
+        $this->assertTrue($bando->requires_invoice_in_payment_reason);
+        $this->assertSame('Art. 12', $bando->reporting_sources['invoice_in_payment']['source']);
         $this->assertSame('https://ente.test/modello', $bando->supplier_release_url);
+    }
+
+    public function test_salvare_il_bando_non_perde_la_vecchia_fonte_del_cup(): void
+    {
+        $bando = $this->bando(['reporting_sources' => ['cup' => ['source' => 'Art. 9', 'note' => null]]]);
+        $bando->update(['requires_cig' => true]);
+
+        $this->put(route('grant-programs.update', $bando), $this->dati(['reporting_sources' => ['variations' => ['source' => 'Art. 3', 'note' => null]]]))
+            ->assertSessionHasNoErrors();
+
+        $bando->refresh();
+        $this->assertSame('Art. 9', $bando->reporting_sources['cup']['source']);
+        $this->assertSame('Art. 3', $bando->reporting_sources['variations']['source']);
+        $this->assertTrue($bando->requires_cig);
     }
 
     public function test_due_regole_opposte_sulle_pagate_in_parte_non_si_salvano(): void

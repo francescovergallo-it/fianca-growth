@@ -7,7 +7,7 @@ use App\Models\Expense;
 use App\Models\GrantApplication;
 
 /**
- * Il CUP e il CIG in fattura, quando il bando li vuole.
+ * Il CUP e il CIG in fattura, quando la pratica li vuole.
  *
  * Avvisa e basta: non approva la spesa, non la blocca e non scrive al cliente.
  * Che cosa farne lo decide chi segue la pratica.
@@ -24,15 +24,14 @@ class InvoiceCodeCheck
             return [];
         }
 
-        $program = $application->program;
         $found = [];
 
-        // Null è «non si sa»: si avvisa solo se il bando lo chiede davvero.
-        if ($program?->requires_cup_in_invoice === true) {
+        // Null è «non si sa»: si avvisa solo se sulla pratica è scritto che servono.
+        if ($application->requires_cup_in_invoice === true) {
             $found[] = $this->compare('CUP', $expense->cup, $application->cup);
         }
 
-        if ($program?->requires_cig === true) {
+        if ($application->requires_cig === true) {
             $found[] = $this->compare('CIG', $expense->cig, $application->cig);
         }
 
@@ -61,7 +60,7 @@ class InvoiceCodeCheck
         $application = $this->codes($onApplication);
 
         return match (true) {
-            $invoice === [] => ['code' => $code, 'problem' => 'missing', 'text' => "Il bando vuole il {$code} in fattura e qui non risulta."],
+            $invoice === [] => ['code' => $code, 'problem' => 'missing', 'text' => "Per questa pratica il {$code} va scritto in fattura, e qui non risulta."],
             $application === [] => ['code' => $code, 'problem' => 'unknown', 'text' => "La pratica non ha ancora il {$code}: scrivilo lì per confrontarlo con la fattura."],
             array_intersect($invoice, $application) === [] => [
                 'code' => $code,

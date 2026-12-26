@@ -194,7 +194,7 @@ class ReportingDossierController extends Controller
                     'is_verified' => $p->verification_status === ExpensePayment::VERIFICATION_VERIFIED,
                     'is_rejected' => $p->verification_status === ExpensePayment::VERIFICATION_REJECTED,
                     'verification_note' => $p->verification_note,
-                    'review' => $this->payments->review($p, $bando),
+                    'review' => $this->payments->review($p, $grantApplication),
                 ];
             }
         }

@@ -98,7 +98,7 @@ class SpendingLimitCheck
         $notices = [];
 
         // Solo la causale: il CRO e i nomi si controllano verificando la prova.
-        foreach ($this->proofs->review($payment, $application->program)['problems'] as $problem) {
+        foreach ($this->proofs->review($payment, $application)['problems'] as $problem) {
             if (in_array($problem['key'], ['cup', 'riferimento_fattura'], true)) {
                 $notices[] = $this->notice('causale:'.$problem['key'], 'Causale del bonifico', $problem['message']);
             }

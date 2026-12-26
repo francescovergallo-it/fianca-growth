@@ -1170,7 +1170,7 @@ class AlertEngine
         }
 
         // --- CUP e CIG in fattura ---
-        $asksCodes = $application->program?->requires_cup_in_invoice === true || $application->program?->requires_cig === true;
+        $asksCodes = $application->requires_cup_in_invoice === true || $application->requires_cig === true;
 
         foreach ($asksCodes ? $application->expenses()->with('supplier')->get() : [] as $expense) {
             $problems = $this->invoiceCodes->problems($expense, $application);

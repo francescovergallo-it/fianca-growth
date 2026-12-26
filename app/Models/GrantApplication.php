@@ -33,6 +33,9 @@ use Illuminate\Support\Collection;
  * @property string|null $code
  * @property string|null $cup
  * @property string|null $cig
+ * @property bool|null $requires_cup_in_invoice
+ * @property bool|null $requires_cup_in_payment_reason
+ * @property bool|null $requires_cig
  * @property string|null $protocol_number
  * @property int|null $owner_user_id
  * @property Carbon|null $requested_at
@@ -88,6 +91,10 @@ class GrantApplication extends Model
         'code',
         'cup',
         'cig',
+        // Dove i codici vanno riportati: null è «nessuno l'ha indicato».
+        'requires_cup_in_invoice',
+        'requires_cup_in_payment_reason',
+        'requires_cig',
         'protocol_number',
         'owner_user_id',
         'requested_at',
@@ -117,6 +124,9 @@ class GrantApplication extends Model
     {
         return [
             'status' => GrantApplicationStatus::class,
+            'requires_cup_in_invoice' => 'boolean',
+            'requires_cup_in_payment_reason' => 'boolean',
+            'requires_cig' => 'boolean',
             'requested_at' => 'date',
             'submitted_at' => 'date',
             'granted_at' => 'date',

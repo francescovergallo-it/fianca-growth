@@ -99,7 +99,7 @@ risposta.
 | **rendicontabilità parziale** | `partial_payment_reporting` | `none` = zero finché non è pagata per intero; `pro_quota` = la quota pagata. Il default è `none`, il verso prudente |
 | **vincolo di spesa** | `spending_constraint` | se un acquisto diverso dal previsto è una variazione da chiedere o un fatto normale. Il default è il più restrittivo |
 | **durata del vincolo** | `retention_months` | 36 per MiniPIA (art. 16). Serve a confrontarlo con la scadenza del titolo di sede |
-| **CUP in causale** | `requires_cup_in_payment_reason` | nullo = non si pretende, e il controllo lo dichiara non fatto |
+| **CUP in causale, CUP e CIG in fattura** | sulla pratica: `requires_cup_in_payment_reason`, `requires_cup_in_invoice`, `requires_cig` | nullo = non si pretende, e il controllo lo dichiara non fatto. Non si chiedono più sul bando |
 | **riferimento fattura in causale** | `requires_invoice_in_payment_reason` | come sopra |
 | **termine per le integrazioni** | `integration_response_days` | si **propone**, non si calcola |
 | **liberatoria obbligatoria** | `requires_supplier_release` | nullo = consigliata, non blocca |
