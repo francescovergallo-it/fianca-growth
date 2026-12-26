@@ -11,6 +11,7 @@ use App\Services\Grants\Fit\EligibilityCheck;
 use App\Services\Grants\Fit\GrantComparison;
 use App\Services\Grants\Fit\GrantNoticeService;
 use App\Services\Grants\Fit\GrantRequirements;
+use App\Services\Grants\Fit\SizeDoubt;
 use App\Support\ItalianNumber;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -28,6 +29,7 @@ class GrantFitController extends Controller
     public function __construct(
         private readonly EligibilityCheck $eligibility,
         private readonly GrantNoticeService $notices,
+        private readonly SizeDoubt $doubt,
     ) {}
 
     public function program(Request $request, GrantProgram $grantProgram): Response
@@ -49,6 +51,7 @@ class GrantFitController extends Controller
                 'empty_to_confirm' => GrantRequirements::emptyToConfirm($grantProgram),
             ],
             'rows' => $this->rows($clients, $results, $recipients),
+            'can_fix' => $request->user()->canWrite(),
             'notice' => $request->user()->canWrite() ? [
                 'blocked' => $this->notices->blocked($grantProgram),
                 'draft' => $this->notices->draft($grantProgram),
@@ -79,6 +82,7 @@ class GrantFitController extends Controller
                 'other_requirements' => filled($radarItem->sheet['beneficiari'] ?? null),
             ],
             'rows' => $requirements === null ? [] : $this->rows($clients, $this->results($clients, $requirements), []),
+            'can_fix' => $request->user()->canWrite(),
             'notice' => null,
         ]);
     }
@@ -175,6 +179,8 @@ class GrantFitController extends Controller
         return Inertia::render('Grants/Fit/Compare', [
             'programs' => GrantProgram::query()->orderBy('name')->get(['id', 'name', 'edition'])->map->only(['id', 'name', 'edition']),
             'clients' => $clients->orderBy('company_name')->get(['id', 'company_name'])->map->only(['id', 'company_name']),
+            'size_doubt' => $client === null ? null : $this->doubt->for($client),
+            'can_fix' => $request->user()->canWrite(),
             'selected' => ['programs' => $programs->modelKeys(), 'client' => $client?->id],
             'comparison' => $programs->count() < 2 ? null : $comparison->build($programs, $client),
         ]);
@@ -209,6 +215,7 @@ class GrantFitController extends Controller
             'required' => $results[$client->id]['required'],
             'preferred' => $results[$client->id]['preferred'],
             'weight' => $results[$client->id]['weight'],
+            'size_doubt' => $this->doubt->for($client),
             'recipient' => $recipients[$client->id] ?? null,
         ])->sortBy([
             fn (array $a, array $b): int => $order[$a['outcome']] <=> $order[$b['outcome']],

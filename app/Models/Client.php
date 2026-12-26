@@ -28,6 +28,9 @@ use Illuminate\Support\Carbon;
  * @property string|null $ateco_description
  * @property string|null $activity_summary
  * @property string $company_size
+ * @property int|null $employees_count Addetti dell'intera impresa: non sono le ULA dei bilanci.
+ * @property Carbon|null $employees_counted_on
+ * @property string|null $employees_source
  * @property int|null $fiscal_year_end_month
  * @property int|null $fiscal_year_end_day
  *                                         Classe dimensionale CALCOLATA dai bilanci, distinta da $company_size che e'
@@ -77,6 +80,10 @@ class Client extends Model
 {
     use BelongsToTenant, HasFactory, SoftDeletes, SyncsDriveCopies;
 
+    public const HEADCOUNT_VISURA = 'visura';
+
+    public const HEADCOUNT_MANUAL = 'manuale';
+
     protected $fillable = [
         'sold_by',
         'credited_to',
@@ -109,6 +116,9 @@ class Client extends Model
         // Di che cosa si occupa davvero, in poche righe.
         'activity_summary',
         'company_size',
+        'employees_count',
+        'employees_counted_on',
+        'employees_source',
         'company_size_note',
         'external_ref',
         'legal_form',
@@ -162,6 +172,8 @@ class Client extends Model
             'fiscal_year_end_day' => 'integer',
 
             'is_multi_site' => 'boolean',
+            'employees_count' => 'integer',
+            'employees_counted_on' => 'date',
             'share_capital' => 'decimal:2',
             'ai_processing_consent' => 'boolean',
             'notion_sync_enabled' => 'boolean',

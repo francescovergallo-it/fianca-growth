@@ -4,6 +4,7 @@ import InputError from '@/Components/InputError.vue';
 import InputLabel from '@/Components/InputLabel.vue';
 import MoneyInput from '@/Components/MoneyInput.vue';
 import PrimaryButton from '@/Components/PrimaryButton.vue';
+import SizeDoubt from '@/Components/SizeDoubt.vue';
 import SecondaryButton from '@/Components/SecondaryButton.vue';
 import TextInput from '@/Components/TextInput.vue';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
@@ -14,6 +15,7 @@ import { computed, ref } from 'vue';
 
 const props = defineProps({
     client: { type: Object, required: true },
+    size_doubt: { type: Object, default: null },
     financials: { type: Array, required: true },
     sizeComputation: { type: Object, default: null },
     deMinimis: { type: Object, required: true },
@@ -213,6 +215,8 @@ const showAidForm = ref(false);
                 >
                     {{ flashWarning }}
                 </div>
+
+                <SizeDoubt v-if="size_doubt" :doubt="size_doubt" />
 
                 <!-- Dimensione d'impresa -->
                 <div class="rounded-lg bg-white p-6 shadow-sm">

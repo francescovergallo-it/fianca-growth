@@ -24,6 +24,7 @@ use App\Services\Drive\DriveCopyRemover;
 use App\Services\Drive\GoogleDriveVisuraFetcher;
 use App\Services\Gemini\GeminiVisuraExtractor;
 use App\Services\Grants\Fit\OwnershipMatch;
+use App\Services\Grants\Fit\SizeDoubt;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -62,6 +63,7 @@ class ClientController extends Controller
 
         return Inertia::render('Clients/Form', [
             'client' => null,
+            'sizeLimits' => SizeDoubt::limits(),
             'aiConsent' => ['granted' => false, 'at' => null, 'by' => null],
             'mode' => 'create',
         ]);
@@ -74,13 +76,15 @@ class ClientController extends Controller
     ) {
         $payload = $request->validated();
         $consent = (bool) ($payload['ai_processing_consent'] ?? false);
-        unset($payload['ai_processing_consent'], $payload['visura'], $payload['secondary_ateco'], $payload['owners']);
+        unset($payload['ai_processing_consent'], $payload['visura'], $payload['secondary_ateco'], $payload['owners'],
+            $payload['employees_count'], $payload['employees_counted_on'], $payload['employees_source']);
 
         // Il cliente nasce prima dell'estrazione AI: la visura è un documento
         // intero e non mascherabile, quindi il gateway pretende un cliente
         // con consenso registrato a cui attribuire l'elaborazione.
         $client = Client::create([
             ...$payload,
+            ...$request->headcount(),
             'created_by' => $request->user()->id,
             'updated_by' => $request->user()->id,
         ]);
@@ -170,6 +174,8 @@ class ClientController extends Controller
                 'notes',
             ]),
             'structure' => $this->structure($client),
+            'headcount' => $this->headcount($client),
+            'size_doubt' => app(SizeDoubt::class)->for($client),
             'profile_proposal' => app(ProfileProposalService::class)->reviewPayload($client),
             'can_review_profile' => (bool) $request->user()?->can('update', $client),
 
@@ -279,6 +285,8 @@ class ClientController extends Controller
                 'notes',
                 'ai_processing_consent',
             ]),
+            'headcount' => $this->headcount($client),
+            'sizeLimits' => SizeDoubt::limits(),
             'secondaryAteco' => $this->structure($client)['secondary_ateco'],
             'aiConsent' => [
                 'granted' => (bool) $client->ai_processing_consent,
@@ -301,10 +309,12 @@ class ClientController extends Controller
         // del campo vale come consenso negato, non come "non toccare".
         $consent = $request->boolean('ai_processing_consent');
         $previousConsent = (bool) $client->ai_processing_consent;
-        unset($payload['ai_processing_consent'], $payload['visura'], $payload['secondary_ateco'], $payload['owners']);
+        unset($payload['ai_processing_consent'], $payload['visura'], $payload['secondary_ateco'], $payload['owners'],
+            $payload['employees_count'], $payload['employees_counted_on'], $payload['employees_source']);
 
         $client->update([
             ...$payload,
+            ...$request->headcount($client),
             'updated_by' => $request->user()->id,
         ]);
 
@@ -381,6 +391,12 @@ class ClientController extends Controller
             1 => ' Un socio o amministratore è nella scheda.',
             default => " {$saved} fra soci e amministratori sono nella scheda.",
         };
+    }
+
+    /** @return array{count: int|null, on: string|null, source: string|null} */
+    private function headcount(Client $client): array
+    {
+        return ['count' => $client->employees_count, 'on' => $client->employees_counted_on?->toDateString(), 'source' => $client->employees_source];
     }
 
     /** @return array<string, mixed> i codici con il nome Istat, e chi amministra e possiede */

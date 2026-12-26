@@ -331,6 +331,74 @@ class CompanyProfileTest extends TestCase
         $this->assertSame(0, ClientPerson::query()->count());
     }
 
+    public function test_gli_addetti_si_leggono_solo_se_sono_scritti(): void
+    {
+        $leggi = function (array $dati): array {
+            $this->letti = [...array_diff_key($this->letti, ['addetti_totale' => 1, 'addetti_data' => 1]), ...$dati];
+            $letta = $this->come($this->admin)->postJson('/clients/visura/leggi', ['file' => $this->pdf(uniqid()), 'ai_processing_consent' => '1'])->assertOk()->json('structure');
+
+            return [$letta['employees_count'], $letta['employees_counted_on']];
+        };
+
+        $this->assertSame([35, '2026-03-31'], $leggi(['addetti_totale' => 35, 'addetti_data' => '2026-03-31']));
+        $this->assertSame([1250, null], $leggi(['addetti_totale' => '1.250', 'addetti_data' => 'marzo 2026']));
+        $this->assertSame([35, null], $leggi(['addetti_totale' => '35', 'addetti_data' => now()->addMonth()->toDateString()]));
+        $this->assertSame([null, null], $leggi(['addetti_totale' => 'circa 35', 'addetti_data' => '2026-03-31']));
+        $this->assertSame([null, null], $leggi(['addetti_totale' => 7.5]));
+        $this->assertSame([null, null], $leggi([]));
+
+        // Il cliente non li vede e non li fa leggere.
+        $this->fba->grantAiConsent($this->admin);
+        $this->letti['addetti_totale'] = 35;
+        $this->carica()->assertOk()->assertJsonMissingPath('structure')->assertDontSee('addetti');
+        Http::assertSent(fn (HttpRequest $r): bool => str_contains($r->body(), 'addetti_totale'));
+        $ultima = Http::recorded()->last()[0];
+        $this->assertStringNotContainsString('addetti_totale', $ultima->body());
+    }
+
+    public function test_gli_addetti_si_salvano_con_data_e_fonte(): void
+    {
+        $salva = function (array $dati): Client {
+            $this->come($this->admin)->put("/clients/{$this->fba->id}", ['company_name' => 'FBA', 'company_size' => 'micro', ...$dati])->assertSessionHasNoErrors();
+
+            return $this->fba->refresh();
+        };
+        $letti = ['employees_count' => 35, 'employees_counted_on' => '2026-03-31', 'employees_source' => 'visura'];
+
+        $this->assertSame('manuale', $salva($letti)->employees_source, 'Senza il file la fonte non è la visura.');
+        $salva(['employees_count' => 34, ...array_slice($letti, 1), 'visura' => $this->pdf()]);
+        $this->assertSame([34, '2026-03-31', 'visura'], [$this->fba->employees_count, $this->fba->employees_counted_on->toDateString(), $this->fba->employees_source]);
+
+        // Un salvataggio che non li cambia, o che non li nomina, li lascia com'erano.
+        $this->assertSame('visura', $salva(['employees_count' => 34, 'employees_counted_on' => '2026-03-31', 'employees_source' => 'manuale'])->employees_source);
+        $this->assertSame(34, $salva([])->employees_count);
+
+        $this->come($this->admin)->put("/clients/{$this->fba->id}", ['company_name' => 'FBA', 'company_size' => 'micro', 'employees_count' => 5, 'employees_counted_on' => now()->addDay()->toDateString()])
+            ->assertSessionHasErrors('employees_counted_on');
+
+        $vuota = $salva(['employees_count' => '', 'employees_counted_on' => '2026-03-31']);
+        $this->assertSame([null, null, null], [$vuota->employees_count, $vuota->employees_counted_on, $vuota->employees_source]);
+    }
+
+    public function test_la_visura_da_drive_non_copre_gli_addetti_scritti_a_mano(): void
+    {
+        $leggi = function (int $addetti, ?string $data): ?int {
+            app(VisuraStructure::class)->fillEmpty($this->fba, ['addetti_totale' => $addetti, 'addetti_data' => $data]);
+
+            return $this->fba->refresh()->employees_count;
+        };
+
+        $this->fba->update(['employees_count' => 12, 'employees_source' => Client::HEADCOUNT_MANUAL]);
+        $this->assertSame(12, $leggi(35, '2026-03-31'));
+
+        $this->fba->update(['employees_count' => null, 'employees_source' => null]);
+        $this->assertSame(35, $leggi(35, '2026-03-31'));
+        $this->assertSame('visura', $this->fba->employees_source);
+        $this->assertSame(35, $leggi(20, '2025-12-31'), 'Una visura più vecchia non cambia niente.');
+        $this->assertSame(35, $leggi(20, null));
+        $this->assertSame(40, $leggi(40, '2026-06-30'));
+    }
+
     public function test_nell_area_cliente_soci_e_codici_non_escono(): void
     {
         $this->visuraCompleta();

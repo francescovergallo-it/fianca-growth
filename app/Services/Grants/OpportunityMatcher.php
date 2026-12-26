@@ -13,6 +13,7 @@ use App\Services\Grants\Fit\ActivityMatch;
 use App\Services\Grants\Fit\CompanyTraits;
 use App\Services\Grants\Fit\GrantRequirements;
 use App\Services\Grants\Fit\OwnershipMatch;
+use App\Services\Grants\Fit\SizeDoubt;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
@@ -49,6 +50,7 @@ class OpportunityMatcher
         private readonly CompanyTraits $traits,
         private readonly ActivityMatch $activity,
         private readonly OwnershipMatch $ownership,
+        private readonly SizeDoubt $doubt,
     ) {}
 
     /**
@@ -290,6 +292,10 @@ class OpportunityMatcher
             $reasons[] = ['kind' => 'check', 'text' => 'Da verificare: manca il codice ATECO dell\'azienda.'];
         }
 
+        if (($program->eligible_company_sizes ?? []) !== [] && ($doubt = $this->doubt->for($client)) !== null) {
+            $reasons[] = ['kind' => 'check', 'text' => 'Da verificare: '.$doubt['text']];
+        }
+
         if ($size === null && ($program->eligible_company_sizes ?? []) !== []) {
             $reasons[] = ['kind' => 'check', 'text' => 'Da verificare: manca la dimensione dell\'azienda.'];
         }
@@ -338,6 +344,7 @@ class OpportunityMatcher
             $size !== null
             && ($program->eligible_company_sizes ?? []) !== []
             && ! $this->sizeIsEligible($size, $program)
+            && $this->doubt->for($client) === null
         ) {
             return sprintf('Dimensione d\'impresa non ammessa: l\'azienda è %s.', $size->label());
         }

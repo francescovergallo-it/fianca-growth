@@ -1,5 +1,6 @@
 <script setup>
 import FitBadge from '@/Components/FitBadge.vue';
+import SizeDoubt from '@/Components/SizeDoubt.vue';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import { formatEuro } from '@/utils/number';
 import { Head, Link, router } from '@inertiajs/vue3';
@@ -9,6 +10,8 @@ const props = defineProps({
     programs: { type: Array, required: true },
     clients: { type: Array, required: true },
     selected: { type: Object, required: true },
+    size_doubt: { type: Object, default: null },
+    can_fix: { type: Boolean, default: false },
     comparison: { type: Object, default: null },
 });
 
@@ -80,6 +83,8 @@ const limit = (chapter) =>
                         <p class="mt-1 text-xs text-gray-600">Con un'azienda vedi se può partecipare e le percentuali della sua dimensione.</p>
                     </div>
                 </section>
+
+                <SizeDoubt v-if="size_doubt" :doubt="size_doubt" :can-fix="can_fix" />
 
                 <p v-if="!comparison" class="rounded-lg bg-white p-6 text-sm text-gray-700 shadow-sm">Scegli almeno due bandi.</p>
 

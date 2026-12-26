@@ -15,6 +15,7 @@ use App\Services\Documents\DocumentRequestService;
 use App\Services\Grants\BalanceSheetImporter;
 use App\Services\Grants\CompanyProfileService;
 use App\Services\Grants\CompanyStructureService;
+use App\Services\Grants\Fit\SizeDoubt;
 use App\Services\Grants\StateAidLedger;
 use App\Support\ItalianNumber;
 use Illuminate\Http\RedirectResponse;
@@ -55,6 +56,7 @@ class CompanyProfileController extends Controller
         ]);
 
         return Inertia::render('Clients/Profile/Show', [
+            'size_doubt' => app(SizeDoubt::class)->for($client),
             'client' => [
                 'id' => $client->id,
                 'company_name' => $client->company_name,

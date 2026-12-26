@@ -34,7 +34,7 @@ class VisuraStructure
 
     /**
      * @param  array<array-key, mixed>  $census  la risposta dell'AI
-     * @return array{sector: string|null, activity_summary: string|null, ateco: array<int, array{code: string, title: string|null}>, unknown_ateco: array<int, string>, owners: array<int, array<string, mixed>>, absent: array<int, string>}
+     * @return array{sector: string|null, activity_summary: string|null, ateco: array<int, array{code: string, title: string|null}>, unknown_ateco: array<int, string>, owners: array<int, array<string, mixed>>, absent: array<int, string>, employees_count: int|null, employees_counted_on: string|null}
      */
     public function propose(array $census, ?Client $client = null): array
     {
@@ -54,7 +54,37 @@ class VisuraStructure
             'unknown_ateco' => $unknown->values()->all(),
             'owners' => $owners,
             'absent' => $client?->exists && $owners !== [] ? $this->absent($client, $owners) : [],
+            ...$this->headcount($census),
         ];
+    }
+
+    /**
+     * Addetti e data solo se scritti: un numero dubbio vale come assente.
+     *
+     * @param  array<array-key, mixed>  $census
+     * @return array{employees_count: int|null, employees_counted_on: string|null}
+     */
+    private function headcount(array $census): array
+    {
+        $written = $this->text($census['addetti_totale'] ?? null);
+        $count = preg_match('/^(\d{1,7}|\d{1,3}(\.\d{3})+)$/', $written) === 1 ? (int) str_replace('.', '', $written) : null;
+        $date = $this->text($census['addetti_data'] ?? null);
+        $date = preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $date, $part) === 1
+            && checkdate((int) $part[2], (int) $part[3], (int) $part[1])
+            && $date <= now()->toDateString() ? $date : null;
+
+        return ['employees_count' => $count, 'employees_counted_on' => $count === null ? null : $date];
+    }
+
+    /** Un dato scritto a mano non si tocca; quello di una visura cede solo a uno più recente. */
+    private function newerHeadcount(Client $client, ?int $count, ?string $on): bool
+    {
+        if ($count === null || $client->employees_count === null) {
+            return $count !== null;
+        }
+
+        return $client->employees_source === Client::HEADCOUNT_VISURA && $on !== null
+            && ($client->employees_counted_on === null || $on > $client->employees_counted_on->toDateString());
     }
 
     /** «41 Costruzione di edifici…»: la divisione dice il settore meglio del codice intero. */
@@ -154,6 +184,14 @@ class VisuraStructure
             'sector' => blank($client->sector) ? $read['sector'] : null,
             'activity_summary' => blank($client->activity_summary) ? $read['activity_summary'] : null,
         ]));
+
+        if ($this->newerHeadcount($client, $read['employees_count'], $read['employees_counted_on'])) {
+            $client->update([
+                'employees_count' => $read['employees_count'],
+                'employees_counted_on' => $read['employees_counted_on'],
+                'employees_source' => Client::HEADCOUNT_VISURA,
+            ]);
+        }
 
         $this->saveCodes($client, array_column($read['ateco'], 'code'), replace: false);
 

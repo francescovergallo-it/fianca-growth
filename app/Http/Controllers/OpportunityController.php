@@ -8,6 +8,7 @@ use App\Enums\OpportunityStatus;
 use App\Models\Client;
 use App\Models\ClientNeed;
 use App\Models\GrantOpportunity;
+use App\Services\Grants\Fit\SizeDoubt;
 use App\Services\Grants\GrantApplicationService;
 use App\Services\Grants\OpportunityMatcher;
 use App\Services\Grants\OpportunityService;
@@ -71,6 +72,7 @@ class OpportunityController extends Controller
             ->all();
 
         return Inertia::render('Clients/Opportunities/Index', [
+            'size_doubt' => app(SizeDoubt::class)->for($client),
             'client' => [
                 'id' => $client->id,
                 'company_name' => $client->company_name,

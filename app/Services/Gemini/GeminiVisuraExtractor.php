@@ -36,6 +36,8 @@ Aggiungi allo stesso JSON anche queste chiavi:
   codice_fiscale (della persona o della societa', copiato carattere per carattere; stringa vuota se non c'e').
   Il titolare di un'impresa individuale e' legale_rappresentante. Chi ha piu' ruoli sta in un solo oggetto; se ha piu' quote, sommale.
   Non riportare sindaci, revisori, procuratori, responsabili tecnici, persone cessate. Di quote in usufrutto o in pegno riporta solo il proprietario.
+- addetti_totale: il numero di addetti dell'INTERA impresa, copiato com'e' scritto. Se il documento riporta piu' date o piu' trimestri, prendi il dato piu' recente. Mai il numero di un solo comune, di una provincia, di una sede o di un'unita' locale, e mai una somma fatta da te. Se c'e' solo la divisione fra dipendenti e indipendenti senza un totale scritto, lascia vuoto.
+- addetti_data: la data a cui si riferisce quel numero, in formato AAAA-MM-GG, SOLO se e' scritta. Non usare la data di stampa della visura.
 - se una di queste informazioni non c'e', usa un elenco vuoto o una stringa vuota: non dedurla.
 PROMPT;
 

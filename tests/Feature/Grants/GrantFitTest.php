@@ -21,12 +21,14 @@ use App\Services\Grants\Fit\FundableProjects;
 use App\Services\Grants\Fit\GrantNoticeService;
 use App\Services\Grants\Fit\GrantRequirements;
 use App\Services\Grants\Fit\OwnershipMatch;
+use App\Services\Grants\Fit\SizeDoubt;
 use App\Services\Grants\OpportunityMatcher;
 use App\Services\Grants\Validation\GrantProgramSnapshot;
 use App\Services\Grants\Validation\GrantValidationService;
 use App\Support\FiscalCode;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Mail;
+use Inertia\Testing\AssertableInertia;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
@@ -84,6 +86,56 @@ class GrantFitTest extends TestCase
         $this->assertSame(FitOutcome::ToVerify, $escluso['outcome']);
         $this->assertSame(FitOutcome::Incompatible, $check($this->bando(['ateco_included' => ['10'], 'ateco_excluded' => ['43']]))['outcome']);
         $this->assertSame(FitOutcome::Incompatible, $check($this->bando(['ateco_included' => ['43'], 'ateco_excluded' => ['41']]))['outcome'], 'principale esclusa');
+    }
+
+    public function test_troppi_addetti_per_la_dimensione_sono_un_dubbio(): void
+    {
+        $azienda = $this->azienda(['company_size_computed' => null, 'employees_count' => 35, 'employees_counted_on' => '2026-03-31', 'employees_source' => 'visura']);
+        $program = $this->bando(['eligible_company_sizes' => ['micro']]);
+        $piccole = $this->bando(['eligible_company_sizes' => ['piccola']]);
+        $dubbio = fn (array $dati = []): ?array => app(SizeDoubt::class)->for(tap($azienda)->update($dati)->fresh());
+        $riga = fn (GrantProgram $bando): array => collect(app(EligibilityCheck::class)->check($azienda->fresh(), GrantRequirements::fromProgram($bando))['required'])->firstWhere('key', 'size');
+
+        $testo = 'La visura riporta 35 addetti al 31/03/2026, ma la scheda dice micro (meno di 10 occupati). Verifica la dimensione.';
+        $this->assertSame($testo, $dubbio()['text']);
+        $this->assertStringContainsString('non sono le ULA', $dubbio()['note']);
+        $this->assertStringEndsWith('/edit#company_size', $dubbio()['url']);
+
+        // Né ammessa né esclusa, finché il dubbio è aperto.
+        foreach ([$program, $piccole] as $bando) {
+            $this->assertSame(['da_verificare', $testo], [$riga($bando)['outcome'], $riga($bando)['text']]);
+        }
+        $this->assertNull(app(OpportunityMatcher::class)->exclusionReason($azienda->fresh(), $piccole));
+
+        $this->actingAs($this->admin)->get("/clients/{$azienda->id}")->assertInertia(fn (AssertableInertia $page) => $page->where('size_doubt.text', $testo)->where('headcount.on', '2026-03-31'));
+        $this->actingAs($this->admin)->get(route('grant-programs.fit', $program))->assertInertia(fn (AssertableInertia $page) => $page->where('rows.0.size_doubt.text', $testo)->where('can_fix', true));
+        $this->assertSame('micro', $azienda->fresh()->company_size, 'Growth non cambia la dimensione.');
+
+        // Corretta la dimensione, il dubbio si chiude.
+        $this->assertNull($dubbio(['company_size' => 'piccola']));
+        $this->assertSame('compatibile', $riga($piccole)['outcome']);
+
+        $this->assertNull($dubbio(['company_size' => 'media']), 'Pochi addetti non dicono che l\'azienda è più piccola.');
+        $this->assertNull($dubbio(['company_size' => 'startup']), 'Startup non è una dimensione.');
+        $this->assertNull($dubbio(['company_size' => 'micro', 'employees_count' => 9]));
+        $this->assertNotNull($dubbio(['employees_count' => 10]), 'Meno di dieci, non fino a dieci.');
+        $this->assertStringStartsWith('In scheda risultano 10 addetti, ma la dimensione indicata è micro', $dubbio(['employees_counted_on' => null, 'employees_source' => 'manuale'])['text']);
+        $this->assertNull($dubbio(['employees_count' => null]));
+    }
+
+    public function test_la_dimensione_confermata_chiude_il_dubbio_fino_a_nuovi_addetti(): void
+    {
+        $azienda = $this->azienda(['employees_count' => 12, 'employees_counted_on' => '2026-03-31', 'employees_source' => 'visura']);
+        $dubbio = fn (): ?array => app(SizeDoubt::class)->for($azienda->fresh());
+
+        $this->assertStringContainsString('dai bilanci risulta micro', $dubbio()['text']);
+        $this->assertStringEndsWith('/scheda', parse_url($dubbio()['url'], PHP_URL_PATH));
+
+        $azienda->forceFill(['company_size_verified_by_operator' => true, 'company_size_verified_at' => '2026-05-01'])->save();
+        $this->assertNull($dubbio());
+
+        $azienda->update(['employees_counted_on' => '2026-06-30']);
+        $this->assertNotNull($dubbio());
     }
 
     public function test_l_attivita_svolta_e_un_indizio_e_non_un_requisito(): void

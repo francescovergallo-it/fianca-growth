@@ -4,6 +4,7 @@ import DangerButton from '@/Components/DangerButton.vue';
 import InputError from '@/Components/InputError.vue';
 import InputLabel from '@/Components/InputLabel.vue';
 import PrimaryButton from '@/Components/PrimaryButton.vue';
+import SizeDoubt from '@/Components/SizeDoubt.vue';
 import SecondaryButton from '@/Components/SecondaryButton.vue';
 import TextInput from '@/Components/TextInput.vue';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
@@ -12,6 +13,7 @@ import { computed, ref } from 'vue';
 
 const props = defineProps({
     client: { type: Object, required: true },
+    size_doubt: { type: Object, default: null },
     needs: { type: Array, required: true },
     opportunities: { type: Array, required: true },
     needCategories: { type: Object, required: true },
@@ -173,6 +175,8 @@ const convert = (id) =>
                 >
                     {{ flashError }}
                 </div>
+
+                <SizeDoubt v-if="size_doubt" :doubt="size_doubt" :can-fix="can.manage" />
 
                 <div
                     class="rounded-lg border border-sky-200 bg-sky-50 p-4 text-sm text-sky-900"

@@ -1,6 +1,7 @@
 <script setup>
 import ClientHub from '@/Components/ClientHub.vue';
 import ProfileProposalReview from '@/Components/ProfileProposalReview.vue';
+import SizeDoubt from '@/Components/SizeDoubt.vue';
 import DangerButton from '@/Components/DangerButton.vue';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import { Head, Link, router } from '@inertiajs/vue3';
@@ -11,6 +12,8 @@ const props = defineProps({
         required: true,
     },
     structure: { type: Object, required: true },
+    headcount: { type: Object, required: true },
+    size_doubt: { type: Object, default: null },
     profile_proposal: {
         type: Object,
         default: null,
@@ -133,6 +136,8 @@ const formatCurrency = (value) => {
                 <p v-if="$page.props.flash?.success" role="status" class="rounded bg-emerald-50 px-4 py-3 text-sm text-emerald-800">{{ $page.props.flash.success }}</p>
                 <p v-if="$page.props.flash?.error" role="alert" class="rounded bg-red-50 px-4 py-3 text-sm text-red-800">{{ $page.props.flash.error }}</p>
 
+                <SizeDoubt v-if="size_doubt" :doubt="size_doubt" :can-fix="can_review_profile" />
+
                 <ProfileProposalReview
                     v-if="profile_proposal"
                     :key="`${profile_proposal.id}-${profile_proposal.revision}`"
@@ -147,6 +152,13 @@ const formatCurrency = (value) => {
                     <dl class="grid grid-cols-1 gap-3 md:grid-cols-2">
                         <div><dt class="text-sm text-gray-500">Ragione sociale</dt><dd class="text-sm text-gray-900">{{ client.company_name }}</dd></div>
                         <div><dt class="text-sm text-gray-500">Dimensione</dt><dd class="text-sm text-gray-900">{{ client.company_size }}</dd></div>
+                        <div>
+                            <dt class="text-sm text-gray-500">Addetti</dt>
+                            <dd class="text-sm text-gray-900">
+                                <template v-if="headcount.count === null">-</template>
+                                <template v-else>{{ headcount.count.toLocaleString('it-IT') }}<template v-if="headcount.on"> al {{ formatDate(headcount.on) }}</template> ({{ headcount.source === 'visura' ? 'dalla visura' : 'scritti a mano' }})</template>
+                            </dd>
+                        </div>
                         <div><dt class="text-sm text-gray-500">Forma giuridica</dt><dd class="text-sm text-gray-900">{{ client.legal_form || '-' }}</dd></div>
                         <div><dt class="text-sm text-gray-500">Settore</dt><dd class="text-sm text-gray-900">{{ structure.sector || '-' }}</dd></div>
                         <div><dt class="text-sm text-gray-500">P.IVA</dt><dd class="text-sm text-gray-900">{{ client.vat_number || '-' }}</dd></div>

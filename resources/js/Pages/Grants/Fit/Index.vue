@@ -1,6 +1,7 @@
 <script setup>
 import ClientNoticeFields from '@/Components/ClientNoticeFields.vue';
 import FitBadge from '@/Components/FitBadge.vue';
+import SizeDoubt from '@/Components/SizeDoubt.vue';
 import InputError from '@/Components/InputError.vue';
 import PrimaryButton from '@/Components/PrimaryButton.vue';
 import SecondaryButton from '@/Components/SecondaryButton.vue';
@@ -13,6 +14,7 @@ const props = defineProps({
     source: { type: Object, required: true },
     rows: { type: Array, required: true },
     notice: { type: Object, default: null },
+    can_fix: { type: Boolean, default: false },
 });
 
 const page = usePage();
@@ -192,6 +194,7 @@ const send = () =>
                                     <Link :href="route('clients.show', row.id)" class="font-medium text-gray-900 hover:underline">{{ row.company_name }}</Link>
                                     <FitBadge :outcome="row.outcome" :label="row.outcome_label" />
                                 </div>
+                                <SizeDoubt v-if="row.size_doubt" class="mt-2" :doubt="row.size_doubt" :can-fix="can_fix" />
                                 <div class="mt-2 grid gap-4 text-sm md:grid-cols-2">
                                     <div>
                                         <p class="font-medium text-gray-800">Requisiti obbligatori</p>

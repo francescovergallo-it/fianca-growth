@@ -19,6 +19,8 @@ const props = defineProps({
         required: true,
     },
     secondaryAteco: { type: Array, default: () => [] },
+    headcount: { type: Object, default: () => ({ count: null, on: null, source: null }) },
+    sizeLimits: { type: Object, default: () => ({}) },
     aiConsent: {
         type: Object,
         default: () => ({ granted: false, at: null, by: null }),
@@ -28,6 +30,9 @@ const props = defineProps({
 const form = useForm({
     company_name: props.client?.company_name ?? '',
     company_size: props.client?.company_size ?? 'micro',
+    employees_count: props.headcount.count ?? '',
+    employees_counted_on: props.headcount.on ?? '',
+    employees_source: props.headcount.source ?? 'manuale',
 
     // Chiusura dell'esercizio: serve al plafond de minimis della pesca, che
     // si conta a esercizi finanziari e non a mesi mobili. Vuoto = 31/12
@@ -86,8 +91,32 @@ const useSuggested = (field) => {
     delete suggested.value[field];
 };
 
+const day = (value) => (value ? new Date(`${value}T00:00:00`).toLocaleDateString('it-IT') : '');
+const readHeadcount = ref(null);
+const useHeadcount = () => {
+    form.employees_count = readHeadcount.value.count;
+    form.employees_counted_on = readHeadcount.value.on ?? '';
+    form.employees_source = 'visura';
+    readHeadcount.value = null;
+};
+const applyHeadcount = (structure) => {
+    readHeadcount.value = null;
+    if (structure.employees_count === null) return 0;
+    readHeadcount.value = { count: structure.employees_count, on: structure.employees_counted_on };
+    // Un numero scritto a mano, o di una visura più recente, non si copre.
+    const newer = (structure.employees_counted_on ?? '') > (form.employees_counted_on ?? '');
+    if (form.employees_count === '' || (form.employees_source === 'visura' && newer)) useHeadcount();
+    else if (Number(form.employees_count) === structure.employees_count && (form.employees_counted_on || null) === structure.employees_counted_on) readHeadcount.value = null;
+    return 1;
+};
+
+const tooMany = computed(() => {
+    const limit = props.sizeLimits[form.company_size];
+    return limit && form.employees_count !== '' && Number(form.employees_count) >= limit ? limit : null;
+});
+
 const applyStructure = (structure) => {
-    let count = 0;
+    let count = applyHeadcount(structure);
     suggested.value = {};
     for (const field of ['sector', 'activity_summary']) {
         if (!structure[field]) continue;
@@ -145,6 +174,7 @@ const readVisura = async (event) => {
         const missing = [...data.missing];
         if (data.structure && !data.structure.owners.length) missing.push('Amministratori e soci');
         if (data.structure && !data.structure.activity_summary) missing.push('Di che cosa si occupa');
+        if (data.structure && data.structure.employees_count === null) missing.push('Addetti');
         readDone.value = {
             count: Object.keys(data.fields).length + extra,
             missing,
@@ -262,7 +292,28 @@ const submit = () => {
                                 <option value="media">Media</option>
                                 <option value="startup">Startup</option>
                             </select>
+                            <p v-if="tooMany" role="status" class="mt-2 rounded bg-amber-50 p-3 text-sm text-amber-900">
+                                Una {{ form.company_size }} ha meno di {{ tooMany }} occupati, e qui gli addetti sono {{ form.employees_count }}. Verifica la dimensione: contano anche fatturato, totale di bilancio e imprese collegate.
+                            </p>
                             <InputError class="mt-2" :message="form.errors.company_size" />
+                        </div>
+                        <div>
+                            <div class="grid grid-cols-2 gap-2">
+                                <div>
+                                    <InputLabel for="employees_count" value="Addetti" />
+                                    <TextInput id="employees_count" v-model="form.employees_count" type="number" min="0" step="1" class="mt-1 block w-full" @input="form.employees_source = 'manuale'" />
+                                </div>
+                                <div>
+                                    <InputLabel for="employees_counted_on" value="Alla data" />
+                                    <TextInput id="employees_counted_on" v-model="form.employees_counted_on" type="date" max="9999-12-31" class="mt-1 block w-full" @input="form.employees_source = 'manuale'" />
+                                </div>
+                            </div>
+                            <p class="mt-1 text-xs text-gray-500">Il totale dell'impresa scritto in visura. Non sono le ULA, che stanno nei bilanci del profilo aziendale.</p>
+                            <p v-if="readHeadcount" class="mt-1 text-sm text-gray-700">
+                                Dalla visura: {{ readHeadcount.count }}<template v-if="readHeadcount.on"> al {{ day(readHeadcount.on) }}</template>.
+                                <button type="button" class="font-medium text-blue-700 underline" @click="useHeadcount">Usa questo</button>
+                            </p>
+                            <InputError class="mt-2" :message="form.errors.employees_count || form.errors.employees_counted_on" />
                         </div>
                         <div>
                             <InputLabel for="sector" value="Settore" />

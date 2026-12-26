@@ -29,6 +29,7 @@ class EligibilityCheck
         private readonly CompanyProfileService $profile,
         private readonly ActivityMatch $activity,
         private readonly OwnershipMatch $ownership,
+        private readonly SizeDoubt $doubt,
     ) {}
 
     /**
@@ -206,6 +207,11 @@ class EligibilityCheck
 
         if ($grant->sizes === null) {
             return [FitOutcome::ToVerify, 'Le dimensioni ammesse dal bando non sono ancora indicate.'];
+        }
+
+        // Con una dimensione dubbia né l'ammissione né l'esclusione reggono.
+        if (($doubt = $this->doubt->for($client)) !== null) {
+            return [FitOutcome::ToVerify, $doubt['text']];
         }
 
         $size = $this->traits->size($client);
