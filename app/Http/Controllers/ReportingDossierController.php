@@ -24,9 +24,11 @@ use App\Models\VariationRequest;
 use App\Rules\FourDigitYear;
 use App\Services\Documents\Import\PracticeImportProgress;
 use App\Services\Documents\ImportBatchService;
+use App\Services\Grants\ArchivedInvoiceService;
 use App\Services\Grants\IntegrationRequestService;
 use App\Services\Grants\MatchingService;
 use App\Services\Grants\PaymentProofService;
+use App\Services\Grants\PracticeFactsService;
 use App\Services\Grants\ProcurementService;
 use App\Services\Grants\RegionalSummarySheet;
 use App\Services\Grants\SupplierReleaseService;
@@ -78,7 +80,7 @@ class ReportingDossierController extends Controller
     {
         Gate::authorize('view', $grantApplication);
 
-        $grantApplication->load(['client:id,company_name', 'program']);
+        $grantApplication->load(['client:id,company_name,ai_processing_consent', 'program']);
 
         $acquisti = $grantApplication->procurements()
             ->with(['supplier', 'subcategory', 'documents', 'expenses.payments'])
@@ -105,6 +107,9 @@ class ReportingDossierController extends Controller
              * dal rifiuto.
              */
             'importProgress' => app(PracticeImportProgress::class)->for($grantApplication),
+            'importFacts' => app(PracticeFactsService::class)->overview($grantApplication),
+            'archivedInvoices' => app(ArchivedInvoiceService::class)->pending($grantApplication),
+            'aiConsent' => (bool) $grantApplication->client?->ai_processing_consent,
             'imports' => ImportBatch::query()
                 ->where('grant_application_id', $grantApplication->id)
                 ->with('creator:id,name')
@@ -642,6 +647,7 @@ class ReportingDossierController extends Controller
         return [
             'id' => $pratica->id,
             'code' => $pratica->code,
+            'client_id' => $pratica->client_id,
             'client_name' => $pratica->client?->company_name,
             'program_name' => $pratica->program?->name,
             'status_label' => $pratica->status->label(),

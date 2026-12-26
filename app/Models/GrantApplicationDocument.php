@@ -316,6 +316,14 @@ class GrantApplicationDocument extends Model
         $table = $this->getTable();
         $application = [GrantPhase::Application->value, GrantPhase::Evaluation->value];
 
+        // Pratica arrivata a domanda già presentata: quei documenti li ha lo studio, non si chiedono al cliente.
+        $query->where(fn (Builder $q) => $q
+            ->whereNotIn($table.'.phase', $application)
+            ->orWhereNotExists(fn ($imported) => $imported->selectRaw('1')
+                ->from('grant_applications as gi')
+                ->whereColumn('gi.id', $table.'.grant_application_id')
+                ->whereNotNull('gi.import_started_at')));
+
         $query->whereNull($table.'.not_required_at')->where(function (Builder $q) use ($table, $application): void {
             $q->whereExists(fn ($p) => $p->selectRaw('1')
                 ->from('grant_application_phases as gap')

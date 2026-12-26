@@ -41,6 +41,8 @@ use Illuminate\Support\Collection;
  * @property Carbon|null $requested_at
  * @property Carbon|null $submitted_at
  * @property Carbon|null $granted_at
+ * @property Carbon|null $import_started_at
+ * @property array<int|string, array<string, mixed>>|null $import_facts
  * @property Carbon|null $import_completed_at
  * @property int|null $import_completed_by
  * @property Carbon|null $investment_start_date
@@ -105,7 +107,9 @@ class GrantApplication extends Model
         'interim_report_due_date',
         'final_reporting_due_date',
 
-        // La chiusura dell'import di una pratica già gestita.
+        // Una pratica già gestita: inizio dell'import, dati letti da confermare, chiusura.
+        'import_started_at',
+        'import_facts',
         'import_completed_at',
         'import_completed_by',
         'planned_investment_amount',
@@ -134,6 +138,8 @@ class GrantApplication extends Model
             'investment_end_date' => 'date',
             'interim_report_due_date' => 'date',
             'final_reporting_due_date' => 'date',
+            'import_started_at' => 'datetime',
+            'import_facts' => 'array',
             'import_completed_at' => 'datetime',
             'planned_investment_amount' => 'float',
             'admitted_investment_amount' => 'float',
@@ -141,6 +147,12 @@ class GrantApplication extends Model
             'granted_aid_amount' => 'float',
             'disbursed_aid_amount' => 'float',
         ];
+    }
+
+    /** Portata in Growth a domanda già presentata, e ancora da completare. */
+    public function isBeingImported(): bool
+    {
+        return $this->import_started_at !== null && $this->import_completed_at === null;
     }
 
     /** @return BelongsTo<Client, $this> */

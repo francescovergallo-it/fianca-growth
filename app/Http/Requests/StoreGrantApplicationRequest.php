@@ -9,6 +9,7 @@ use App\Models\Project;
 use App\Models\User;
 use App\Rules\FourDigitYear;
 use App\Rules\InOwnCatalogue;
+use App\Services\Grants\PracticeCoherence;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Validator;
 
@@ -93,59 +94,14 @@ class StoreGrantApplicationRequest extends FormRequest
     public function withValidator(Validator $validator): void
     {
         $validator->after(function (Validator $validator): void {
-            $this->validateDateOrder($validator);
-            $this->validateAmountOrder($validator);
+            foreach (PracticeCoherence::problems($this->all()) as $field => $message) {
+                $validator->errors()->add($field, $message);
+            }
+
             $this->validateProjectBelongsToClient($validator);
             $this->validateOwnerSameTenant($validator);
             $this->validateProgramSameTenant($validator);
         });
-    }
-
-    /**
-     * Le date fuori ordine producono scadenze impossibili, e le scadenze
-     * impossibili generano avvisi che nessuno sa interpretare.
-     */
-    private function validateDateOrder(Validator $validator): void
-    {
-        $pairs = [
-            ['requested_at', 'submitted_at', 'La presentazione non può precedere la richiesta.'],
-            ['submitted_at', 'granted_at', 'La concessione non può precedere la presentazione.'],
-            ['investment_start_date', 'investment_end_date', 'La fine dell\'investimento non può precedere l\'inizio.'],
-        ];
-
-        foreach ($pairs as [$earlier, $later, $message]) {
-            $from = $this->input($earlier);
-            $to = $this->input($later);
-
-            if (is_string($from) && is_string($to) && $from !== '' && $to !== '' && $to < $from) {
-                $validator->errors()->add($later, $message);
-            }
-        }
-    }
-
-    /**
-     * Un'agevolazione concessa superiore a quella richiesta è quasi sempre un
-     * errore di battitura, e falserebbe il calcolo del plafond de minimis.
-     */
-    private function validateAmountOrder(Validator $validator): void
-    {
-        $requested = $this->input('requested_aid_amount');
-        $granted = $this->input('granted_aid_amount');
-        $disbursed = $this->input('disbursed_aid_amount');
-
-        if (is_numeric($requested) && is_numeric($granted) && (float) $granted > (float) $requested) {
-            $validator->errors()->add(
-                'granted_aid_amount',
-                'L\'agevolazione concessa risulta superiore a quella richiesta: verifica gli importi.'
-            );
-        }
-
-        if (is_numeric($granted) && is_numeric($disbursed) && (float) $disbursed > (float) $granted) {
-            $validator->errors()->add(
-                'disbursed_aid_amount',
-                'L\'importo erogato risulta superiore a quello concesso: verifica gli importi.'
-            );
-        }
     }
 
     /**

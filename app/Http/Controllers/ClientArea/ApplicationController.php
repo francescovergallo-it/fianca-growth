@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\ClientArea;
 
+use App\Enums\GrantPhase;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\ClientArea\ApplicationSummaryResource;
 use App\Http\Resources\ClientArea\CompassResource;
@@ -144,6 +145,8 @@ class ApplicationController extends Controller
     {
         return collect($this->phases->overview($application))
             ->where('open', true)
+            // Una domanda presentata prima di Growth non chiede niente al cliente.
+            ->reject(fn (array $phase): bool => $application->import_started_at !== null && $phase['phase'] === GrantPhase::Application->value)
             ->map(fn (array $phase): array => [
                 'label' => $phase['label'],
                 'description' => $phase['client_description'],

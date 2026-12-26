@@ -2,6 +2,7 @@
 
 namespace App\Services\Documents\Intake;
 
+use App\Enums\GrantPhase;
 use App\Models\Client;
 use App\Models\ClientDocument;
 use App\Models\DocumentIntake;
@@ -140,7 +141,9 @@ class DocumentRecognizer
             ->orderBy('grant_application_id')->orderBy('phase_number')->orderBy('sort_order')->orderBy('id')
             ->get()
             ->filter(fn (GrantApplicationDocument $row): bool => $row->application instanceof GrantApplication
-                && $this->phases->frozenReason($row->application, $row->phase, $row->phase_number) === null)
+                // Di una pratica già avviata si portano dentro anche i documenti della domanda.
+                && (($row->application->isBeingImported() && $row->phase->current() === GrantPhase::Application)
+                    || $this->phases->frozenReason($row->application, $row->phase, $row->phase_number) === null))
             ->values()
             ->toBase();
     }

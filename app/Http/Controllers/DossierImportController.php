@@ -2,15 +2,19 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\ClientDocument;
-use App\Models\DocumentType;
+use App\Enums\GrantPhase;
 use App\Models\GrantApplication;
 use App\Models\ImportBatch;
 use App\Services\Documents\Import\PracticeImportProgress;
 use App\Services\Documents\ImportBatchService;
 use App\Services\Documents\Intake\DocumentIntakeService;
 use App\Services\Documents\Intake\DriveFolderLister;
+use App\Services\Documents\PracticeDocuments;
 use App\Services\Grants\ApplicationReadingService;
+use App\Services\Grants\ArchivedInvoiceService;
+use App\Services\Grants\PracticeFactsService;
+use Illuminate\Contracts\Cache\LockTimeoutException;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -61,12 +65,84 @@ class DossierImportController extends Controller
                     'steps' => array_map(fn (array $s): array => ['label' => $s['label'], 'done' => $s['done']], $stato['steps']),
                     'pending_batches' => $stato['pending_batches'],
                     'completed_at' => $stato['completed_at'],
+                    'status_label' => $p->status->label(),
+                    'missing' => $this->missing($p),
                 ];
             })
             ->values()
             ->all();
 
-        return Inertia::render('Grants/Imports/Index', ['applications' => $pratiche]);
+        return Inertia::render('Grants/Imports/Index', [
+            'applications' => $pratiche,
+            'can_create' => Gate::allows('create', GrantApplication::class),
+        ]);
+    }
+
+    /**
+     * I dati senza i quali scadenze e rendiconto non si calcolano.
+     *
+     * @return list<string>
+     */
+    private function missing(GrantApplication $application): array
+    {
+        $needed = $application->status->isOpen() && $application->status->documentPhase() !== GrantPhase::Application
+            ? ['submitted_at' => 'data di presentazione'] : [];
+
+        if ($application->status->isGranted()) {
+            $needed += ['granted_at' => 'data di concessione', 'granted_aid_amount' => 'agevolazione concessa', 'cup' => 'CUP'];
+        }
+
+        return array_values(array_filter($needed, fn (string $label, string $field): bool => blank($application->{$field}), ARRAY_FILTER_USE_BOTH));
+    }
+
+    /**
+     * Legge con l'AI una domanda o una concessione: conserva delle proposte,
+     * la pratica non cambia.
+     */
+    public function readFacts(Request $request, GrantApplication $grantApplication, PracticeFactsService $facts): JsonResponse
+    {
+        Gate::authorize('update', $grantApplication);
+
+        $data = $request->validate(['document_id' => ['required', 'integer'], 'consent' => ['accepted']], [
+            'consent.accepted' => 'Conferma di sapere che il documento viene letto da un modello AI.',
+        ]);
+
+        try {
+            return response()->json(['found' => $facts->read($grantApplication, (int) $data['document_id'])]);
+        } catch (RuntimeException $exception) {
+            return response()->json(['message' => $exception->getMessage()], 422);
+        }
+    }
+
+    /** Riporta sulla pratica i dati scelti fra quelli letti. */
+    public function applyFacts(Request $request, GrantApplication $grantApplication, PracticeFactsService $facts): RedirectResponse
+    {
+        Gate::authorize('update', $grantApplication);
+
+        $data = $request->validate(['choices' => ['required', 'array'], 'choices.*' => ['integer']], [
+            'choices.required' => 'Scegli almeno un dato da riportare.',
+        ]);
+        $count = $facts->apply($grantApplication, array_map(intval(...), $data['choices']), $request->user());
+
+        return back()->with('success', $count === 1 ? 'Un dato riportato sulla pratica.' : "{$count} dati riportati sulla pratica.");
+    }
+
+    /** Una fattura dell'archivio diventa una spesa da controllare. */
+    public function registerInvoice(
+        Request $request,
+        GrantApplication $grantApplication,
+        int $document,
+        ArchivedInvoiceService $invoices,
+    ): JsonResponse {
+        Gate::authorize('update', $grantApplication);
+
+        try {
+            return response()->json($invoices->register($grantApplication, $document, $request->boolean('consent'), $request->user()));
+        } catch (RuntimeException|LockTimeoutException $exception) {
+            return response()->json(['message' => $exception instanceof LockTimeoutException
+                ? 'Qualcuno la sta già registrando: ricarica la pagina fra poco.'
+                : $exception->getMessage()], 422);
+        }
     }
 
     public function complete(Request $request, GrantApplication $grantApplication): RedirectResponse
@@ -94,6 +170,7 @@ class DossierImportController extends Controller
         Request $request,
         GrantApplication $grantApplication,
         ApplicationReadingService $reader,
+        PracticeDocuments $documents,
     ): RedirectResponse {
         Gate::authorize('update', $grantApplication);
 
@@ -101,15 +178,11 @@ class DossierImportController extends Controller
             'consent.accepted' => 'Conferma di sapere che la domanda viene letta da un modello AI.',
         ]);
 
-        $tipo = DocumentType::query()->where('code', 'domanda_presentata')->value('id');
-        $domanda = $tipo === null ? null : ClientDocument::query()
-            ->where('client_id', $grantApplication->client_id)
-            ->where('document_type_id', $tipo)
-            ->latest('id')
-            ->first();
+        // Quella di questa pratica: con due bandi, «l'ultima caricata» può essere dell'altro.
+        $domanda = $documents->pick($grantApplication, 'domanda_presentata');
 
         if ($domanda === null) {
-            return back()->with('error', "In archivio non c'è la domanda presentata: caricala prima.");
+            return back()->with('error', 'Non trovo la domanda presentata di questa pratica: caricala da qui sotto, dalla cartella della pratica.');
         }
 
         try {

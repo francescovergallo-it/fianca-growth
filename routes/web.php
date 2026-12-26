@@ -65,6 +65,7 @@ use App\Http\Controllers\MandateController;
 use App\Http\Controllers\MessageThreadController;
 use App\Http\Controllers\OnboardingController;
 use App\Http\Controllers\OpportunityController;
+use App\Http\Controllers\PracticeRegistrationController;
 use App\Http\Controllers\ProcessController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\ProjectController;
@@ -1419,6 +1420,24 @@ Route::middleware('auth')->group(function () {
                 ->name('grant-applications.dossier.variation.store');
             Route::post('/pratiche/{grantApplication}/dossier/variazioni/{variation}/stato', [DossierVariationController::class, 'transition'])
                 ->name('grant-applications.dossier.variation.transition');
+
+            // Le pratiche già avviate altrove, registrate tutte insieme.
+            Route::get('/import-pratiche/nuove', [PracticeRegistrationController::class, 'create'])
+                ->name('grant-applications.imports.register');
+            Route::get('/import-pratiche/modello', [PracticeRegistrationController::class, 'template'])
+                ->name('grant-applications.imports.template');
+            Route::post('/import-pratiche/foglio', [PracticeRegistrationController::class, 'read'])
+                ->name('grant-applications.imports.sheet');
+            Route::post('/import-pratiche', [PracticeRegistrationController::class, 'store'])
+                ->name('grant-applications.imports.store');
+
+            // Dalla domanda, dalla concessione e dalle fatture già in archivio.
+            Route::post('/pratiche/{grantApplication}/dossier/import/dati/leggi', [DossierImportController::class, 'readFacts'])
+                ->name('grant-applications.dossier.import.facts.read');
+            Route::post('/pratiche/{grantApplication}/dossier/import/dati', [DossierImportController::class, 'applyFacts'])
+                ->name('grant-applications.dossier.import.facts.apply');
+            Route::post('/pratiche/{grantApplication}/dossier/import/fatture/{document}', [DossierImportController::class, 'registerInvoice'])
+                ->whereNumber('document')->name('grant-applications.dossier.import.invoice');
 
             // Gli import di documenti: dal Drive si avviano da qui.
             Route::post('/pratiche/{grantApplication}/dossier/import/drive', [DossierImportController::class, 'fromDrive'])

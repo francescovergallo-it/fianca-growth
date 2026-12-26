@@ -136,6 +136,24 @@ enum GrantApplicationStatus: string
     }
 
     /**
+     * Gli stati in cui si registra una pratica già avviata altrove.
+     *
+     * @return array<int, self>
+     */
+    public static function registrable(): array
+    {
+        return [
+            self::InPreparazione,
+            self::Presentata,
+            self::InIstruttoria,
+            self::Ammessa,
+            self::InRealizzazione,
+            self::SalInCorso,
+            self::RendicontazioneFinale,
+        ];
+    }
+
+    /**
      * Stati terminali: la pratica non si muove più da sola.
      *
      * @return array<int, self>

@@ -4,7 +4,7 @@ namespace App\Services\Drive;
 
 use App\Models\ClientDocument;
 use App\Models\GrantApplication;
-use Illuminate\Support\Facades\DB;
+use App\Services\Documents\PracticeDocuments;
 
 /**
  * In quale cartella va un documento, dal suo tipo.
@@ -57,6 +57,8 @@ class DriveDocumentRouter
         'delibera_finanziamento' => DriveFolderBlueprint::APPLICATION_DOMANDA_RICEVUTO,
     ];
 
+    public function __construct(private readonly PracticeDocuments $documents) {}
+
     /**
      * @return array{node: string, application: GrantApplication|null}
      */
@@ -83,27 +85,10 @@ class DriveDocumentRouter
      */
     private function applicationOf(ClientDocument $document): ?GrantApplication
     {
-        $ids = collect()
-            ->merge(DB::table('import_batches')->where('id', $document->import_batch_id)->pluck('grant_application_id'))
-            ->merge(DB::table('grant_application_documents')->where('client_document_id', $document->id)->pluck('grant_application_id'))
-            ->merge(DB::table('grant_applications')->where('grant_document_id', $document->id)->pluck('id'))
-            ->merge(DB::table('document_requests')->where('fulfilled_document_id', $document->id)->pluck('grant_application_id'))
-            ->merge(DB::table('procurement_documents')
-                ->join('procurements', 'procurements.id', '=', 'procurement_documents.procurement_id')
-                ->where('procurement_documents.client_document_id', $document->id)
-                ->pluck('procurements.grant_application_id'))
-            ->merge(DB::table('supplier_releases')
-                ->join('procurements', 'procurements.id', '=', 'supplier_releases.procurement_id')
-                ->where('supplier_releases.signed_document_id', $document->id)
-                ->pluck('procurements.grant_application_id'))
-            ->merge(DB::table('expense_payments')
-                ->join('expenses', 'expenses.id', '=', 'expense_payments.expense_id')
-                ->where('expense_payments.proof_document_id', $document->id)
-                ->pluck('expenses.grant_application_id'))
-            ->filter()->unique();
+        $ids = $this->documents->applicationsOf([$document->id])[$document->id] ?? [];
 
-        return $ids->count() === 1
-            ? GrantApplication::query()->where('client_id', $document->client_id)->find($ids->first())
+        return count($ids) === 1
+            ? GrantApplication::query()->where('client_id', $document->client_id)->find($ids[0])
             : null;
     }
 }

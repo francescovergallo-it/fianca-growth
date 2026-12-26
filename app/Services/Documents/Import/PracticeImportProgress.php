@@ -3,11 +3,11 @@
 namespace App\Services\Documents\Import;
 
 use App\Models\ClientDocument;
-use App\Models\DocumentType;
 use App\Models\GrantApplication;
 use App\Models\ImportBatch;
 use App\Models\User;
 use App\Services\Documents\ImportBatchService;
+use App\Services\Documents\PracticeDocuments;
 use App\Services\Grants\InvestmentPlanService;
 use App\Services\Grants\MatchingService;
 use Illuminate\Support\Carbon;
@@ -33,6 +33,7 @@ class PracticeImportProgress
         private readonly InvestmentPlanService $plans,
         private readonly MatchingService $matching,
         private readonly ImportBatchService $imports,
+        private readonly PracticeDocuments $documents,
     ) {}
 
     /**
@@ -163,16 +164,6 @@ class PracticeImportProgress
 
     private function domanda(GrantApplication $pratica): ?ClientDocument
     {
-        $tipo = DocumentType::query()->where('code', 'domanda_presentata')->value('id');
-
-        if ($tipo === null) {
-            return null;
-        }
-
-        return ClientDocument::query()
-            ->where('client_id', $pratica->client_id)
-            ->where('document_type_id', $tipo)
-            ->latest('id')
-            ->first();
+        return $this->documents->pick($pratica, 'domanda_presentata');
     }
 }

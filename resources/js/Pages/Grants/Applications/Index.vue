@@ -107,6 +107,9 @@ const stale = (days) => days >= 45;
                     </p>
                 </div>
                 <div v-if="can.create" class="flex flex-wrap items-center gap-3">
+                    <Link :href="route('grant-applications.imports.overview')" class="text-sm font-medium text-emerald-700 underline">
+                        Pratiche già avviate
+                    </Link>
                     <Link
                         :href="route('grant-applications.to-link')"
                         class="text-sm font-medium text-emerald-700 underline"

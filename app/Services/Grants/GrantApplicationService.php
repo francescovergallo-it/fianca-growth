@@ -145,6 +145,53 @@ class GrantApplicationService
     }
 
     /**
+     * Una pratica gestita finora fuori da Growth: nasce nello stato in cui è già.
+     *
+     * Non passa dalle condizioni dei passaggi, che chiedono i documenti prima di
+     * andare avanti: qui i documenti arrivano dopo. Il cliente non riceve avvisi
+     * per passi fatti mesi fa, e nessuna data si inventa.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    public function registerExisting(array $data, GrantApplicationStatus $status, User $actor): GrantApplication
+    {
+        if (! in_array($status, GrantApplicationStatus::registrable(), true)) {
+            throw new RuntimeException("Una pratica «{$status->label()}» non si registra da qui.");
+        }
+
+        // La richiesta non può risultare di oggi se la domanda è già partita.
+        $data['requested_at'] ??= collect([$data['submitted_at'] ?? null, $data['granted_at'] ?? null])->filter()->min();
+
+        return DB::transaction(function () use ($data, $status, $actor): GrantApplication {
+            $application = $this->create($data, $actor);
+            $from = $application->status;
+
+            $application->status = $status;
+            $application->import_started_at = $status->documentPhase() === GrantPhase::Application ? null : Carbon::now();
+            $application->save();
+
+            $this->recordStatusChange($application, $from, $status, $actor, 'Pratica già avviata, registrata in questo stato.');
+
+            if ($status->isGranted()) {
+                $this->phases->openAfterGrant($application, $actor);
+            }
+
+            if ($status === GrantApplicationStatus::SalInCorso) {
+                $this->phases->openForInterimReport($application, $actor);
+            }
+
+            if ($status === GrantApplicationStatus::RendicontazioneFinale && ! $this->phases->isOpen($application, GrantPhase::FinalReport)) {
+                $this->phases->openByOperator($application, GrantPhase::FinalReport, $actor);
+            }
+
+            $this->syncRequiredDocuments($application, $actor);
+            $this->syncPhaseAlerts($application);
+
+            return $application->fresh() ?? $application;
+        });
+    }
+
+    /**
      * @param  array<string, mixed>  $data
      */
     public function update(GrantApplication $application, array $data, User $actor): GrantApplication

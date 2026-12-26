@@ -8,6 +8,8 @@ import PrimaryButton from '@/Components/PrimaryButton.vue';
 import SecondaryButton from '@/Components/SecondaryButton.vue';
 import TextInput from '@/Components/TextInput.vue';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
+import ArchivedInvoices from './Partials/ArchivedInvoices.vue';
+import ImportFacts from './Partials/ImportFacts.vue';
 import PurchaseSimulator from './Partials/PurchaseSimulator.vue';
 import { Head, Link, router, useForm, usePage } from '@inertiajs/vue3';
 import { computed, ref } from 'vue';
@@ -34,6 +36,9 @@ const props = defineProps({
     variations: { type: Array, default: () => [] },
     imports: { type: Array, default: () => [] },
     importProgress: { type: Object, default: null },
+    importFacts: { type: Object, required: true },
+    archivedInvoices: { type: Array, required: true },
+    aiConsent: { type: Boolean, default: false },
     chapters: { type: Array, default: () => [] },
     subcategories: { type: Array, default: () => [] },
     integrationResponseDays: { type: Number, default: null },
@@ -1510,6 +1515,11 @@ const cancelImport = (id) =>
                             </PrimaryButton>
                         </div>
                     </form>
+
+                    <template v-if="can.update">
+                        <ImportFacts :application="application" :facts="importFacts" :ai-consent="aiConsent" />
+                        <ArchivedInvoices :application="application" :invoices="archivedInvoices" :ai-consent="aiConsent" />
+                    </template>
 
                     <p
                         v-if="!imports.length"
