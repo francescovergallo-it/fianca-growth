@@ -136,6 +136,7 @@ class GrantProgram extends Model
     ];
 
     public const TERRITORY_LEVELS = [
+        'europeo' => 'Europeo',
         'nazionale' => 'Nazionale',
         'regionale' => 'Regionale',
         'provinciale' => 'Provinciale',

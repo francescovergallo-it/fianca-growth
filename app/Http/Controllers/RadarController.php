@@ -13,6 +13,7 @@ use App\Models\RadarSourceHealth;
 use App\Models\User;
 use App\Services\Grants\Fit\EligibilityCheck;
 use App\Services\Grants\Fit\GrantRequirements;
+use App\Services\Grants\GrantArea;
 use App\Services\Radar\RadarEnricher;
 use App\Services\Radar\RadarPromotionService;
 use App\Services\Radar\RadarRunner;
@@ -40,6 +41,7 @@ class RadarController extends Controller
     public function __construct(
         private readonly RadarPromotionService $promotion,
         private readonly EligibilityCheck $eligibility,
+        private readonly GrantArea $area,
     ) {}
 
     public function index(Request $request): Response
@@ -52,7 +54,10 @@ class RadarController extends Controller
         $toCheck = $request->boolean('deadline_to_check');
         $stage = array_key_exists((string) $request->query('stage'), RadarFollow::STAGES) ? (string) $request->query('stage') : '';
 
-        $items = RadarItem::query()
+        $scope = array_key_exists((string) $request->query('scope'), GrantArea::SCOPES) ? (string) $request->query('scope') : '';
+        $region = in_array($request->query('region'), GrantArea::regions(), true) ? (string) $request->query('region') : '';
+
+        $query = RadarItem::query()
             // Chi è già stato scelto per la riunione è uscito dalla coda.
             ->when($view === 'coda', fn ($q) => $q->open()->whereDoesntHave('follow'))
             ->when($view === 'riunione', fn ($q) => $q->whereDoesntHave('cataloguedProgram')
@@ -65,7 +70,16 @@ class RadarController extends Controller
             ->when($toCheck, fn ($q) => $q->deadlineToCheck())
             ->when($search !== '', fn ($q) => $q->where(fn ($inner) => $inner
                 ->where('title', 'like', "%{$search}%")
-                ->orWhere('source_name', 'like', "%{$search}%")))
+                ->orWhere('source_name', 'like', "%{$search}%")));
+
+        $areas = $this->area->filter(
+            (clone $query)->without(['cataloguedProgram', 'follow'])->get(['id', 'source_key', 'level', 'title', 'sheet'])
+                ->mapWithKeys(fn (RadarItem $item): array => [$item->id => $this->area->ofRadarItem($item)]),
+            $scope, $region
+        );
+
+        $items = $query
+            ->when($scope !== '' || $region !== '', fn ($q) => $q->whereIntegerInRaw('id', $areas['ids']))
             // In coda prima ciò che è cambiato o nuovo, poi il punteggio.
             ->orderByRaw("case status when 'aggiornato' then 0 when 'nuovo' then 1 else 2 end")
             ->orderByDesc('score')
@@ -79,7 +93,8 @@ class RadarController extends Controller
 
         return Inertia::render('Radar/Index', [
             'items' => $items,
-            'filters' => ['view' => $view, 'category' => $category, 'search' => $search, 'deadline_to_check' => $toCheck, 'stage' => $stage],
+            'filters' => ['view' => $view, 'category' => $category, 'search' => $search, 'deadline_to_check' => $toCheck, 'stage' => $stage, 'scope' => $scope, 'region' => $region],
+            'areas' => ['labels' => GrantArea::SCOPES, 'scopes' => (object) $areas['scopes'], 'regions' => (object) $areas['regions']],
             'stages' => RadarFollow::STAGES,
             'stageCounts' => (object) RadarFollow::query()
                 ->whereHas('radarItem', fn ($q) => $q->whereDoesntHave('cataloguedProgram'))
@@ -319,6 +334,7 @@ class RadarController extends Controller
             'url' => $item->url,
             'source_name' => $item->source_name,
             'level' => $item->level,
+            'area' => $this->area->label($this->area->ofRadarItem($item)),
             'published_on' => $item->published_on?->toDateString(),
             'deadline_on' => $item->deadline_on?->toDateString(),
             'days_to_deadline' => $item->daysToDeadline(),

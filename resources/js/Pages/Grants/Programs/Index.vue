@@ -1,4 +1,5 @@
 <script setup>
+import AreaFilter from '@/Components/AreaFilter.vue';
 import PrimaryButton from '@/Components/PrimaryButton.vue';
 import SecondaryButton from '@/Components/SecondaryButton.vue';
 import TextInput from '@/Components/TextInput.vue';
@@ -10,6 +11,7 @@ const props = defineProps({
     programs: { type: Object, required: true },
     filters: { type: Object, required: true },
     statusOptions: { type: Object, required: true },
+    areas: { type: Object, required: true },
     deadlineToCheckCount: { type: Number, default: 0 },
     toValidateCount: { type: Number, default: 0 },
     phasesToConvert: { type: Boolean, default: false },
@@ -25,7 +27,8 @@ const status = ref(props.filters.status || '');
 const toCheck = ref(props.filters.deadline_to_check);
 const toValidate = ref(props.filters.to_validate);
 
-const applyFilters = () => {
+const applyFilters = (area = {}) => {
+    const { scope, region } = { ...props.filters, ...area };
     router.get(
         route('grant-programs.index'),
         {
@@ -33,6 +36,8 @@ const applyFilters = () => {
             status: status.value || undefined,
             deadline_to_check: toCheck.value ? 1 : undefined,
             to_validate: toValidate.value ? 1 : undefined,
+            scope: scope || undefined,
+            region: region || undefined,
         },
         { preserveState: true, replace: true },
     );
@@ -96,7 +101,7 @@ const formatDate = (value) =>
                 <div class="rounded-lg bg-white p-4 shadow-sm">
                     <form
                         class="flex flex-wrap items-end gap-3"
-                        @submit.prevent="applyFilters"
+                        @submit.prevent="applyFilters()"
                     >
                         <div class="min-w-[220px] flex-1">
                             <label
@@ -137,7 +142,7 @@ const formatDate = (value) =>
                                 v-model="toCheck"
                                 type="checkbox"
                                 class="rounded border-gray-300 text-growth-700"
-                                @change="applyFilters"
+                                @change="applyFilters()"
                             />
                             Scadenza da verificare ({{ deadlineToCheckCount }})
                         </label>
@@ -146,12 +151,13 @@ const formatDate = (value) =>
                                 v-model="toValidate"
                                 type="checkbox"
                                 class="rounded border-gray-300 text-growth-700"
-                                @change="applyFilters"
+                                @change="applyFilters()"
                             />
                             Bandi da validare ({{ toValidateCount }})
                         </label>
                         <PrimaryButton type="submit">Filtra</PrimaryButton>
                     </form>
+                    <AreaFilter class="mt-4 border-t border-gray-100 pt-3" :areas="areas" :scope="filters.scope" :region="filters.region" @change="applyFilters" />
                 </div>
 
                 <div class="overflow-hidden rounded-lg bg-white shadow-sm">
@@ -219,6 +225,7 @@ const formatDate = (value) =>
                                     </td>
                                     <td class="px-4 py-3 text-sm text-gray-700">
                                         {{ program.funding_entity || '—' }}
+                                        <p class="text-xs font-medium text-gray-600">{{ program.area }}</p>
                                         <p
                                             v-if="program.territory"
                                             class="text-xs text-gray-500"

@@ -26,6 +26,7 @@ use App\Services\Drive\DriveFolderProvisioner;
 use App\Services\Grants\Documents\DocumentChangeApproval;
 use App\Services\Grants\Fit\FundableProjects;
 use App\Services\Grants\Fit\GrantRequirements;
+use App\Services\Grants\GrantArea;
 use App\Services\Grants\GrantCatalogueService;
 use App\Services\Grants\GrantPhaseConversion;
 use App\Services\Grants\GrantPhaseService;
@@ -71,7 +72,10 @@ class GrantProgramController extends Controller
         $toCheck = $request->boolean('deadline_to_check');
         $toValidate = $request->boolean('to_validate');
 
-        $programs = GrantProgram::query()
+        $scope = array_key_exists((string) $request->query('scope'), GrantArea::SCOPES) ? (string) $request->query('scope') : '';
+        $region = in_array($request->query('region'), GrantArea::regions(), true) ? (string) $request->query('region') : '';
+
+        $query = GrantProgram::query()
             ->withCount(['expenseCategories', 'rules', 'documentRequirements', 'projects'])
             ->when($search !== '', fn ($query) => $query->where(function ($inner) use ($search): void {
                 $inner->where('name', 'like', "%{$search}%")
@@ -85,7 +89,16 @@ class GrantProgramController extends Controller
                 fn ($query) => $query->withEffectiveStatus(GrantProgramStatus::from($status))
             )
             ->when($toCheck, fn ($query) => $query->deadlineToCheck())
-            ->when($toValidate, fn ($query) => $query->toValidate())
+            ->when($toValidate, fn ($query) => $query->toValidate());
+
+        $area = app(GrantArea::class);
+        $areas = $area->filter(
+            (clone $query)->get()->mapWithKeys(fn (GrantProgram $program): array => [$program->id => $area->ofProgram($program)]),
+            $scope, $region
+        );
+
+        $programs = $query
+            ->when($scope !== '' || $region !== '', fn ($query) => $query->whereIntegerInRaw('id', $areas['ids']))
             ->orderByDesc('is_active')
             ->orderBy('name')
             ->paginate(20)
@@ -99,6 +112,7 @@ class GrantProgramController extends Controller
                 'funding_entity' => $program->funding_entity,
                 'measure' => $program->measure,
                 'territory' => $program->territory,
+                'area' => $area->label($area->ofProgram($program)),
                 'aid_scheme_label' => $program->aid_scheme->label(),
                 'is_active' => $program->is_active,
                 'validation_state' => $program->validation_state->value,
@@ -111,7 +125,8 @@ class GrantProgramController extends Controller
 
         return Inertia::render('Grants/Programs/Index', [
             'programs' => $programs,
-            'filters' => ['search' => $search, 'status' => $status, 'deadline_to_check' => $toCheck, 'to_validate' => $toValidate],
+            'filters' => ['search' => $search, 'status' => $status, 'deadline_to_check' => $toCheck, 'to_validate' => $toValidate, 'scope' => $scope, 'region' => $region],
+            'areas' => ['labels' => GrantArea::SCOPES, 'scopes' => (object) $areas['scopes'], 'regions' => (object) $areas['regions']],
             'deadlineToCheckCount' => GrantProgram::query()->deadlineToCheck()->count(),
             'toValidateCount' => GrantProgram::query()->toValidate()->count(),
             'statusOptions' => GrantProgramStatus::options(),

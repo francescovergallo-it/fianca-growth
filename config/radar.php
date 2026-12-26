@@ -61,6 +61,7 @@ return [
         'cciaa_brindisi_taranto_rss' => [
             'name' => 'CCIAA Brindisi-Taranto (feed)',
             'level' => 'camerale',
+            'region' => 'Puglia',
             'type' => 'rss',
             'url' => 'https://www.brta.camcom.it/rss.xml',
             'active' => true,
@@ -70,6 +71,7 @@ return [
         'cciaa_brindisi_taranto_html' => [
             'name' => 'CCIAA Brindisi-Taranto (sviluppo locale)',
             'level' => 'camerale',
+            'region' => 'Puglia',
             'type' => 'html_auto',
             'url' => 'https://www.brta.camcom.it/taxonomy/term/1',
             'active' => true,
@@ -80,6 +82,7 @@ return [
         'unioncamere_puglia' => [
             'name' => 'Unioncamere Puglia',
             'level' => 'regionale',
+            'region' => 'Puglia',
             'type' => 'wp_json',
             'url' => 'https://www.unioncamerepuglia.it/wp-json/wp/v2/posts',
             'active' => true,
@@ -90,6 +93,7 @@ return [
         'gal_magna_grecia' => [
             'name' => 'GAL Magna Grecia',
             'level' => 'gal',
+            'region' => 'Puglia',
             'type' => 'wp_json',
             'url' => 'https://www.galmagnagrecia.it/wp-json/wp/v2/posts?categories=1',
             'active' => true,
@@ -101,6 +105,7 @@ return [
         'gal_terre_primitivo' => [
             'name' => 'GAL Terre del Primitivo',
             'level' => 'gal',
+            'region' => 'Puglia',
             'type' => 'wp_json',
             'url' => 'https://www.galterredelprimitivo.it/wp-json/wp/v2/posts',
             'active' => true,
@@ -112,6 +117,7 @@ return [
         'rete_rurale_gal_puglia' => [
             'name' => 'Rete Rurale - bandi GAL Puglia',
             'level' => 'gal',
+            'region' => 'Puglia',
             'type' => 'html_auto',
             'url' => 'https://www.reterurale.it/leader/bandigalpuglia',
             'active' => true,
@@ -121,6 +127,7 @@ return [
         'comune_taranto' => [
             'name' => 'Comune di Taranto',
             'level' => 'comunale',
+            'region' => 'Puglia',
             'type' => 'rss',
             'url' => 'https://www.comune.taranto.it/it/news/feed',
             'active' => true,
@@ -130,6 +137,7 @@ return [
         'comune_grottaglie' => [
             'name' => 'Comune di Grottaglie',
             'level' => 'comunale',
+            'region' => 'Puglia',
             'type' => 'rss',
             'url' => 'https://www.comune.grottaglie.ta.it/it/news/feed',
             'active' => true,
@@ -139,6 +147,7 @@ return [
         'comune_mottola' => [
             'name' => 'Comune di Mottola',
             'level' => 'comunale',
+            'region' => 'Puglia',
             'type' => 'rss',
             'url' => 'https://www.comune.mottola.ta.it/it/news/feed',
             'active' => true,
@@ -148,6 +157,7 @@ return [
         'comune_massafra' => [
             'name' => 'Comune di Massafra',
             'level' => 'comunale',
+            'region' => 'Puglia',
             'type' => 'html_auto',
             'url' => 'https://www.comune.massafra.ta.it/argomento/bandi-concorsi/',
             'active' => true,
@@ -157,6 +167,7 @@ return [
         'comune_martina_franca' => [
             'name' => 'Comune di Martina Franca',
             'level' => 'comunale',
+            'region' => 'Puglia',
             'type' => 'html_auto',
             'url' => 'https://www.comune.martinafranca.ta.it/Novita/Avvisi',
             'active' => true,
@@ -166,6 +177,7 @@ return [
         'comune_manduria' => [
             'name' => 'Comune di Manduria',
             'level' => 'comunale',
+            'region' => 'Puglia',
             'type' => 'html_auto',
             'url' => 'https://www.comune.manduria.ta.it/',
             'active' => false,
@@ -174,6 +186,7 @@ return [
         'provincia_taranto' => [
             'name' => 'Provincia di Taranto',
             'level' => 'provinciale',
+            'region' => 'Puglia',
             'type' => 'rss',
             'url' => 'https://www.provincia.taranto.it/feed-rss',
             'active' => true,
@@ -183,6 +196,7 @@ return [
         'asi_taranto' => [
             'name' => 'ASI Taranto',
             'level' => 'provinciale',
+            'region' => 'Puglia',
             'type' => 'html_auto',
             'url' => 'https://www.asitaranto.it/bandi-di-gara/',
             'active' => true,
@@ -249,6 +263,7 @@ return [
         'jtf_taranto_regione' => [
             'name' => 'JTF Taranto - portale regionale',
             'level' => 'regionale',
+            'region' => 'Puglia',
             'type' => 'html_auto',
             'url' => 'https://jtf-taranto.regione.puglia.it/elenco-bandi',
             'active' => false,
@@ -257,6 +272,7 @@ return [
         'regione_puglia_feed' => [
             'name' => 'Regione Puglia - bandi e avvisi (feed)',
             'level' => 'regionale',
+            'region' => 'Puglia',
             'type' => 'rss',
             'url' => 'https://www.regione.puglia.it/feed-bandi-regione-puglia?p_p_id=com_liferay_asset_publisher_web_portlet_AssetPublisherPortlet_INSTANCE_zY8SiKCyhUKl&p_p_lifecycle=2&p_p_state=normal&p_p_mode=view&p_p_resource_id=getRSS&p_p_cacheability=cacheLevelPage',
             'active' => true,
@@ -266,6 +282,7 @@ return [
         'regione_puglia_competitivita' => [
             'name' => 'Regione Puglia - Competitivita\' e Innovazione',
             'level' => 'regionale',
+            'region' => 'Puglia',
             'type' => 'html_auto',
             'url' => 'https://www.regione.puglia.it/web/competitivita-e-innovazione/elenco-bandi?p_p_id=RicercaNews_INSTANCE_AQG9FM3QEgTb&p_p_lifecycle=2&p_p_state=normal&p_p_resource_id=%2Fricerca%2Fnews%2Fnews-list&_RicercaNews_INSTANCE_AQG9FM3QEgTb_delta=75',
             'active' => true,
@@ -277,6 +294,7 @@ return [
         'catalogo_bandi_puglia' => [
             'name' => 'Regione Puglia - catalogo bandi',
             'level' => 'regionale',
+            'region' => 'Puglia',
             'type' => 'html_auto',
             'url' => 'https://sistema.regione.puglia.it/catalogo-bandi',
             'active' => true,
@@ -288,6 +306,7 @@ return [
         'pugliasviluppo_news' => [
             'name' => 'Puglia Sviluppo - news',
             'level' => 'regionale',
+            'region' => 'Puglia',
             'type' => 'html_auto',
             'url' => 'https://pugliasviluppo.eu/it/news',
             'active' => true,
@@ -298,6 +317,7 @@ return [
         'pugliasviluppo_jtf_taranto' => [
             'name' => 'Puglia Sviluppo - avvisi JTF Taranto',
             'level' => 'regionale',
+            'region' => 'Puglia',
             'type' => 'html_auto',
             'url' => 'https://pugliasviluppo.eu/it/Just-Transition-Fund-Avvisi-per-la-provincia-di-Taranto',
             'active' => true,
@@ -307,6 +327,7 @@ return [
         'pugliasviluppo_micro_piccole' => [
             'name' => 'Puglia Sviluppo - sviluppo aziendale micro imprese',
             'level' => 'regionale',
+            'region' => 'Puglia',
             'type' => 'html_auto',
             'url' => 'https://pugliasviluppo.eu/sviluppo-aziendale-micro-imprese',
             'active' => true,
@@ -317,6 +338,7 @@ return [
         'pr_fesr_puglia' => [
             'name' => 'PR FESR-FSE+ Puglia 2021-2027',
             'level' => 'regionale',
+            'region' => 'Puglia',
             'type' => 'html_auto',
             'url' => 'https://pr2127.regione.puglia.it/web/pr-2021-2027/elenco-avvisi-pubblicati',
             'active' => true,
@@ -326,6 +348,7 @@ return [
         'arti_puglia' => [
             'name' => 'ARTI Puglia',
             'level' => 'regionale',
+            'region' => 'Puglia',
             'type' => 'html_auto',
             'url' => 'https://www.arti.puglia.it/sezione/news',
             'active' => true,
@@ -336,6 +359,7 @@ return [
         'sistema_puglia' => [
             'name' => 'Sistema Puglia',
             'level' => 'regionale',
+            'region' => 'Puglia',
             'type' => 'html_auto',
             'url' => 'https://www.sistema.puglia.it/portal/page/portal/SistemaPuglia/bandi',
             'active' => false,
@@ -344,6 +368,7 @@ return [
         'pugliasemplice' => [
             'name' => 'PugliaSemplice',
             'level' => 'regionale',
+            'region' => 'Puglia',
             'type' => 'html_auto',
             'url' => 'https://pugliasemplice.sistema.puglia.it/home/',
             'active' => false,
@@ -352,6 +377,7 @@ return [
         'innovapuglia' => [
             'name' => 'InnovaPuglia',
             'level' => 'regionale',
+            'region' => 'Puglia',
             'type' => 'html_auto',
             'url' => 'https://www.innovapuglia.it/',
             'active' => false,
@@ -360,6 +386,7 @@ return [
         'gal_valle_ditria' => [
             'name' => 'GAL Valle d\'Itria',
             'level' => 'gal',
+            'region' => 'Puglia',
             'type' => 'rss',
             'url' => 'https://www.galvalleditria.it/leader-2023-2027/bandi.html?format=feed&type=rss',
             'active' => true,
@@ -369,6 +396,7 @@ return [
         'gal_luoghi_del_mito' => [
             'name' => 'GAL Luoghi del Mito e delle Gravine',
             'level' => 'gal',
+            'region' => 'Puglia',
             'type' => 'html_auto',
             'url' => 'https://luoghidelmito.it/bandi-e-avvisi/bandi-attivi',
             'active' => true,
@@ -378,6 +406,7 @@ return [
         'csr_puglia_bandi' => [
             'name' => 'CSR Puglia - bandi sviluppo rurale',
             'level' => 'regionale',
+            'region' => 'Puglia',
             'type' => 'html_auto',
             'url' => 'https://csr.regione.puglia.it/bandi',
             'active' => true,

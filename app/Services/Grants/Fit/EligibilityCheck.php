@@ -101,6 +101,10 @@ class EligibilityCheck
             return [FitOutcome::Compatible, 'Il bando vale in tutta Italia.'];
         }
 
+        if ($grant->territoryLevel === 'europeo') {
+            return [FitOutcome::ToVerify, 'Il bando è europeo: controlla quali Paesi e quali partner ammette.'];
+        }
+
         if ($grant->territory === null) {
             return [FitOutcome::ToVerify, 'Il territorio del bando non è ancora indicato.'];
         }

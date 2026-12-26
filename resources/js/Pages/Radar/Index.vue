@@ -1,4 +1,5 @@
 <script setup>
+import AreaFilter from '@/Components/AreaFilter.vue';
 import FitCount from '@/Components/FitCount.vue';
 import DangerButton from '@/Components/DangerButton.vue';
 import PrimaryButton from '@/Components/PrimaryButton.vue';
@@ -14,6 +15,7 @@ const props = defineProps({
     stages: { type: Object, required: true },
     stageCounts: { type: Object, required: true },
     counts: { type: Object, required: true },
+    areas: { type: Object, required: true },
     lastRun: { type: Object, default: null },
     runningSince: { type: String, default: null },
     sources: { type: Array, required: true },
@@ -41,7 +43,7 @@ let timer = null;
 const poll = () => {
     clearInterval(timer);
     timer = props.runningSince
-        ? setInterval(() => router.reload({ only: ['items', 'counts', 'lastRun', 'runningSince', 'sources'] }), 15000)
+        ? setInterval(() => router.reload({ only: ['items', 'counts', 'areas', 'lastRun', 'runningSince', 'sources'] }), 15000)
         : null;
 };
 onMounted(poll);
@@ -104,6 +106,8 @@ const go = (extra = {}) => {
             search: search.value || undefined,
             deadline_to_check: toCheck.value ? 1 : undefined,
             stage: props.filters.stage || undefined,
+            scope: props.filters.scope || undefined,
+            region: props.filters.region || undefined,
             ...extra,
         },
         { preserveState: true, replace: true },
@@ -255,6 +259,13 @@ const noticeClass = (value) => {
                     <button type="button" class="ml-auto text-sm text-gray-600 underline" @click="showSources = !showSources">
                         {{ showSources ? 'Nascondi le fonti' : `Fonti (${sources.filter((s) => s.active).length} attive)` }}
                     </button>
+                    <AreaFilter
+                        class="w-full border-t border-gray-100 pt-3"
+                        :areas="areas"
+                        :scope="filters.scope"
+                        :region="filters.region"
+                        @change="(area) => go({ scope: area.scope || undefined, region: area.region || undefined, page: undefined })"
+                    />
                 </div>
 
                 <div v-if="showSources" class="overflow-hidden rounded-lg bg-white shadow-sm">
@@ -338,6 +349,7 @@ const noticeClass = (value) => {
                         </template>
                         <template v-else-if="runningSince">Giro in corso: gli avvisi compaiono qui quando ha finito.</template>
                         <template v-else-if="filters.view === 'riunione'">Nessun avviso qui. Apri un avviso e premi «Segui» per portarlo in riunione.</template>
+                        <template v-else-if="filters.scope || filters.region">Nessun avviso con questi filtri: premi «Tutti» o cambia regione.</template>
                         <template v-else>Nessun avviso in questa vista.</template>
                     </div>
                     <ul v-else class="divide-y divide-gray-100">
@@ -375,6 +387,7 @@ const noticeClass = (value) => {
                                     >{{ noticeLabel[item.notice_status] }}</span>
                                 </div>
                                 <div class="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-xs text-gray-500">
+                                    <span class="font-medium text-gray-700">{{ item.area }}</span>
                                     <span>{{ item.source_name }}</span>
                                     <span>{{ item.category }}</span>
                                     <span v-if="item.themes.length">{{ item.themes.join(' · ') }}</span>
