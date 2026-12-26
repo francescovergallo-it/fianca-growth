@@ -137,6 +137,8 @@ class GrantArea
         return match (true) {
             preg_match(self::EUROPEAN, $what) === 1 => $wide('europeo'),
             preg_match('/\b(commissione europea|european commission|eismea|cinea|eacea)\b/', $who) === 1 => $wide('europeo'),
+            // «Territorio nazionale; riserva per le regioni…»: la riserva non restringe.
+            $this->isNationwide($where) => $wide('nazionale'),
             // Il territorio dichiarato vale più del titolo.
             ($named = $this->regionsIn($territory)) !== [] => $place($named),
             preg_match('/\b(unione europea|paesi ue|stati membri|tutta europa)\b/', $where) === 1 => $wide('europeo'),
@@ -150,6 +152,14 @@ class GrantArea
             $level !== null => $place([]),
             default => $wide(self::UNKNOWN),
         };
+    }
+
+    private function isNationwide(string $where): bool
+    {
+        $declared = (preg_split('/\briserv/', $where) ?: [$where])[0];
+
+        return preg_match('/\b(?<!resto del )(territorio (nazionale|italiano)|tutta italia)\b/', $where) === 1
+            || (preg_match(self::NATIONAL, $declared) === 1 && $this->regionsIn($declared) === []);
     }
 
     /** @return array<int, string> */

@@ -38,6 +38,9 @@ class GrantAreaTest extends TestCase
             'fonte nazionale' => [$ministry, 'Nazionale'],
             'misura dello Stato per un territorio' => [$ministry + ['title' => 'Fondo per l\'area di Taranto'], 'Regionale · Puglia'],
             'la scheda vale più della fonte' => [$ministry + ['sheet' => ['territorio' => 'Regioni Basilicata e Calabria']], 'Regionale · Basilicata, Calabria'],
+            'nazionale con una riserva' => [$ministry + ['sheet' => ['territorio' => 'Programmi da realizzare nel territorio nazionale; riserva del 40% per le regioni Abruzzo, Puglia e Sicilia']], 'Nazionale'],
+            'riserva senza dire territorio nazionale' => [$ministry + ['sheet' => ['territorio' => 'Italia, con riserva per la Calabria']], 'Nazionale'],
+            'regionale con una riserva' => [['sheet' => ['territorio' => 'Puglia, riserva per i comuni di Taranto']], 'Regionale · Puglia'],
             'fondi europei gestiti dalla regione' => [['title' => 'PR FESR 2021-2027, approvato dall\'Unione europea'], 'Regionale · Puglia'],
             'fonte non più in elenco' => [['source_key' => 'sparita'], 'Regionale'],
         ];
