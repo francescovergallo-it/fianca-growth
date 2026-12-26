@@ -370,7 +370,8 @@ class GrantReadingService
             'current_names' => $this->fields->type($key) === 'ateco' && $current !== null ? $this->ateco->names($current, $version) : [],
             'appraisals' => $key === 'sworn_appraisal' ? $this->evidence->appraisals($documents) : [],
             'purpose' => $key === 'sworn_appraisal' ? $this->purpose($program, $waiting, $documents) : null,
-            'mention' => $field->status === GrantProgramField::NOT_FOUND && $current === null ? $this->evidence->mention($key, $documents) : null,
+            'mention' => $field->status === GrantProgramField::NOT_FOUND && ($current === null || $this->fields->isDenial($key, $current)) ? $this->evidence->mention($key, $documents) : null,
+            'denied' => $this->fields->isDenial($key, $current),
             'overwrites' => $overwrites,
             'candidates' => $candidates,
             'new_candidates' => $field->isDecided() || $field->new_candidates !== null ? $shown : [],
@@ -513,9 +514,14 @@ class GrantReadingService
 
         [$first, $second] = [ReadingEvidence::stems($a['chapter']), ReadingEvidence::stems($b['chapter'])];
 
+        // «Innovazione delle PMI» e «Innovazione dei processi» hanno una parola
+        // in comune, ma ognuna ha qualcosa che l'altra non dice: sono due regole.
+        $contained = fn (array $small, array $large, array $a, array $b): bool => array_diff($small, $large) === []
+            && (array_diff($large, $small) === [] || array_diff(ReadingEvidence::marks($a['chapter']), ReadingEvidence::marks($b['chapter'])) === []);
+
         // Note diverse sullo stesso capitolo possono essere due casi veri: decide una persona.
         return ($one['passage'] === $other['passage'] && $one['document_id'] === $other['document_id'])
-            || ($first !== [] && $second !== [] && (array_diff($first, $second) === [] || array_diff($second, $first) === []))
+            || ($first !== [] && $second !== [] && ($contained($first, $second, $a, $b) || $contained($second, $first, $b, $a)))
             || ($a['chapter'] === null && $b['chapter'] === null && $a['notes'] === $b['notes']);
     }
 

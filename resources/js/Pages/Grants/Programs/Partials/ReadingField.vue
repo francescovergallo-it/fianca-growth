@@ -147,7 +147,7 @@ const box = 'block w-full rounded-md border-gray-300 text-sm shadow-sm';
             Confermando, sul bando resta {{ field.key.startsWith('min_') ? "l'importo più basso" : "l'importo più alto" }} e accanto si scrive a chi vale ognuno.
         </p>
         <div v-if="field.mention" class="mt-1 text-sm text-amber-900">
-            La lettura non l'ha trovato, ma il testo ne parla: «{{ field.mention.passage }}»
+            {{ field.denied ? `Sul bando c'è «${field.current_text}», ma il testo ne parla` : "La lettura non l'ha trovato, ma il testo ne parla" }}: «{{ field.mention.passage }}»
             <a :href="sourceUrl(field.mention)" target="_blank" rel="noopener" class="font-medium underline">{{ field.mention.document }}, pagina {{ field.mention.page }}</a>.
             Controlla se è un obbligo.
         </div>
@@ -161,7 +161,19 @@ const box = 'block w-full rounded-md border-gray-300 text-sm shadow-sm';
             <p v-if="field.text_list.broad.length" class="break-words">Proposti interi, ma nel testo ci sono solo alcuni codici: {{ field.text_list.broad.join(', ') }}.</p>
             <p v-if="field.text_list.unseen.length" class="break-words">Letti ma non ritrovati in queste pagine: {{ field.text_list.unseen.join(', ') }}.</p>
             <AtecoNames :codes="field.text_list.names" summary="Vedi i nomi dei codici nel testo" />
-            <p v-if="field.text_list.exceptions">In queste pagine ci sono anche esclusioni o eccezioni: controllale una per una.</p>
+            <p v-if="field.text_list.titles.length" class="break-words">
+                Nel testo c'è solo il titolo, senza codici sotto: {{ field.text_list.titles.join(', ') }}. Può valere per intero oppure no: controlla la pagina e, se vale, aggiungilo tu.
+            </p>
+            <details v-if="field.text_list.limits.length">
+                <summary class="cursor-pointer font-medium">Codici con limiti o esclusioni ({{ field.text_list.limits.length }})</summary>
+                <ul class="mt-1 list-disc space-y-1 pl-5">
+                    <li v-for="(limit, i) in field.text_list.limits" :key="i" class="break-words">
+                        {{ limit.text }}
+                        <a :href="sourceUrl({ ...field.text_list, page: limit.page })" target="_blank" rel="noopener" class="font-medium underline">pagina {{ limit.page }}</a>
+                    </li>
+                </ul>
+            </details>
+            <p v-else-if="field.text_list.exceptions">In queste pagine ci sono anche esclusioni o eccezioni: controllale una per una.</p>
             <PrimaryButton v-if="canUpdate && !editing" type="button" class="mt-1" @click="startFromText">Parti dall'elenco del testo</PrimaryButton>
         </div>
 

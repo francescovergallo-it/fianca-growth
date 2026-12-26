@@ -24,6 +24,14 @@ class ReadingEvidence
 
     private const EXCEPTION = '/(*UCP)\b(esclus|eccett|eccezion|tranne|salvo|non\s+ammess)/iu';
 
+    /** Un codice ammesso solo in parte: «limitatamente a», «ad esclusione di». */
+    private const LIMIT = '/(*UCP)\b(limitatament|esclusivament|unicament|solo\s+(se|per|le|gli|i|la|il)\b|purch[eé]|a\s+condizione|esclus|eccett|eccezion|tranne|salvo|non\s+ammess)/iu';
+
+    private const MAX_LIMITS = 40;
+
+    /** Parole corte che non distinguono due voci: «PMI» e «R&S» invece sì. */
+    private const SMALL_WORDS = ['ad', 'ai', 'al', 'che', 'col', 'con', 'da', 'dai', 'dal', 'dei', 'del', 'di', 'ed', 'fra', 'gli', 'il', 'in', 'la', 'le', 'lo', 'nei', 'nel', 'non', 'per', 'piu', 'su', 'sui', 'sul', 'tra', 'un', 'una', 'uno'];
+
     /** Dove il testo parla di un obbligo che la lettura non ha trovato. */
     private const MENTIONS = [
         'requires_cup_in_invoice' => '/(*UCP)(fattur[^.]{0,120}\b(cup|codice\s+unico)\b|\b(cup|codice\s+unico)\b[^.]{0,120}fattur)/iu',
@@ -51,7 +59,7 @@ class ReadingEvidence
      *
      * @param  Collection<int, GrantProgramDocument>  $documents
      * @param  array<int, string>  $read
-     * @return array{codes: array<int, string>, document_id: int, document: string, from: int, to: int, missing: array<int, string>, broad: array<int, string>, unseen: array<int, string>, exceptions: bool}|null
+     * @return array{codes: array<int, string>, document_id: int, document: string, from: int, to: int, missing: array<int, string>, broad: array<int, string>, unseen: array<int, string>, titles: array<int, string>, limits: array<int, array{code: string, page: int, text: string}>, exceptions: bool}|null
      */
     public function atecoMismatch(Collection $documents, array $read, int $documentId, int $page): ?array
     {
@@ -69,9 +77,9 @@ class ReadingEvidence
         // In una tabella a colonne il numero della divisione resta solo sulla sua riga.
         $alone = $list['alone'];
         unset($list['alone']);
-        $list['unseen'] = array_values(array_filter($read, fn (string $own): bool => ! in_array($own, $alone, true) && ! $any($list['codes'], fn (string $code): bool => $under($code, $own) || $under($own, $code))));
+        $list['unseen'] = array_values(array_filter($read, fn (string $own): bool => ! in_array($own, [...$alone, ...$list['titles']], true) && ! $any($list['codes'], fn (string $code): bool => $under($code, $own) || $under($own, $code))));
 
-        return $list['missing'] === [] && $list['broad'] === [] && $list['unseen'] === [] ? null : $list;
+        return $list['missing'] === [] && $list['broad'] === [] && $list['unseen'] === [] && array_diff($list['titles'], $read) === [] ? null : $list;
     }
 
     /**
@@ -137,6 +145,11 @@ class ReadingEvidence
                 preg_match_all(self::MENTIONS['sworn_appraisal'], $text, $matches, PREG_OFFSET_CAPTURE);
 
                 foreach ($matches[0] as [, $offset]) {
+                    // «la fornitura oggetto di perizia» descrive il documento, non dice quando serve.
+                    if (preg_match('/(*UCP)\boggetto\s+(di|della)\s+$/iu', substr($text, 0, $offset)) === 1) {
+                        continue;
+                    }
+
                     $passage = $this->sentence($text, $offset);
                     $found[Str::slug($passage)] ??= ['document_id' => $document->id, 'document' => $document->label(), 'page' => $page, 'passage' => $passage];
                 }
@@ -151,11 +164,23 @@ class ReadingEvidence
     {
         $before = mb_substr(substr($text, 0, $offset), -450);
         $after = mb_substr(substr($text, $offset), 0, 350);
-        $end = '(?<!\bart|\blett|\bn|\bco|\bcomma|\bpar|\ball|\bcfr|\bpag|\bp|\bs|\bD|\bL|\bnr|\bdott|\bing|\bss|\bmm|\bii|\bsmi)\.(?=\s+[\p{Lu}•\-–])|;|(?<=\s)[•▪](?=\s)';
+        $end = '(?<!\bart|\blett|\bn|\bco|\bcomma|\bpar|\ball|\bcfr|\bpag|\bp|\bs|\bD|\bL|\bnr|\bdott|\bing|\bss|\bmm|\bii|\bsmi)\.(?=\s+(?-i:[\p{Lu}•\-–]))|;|(?<=\s)[•▪](?=\s)';
 
         $parts = preg_split('/(*UCP)'.$end.'/iu', $before) ?: [$before];
         $start = (string) end($parts);
-        $tail = (preg_split('/(*UCP)'.$end.'/iu', $after) ?: [$after])[0];
+        // Dopo la frase può cominciare il punto seguente: «d) Le spese…».
+        $next = '(?<=[.:,])\s+(?=[a-z]\)\s)|\s(?=[a-z]\)\s+(?-i:\p{Lu}))';
+        $tail = (preg_split('/(*UCP)'.$end.'|'.$next.'/iu', $after) ?: [$after])[0];
+
+        // «…; per questi serve la perizia»: di che cosa si parla sta nel pezzo prima.
+        if (count($parts) > 1 && preg_match('/^\s*\p{Ll}/u', $start.$tail) === 1 && preg_match('/^\s*[a-z]\)/u', $start.$tail) !== 1) {
+            $previous = trim((string) $parts[count($parts) - 2]);
+            $start = (count($parts) === 2 && mb_strlen($before) === 450 ? '…' : '').$previous.'; '.ltrim($start);
+        }
+
+        // Il punto dell'elenco comincia qui: quello che c'era prima è un'altra frase.
+        $points = preg_split('/(?<=[.:])\s+(?=[a-z]\)\s)/u', $start) ?: [$start];
+        $start = (string) end($points);
 
         return trim((count($parts) === 1 && mb_strlen($before) === 450 ? '…' : '').trim($start).(str_ends_with($start, ' ') ? ' ' : '').$tail.(mb_strlen($tail) === 350 ? '…' : ''));
     }
@@ -169,7 +194,7 @@ class ReadingEvidence
     /**
      * @param  Collection<int, GrantProgramDocument>  $documents
      * @param  array<int, string>  $read
-     * @return array{codes: array<int, string>, document_id: int, document: string, from: int, to: int, exceptions: bool, alone: array<int, string>}|null
+     * @return array{codes: array<int, string>, document_id: int, document: string, from: int, to: int, titles: array<int, string>, limits: array<int, array{code: string, page: int, text: string}>, exceptions: bool, alone: array<int, string>}|null
      */
     private function atecoList(Collection $documents, array $read, int $documentId, int $page): ?array
     {
@@ -206,7 +231,7 @@ class ReadingEvidence
      * Pagine vicine piene di codici sono lo stesso elenco.
      *
      * @param  array<int, string>  $texts
-     * @return array<int, array{codes: array<int, string>, from: int, to: int, exceptions: bool, alone: array<int, string>}>
+     * @return array<int, array{codes: array<int, string>, from: int, to: int, titles: array<int, string>, limits: array<int, array{code: string, page: int, text: string}>, exceptions: bool, alone: array<int, string>}>
      */
     private function regions(array $texts): array
     {
@@ -225,12 +250,14 @@ class ReadingEvidence
             $last = array_key_last($regions);
 
             if ($last === null || $regions[$last]['to'] !== $page - 1) {
-                $regions[] = ['codes' => [], 'from' => $page, 'to' => $page, 'exceptions' => false, 'alone' => []];
+                $regions[] = ['codes' => [], 'from' => $page, 'to' => $page, 'exceptions' => false, 'alone' => [], 'titles' => [], 'limits' => []];
                 $last = array_key_last($regions);
             }
 
             $regions[$last]['codes'] = [...$regions[$last]['codes'], ...$codes, ...$divisions];
             $regions[$last]['to'] = $page;
+            $regions[$last]['titles'] = [...$regions[$last]['titles'], ...$divisions];
+            $regions[$last]['limits'] = [...$regions[$last]['limits'], ...$this->limits($text, $page)];
             preg_match_all('/^\\s*('.self::DIVISIONS.')\\s*$/mu', $text, $alone);
             $regions[$last]['alone'] = [...$regions[$last]['alone'], ...$alone[1]];
             $regions[$last]['exceptions'] = $regions[$last]['exceptions'] || preg_match(self::EXCEPTION, $text) === 1;
@@ -245,8 +272,42 @@ class ReadingEvidence
             ) === []));
             sort($codes, SORT_STRING);
 
-            return ['codes' => $codes] + $region;
+            // Dove l'elenco scende ai codici, un titolo rimasto senza può valere
+            // intero o essere solo un titolo: lo dice una persona.
+            $titles = array_values(array_intersect($codes, $region['titles']));
+            $detailed = array_unique(array_map(fn (string $code): string => substr($code, 0, 2), array_filter($codes, fn (string $code): bool => strlen($code) > 2)));
+            $titles = count($titles) < count($detailed) ? $titles : [];
+
+            return ['codes' => array_values(array_diff($codes, $titles)), 'titles' => $titles, 'limits' => array_slice($region['limits'], 0, self::MAX_LIMITS)] + $region;
         }, $regions);
+    }
+
+    /**
+     * I codici ammessi solo in parte, con la frase che lo dice. Conta quello
+     * che c'è in più del nome ufficiale, che a volte dice già «esclusi».
+     *
+     * @return array<int, array{code: string, page: int, text: string}>
+     */
+    private function limits(string $text, int $page): array
+    {
+        $parts = preg_split('/^(?=\s*'.self::DIVISIONS.'(?:\.\d{1,2}){0,2}\s*[-–.:]?\s+\p{L})/mu', $text) ?: [];
+        $limits = [];
+
+        foreach ($parts as $part) {
+            $part = trim((string) preg_replace('/\s+/u', ' ', $part));
+
+            if (preg_match('/^'.self::DIVISIONS.'(?:\.\d{1,2}){0,2}/', $part, $code) !== 1 || ! $this->ateco->exists($code[0])) {
+                continue;
+            }
+
+            $names = array_map(fn (string $version): int => preg_match_all(self::LIMIT, (string) $this->ateco->title($code[0], $version)), $this->ateco->versionsOf($code[0]));
+
+            if (preg_match_all(self::LIMIT, $part) > max([0, ...$names])) {
+                $limits[] = ['code' => $code[0], 'page' => $page, 'text' => Str::limit($part, 300, '…')];
+            }
+        }
+
+        return $limits;
     }
 
     /** @return array{0: array<int, string>, 1: array<int, string>} i codici, e le divisioni scritte come titolo */
@@ -277,6 +338,17 @@ class ReadingEvidence
     private function texts(GrantProgramDocument $document): array
     {
         return $this->texts[$document->id] ??= $document->is_current && $this->pages->isStored($document) ? $this->pages->texts($document) : [];
+    }
+
+    /**
+     * Le sigle di una voce: «Innovazione delle PMI» non è «Innovazione dei processi».
+     *
+     * @return array<int, string>
+     */
+    public static function marks(?string $name): array
+    {
+        return array_values(array_unique(array_filter(explode('-', Str::slug((string) $name)), fn (string $word): bool => in_array(strlen($word), [2, 3], true)
+            && ! is_numeric($word) && ! in_array($word, self::SMALL_WORDS, true))));
     }
 
     /** Le parole che distinguono una voce di spesa: «Aiuti alla formazione» è «Formazione». */

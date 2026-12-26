@@ -772,11 +772,14 @@ class GrantReadingTest extends TestCase
         $this->assertFalse($row['conflict']);
         $this->assertFalse($row['clear']);
         $list = $row['text_list'];
-        $this->assertSame(['10', '19.20.40', '43.50.00', '43.99.02', '52.10', '52.21', '62.01', '71.20'], $list['codes']);
+        $this->assertSame(['19.20.40', '43.50.00', '43.99.02', '52.10', '52.21', '62.01', '71.20'], $list['codes']);
         $this->assertSame([1, 2], [$list['from'], $list['to']]);
         $this->assertSame(['19.20.40', '43.50.00', '43.99.02', '71.20'], $list['missing']);
         $this->assertSame(['52'], $list['broad']);
         $this->assertSame(['99.00'], $list['unseen']);
+        $this->assertSame(['10'], $list['titles'], 'Un titolo senza codici non è dato per certo.');
+        $this->assertSame([['52.21', 2]], array_map(fn (array $limit): array => [$limit['code'], $limit['page']], $list['limits']));
+        $this->assertStringContainsString('ad esclusione di 52.23', $list['limits'][0]['text']);
         $this->assertTrue($list['exceptions']);
 
         $this->actingAs($this->admin)->post(route('grant-programs.reading.correct', $program), ['field' => 'ateco_included', 'value' => implode(', ', $list['codes'])])->assertSessionHasNoErrors();
@@ -904,7 +907,8 @@ class GrantReadingTest extends TestCase
         $program = $this->read();
         $row = $this->row($program, 'sworn_appraisal');
 
-        $this->assertCount(2, $row['appraisals']);
+        $this->assertCount(3, $row['appraisals'], '«Oggetto di perizia» non dice quando serve.');
+        $this->assertSame('b) attrezzature da imprese collegate; è necessaria la perizia tecnica', rtrim($row['appraisals'][2]['passage'], '.'));
         $this->assertStringStartsWith('Le spese per l\'acquisto del suolo ai sensi dell\'art. 5', $row['purpose']);
         $this->assertStringStartsWith('Per i beni usati', $row['appraisals'][1]['passage']);
         $this->assertStringNotContainsString('quietanzate', $row['appraisals'][1]['passage']);
@@ -1036,6 +1040,20 @@ class GrantReadingTest extends TestCase
         $this->assertFalse($rows['clear']);
     }
 
+    public function test_due_regole_con_una_parola_in_comune_non_sono_un_doppione(): void
+    {
+        $this->site['https://ente.example/files/avviso.pdf'] = $this->pdf('intensita');
+        $row = fn (string $chapter, string $passage): array => $this->found('aid_intensities', ['percentage' => 50, 'max_amount' => null, 'company_size' => 'media', 'chapter' => $chapter, 'notes' => null], 1, $passage);
+        $this->answer = [
+            $row('Innovazione delle PMI', 'Per la formazione il contributo'), $row('Innovazione dei processi e dell\'organizzazione', 'per la formazione delle medie imprese'),
+            $row('Formazione PMI', 'Per la tutela ambientale'), $row('Aiuti alla formazione', 'Avviso di prova'),
+        ];
+        $issues = array_column($this->row($this->read(), 'aid_intensities')['candidates'], 'issue');
+
+        $this->assertStringNotContainsString('già proposta', (string) $issues[1]);
+        $this->assertStringContainsString('già proposta', (string) $issues[3]);
+    }
+
     public function test_un_obbligo_non_trovato_di_cui_il_testo_parla_porta_alla_pagina(): void
     {
         $this->site['https://ente.example/files/avviso.pdf'] = $this->pdf('intensita');
@@ -1046,6 +1064,13 @@ class GrantReadingTest extends TestCase
         $this->assertStringContainsString('quietanza liberatoria del fornitore', $mention['passage']);
         $this->assertNull($this->row($program, 'requires_cig')['mention']);
         $this->assertNull($program->requires_supplier_release);
+
+        // Il caso peggiore: sul bando c'è «No» e il testo dice il contrario.
+        $program->update(['requires_supplier_release' => false]);
+        $row = $this->row($program, 'requires_supplier_release');
+        $this->assertSame([2, true, 'No'], [$row['mention']['page'] ?? null, $row['denied'], $row['current_text']]);
+        $program->update(['requires_supplier_release' => true]);
+        $this->assertNull($this->row($program, 'requires_supplier_release')['mention']);
     }
 
     /** @return array<string, mixed> */
@@ -1096,7 +1121,7 @@ class GrantReadingTest extends TestCase
             'intensita' => '<p>Avviso di prova. Per la formazione il contributo è del 60%. È previsto un aiuto del 60% per la formazione delle medie imprese. Per la tutela ambientale il contributo è del 60%.</p>'
                 .'<p style="page-break-before: always">Esempio di calcolo per un progetto: contributo formazione pari al 70%.</p><p>Fra i documenti di spesa: dichiarazione di quietanza liberatoria del fornitore.</p>',
             'perizie' => '<p>Avviso di prova per le imprese. Sono ammessi i macchinari. Le spese per l\'acquisto del suolo ai sensi dell\'art. 5 possono essere ammissibili a condizione che siano supportate da perizia giurata di un tecnico abilitato.</p>'
-                .'<p style="page-break-before: always">Per i beni usati serve una perizia asseverata sul valore di mercato; le fatture vanno quietanzate.</p>',
+                .'<p style="page-break-before: always">Per i beni usati serve una perizia asseverata sul valore di mercato; le fatture vanno quietanzate.</p><p>b) attrezzature da imprese collegate; è necessaria la perizia tecnica. c) Le spese per consulenze. Allegare la composizione della fornitura oggetto di perizia.</p>',
             'riduzione' => '<p>Determina di prova: la dotazione è stata ridotta di 1.000.000 euro con atto precedente.</p>',
             'rettifica' => '<p>Rettifica del 10 febbraio 2027 dell\'avviso pubblico di prova: il termine è prorogato al 30 aprile 2027.</p>',
         ][$which])->output();
