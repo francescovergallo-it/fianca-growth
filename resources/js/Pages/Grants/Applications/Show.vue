@@ -10,12 +10,14 @@ import TextInput from '@/Components/TextInput.vue';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import { Head, Link, router, useForm, usePage } from '@inertiajs/vue3';
 import { computed, ref } from 'vue';
+import CodeHint from './Partials/CodeHint.vue';
 import GrantForm from './Partials/GrantForm.vue';
 import PhaseDocuments from './Partials/PhaseDocuments.vue';
 import RuleBlocks from './Partials/RuleBlocks.vue';
 
 const props = defineProps({
     application: { type: Object, required: true },
+    codeHints: { type: Object, default: () => ({}) },
     phases: { type: Array, default: () => [] },
     openablePhases: { type: Array, default: () => [] },
     documentTypes: { type: Array, default: () => [] },
@@ -33,6 +35,12 @@ const props = defineProps({
 const page = usePage();
 const flashSuccess = computed(() => page.props.flash?.success || '');
 const flashError = computed(() => page.props.flash?.error || '');
+
+const codeLabels = {
+    requires_cup_in_invoice: 'CUP in fattura',
+    requires_cup_in_payment_reason: 'CUP nella causale del bonifico',
+    requires_cig: 'CIG in fattura',
+};
 
 const yesNo = (value) => (value === null || value === undefined ? 'non indicato' : value ? 'sì' : 'no');
 
@@ -535,6 +543,12 @@ const destroy = () => {
                             </dd>
                         </div>
                     </dl>
+                    <div v-if="Object.keys(codeHints).length" class="mt-4 space-y-2">
+                        <CodeHint v-for="(hint, key) in codeHints" :key="key" :label="codeLabels[key]" :hint="hint" />
+                        <p v-if="can.update" class="text-sm text-gray-600">
+                            Se è un obbligo, premi «Modifica» e scegli «Sì» in «Dove vanno riportati».
+                        </p>
+                    </div>
 
                     <h4
                         class="mt-6 text-sm font-semibold uppercase tracking-wide text-gray-600"

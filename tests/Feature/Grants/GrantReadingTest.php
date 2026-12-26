@@ -722,7 +722,35 @@ class GrantReadingTest extends TestCase
             array_column(app(GrantReadingService::class)->rows($program->refresh()), 'key'),
             fn (string $key): bool => str_contains($key, 'cup') || str_contains($key, 'cig')
         )));
+
+        // E non resta contata: nessuno potrebbe confermarla.
+        $program->readFields()->where('field', '!=', 'requires_cup_in_invoice')->update(['status' => GrantProgramField::NOT_FOUND]);
+        $state = GrantReadingController::state($program);
+        $this->assertSame(0, $state['pending']);
+        $this->assertSame('Tutto confermato', $state['label']);
+        $this->assertSame(1, $program->readFields()->where('field', 'requires_cup_in_invoice')->count());
         $this->assertNull($program->requires_cig);
+    }
+
+    public function test_la_pratica_mostra_che_cosa_dice_il_bando_di_cup_e_cig(): void
+    {
+        $this->site['https://ente.example/files/avviso.pdf'] = $this->pdf('codici');
+        $program = $this->read();
+        $practice = GrantApplication::query()->create(['tenant_id' => 'default', 'grant_program_id' => $program->id, 'client_id' => Client::query()->create(['tenant_id' => 'default', 'company_name' => 'Impresa di prova', 'company_size' => 'micro'])->id, 'status' => 'richiesta']);
+        $page = fn (string $route) => $this->actingAs($this->admin)->get(route($route, $practice));
+
+        foreach (['grant-applications.show', 'grant-applications.edit'] as $route) {
+            $page($route)->assertInertia(fn (AssertableInertia $p) => $p
+                ->where('codeHints.requires_cup_in_invoice.page', 2)
+                ->where('codeHints.requires_cup_in_invoice.passage', fn (string $text): bool => str_contains($text, 'è obbligatoria l\'apposizione del CUP'))
+                ->where('codeHints.requires_cup_in_invoice.url', fn (string $url): bool => str_ends_with($url, '#page=2'))
+                ->missing('codeHints.requires_cig')
+                ->where('application.requires_cup_in_invoice', null));
+        }
+
+        // Scelta la risposta, anche «No», la frase non serve più.
+        $practice->update(['requires_cup_in_invoice' => false]);
+        $page('grant-applications.show')->assertInertia(fn (AssertableInertia $p) => $p->missing('codeHints.requires_cup_in_invoice'));
     }
 
     public function test_la_perizia_si_propone_senza_dubbi_solo_se_il_passaggio_ne_parla(): void
@@ -1196,6 +1224,7 @@ class GrantReadingTest extends TestCase
                 .'<p style="page-break-before: always">Esempio di calcolo per un progetto: contributo formazione pari al 70%.</p><p>Fra i documenti di spesa: dichiarazione di quietanza liberatoria del fornitore.</p>',
             'perizie_doppie' => '<p>Avviso di prova. '.str_repeat('Contratti e preventivi si conservano in ordine, ', 5).'fino al saldo; Per gli immobili occorre una perizia giurata '
                 .str_repeat('redatta da un tecnico abilitato e iscritto, ', 4).'con data certa; la perizia riporta il valore di mercato. Fine.</p>',
+            'codici' => '<p>Avviso di prova. Per le fatture si indica il CUP nel fascicolo.</p><p style="page-break-before: always">Regole di spesa. Su tutte le fatture è obbligatoria l\'apposizione del CUP, pena l\'inammissibilità delle spese. Fine.</p>',
             'perizie_a_meta' => '<p>Avviso di prova. Si allegano: d) copia degli atti e dei contratti, registrati e trascritti, con perizia giurata '
                 .str_repeat('redatta da un tecnico abilitato e iscritto, ', 8).'con data certa; per gli immobili la perizia riporta il valore di mercato. Fine.</p>',
             'perizie' => '<p>Avviso di prova per le imprese. Sono ammessi i macchinari. Le spese per l\'acquisto del suolo ai sensi dell\'art. 5 possono essere ammissibili a condizione che siano supportate da perizia giurata di un tecnico abilitato.</p>'

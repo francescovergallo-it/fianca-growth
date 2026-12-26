@@ -214,7 +214,9 @@ class GrantReadingController extends Controller
         $running = $reading->isRunning();
         $lost = ! $running && in_array($reading->status, GrantProgramReading::RUNNING, true);
         $toApprove = $reading->status === GrantProgramReading::FAILED && $reading->estimated_cost !== null;
-        $pending = $program->readFields()->where(fn ($query) => $query->where('status', 'proposto')->orWhereNotNull('new_candidates'))->count();
+        // Un campo tolto dal catalogo non si vede e non si può confermare: non conta.
+        $pending = $program->readFields()->whereIn('field', app(GrantFieldCatalog::class)->keys())
+            ->where(fn ($query) => $query->where('status', 'proposto')->orWhereNotNull('new_candidates'))->count();
 
         return [
             'status' => $lost ? GrantProgramReading::FAILED : $reading->status,

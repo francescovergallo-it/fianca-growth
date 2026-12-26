@@ -41,6 +41,16 @@ class ReadingEvidence
         'sworn_appraisal' => '/(*UCP)\bperizi[ae]\b/iu',
     ];
 
+    /** Dove il testo parla di CUP e CIG: la regola si sceglie sulla pratica, il testo aiuta a decidere. */
+    private const CODES = [
+        'requires_cup_in_invoice' => '/(*UCP)(fattur[^.]{0,120}\b(cup|codice\s+unico)\b|\b(cup|codice\s+unico)\b[^.]{0,120}fattur)/iu',
+        'requires_cup_in_payment_reason' => '/(*UCP)((causale|bonific)[^.]{0,120}\b(cup|codice\s+unico)\b|\b(cup|codice\s+unico)\b[^.]{0,120}(causale|bonific))/iu',
+        'requires_cig' => '/(*UCP)\b(cig|codice\s+identificativo\s+(di\s+)?gara)\b/iu',
+    ];
+
+    /** Una frase che impone qualcosa dice di più di una che nomina il codice. */
+    private const DUTY = '/(*UCP)(obbligator|\bobblig|\bdev(e|ono)\b|\bdovr|\bpena\b|inammissibil|\bnecessari|\brichiest)/iu';
+
     private const MAX_APPRAISALS = 12;
 
     private const EXAMPLE = '/(*UCP)(\besemp\w+\s+(di\s+)?(calcolo|numeric\w+|pratic\w+)|\besempio\s+(n\.?\s*)?\d|^\s*esempio\b)/imu';
@@ -108,6 +118,43 @@ class ReadingEvidence
         }
 
         return null;
+    }
+
+    /**
+     * La frase dei documenti che parla di ciascun codice, se c'è: la prima che
+     * suona come un obbligo, altrimenti la prima.
+     *
+     * @param  Collection<int, GrantProgramDocument>  $documents
+     * @param  array<int, string>  $keys
+     * @return array<string, array{document_id: int, document: string, page: int, passage: string}>
+     */
+    public function codeMentions(Collection $documents, array $keys): array
+    {
+        $found = [];
+
+        foreach (array_intersect_key(self::CODES, array_flip($keys)) as $key => $pattern) {
+            foreach ($documents as $document) {
+                foreach ($this->texts($document) as $page => $text) {
+                    $text = (string) preg_replace('/\s+/u', ' ', $text);
+                    preg_match_all($pattern, $text, $matches, PREG_OFFSET_CAPTURE);
+
+                    foreach ($matches[0] as [, $offset]) {
+                        $passage = $this->sentence($text, $offset);
+                        $duty = preg_match(self::DUTY, $passage) === 1;
+
+                        if ($duty || ! isset($found[$key])) {
+                            $found[$key] = ['document_id' => $document->id, 'document' => $document->label(), 'page' => $page, 'passage' => $passage];
+                        }
+
+                        if ($duty) {
+                            continue 4;
+                        }
+                    }
+                }
+            }
+        }
+
+        return $found;
     }
 
     /**

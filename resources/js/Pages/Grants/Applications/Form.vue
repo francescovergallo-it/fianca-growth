@@ -7,12 +7,14 @@ import SecondaryButton from '@/Components/SecondaryButton.vue';
 import TextInput from '@/Components/TextInput.vue';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import ProgramPicker from '@/Components/ProgramPicker.vue';
+import CodeHint from './Partials/CodeHint.vue';
 import QuickProgramModal from '@/Components/QuickProgramModal.vue';
 import { Head, Link, useForm } from '@inertiajs/vue3';
 import { computed, ref, watch } from 'vue';
 
 const props = defineProps({
     application: { type: Object, default: null },
+    codeHints: { type: Object, default: () => ({}) },
     options: { type: Object, required: true },
 });
 
@@ -77,6 +79,13 @@ const onProgramReady = (program) => {
 
 const selectedProgram = computed(
     () => programs.value.find((p) => p.id === Number(form.grant_program_id)) ?? null,
+);
+
+// La frase vale per il bando salvato e solo finché nessuno ha scelto.
+const openHints = computed(() =>
+    Number(form.grant_program_id) === Number(props.application?.grant_program_id)
+        ? codeRules.filter(([key]) => form[key] === '' && props.codeHints[key])
+        : [],
 );
 
 // In modifica conta solo se si sceglie un altro bando: la pratica resta dov'è.
@@ -449,6 +458,13 @@ const submit = () => {
                                 <InputError class="mt-1" :message="form.errors[key]" />
                             </div>
                         </div>
+                        <CodeHint
+                            v-for="[key, label] in openHints"
+                            :key="`hint_${key}`"
+                            :label="label"
+                            :hint="codeHints[key]"
+                            class="mt-3"
+                        />
                     </div>
                 </div>
 

@@ -32,6 +32,7 @@ use App\Services\Grants\GrantCatalogueService;
 use App\Services\Grants\GrantPhaseService;
 use App\Services\Grants\GrantProgramDates;
 use App\Services\Grants\GrantRuleOverrideService;
+use App\Services\Grants\Reading\ReadingEvidence;
 use App\Services\Grants\Validation\GrantValidationService;
 use App\Services\Work\WorkAssignmentAlerts;
 use App\Services\Work\WorkItemService;
@@ -68,6 +69,7 @@ class GrantApplicationController extends Controller
         private readonly GrantPhaseService $phases,
         private readonly ClientDocumentService $clientDocuments,
         private readonly ArchiveLinker $archive,
+        private readonly ReadingEvidence $evidence,
     ) {}
 
     public function index(Request $request): Response
@@ -322,6 +324,7 @@ class GrantApplicationController extends Controller
 
         return Inertia::render('Grants/Applications/Show', [
             'application' => $this->payload($grantApplication),
+            'codeHints' => (object) $this->codeHints($grantApplication),
             'transitions' => $this->stateMachine->availableTransitions($grantApplication),
             'phases' => $this->phases->overview($grantApplication),
             // Solo a chi può collegarli: chi guarda soltanto non deve vederne l'elenco.
@@ -379,6 +382,7 @@ class GrantApplicationController extends Controller
 
         return Inertia::render('Grants/Applications/Form', [
             'application' => $this->payload($grantApplication),
+            'codeHints' => (object) $this->codeHints($grantApplication),
             ...$this->formOptions($request->user(), $grantApplication),
         ]);
     }
@@ -639,6 +643,33 @@ class GrantApplicationController extends Controller
         return redirect()
             ->route('grant-applications.index')
             ->with('success', 'Pratica eliminata.');
+    }
+
+    /**
+     * Che cosa dice il bando di CUP e CIG, solo dove nessuno ha ancora scelto.
+     *
+     * È un aiuto a decidere: la risposta resta «Non indicato» finché una persona non la dà.
+     *
+     * @return array<string, array{document: string, page: int, passage: string, url: string}>
+     */
+    private function codeHints(GrantApplication $application): array
+    {
+        $open = array_values(array_filter(
+            ['requires_cup_in_invoice', 'requires_cup_in_payment_reason', 'requires_cig'],
+            fn (string $key): bool => $application->getAttribute($key) === null
+        ));
+        $program = $application->program;
+
+        if ($open === [] || $program === null || Gate::denies('view', $program)) {
+            return [];
+        }
+
+        return array_map(fn (array $hint): array => [
+            'document' => $hint['document'],
+            'page' => $hint['page'],
+            'passage' => $hint['passage'],
+            'url' => route('grant-programs.documents.show', [$program->id, $hint['document_id']]).'#page='.$hint['page'],
+        ], $this->evidence->codeMentions($program->officialDocuments()->get(), $open));
     }
 
     /**
