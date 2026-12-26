@@ -54,6 +54,7 @@ class ProjectFacts
             'Dimensione' => $client->company_size_computed ?: $client->company_size,
             'Sede legale' => trim($client->registered_office_city.' '.$client->registered_office_province),
             'Sedi' => $sites,
+            'Attività svolta' => Str::limit((string) $client->activity_summary, 1500),
             'Oggetto sociale' => Str::limit((string) $client->business_purpose, 1500),
             'Bilanci' => $financials,
         ]);

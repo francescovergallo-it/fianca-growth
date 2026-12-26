@@ -32,6 +32,7 @@ class GrantRequirements
         'ateco_excluded' => 'ateco',
         'eligible_company_sizes' => 'size',
         'aid_scheme' => 'scheme',
+        'ownership_requirements' => 'ownership',
     ];
 
     /** Dentro una regione, solo una parte: la sede giusta va guardata sull'Avviso. */
@@ -42,6 +43,8 @@ class GrantRequirements
      * @param  array<int, string>|null  $atecoIncluded
      * @param  array<int, string>  $atecoExcluded
      * @param  array<int, string>  $needs
+     * @param  array<int, string>|null  $ownership  imprese giovanili o femminili: requisito o premio
+     * @param  string  $who  titolo e beneficiari
      * @param  array<int, string>  $unconfirmed  requisiti con un valore letto dal PDF che aspetta una decisione
      */
     public function __construct(
@@ -55,6 +58,9 @@ class GrantRequirements
         public readonly ?float $minAid = null,
         public readonly array $needs = [],
         public readonly array $unconfirmed = [],
+        public readonly string $about = '',
+        public readonly ?array $ownership = null,
+        public readonly string $who = '',
     ) {}
 
     public static function fromProgram(GrantProgram $program): self
@@ -86,7 +92,21 @@ class GrantRequirements
             minAid: $program->min_aid_amount,
             needs: array_map(strval(...), $program->need_categories ?? []),
             unconfirmed: self::unconfirmed($program),
+            about: self::aboutProgram($program),
+            ownership: $program->ownership_requirements ?: null,
+            who: self::whoProgram($program),
         );
+    }
+
+    public static function whoProgram(GrantProgram $program): string
+    {
+        return implode(' ', array_filter([$program->name, $program->measure, $program->beneficiaries]));
+    }
+
+    /** Di che cosa parla il bando, per confrontarlo con l'attività dell'azienda. */
+    public static function aboutProgram(GrantProgram $program): string
+    {
+        return implode(' ', array_filter([$program->name, $program->measure, $program->description, $program->beneficiaries]));
     }
 
     /**
@@ -139,6 +159,11 @@ class GrantRequirements
             }
 
             foreach ($waiting ?? [] as $candidate) {
+                // Una premialità da confermare non decide chi può partecipare.
+                if ($field->field === 'ownership_requirements' && array_intersect((array) ($candidate['value'] ?? []), [OwnershipMatch::YOUTH, OwnershipMatch::WOMEN]) === []) {
+                    continue;
+                }
+
                 if ($catalog->canonical($field->field, $candidate['value'] ?? null) !== $current) {
                     $found[] = self::FIELDS[$field->field];
                 }
@@ -185,6 +210,8 @@ class GrantRequirements
                 default => null,
             },
             needs: array_values(array_unique($needs)),
+            about: implode(' ', array_filter([$item->title, $text('oggetto'), $text('beneficiari'), $text('settori_ammessi')])),
+            who: $item->title.' '.$text('beneficiari'),
         );
 
         return $requirements->isEmpty() ? null : $requirements;

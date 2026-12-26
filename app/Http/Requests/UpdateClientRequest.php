@@ -2,12 +2,15 @@
 
 namespace App\Http\Requests;
 
+use App\Http\Requests\Concerns\HasVisuraStructure;
 use App\Models\Client;
 use App\Services\Clients\CompanyProfileFields;
 use Illuminate\Foundation\Http\FormRequest;
 
 class UpdateClientRequest extends FormRequest
 {
+    use HasVisuraStructure;
+
     public function authorize(): bool
     {
         $client = $this->route('client');
@@ -22,6 +25,8 @@ class UpdateClientRequest extends FormRequest
     /** «10.000,00» è come si scrive un capitale sociale in Italia. */
     protected function prepareForValidation(): void
     {
+        $this->prepareOwners();
+
         if (is_string($this->input('share_capital'))) {
             $this->merge(['share_capital' => CompanyProfileFields::amount($this->input('share_capital'))]);
         }
@@ -30,6 +35,7 @@ class UpdateClientRequest extends FormRequest
     public function rules(): array
     {
         return [
+            ...$this->structureRules(),
             'company_name' => ['required', 'string', 'max:255'],
             'vat_number' => ['nullable', 'string', 'max:20'],
             'fiscal_code' => ['nullable', 'string', 'max:20'],

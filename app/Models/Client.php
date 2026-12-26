@@ -26,6 +26,7 @@ use Illuminate\Support\Carbon;
  * @property string|null $sector
  * @property string|null $ateco_code
  * @property string|null $ateco_description
+ * @property string|null $activity_summary
  * @property string $company_size
  * @property int|null $fiscal_year_end_month
  * @property int|null $fiscal_year_end_day
@@ -104,6 +105,9 @@ class Client extends Model
         'business_purpose',
         'business_purpose_document_id',
         'ateco_description',
+
+        // Di che cosa si occupa davvero, in poche righe.
+        'activity_summary',
         'company_size',
         'company_size_note',
         'external_ref',

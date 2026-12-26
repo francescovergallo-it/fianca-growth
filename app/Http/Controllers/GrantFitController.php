@@ -170,7 +170,7 @@ class GrantFitController extends Controller
         $programs = GrantProgram::query()->with(['expenseCategories', 'aidIntensities.expenseCategory'])->whereKey($data['bandi'] ?? [])->orderBy('name')->get();
         $clients = Client::query()->visibleTo($request->user());
         // Un'azienda che non si vede non esiste.
-        $client = isset($data['azienda']) ? (clone $clients)->with(['sites', 'atecoCodes', 'needs'])->findOrFail($data['azienda']) : null;
+        $client = isset($data['azienda']) ? (clone $clients)->with(['sites', 'atecoCodes', 'people', 'participations', 'needs'])->findOrFail($data['azienda']) : null;
 
         return Inertia::render('Grants/Fit/Compare', [
             'programs' => GrantProgram::query()->orderBy('name')->get(['id', 'name', 'edition'])->map->only(['id', 'name', 'edition']),

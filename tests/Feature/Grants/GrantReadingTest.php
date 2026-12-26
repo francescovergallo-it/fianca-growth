@@ -787,6 +787,37 @@ class GrantReadingTest extends TestCase
         $this->assertNull($this->row($program, 'ateco_included')['text_list']);
     }
 
+    public function test_i_codici_attaccati_al_nome_restano_voci_separate(): void
+    {
+        $this->site['https://ente.example/files/avviso.pdf'] = $this->pdf('attaccati');
+        $this->answer = [$this->found('ateco_included', ['10', '11', '13'], 1, 'Allegato 3. Codici ATECO ammessi')];
+        $limits = $this->row($this->read(), 'ateco_included')['text_list']['limits'];
+
+        $this->assertSame(['20.11.00', '20.60.00'], array_column($limits, 'code'), '«Esclusa» nel nome Istat di 10.11.00 non è un limite del bando.');
+        $this->assertSame('20.11.00 Fabbricazione di gas industriali limitatamente all\'autoconsumo', $limits[0]['text']);
+        $this->assertStringNotContainsString('20.51.00', $limits[0]['text'], 'Ogni voce si ferma prima della seguente.');
+        $this->assertStringEndsWith('economia circolare', $limits[1]['text']);
+    }
+
+    public function test_imprese_giovanili_e_femminili_si_leggono_dal_bando(): void
+    {
+        $this->site['https://ente.example/files/avviso.pdf'] = $this->pdf('riservato');
+        $this->answer = [
+            $this->found('ownership_requirements', ['femminile'], 1, 'Possono partecipare solo le imprese femminili'),
+            $this->found('ownership_requirements', ['giovanile'], 1, 'La domanda si presenta online'),
+        ];
+        $program = $this->read();
+        $row = $this->row($program, 'ownership_requirements');
+
+        $this->assertNull($row['candidates'][0]['issue']);
+        $this->assertStringContainsString('non parla di imprese giovanili', (string) $row['candidates'][1]['issue']);
+        $this->assertContains('ownership', GrantRequirements::fromProgram($program)->unconfirmed);
+
+        $this->actingAs($this->admin)->post(route('grant-programs.reading.confirm', $program), ['field' => 'ownership_requirements', 'picked' => [0]])->assertSessionHasNoErrors();
+        $this->assertSame(['femminile'], $program->refresh()->ownership_requirements);
+        $this->get(route('grant-programs.show', $program))->assertOk()->assertInertia(fn (AssertableInertia $page) => $page->where('program.ownership_labels', ['Solo imprese femminili']));
+    }
+
     public function test_le_dimensioni_lette_una_per_una_si_confermano_insieme(): void
     {
         $this->answer = [
@@ -1117,6 +1148,10 @@ class GrantReadingTest extends TestCase
             'ateco' => '<p>Avviso di prova per le imprese della regione. Allegato 3. Codici ATECO ammessi</p><p>10 Industrie alimentari</p><p>19 Fabbricazione di prodotti della raffinazione</p><p>19.20.40 Miscelazione di gas</p>'
                 .'<p>43.50.00 Lavori di ingegneria civile</p><p>43.99.02 Altri lavori specializzati</p><p>Domande dal 12.05.2026 e contributo fino a 10.000 euro</p>'
                 .'<p style="page-break-before: always">52 Magazzinaggio e supporto ai trasporti</p><p>52.10 Magazzini di custodia</p><p>52.21 Attività di supporto, ad esclusione di 52.23</p><p>62.01 Produzione di software</p><p>71.20 Collaudi e analisi tecniche</p>',
+            'attaccati' => '<p>Avviso di prova per le imprese della regione. Allegato 3. Codici ATECO ammessi</p><p>10 Industrie alimentari</p><p>10.11.00Lavorazione e conservazione di carne, esclusa la carne di volatili</p><p>10.13.00Produzione di prodotti a base di carne</p><p>10.20.01Lavorazione di pesce</p>'
+                .'<p>11 Produzione di bevande</p><p>20 Fabbricazione di prodotti chimici</p><p>20.11.00Fabbricazione di gas industriali limitatamente all\'autoconsumo</p><p>20.51.00Fabbricazione di esplosivi</p><p>20.59.99Fabbricazione di altri prodotti chimici</p>'
+                .'<p>20.60.00Fabbricazione di fibre esclusivamente in ottica di economia circolare</p>',
+            'riservato' => '<p>Avviso di prova per gli investimenti. Possono partecipare solo le imprese femminili. La domanda si presenta online.</p>',
             'importi' => '<p>Avviso di prova. L\'investimento massimo del progetto è di 50 milioni per le medie imprese, 40 milioni per le piccole imprese, 20 milioni per le start up.</p>',
             'intensita' => '<p>Avviso di prova. Per la formazione il contributo è del 60%. È previsto un aiuto del 60% per la formazione delle medie imprese. Per la tutela ambientale il contributo è del 60%.</p>'
                 .'<p style="page-break-before: always">Esempio di calcolo per un progetto: contributo formazione pari al 70%.</p><p>Fra i documenti di spesa: dichiarazione di quietanza liberatoria del fornitore.</p>',

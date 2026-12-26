@@ -59,6 +59,34 @@ class CompanyTraits
     }
 
     /**
+     * Un codice fra quelli esclusi. Se è solo secondario l'azienda può
+     * partecipare con l'attività principale: va guardato, non scartato.
+     *
+     * @param  array<int, string>  $codes
+     * @return array{code: string, partial: bool}|null
+     */
+    public function excludedAteco(Client $client, array $codes): ?array
+    {
+        $code = $this->matchingAteco($client, $codes);
+
+        if ($code === null) {
+            return null;
+        }
+
+        $listed = array_filter(array_map(self::digits(...), $codes));
+        $free = array_filter($this->atecoCodes($client), fn (string $own): bool => array_filter(
+            $listed, fn (string $excluded): bool => str_starts_with(self::digits($own), $excluded)
+        ) === []);
+
+        return ['code' => $code, 'partial' => $this->isSecondary($client, $code) && $free !== []];
+    }
+
+    public function isSecondary(Client $client, string $code): bool
+    {
+        return ! in_array($code, [$client->ateco_code, $client->ateco_effective_code], true);
+    }
+
+    /**
      * Il codice dell'azienda è più generico di uno in elenco: non si sa se ci rientra.
      *
      * @param  array<int, string>  $codes

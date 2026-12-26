@@ -3,12 +3,16 @@
 namespace App\Services\Grants;
 
 use App\Enums\CompanySizeClass;
+use App\Enums\FitOutcome;
 use App\Enums\OpportunityStatus;
 use App\Models\Client;
 use App\Models\ClientNeed;
 use App\Models\GrantOpportunity;
 use App\Models\GrantProgram;
+use App\Services\Grants\Fit\ActivityMatch;
 use App\Services\Grants\Fit\CompanyTraits;
+use App\Services\Grants\Fit\GrantRequirements;
+use App\Services\Grants\Fit\OwnershipMatch;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
@@ -41,7 +45,11 @@ class OpportunityMatcher
      */
     private const MIN_SCORE = 2.0;
 
-    public function __construct(private readonly CompanyTraits $traits) {}
+    public function __construct(
+        private readonly CompanyTraits $traits,
+        private readonly ActivityMatch $activity,
+        private readonly OwnershipMatch $ownership,
+    ) {}
 
     /**
      * Calcola le opportunità per un'azienda.
@@ -220,6 +228,31 @@ class OpportunityMatcher
             ];
         }
 
+        // --- Attività ---
+        $shared = $this->activity->shared($client, GrantRequirements::aboutProgram($program));
+
+        if ($shared !== []) {
+            $score += 0.5;
+            $reasons[] = ['kind' => 'activity', 'text' => 'L\'attività dell\'azienda e il bando parlano di: '.implode(', ', $shared).'.'];
+        }
+
+        // --- Imprese giovanili e femminili ---
+        $about = GrantRequirements::aboutProgram($program);
+        $owned = $this->ownership->required($client, $program->ownership_requirements, $about, GrantRequirements::whoProgram($program));
+
+        if ($owned !== null) {
+            $reasons[] = $owned[0] === FitOutcome::Compatible
+                ? ['kind' => 'ownership', 'text' => $owned[1]]
+                : ['kind' => 'check', 'text' => 'Da verificare: '.$owned[1]];
+        }
+
+        foreach ($this->ownership->rewarded($client, $program->ownership_requirements, $about) as $reward) {
+            if ($reward['met']) {
+                $score += 0.5;
+                $reasons[] = ['kind' => 'ownership', 'text' => $reward['text']];
+            }
+        }
+
         // --- Sportello ---
         if ($program->window_closes_at !== null) {
             $days = (int) now()->startOfDay()->diffInDays($program->window_closes_at, false);
@@ -247,6 +280,10 @@ class OpportunityMatcher
         // Un dato che manca non esclude, ma chi valuta deve trovarlo scritto.
         if ($code === null && ($match = $this->traits->linkedAteco($client, $program->ateco_included ?? [])) !== null) {
             $reasons[] = ['kind' => 'check', 'text' => sprintf('Da verificare: il codice %s corrisponde a %s nell\'altra classificazione ATECO.', $match['own'], $match['linked'])];
+        }
+
+        if (($excluded = $this->traits->excludedAteco($client, $program->ateco_excluded ?? [])) !== null) {
+            $reasons[] = ['kind' => 'check', 'text' => sprintf('Da verificare: il codice secondario %s è fra quelli esclusi dal bando.', $excluded['code'])];
         }
 
         if (($program->ateco_included ?? []) !== [] && $this->traits->atecoCodes($client) === []) {
@@ -305,10 +342,16 @@ class OpportunityMatcher
             return sprintf('Dimensione d\'impresa non ammessa: l\'azienda è %s.', $size->label());
         }
 
-        $excluded = $this->traits->matchingAteco($client, $program->ateco_excluded ?? []);
+        $owned = $this->ownership->required($client, $program->ownership_requirements, GrantRequirements::aboutProgram($program), GrantRequirements::whoProgram($program));
 
-        if ($excluded !== null) {
-            return sprintf('Codice ATECO %s fra quelli esclusi dal bando.', $excluded);
+        if ($owned !== null && $owned[0] === FitOutcome::Incompatible) {
+            return 'Il bando è riservato. '.$owned[1];
+        }
+
+        $excluded = $this->traits->excludedAteco($client, $program->ateco_excluded ?? []);
+
+        if ($excluded !== null && ! $excluded['partial']) {
+            return sprintf('Codice ATECO %s fra quelli esclusi dal bando.', $excluded['code']);
         }
 
         // Un bando con ATECO ammessi dichiarati e un'azienda fuori elenco:

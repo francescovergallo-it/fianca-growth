@@ -27,6 +27,8 @@ class EligibilityCheck
     public function __construct(
         private readonly CompanyTraits $traits,
         private readonly CompanyProfileService $profile,
+        private readonly ActivityMatch $activity,
+        private readonly OwnershipMatch $ownership,
     ) {}
 
     /**
@@ -38,7 +40,7 @@ class EligibilityCheck
     {
         return Client::query()
             ->visibleTo($user)
-            ->with(['sites', 'atecoCodes', 'needs' => fn ($query) => $query->where('status', ClientNeed::STATUS_OPEN)])
+            ->with(['sites', 'atecoCodes', 'people', 'participations', 'needs' => fn ($query) => $query->where('status', ClientNeed::STATUS_OPEN)])
             ->orderBy('company_name')
             ->get();
     }
@@ -55,6 +57,13 @@ class EligibilityCheck
             'scheme' => ['Regime di aiuto', $this->scheme($client, $grant)],
         ];
 
+        $ownership = $this->ownership->required($client, $grant->ownership, $grant->about, $grant->who);
+
+        // Quasi nessun bando lo chiede: la riga c'è solo quando serve.
+        if ($ownership !== null || in_array('ownership', $grant->unconfirmed, true)) {
+            $required['ownership'] = ['Imprese giovanili e femminili', $ownership ?? [FitOutcome::ToVerify, '']];
+        }
+
         // Vale anche se il dato scritto sul bando oggi escluderebbe l'azienda.
         foreach ($grant->unconfirmed as $key) {
             $required[$key][1] = [FitOutcome::ToVerify, 'Nei documenti del bando c\'è un valore letto dal PDF, da confermare.'];
@@ -62,15 +71,22 @@ class EligibilityCheck
 
         $needs = $client->needs->filter(fn (ClientNeed $need): bool => in_array($need->category->value, $grant->needs, true));
 
+        $shared = $this->activity->shared($client, $grant->about);
+        $activity = $shared === [] ? [] : [['text' => 'L\'attività dell\'azienda e il bando parlano di: '.implode(', ', $shared).'.', 'met' => true]];
+
+        $rewards = $this->ownership->rewarded($client, $grant->ownership, $grant->about);
+        $hints = ($shared === [] ? 0.0 : 0.5) + (array_filter(array_column($rewards, 'met')) === [] ? 0.0 : 0.5);
+
         return [
             'outcome' => FitOutcome::worst(array_map(fn (array $row): FitOutcome => $row[1][0], array_values($required))),
             'required' => array_map(fn (string $key, array $row): array => [
                 'key' => $key, 'label' => $row[0], 'outcome' => $row[1][0]->value, 'text' => $row[1][1],
             ], array_keys($required), array_values($required)),
-            'preferred' => $needs->isEmpty()
+            'preferred' => [...$activity, ...$rewards, ...($needs->isEmpty()
                 ? [['text' => 'Nessun bisogno registrato su questi temi.', 'met' => false]]
-                : $needs->map(fn (ClientNeed $need): array => ['text' => "Copre il bisogno «{$need->title}».", 'met' => true])->values()->all(),
-            'weight' => (float) $needs->sum(fn (ClientNeed $need): float => $need->weight()),
+                : $needs->map(fn (ClientNeed $need): array => ['text' => "Copre il bisogno «{$need->title}».", 'met' => true])->values()->all())],
+            // Un indizio pesa meno di qualunque bisogno dichiarato.
+            'weight' => (float) $needs->sum(fn (ClientNeed $need): float => $need->weight()) + $hints,
         ];
     }
 
@@ -131,9 +147,26 @@ class EligibilityCheck
             return [FitOutcome::ToVerify, 'Manca il codice ATECO dell\'azienda.'];
         }
 
-        if (($code = $this->traits->matchingAteco($client, $grant->atecoExcluded)) !== null) {
-            return [FitOutcome::Incompatible, "Il codice {$code} è fra quelli esclusi."];
+        $excluded = $this->traits->excludedAteco($client, $grant->atecoExcluded);
+
+        if ($excluded === null) {
+            return $this->admittedAteco($client, $grant);
         }
+
+        if (! $excluded['partial']) {
+            return [FitOutcome::Incompatible, "Il codice {$excluded['code']} è fra quelli esclusi."];
+        }
+
+        $admitted = $this->admittedAteco($client, $grant);
+
+        return $admitted[0] === FitOutcome::Compatible
+            ? [FitOutcome::ToVerify, "Il codice secondario {$excluded['code']} è fra quelli esclusi: controlla che l'investimento riguardi un'altra attività."]
+            : $admitted;
+    }
+
+    /** @return array{0: FitOutcome, 1: string} */
+    private function admittedAteco(Client $client, GrantRequirements $grant): array
+    {
 
         if (($code = $this->traits->vagueAteco($client, $grant->atecoExcluded)) !== null) {
             return [FitOutcome::ToVerify, "Il codice {$code} è troppo generico: una parte è esclusa."];
@@ -148,7 +181,9 @@ class EligibilityCheck
         }
 
         if (($code = $this->traits->matchingAteco($client, $grant->atecoIncluded)) !== null) {
-            return [FitOutcome::Compatible, "Il codice {$code} è fra quelli ammessi."];
+            return [FitOutcome::Compatible, $this->traits->isSecondary($client, $code)
+                ? "Il codice secondario {$code} è fra quelli ammessi: controlla se il bando chiede che l'attività sia la prevalente."
+                : "Il codice {$code} è fra quelli ammessi."];
         }
 
         if (($code = $this->traits->vagueAteco($client, $grant->atecoIncluded)) !== null) {

@@ -158,6 +158,8 @@ class StoreGrantProgramRequest extends FormRequest
             'window_note' => ['nullable', 'string', 'max:2000'],
             'status' => ['required', Rule::enum(GrantProgramStatus::class)],
 
+            'ownership_requirements' => ['nullable', 'array'],
+            'ownership_requirements.*' => ['string', Rule::in(array_keys(GrantProgram::OWNERSHIP))],
             'eligible_company_sizes' => ['nullable', 'array'],
             'eligible_company_sizes.*' => ['string', Rule::in(CompanySizeClass::values())],
             'ateco_included' => ['nullable', 'array'],

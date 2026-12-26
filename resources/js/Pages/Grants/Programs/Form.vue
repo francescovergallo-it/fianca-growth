@@ -71,6 +71,7 @@ const form = useForm({
     window_source: props.program?.window_source ?? '',
     window_note: props.program?.window_note ?? '',
     eligible_company_sizes: props.program?.eligible_company_sizes ?? [],
+    ownership_requirements: props.program?.ownership_requirements ?? [],
     ateco_included: (props.program?.ateco_included ?? []).join(', '),
     ateco_excluded: (props.program?.ateco_excluded ?? []).join(', '),
     need_categories: [...(props.program?.need_categories ?? [])],
@@ -543,6 +544,17 @@ const submit = (approval = {}) => {
                         <p class="mt-1 text-xs text-gray-500">
                             Nessuna selezione = nessun limite dimensionale.
                         </p>
+                    </div>
+
+                    <div>
+                        <InputLabel value="Imprese giovanili e femminili" />
+                        <div class="mt-2 flex flex-wrap gap-4">
+                            <label v-for="(label, value) in options.ownership" :key="value" class="flex items-center gap-2 text-sm">
+                                <Checkbox v-model:checked="form.ownership_requirements" :value="value" />
+                                {{ label }}
+                            </label>
+                        </div>
+                        <p class="mt-1 text-xs text-gray-500">Se il bando ammette solo le une o le altre, spunta tutte e due: ne basta una. Il confronto usa i soci e gli amministratori di ogni azienda.</p>
                     </div>
 
                     <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">

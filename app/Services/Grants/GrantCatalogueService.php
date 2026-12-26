@@ -338,6 +338,7 @@ class GrantCatalogueService
             'window_note',
             'status',
             'eligible_company_sizes',
+            'ownership_requirements',
             'ateco_included',
             'ateco_excluded',
             'need_categories',

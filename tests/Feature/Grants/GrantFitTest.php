@@ -20,8 +20,11 @@ use App\Services\Grants\Fit\EligibilityCheck;
 use App\Services\Grants\Fit\FundableProjects;
 use App\Services\Grants\Fit\GrantNoticeService;
 use App\Services\Grants\Fit\GrantRequirements;
+use App\Services\Grants\Fit\OwnershipMatch;
+use App\Services\Grants\OpportunityMatcher;
 use App\Services\Grants\Validation\GrantProgramSnapshot;
 use App\Services\Grants\Validation\GrantValidationService;
+use App\Support\FiscalCode;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Mail;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -63,6 +66,126 @@ class GrantFitTest extends TestCase
         $client->forceFill(['company_size_computed' => $computed])->save();
 
         return $client;
+    }
+
+    public function test_un_codice_secondario_fa_entrare_ma_non_esclude_da_solo(): void
+    {
+        $azienda = $this->azienda(['ateco_code' => '41.20.00']);
+        $azienda->atecoCodes()->create(['code' => '43.21.01']);
+
+        $check = fn (GrantProgram $program): array => app(EligibilityCheck::class)->check($azienda->fresh(), GrantRequirements::fromProgram($program));
+        $ateco = fn (array $result): string => collect($result['required'])->firstWhere('key', 'ateco')['text'];
+
+        $ammesso = $check($this->bando(['ateco_included' => ['43']]));
+        $this->assertSame(FitOutcome::Compatible, $ammesso['outcome']);
+        $this->assertStringContainsString('chiede che l\'attività sia la prevalente', $ateco($ammesso));
+
+        $escluso = $check($this->bando(['ateco_included' => ['41'], 'ateco_excluded' => ['43']]));
+        $this->assertSame(FitOutcome::ToVerify, $escluso['outcome']);
+        $this->assertSame(FitOutcome::Incompatible, $check($this->bando(['ateco_included' => ['10'], 'ateco_excluded' => ['43']]))['outcome']);
+        $this->assertSame(FitOutcome::Incompatible, $check($this->bando(['ateco_included' => ['43'], 'ateco_excluded' => ['41']]))['outcome'], 'principale esclusa');
+    }
+
+    public function test_l_attivita_svolta_e_un_indizio_e_non_un_requisito(): void
+    {
+        $con = $this->azienda(['activity_summary' => 'Costruisce edifici e installa impianti fotovoltaici per imprese.']);
+        $senza = $this->azienda(['activity_summary' => 'Servizi alle imprese, con attività e lavori vari.']);
+        $program = $this->bando(['name' => 'Contributi alle imprese per impianti fotovoltaici']);
+        $check = fn (Client $client): array => app(EligibilityCheck::class)->check($client->fresh(), GrantRequirements::fromProgram($program));
+
+        $this->assertStringContainsString('fotovoltaici', $check($con)['preferred'][0]['text']);
+        $this->assertCount(1, $check($senza)['preferred'], 'Le parole che stanno in ogni bando non contano.');
+        $this->assertSame($check($senza)['outcome'], $check($con)['outcome']);
+        $this->assertGreaterThan($check($senza)['weight'], $check($con)['weight']);
+    }
+
+    /** Il codice fiscale di prova, con il carattere di controllo giusto. */
+    private function codice(bool $donna, int $eta): string
+    {
+        $nata = now()->subYears($eta)->subMonths(2);
+        $base = 'PRVPRV'.$nata->format('y').'ABCDEHLMPRST'[$nata->month - 1].sprintf('%02d', 1 + ($donna ? 40 : 0)).'H501';
+
+        return $base.collect(range('A', 'Z'))->sole(fn (string $last): bool => FiscalCode::parse($base.$last) !== null);
+    }
+
+    /** @param  array<int, array{0: bool, 1: int, 2: float|null, 3: bool}>  $soci  donna, età, quota, amministra */
+    private function conSoci(array $soci, string $forma = 'SRL'): Client
+    {
+        $client = $this->azienda(['legal_form' => $forma]);
+
+        foreach ($soci as $i => [$donna, $eta, $quota, $amministra]) {
+            $client->people()->create([
+                'full_name' => "Persona {$i}", 'fiscal_code' => $this->codice($donna, $eta), 'is_shareholder' => true,
+                'ownership_percent' => $quota, 'is_administrator' => $amministra,
+            ]);
+        }
+
+        return $client;
+    }
+
+    public function test_il_codice_fiscale_dice_eta_e_genere_e_un_errore_si_vede(): void
+    {
+        $uomo = FiscalCode::parse('rssmra80a01h501u');
+        $this->assertSame([false, '1980-01-01'], [$uomo?->isFemale(), $uomo?->birthDate()?->toDateString()]);
+        $this->assertTrue(FiscalCode::parse($this->codice(true, 30))?->isFemale());
+        $this->assertNull(FiscalCode::parse('RSSMRA80A01H501X'), 'Un carattere letto male si riconosce.');
+        $this->assertNull(FiscalCode::parse('01234567890'));
+    }
+
+    public function test_imprese_giovanili_e_femminili_si_riconoscono_da_soci_e_amministratori(): void
+    {
+        $donne = $this->bando(['ownership_requirements' => ['femminile']]);
+        $giovani = $this->bando(['ownership_requirements' => ['giovanile']]);
+
+        $femminile = $this->conSoci([[true, 50, 70, true], [false, 50, 30, false]]);
+        $this->assertSame(FitOutcome::Compatible, $this->esito($femminile, $donne));
+        $this->assertSame(FitOutcome::Incompatible, $this->esito($femminile, $giovani));
+        $this->assertSame(FitOutcome::Compatible, $this->esito($femminile, $this->bando(['ownership_requirements' => ['giovanile', 'femminile']])), 'Ne basta una.');
+
+        // Fra la metà e i due terzi, o con altri amministratori, decide chi legge l'Avviso.
+        $this->assertSame(FitOutcome::ToVerify, $this->esito($this->conSoci([[true, 50, 55, true], [false, 50, 45, false]]), $donne));
+        $this->assertSame(FitOutcome::ToVerify, $this->esito($this->conSoci([[true, 50, 80, false], [false, 50, 20, true]]), $donne));
+        // Nelle società di persone contano le teste, non le quote.
+        $this->assertSame(FitOutcome::Compatible, $this->esito($this->conSoci([[true, 50, 10, false], [true, 50, 10, false], [false, 50, 80, true]], 'S.n.c.'), $donne));
+
+        $this->assertSame(FitOutcome::Compatible, $this->esito($this->conSoci([[false, 28, 100, true]]), $giovani));
+        $this->assertSame(FitOutcome::ToVerify, $this->esito($this->conSoci([[false, 35, 100, true]]), $giovani), 'Al limite.');
+        $quaranta = $this->conSoci([[false, 39, 100, true]]);
+        $this->assertSame(FitOutcome::Incompatible, $this->esito($quaranta, $giovani));
+        $this->assertSame(FitOutcome::ToVerify, $this->esito($quaranta, $this->bando(['ownership_requirements' => ['giovanile'], 'beneficiaries' => 'Giovani che non hanno compiuto 41 anni'])));
+
+        $senza = $this->conSoci([[true, 50, 60, true]]);
+        $senza->people()->update(['fiscal_code' => null]);
+        $this->assertSame('Impresa femminile da verificare: manca un codice fiscale valido per Persona 0.', app(OwnershipMatch::class)->describe($senza->fresh())[0]);
+
+        // Senza dati non si esclude nessuno, e una società socia non è né l'una né l'altra.
+        $this->assertSame(FitOutcome::ToVerify, $this->esito($this->azienda(), $donne));
+        $holding = $this->conSoci([[true, 50, 40, true]]);
+        $holding->participations()->create(['direction' => 'in', 'participated_name' => 'Holding srl', 'ownership_percent' => 60, 'source' => 'visura']);
+        $this->assertSame(FitOutcome::ToVerify, $this->esito($holding, $donne));
+        $this->assertSame(FitOutcome::Compatible, $this->esito($this->conSoci([[true, 50, null, true]], 'Impresa individuale'), $donne));
+    }
+
+    public function test_un_bando_che_premia_o_nomina_soltanto_non_esclude(): void
+    {
+        $uomini = $this->conSoci([[false, 50, 100, true]]);
+        $donne = $this->conSoci([[true, 50, 100, true]]);
+        $check = fn (Client $client, GrantProgram $program): array => app(EligibilityCheck::class)->check($client->fresh(), GrantRequirements::fromProgram($program));
+
+        $premia = $this->bando(['ownership_requirements' => ['femminile_premiale']]);
+        $this->assertSame(FitOutcome::Compatible, $check($uomini, $premia)['outcome']);
+        $this->assertGreaterThan($check($uomini, $premia)['weight'], $check($donne, $premia)['weight']);
+
+        $nomina = $this->bando(['beneficiaries' => 'Imprese a prevalente partecipazione femminile']);
+        $this->assertSame(FitOutcome::ToVerify, $check($uomini, $nomina)['outcome']);
+        $nomina->update(['ownership_requirements' => ['non_richiesto']]);
+        $this->assertSame(FitOutcome::Compatible, $check($uomini, $nomina->refresh())['outcome']);
+        $this->assertNotContains('ownership', array_column($check($uomini, $this->bando())['required'], 'key'));
+
+        $matcher = app(OpportunityMatcher::class);
+        $riservato = $this->bando(['ownership_requirements' => ['femminile']]);
+        $this->assertStringContainsString('riservato', (string) $matcher->exclusionReason($uomini->fresh(), $riservato));
+        $this->assertNull($matcher->exclusionReason($donne->fresh(), $riservato));
     }
 
     /** @param  array<string, mixed>  $extra */

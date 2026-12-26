@@ -74,7 +74,8 @@ class VisuraAutomationTest extends TestCase
                 'city' => 'Lecce',
                 'province' => 'LE',
                 '_visura_file_id' => 'drive-file-1',
-                '_raw_response' => '{"ok":true}',
+                'persone_e_soci' => [['nome' => 'Mario Prova', 'tipo' => 'persona', 'ruoli' => ['socio'], 'percentuale' => 100]],
+                '_raw_response' => '{"persone_e_soci":[{"nome":"Mario Prova"}]}',
                 '_model' => 'gemini-2.5-flash',
             ]);
 
@@ -91,7 +92,11 @@ class VisuraAutomationTest extends TestCase
         $this->assertSame('synced', $project->visura_sync_status);
         $this->assertSame('drive-file-1', $project->last_visura_drive_file_id);
 
-        $this->assertEquals(1, AiInteraction::query()->where('project_id', $project->id)->count());
+        $this->assertSame(100.0, $client->people()->sole()->ownership_percent);
+
+        $log = AiInteraction::query()->where('project_id', $project->id)->sole();
+        $this->assertStringContainsString('Nuova Impresa SRL', $log->response_received);
+        $this->assertStringNotContainsString('Mario Prova', $log->response_received, 'I soci non restano nel registro dell\'AI.');
     }
 
     protected function tearDown(): void

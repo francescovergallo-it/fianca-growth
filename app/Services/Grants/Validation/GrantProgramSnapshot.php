@@ -118,6 +118,7 @@ class GrantProgramSnapshot
                     fn (mixed $size): string => CompanySizeClass::tryFrom((string) $size)?->label() ?? (string) $size,
                     $p->eligible_company_sizes ?? []
                 )) ?: self::NO_LIMIT],
+                'ownership' => ['Imprese giovanili e femminili', $this->list(array_values(array_intersect_key(GrantProgram::OWNERSHIP, array_flip($p->ownership_requirements ?? []))))],
                 'ateco_included' => ['ATECO ammessi', $this->list($p->ateco_included) ?: self::NO_LIMIT],
                 'ateco_excluded' => ['ATECO esclusi', $this->list($p->ateco_excluded)],
             ],

@@ -19,6 +19,26 @@ use RuntimeException;
  */
 class GeminiVisuraExtractor
 {
+    /** Codici secondari, soci, amministratori e attività: servono ad abbinare i bandi. */
+    private const STRUCTURE = <<<'PROMPT'
+
+
+Aggiungi allo stesso JSON anche queste chiavi:
+- altri_codici_ateco: elenco di stringhe, tutti gli altri codici ATECO scritti nel documento (secondari, d'importanza secondaria, delle unita' locali), con i punti. Mai quello prevalente. Se nel documento c'e' sia la classificazione 2025 sia la 2022, riporta i codici come sono scritti.
+- ambito_attivita: da due a cinque frasi in italiano semplice su che cosa fa davvero l'impresa: lavori, prodotti, servizi, mercati. Usa solo l'attivita' prevalente, quella secondaria e quella delle unita' locali. L'oggetto sociale elenca cio' che l'impresa potrebbe fare: usalo solo se l'attivita' esercitata manca, e in quel caso comincia con "Da oggetto sociale:". Non scrivere nomi di persone.
+- persone_e_soci: elenco di oggetti, uno per ogni amministratore, legale rappresentante, titolare o socio attuale, con:
+  nome (nome e cognome, o denominazione della societa'),
+  tipo ("persona" o "societa"),
+  ruoli (elenco fra "amministratore", "legale_rappresentante", "socio"),
+  carica (come e' scritta, es. "Amministratore unico"),
+  percentuale (la quota di capitale in percentuale, SOLO se scritta nel documento),
+  valore_quota (il valore nominale della quota in euro, se scritto),
+  codice_fiscale (della persona o della societa', copiato carattere per carattere; stringa vuota se non c'e').
+  Il titolare di un'impresa individuale e' legale_rappresentante. Chi ha piu' ruoli sta in un solo oggetto; se ha piu' quote, sommale.
+  Non riportare sindaci, revisori, procuratori, responsabili tecnici, persone cessate. Di quote in usufrutto o in pegno riporta solo il proprietario.
+- se una di queste informazioni non c'e', usa un elenco vuoto o una stringa vuota: non dedurla.
+PROMPT;
+
     public function __construct(private AiGateway $gateway) {}
 
     /**
@@ -89,7 +109,8 @@ PROMPT;
 
         return new AiRequest(
             purpose: 'estrazione_visura',
-            prompt: $prompt,
+            // All'Area Cliente bastano i dati che il cliente può proporre.
+            prompt: $byTheClient ? $prompt : $prompt.self::STRUCTURE,
             documents: [[
                 'mime_type' => $document['mime_type'] ?? 'application/pdf',
                 'content' => (string) ($document['content'] ?? ''),
@@ -97,6 +118,7 @@ PROMPT;
             project: $project,
             client: $client,
             expectsJson: true,
+            timeoutSeconds: $byTheClient ? 30 : 90,
             clientOwnDocument: $byTheClient,
         );
     }

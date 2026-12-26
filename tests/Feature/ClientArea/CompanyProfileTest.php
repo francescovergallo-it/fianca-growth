@@ -7,8 +7,10 @@ use App\Models\Alert;
 use App\Models\Client;
 use App\Models\ClientDocument;
 use App\Models\ClientNotification;
+use App\Models\ClientPerson;
 use App\Models\ClientProfileProposal;
 use App\Models\User;
+use App\Services\Clients\VisuraStructure;
 use Database\Seeders\DocumentTypeSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request as HttpRequest;
@@ -17,6 +19,7 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Testing\TestResponse;
+use Inertia\Testing\AssertableInertia;
 use Tests\TestCase;
 
 /**
@@ -289,6 +292,103 @@ class CompanyProfileTest extends TestCase
         $this->assertSame('41.20.00', $nuova->ateco_code);
         $this->assertTrue($nuova->ai_processing_consent);
         $this->assertSame(1, ClientDocument::query()->where('client_id', $nuova->id)->count());
+    }
+
+    private function visuraCompleta(): void
+    {
+        $this->letti = [...$this->letti,
+            'altri_codici_ateco' => ['43.21.01', '41.20.00', '432201', '99.98.97'],
+            'ambito_attivita' => 'Costruisce edifici e installa impianti fotovoltaici.',
+            'persone_e_soci' => [
+                ['nome' => 'ROSSI MARIO', 'tipo' => 'persona', 'ruoli' => ['amministratore', 'legale_rappresentante'], 'carica' => 'Amministratore unico', 'codice_fiscale' => 'RSSMRA80A01H501U'],
+                ['nome' => 'Mario Rossi', 'tipo' => 'persona', 'ruoli' => ['socio'], 'percentuale' => '33,333%'],
+                ['nome' => 'Verdi Anna', 'tipo' => 'persona', 'ruoli' => ['socio'], 'valore_quota' => '1.666,70', 'codice_fiscale' => 'VRDNNA80A41H501X'],
+                ['nome' => 'Holding Alfa S.r.l.', 'tipo' => 'societa', 'ruoli' => ['socio'], 'percentuale' => 50, 'codice_fiscale' => '09876543210'],
+                ['nome' => 'Beta spa', 'tipo' => 'societa', 'ruoli' => ['socio']],
+            ],
+        ];
+    }
+
+    public function test_dalla_visura_si_propongono_codici_settore_soci_e_attivita(): void
+    {
+        $this->visuraCompleta();
+        $structure = $this->come($this->admin)->postJson('/clients/visura/leggi', ['file' => $this->pdf(), 'ai_processing_consent' => '1'])
+            ->assertOk()->json('structure');
+
+        $this->assertStringStartsWith('Costruzione di edifici', $structure['sector']);
+        $this->assertSame(['43.21.01', '43.22.01'], array_column($structure['ateco'], 'code'));
+        $this->assertNotNull($structure['ateco'][0]['title']);
+        $this->assertSame(['99.98.97'], $structure['unknown_ateco']);
+        $this->assertStringContainsString('fotovoltaici', $structure['activity_summary']);
+
+        [$rossi, $verdi, $alfa, $beta] = $structure['owners'];
+        $this->assertCount(4, $structure['owners'], 'Chi amministra e possiede sta in una riga sola.');
+        $this->assertSame([true, true, 33.333, 'Amministratore unico'], [$rossi['is_administrator'], $rossi['is_shareholder'], $rossi['percent'], $rossi['role_title']]);
+        $this->assertSame(['RSSMRA80A01H501U', null], [$rossi['fiscal_code'], $verdi['fiscal_code']], 'Un codice letto male non si propone.');
+        $this->assertSame([16.667, true], [$verdi['percent'], $verdi['percent_computed']]);
+        $this->assertEquals(['societa', 50, '09876543210'], [$alfa['kind'], $alfa['percent'], $alfa['vat_number']]);
+        $this->assertNull($beta['percent'], 'Una quota che non c\'è non si inventa.');
+        $this->assertSame(0, ClientPerson::query()->count());
+    }
+
+    public function test_nell_area_cliente_soci_e_codici_non_escono(): void
+    {
+        $this->visuraCompleta();
+        $this->fba->grantAiConsent($this->admin);
+
+        $this->carica()->assertOk()->assertJsonMissingPath('structure')->assertDontSee('Verdi');
+        Http::assertNotSent(fn (HttpRequest $r): bool => str_contains($r->body(), 'persone_e_soci'));
+    }
+
+    public function test_quello_che_resta_spuntato_si_salva_senza_togliere_niente(): void
+    {
+        $holding = Client::create(['company_name' => 'Holding Alfa', 'company_size' => 'media', 'vat_number' => '09876543210']);
+        $rossi = $this->fba->people()->create(['tenant_id' => $this->fba->tenant_id, 'full_name' => 'Mario Rossi', 'email' => 'rossi@prova.test', 'is_administrator' => true]);
+        $this->fba->people()->create(['tenant_id' => $this->fba->tenant_id, 'full_name' => 'Vecchio Socio', 'is_shareholder' => true]);
+        $this->fba->atecoCodes()->create(['code' => '62.01.00']);
+        $scheda = ['company_name' => 'FBA', 'company_size' => 'piccola', 'ateco_code' => '41.20.00', 'activity_summary' => 'Edilizia.'];
+        $salva = fn (array $dati) => $this->come($this->admin)->put("/clients/{$this->fba->id}", [...$scheda, ...$dati]);
+
+        $salva(['secondary_ateco' => '43.21.01, 432201, 41.20.00', 'owners' => [
+            ['kind' => 'persona', 'name' => 'ROSSI MARIO', 'percent' => '33,333', 'is_shareholder' => true, 'fiscal_code' => 'RSSMRA80A01H501U', 'role_title' => 'Amministratore unico'],
+            ['kind' => 'societa', 'name' => 'Holding Alfa S.r.l.', 'percent' => '50', 'is_shareholder' => true, 'vat_number' => '09876543210'],
+        ]])->assertSessionHasNoErrors();
+
+        $this->assertSame(['43.21.01', '43.22.01'], $this->fba->atecoCodes()->orderBy('code')->pluck('code')->all());
+        $rossi->refresh();
+        $this->assertSame([33.333, true, true, 'rossi@prova.test'], [$rossi->ownership_percent, $rossi->is_administrator, $rossi->is_shareholder, $rossi->email]);
+        $this->assertSame('RSSMRA80A01H501U', $rossi->fiscal_code);
+        $this->assertSame(2, $this->fba->people()->count(), 'Chi non è in visura resta.');
+        $socia = $this->fba->participations()->sole();
+        $this->assertSame(['in', 50.0, $holding->id], [$socia->direction, $socia->ownership_percent, $socia->participated_client_id]);
+        $this->assertSame('Edilizia.', $this->fba->refresh()->activity_summary);
+
+        // Salvare di nuovo non raddoppia, e senza il campo i codici restano.
+        $salva(['owners' => [['kind' => 'societa', 'name' => 'Holding Alfa srl', 'percent' => '40', 'is_shareholder' => true]]])->assertSessionHasNoErrors();
+        $this->assertSame(40.0, $this->fba->participations()->sole()->ownership_percent);
+        $this->assertSame(2, $this->fba->atecoCodes()->count());
+
+        $salva(['secondary_ateco' => '99.98.97'])->assertSessionHasErrors('secondary_ateco');
+        $salva(['owners' => [['kind' => 'societa', 'name' => 'Beta spa', 'percent' => '']]])->assertSessionHasErrors('owners.0.percent');
+
+        $this->come($this->admin)->get("/clients/{$this->fba->id}")->assertOk()->assertInertia(fn (AssertableInertia $page) => $page
+            ->has('structure.people', 3)->has('structure.secondary_ateco', 2)->has('structure.ownership', 2)->where('structure.sector', fn (string $sector): bool => str_starts_with($sector, 'Costruzione di edifici')));
+        $this->come($this->admin)->get("/clients/{$this->fba->id}/edit")->assertOk()->assertInertia(fn (AssertableInertia $page) => $page->has('secondaryAteco', 2));
+    }
+
+    public function test_la_visura_da_drive_riempie_solo_i_vuoti(): void
+    {
+        $this->visuraCompleta();
+        $this->fba->update(['sector' => 'Edilizia', 'activity_summary' => null]);
+        $this->fba->people()->create(['tenant_id' => $this->fba->tenant_id, 'full_name' => 'Scritta a mano', 'is_shareholder' => true]);
+
+        app(VisuraStructure::class)->fillEmpty($this->fba, $this->letti);
+        app(VisuraStructure::class)->fillEmpty($this->altra, $this->letti);
+
+        $this->assertSame('Edilizia', $this->fba->refresh()->sector);
+        $this->assertStringContainsString('fotovoltaici', $this->fba->activity_summary);
+        $this->assertSame(1, $this->fba->people()->count());
+        $this->assertSame([2, 1, 2], [$this->altra->people()->count(), $this->altra->participations()->count(), $this->altra->atecoCodes()->count()]);
     }
 
     public function test_in_modifica_vale_il_consenso_registrato(): void

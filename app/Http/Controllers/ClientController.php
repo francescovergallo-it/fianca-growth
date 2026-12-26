@@ -7,16 +7,23 @@ use App\Http\Requests\StoreClientRequest;
 use App\Http\Requests\UpdateClientRequest;
 use App\Jobs\ProvisionDriveFolders;
 use App\Models\Client;
+use App\Models\ClientAtecoCode;
+use App\Models\ClientDocument;
 use App\Models\ClientNote;
+use App\Models\ClientParticipation;
+use App\Models\ClientPerson;
 use App\Models\ClientUserAssignment;
 use App\Models\DocumentType;
 use App\Models\User;
 use App\Models\UserInvitation;
+use App\Services\Ateco\AtecoCatalogue;
 use App\Services\Clients\ProfileProposalService;
+use App\Services\Clients\VisuraStructure;
 use App\Services\Documents\ClientDocumentService;
 use App\Services\Drive\DriveCopyRemover;
 use App\Services\Drive\GoogleDriveVisuraFetcher;
 use App\Services\Gemini\GeminiVisuraExtractor;
+use App\Services\Grants\Fit\OwnershipMatch;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -67,7 +74,7 @@ class ClientController extends Controller
     ) {
         $payload = $request->validated();
         $consent = (bool) ($payload['ai_processing_consent'] ?? false);
-        unset($payload['ai_processing_consent'], $payload['visura']);
+        unset($payload['ai_processing_consent'], $payload['visura'], $payload['secondary_ateco'], $payload['owners']);
 
         // Il cliente nasce prima dell'estrazione AI: la visura è un documento
         // intero e non mascherabile, quindi il gateway pretende un cliente
@@ -107,7 +114,7 @@ class ClientController extends Controller
                 .'manca il consenso al trattamento tramite AI.';
         }
 
-        $message .= $this->archiveVisura($request, $client);
+        $message .= $this->archiveVisura($request, $client).$this->saveStructure($request, $client);
 
         return redirect()
             ->route('clients.show', $client)
@@ -139,6 +146,7 @@ class ClientController extends Controller
                 'sector',
                 'ateco_code',
                 'ateco_description',
+                'activity_summary',
                 'company_size',
                 'fiscal_year_end_month',
                 'fiscal_year_end_day',
@@ -161,6 +169,7 @@ class ClientController extends Controller
                 'google_drive_folder_id',
                 'notes',
             ]),
+            'structure' => $this->structure($client),
             'profile_proposal' => app(ProfileProposalService::class)->reviewPayload($client),
             'can_review_profile' => (bool) $request->user()?->can('update', $client),
 
@@ -249,6 +258,7 @@ class ClientController extends Controller
                 'rea_number',
                 'ateco_code',
                 'ateco_description',
+                'activity_summary',
                 'share_capital',
                 'registered_office_address',
                 'registered_office_city',
@@ -269,6 +279,7 @@ class ClientController extends Controller
                 'notes',
                 'ai_processing_consent',
             ]),
+            'secondaryAteco' => $this->structure($client)['secondary_ateco'],
             'aiConsent' => [
                 'granted' => (bool) $client->ai_processing_consent,
                 'at' => optional($client->ai_processing_consent_at)->format('d/m/Y H:i'),
@@ -290,7 +301,7 @@ class ClientController extends Controller
         // del campo vale come consenso negato, non come "non toccare".
         $consent = $request->boolean('ai_processing_consent');
         $previousConsent = (bool) $client->ai_processing_consent;
-        unset($payload['ai_processing_consent'], $payload['visura']);
+        unset($payload['ai_processing_consent'], $payload['visura'], $payload['secondary_ateco'], $payload['owners']);
 
         $client->update([
             ...$payload,
@@ -305,7 +316,7 @@ class ClientController extends Controller
 
         return redirect()
             ->route('clients.show', $client)
-            ->with('success', 'Cliente aggiornato con successo.'.$this->archiveVisura($request, $client));
+            ->with('success', 'Cliente aggiornato con successo.'.$this->archiveVisura($request, $client).$this->saveStructure($request, $client));
     }
 
     public function destroy(Client $client)
@@ -324,6 +335,8 @@ class ClientController extends Controller
      *
      * Un file che non si salva non deve far perdere la scheda: si dice.
      */
+    private ?ClientDocument $archived = null;
+
     private function archiveVisura(Request $request, Client $client): string
     {
         $file = $request->file('visura');
@@ -334,7 +347,7 @@ class ClientController extends Controller
         }
 
         try {
-            app(ClientDocumentService::class)->store(
+            $this->archived = app(ClientDocumentService::class)->store(
                 client: $client,
                 type: $type,
                 file: $file,
@@ -346,6 +359,51 @@ class ClientController extends Controller
         }
 
         return ' La visura è fra i documenti, da verificare.';
+    }
+
+    /**
+     * I codici secondari, i soci e gli amministratori rimasti nel modulo.
+     * Un campo che non arriva non si tocca: vuoto invece vuol dire «nessuno».
+     */
+    private function saveStructure(StoreClientRequest|UpdateClientRequest $request, Client $client): string
+    {
+        $structure = app(VisuraStructure::class);
+
+        if ($request->has('secondary_ateco')) {
+            $structure->saveCodes($client, $structure->codesIn($request->validated('secondary_ateco')),
+                source: $this->archived === null ? ClientAtecoCode::SOURCE_DECLARED : ClientAtecoCode::SOURCE_VISURA);
+        }
+
+        $saved = $structure->saveOwners($client, $request->validated('owners') ?? [], $request->user(), $this->archived?->id);
+
+        return match ($saved) {
+            0 => '',
+            1 => ' Un socio o amministratore è nella scheda.',
+            default => " {$saved} fra soci e amministratori sono nella scheda.",
+        };
+    }
+
+    /** @return array<string, mixed> i codici con il nome Istat, e chi amministra e possiede */
+    private function structure(Client $client): array
+    {
+        $ateco = app(AtecoCatalogue::class);
+
+        return [
+            'ateco' => $ateco->names(array_values(array_filter([$client->ateco_code]))),
+            'secondary_ateco' => $ateco->names($client->atecoCodes()->whereNull('client_site_id')->orderBy('code')->pluck('code')->all()),
+            'sector' => $client->sector ?: app(VisuraStructure::class)->sector($client->ateco_code),
+            'ownership' => app(OwnershipMatch::class)->describe($client),
+            'people' => $client->people()->orderByDesc('is_administrator')->orderByDesc('ownership_percent')->get()
+                ->map(fn (ClientPerson $person): array => [
+                    'name' => $person->full_name, 'roles' => $person->role_title ?: $person->rolesLabel(),
+                    'percent' => $person->ownership_percent, 'shareholder' => $person->is_shareholder,
+                ])
+                ->concat($client->participations()->where('direction', ClientParticipation::DIRECTION_IN)->orderByDesc('ownership_percent')->get()
+                    ->map(fn (ClientParticipation $company): array => [
+                        'name' => $company->participated_name, 'roles' => 'Società socia', 'percent' => $company->ownership_percent, 'shareholder' => true,
+                    ]))
+                ->values()->all(),
+        ];
     }
 
     /**
@@ -419,6 +477,7 @@ class ClientController extends Controller
         }
 
         $client->update($payload);
+        app(VisuraStructure::class)->fillEmpty($client, $census, request()->user());
 
         return true;
     }

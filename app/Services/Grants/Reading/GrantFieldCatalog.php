@@ -10,6 +10,7 @@ use App\Enums\NeedCategory;
 use App\Models\DocumentType;
 use App\Models\GrantProgram;
 use App\Models\TechnologyPartner;
+use App\Services\Grants\Fit\OwnershipMatch;
 use App\Support\ItalianNumber;
 use BackedEnum;
 use Illuminate\Support\Carbon;
@@ -54,6 +55,7 @@ class GrantFieldCatalog
 
         'beneficiaries' => ['Beneficiari', 'destinatari', 'text', 'chi può partecipare e con quali requisiti'],
         'eligible_company_sizes' => ['Dimensione dell\'impresa', 'destinatari', 'choices', 'dimensioni d\'impresa ammesse'],
+        'ownership_requirements' => ['Imprese giovanili e femminili', 'destinatari', 'choices', 'SOLO se il testo parla di imprese giovanili o femminili: giovanile o femminile se possono partecipare solo quelle (tutte e due se è ammessa l\'una o l\'altra); giovanile_premiale o femminile_premiale se hanno punteggio, riserva di fondi o un aiuto più alto; non_richiesto se sono solo nominate. Altrimenti ometti'],
         'ateco_included' => ['ATECO ammessi', 'destinatari', 'ateco', 'elenco COMPLETO dei codici ATECO ammessi, solo numerici (es. "10.71"), leggendo tutte le pagine della tabella; se di una divisione sono ammessi solo alcuni codici scrivi quei codici, non la divisione; per le sezioni scrivi la lettera'],
         'ateco_excluded' => ['ATECO esclusi', 'destinatari', 'ateco', 'elenco dei codici ATECO che il testo dichiara esclusi o non ammissibili, solo numerici; per le sezioni scrivi la lettera. NON quelli ammessi a certe condizioni'],
 
@@ -184,6 +186,7 @@ class GrantFieldCatalog
             'aid_scheme' => AidScheme::options(),
             'aid_forms' => AidForm::options(),
             'eligible_company_sizes' => CompanySizeClass::options(),
+            'ownership_requirements' => GrantProgram::OWNERSHIP,
             'partial_payment_reporting' => self::PARTIAL,
             'sworn_appraisal' => GrantProgram::APPRAISALS,
             'incentive_reference_event' => array_diff_key(GrantProgram::INCENTIVE_EVENTS, [GrantProgram::INCENTIVE_FROM_FIXED_DATE => true]),
@@ -293,6 +296,13 @@ class GrantFieldCatalog
             return 'Il passaggio citato non parla di perizia: apri la pagina e controlla.';
         }
 
+        if ($key === 'ownership_requirements') {
+            $said = OwnershipMatch::mentioned($passage);
+            $kinds = array_unique(array_map(fn (string $one): string => explode('_', $one)[0], array_diff((array) $value, ['non_richiesto'])));
+
+            return array_diff($kinds, $said) !== [] ? 'Il passaggio citato non parla di imprese giovanili o femminili: apri la pagina e controlla.' : null;
+        }
+
         if ($this->canVary($key)) {
             // Se nomina tutte le imprese l'importo è uno solo.
             $kinds = count($this->companyKinds($passage));
@@ -327,7 +337,7 @@ class GrantFieldCatalog
      * Le proposte messe insieme, nell'ordine dell'elenco.
      *
      * @param  array<int, array<string, mixed>>  $candidates
-     * @return ($key is 'ateco_included'|'ateco_excluded'|'eligible_company_sizes'|'aid_forms' ? array<int, string> : array<int, string>|string)
+     * @return ($key is 'ateco_included'|'ateco_excluded'|'eligible_company_sizes'|'ownership_requirements'|'aid_forms' ? array<int, string> : array<int, string>|string)
      */
     public function union(string $key, array $candidates): array|string
     {

@@ -76,6 +76,7 @@ use Illuminate\Support\Collection;
  * @property string|null $window_source
  * @property string|null $window_note
  * @property array<int, string>|null $eligible_company_sizes
+ * @property array<int, string>|null $ownership_requirements
  * @property array<int, string>|null $ateco_included
  * @property array<int, string>|null $ateco_excluded
  * @property array<int, string>|null $need_categories
@@ -133,6 +134,15 @@ class GrantProgram extends Model
         self::APPRAISAL_REQUIRED => 'Richiesta',
         self::APPRAISAL_NOT_REQUIRED => 'Non richiesta',
         self::APPRAISAL_CONDITIONAL => 'Solo in certi casi',
+    ];
+
+    /** Chi deve possedere l'azienda. Se sono richieste tutte e due, ne basta una. */
+    public const OWNERSHIP = [
+        'giovanile' => 'Solo imprese giovanili',
+        'femminile' => 'Solo imprese femminili',
+        'giovanile_premiale' => 'Premia le imprese giovanili',
+        'femminile_premiale' => 'Premia le imprese femminili',
+        'non_richiesto' => 'Nominate, ma senza requisito né premio',
     ];
 
     public const TERRITORY_LEVELS = [
@@ -283,6 +293,7 @@ class GrantProgram extends Model
         'window_source',
         'window_note',
         'eligible_company_sizes',
+        'ownership_requirements',
         'ateco_included',
         'ateco_excluded',
         'need_categories',
@@ -333,6 +344,7 @@ class GrantProgram extends Model
             'status_locked' => 'boolean',
             'deadline_type' => GrantDeadlineType::class,
             'eligible_company_sizes' => 'array',
+            'ownership_requirements' => 'array',
             'ateco_included' => 'array',
             'ateco_excluded' => 'array',
             'need_categories' => 'array',

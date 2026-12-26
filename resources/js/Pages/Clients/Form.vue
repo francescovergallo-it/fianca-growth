@@ -1,8 +1,10 @@
 <script setup>
+import AtecoNames from '@/Components/AtecoNames.vue';
 import InputError from '@/Components/InputError.vue';
 import InputLabel from '@/Components/InputLabel.vue';
 import PrimaryButton from '@/Components/PrimaryButton.vue';
 import TextInput from '@/Components/TextInput.vue';
+import VisuraOwners from '@/Components/VisuraOwners.vue';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import { Head, Link, useForm } from '@inertiajs/vue3';
 import { computed, ref } from 'vue';
@@ -16,6 +18,7 @@ const props = defineProps({
         type: String,
         required: true,
     },
+    secondaryAteco: { type: Array, default: () => [] },
     aiConsent: {
         type: Object,
         default: () => ({ granted: false, at: null, by: null }),
@@ -39,6 +42,9 @@ const form = useForm({
     share_capital: props.client?.share_capital ?? '',
     ateco_code: props.client?.ateco_code ?? '',
     ateco_description: props.client?.ateco_description ?? '',
+    secondary_ateco: props.secondaryAteco.map((c) => c.code).join(', '),
+    activity_summary: props.client?.activity_summary ?? '',
+    owners: [],
     registered_office_address: props.client?.registered_office_address ?? '',
     registered_office_city: props.client?.registered_office_city ?? '',
     registered_office_province: props.client?.registered_office_province ?? '',
@@ -70,6 +76,37 @@ const canRead = computed(() =>
 const reading = ref(false);
 const readError = ref('');
 const readDone = ref(null);
+
+// Quello che è già scritto non si copre: la proposta resta accanto, da scegliere.
+const suggested = ref({});
+const absent = ref([]);
+const atecoNames = ref(props.secondaryAteco);
+const useSuggested = (field) => {
+    form[field] = suggested.value[field];
+    delete suggested.value[field];
+};
+
+const applyStructure = (structure) => {
+    let count = 0;
+    suggested.value = {};
+    for (const field of ['sector', 'activity_summary']) {
+        if (!structure[field]) continue;
+        count++;
+        if (!form[field]) form[field] = structure[field];
+        else if (form[field] !== structure[field]) suggested.value[field] = structure[field];
+    }
+    const own = form.secondary_ateco.split(/[\s,;]+/).filter(Boolean);
+    const codes = structure.ateco.map((c) => c.code);
+    form.secondary_ateco = [...new Set([...own, ...codes])].filter((code) => code !== form.ateco_code).join(', ');
+    atecoNames.value = [...atecoNames.value, ...structure.ateco].filter((c, i, all) => all.findIndex((o) => o.code === c.code) === i);
+    form.owners = structure.owners.map((o) => ({
+        ...o,
+        percent: o.percent === null ? '' : String(o.percent).replace('.', ','),
+        picked: o.kind === 'persona' || o.percent !== null,
+    }));
+    absent.value = structure.absent;
+    return count + codes.length + structure.owners.length;
+};
 
 const readVisura = async (event) => {
     const file = event.target.files[0];
@@ -104,7 +141,16 @@ const readVisura = async (event) => {
         }
 
         form.visura = file;
-        readDone.value = { count: Object.keys(data.fields).length, missing: data.missing, replaced: replaced.length };
+        const extra = data.structure ? applyStructure(data.structure) : 0;
+        const missing = [...data.missing];
+        if (data.structure && !data.structure.owners.length) missing.push('Amministratori e soci');
+        if (data.structure && !data.structure.activity_summary) missing.push('Di che cosa si occupa');
+        readDone.value = {
+            count: Object.keys(data.fields).length + extra,
+            missing,
+            replaced: replaced.length,
+            unknown: data.structure?.unknown_ateco ?? [],
+        };
     } catch (error) {
         const status = error.response?.status;
         readError.value =
@@ -119,19 +165,22 @@ const readVisura = async (event) => {
     }
 };
 
+// Partono solo i soci spuntati.
+const payload = (data) => ({ ...data, owners: data.owners.filter((o) => o.picked).map(({ picked, percent_computed, ...o }) => o) });
+
 const submit = () => {
     if (props.mode !== 'edit') {
-        form.post(route('clients.store'));
+        form.transform(payload).post(route('clients.store'));
         return;
     }
 
     // Con un file allegato serve un invio multipart, che PHP legge solo in POST.
     if (form.visura) {
-        form.transform((data) => ({ ...data, _method: 'put' })).post(route('clients.update', props.client.id));
+        form.transform((data) => ({ ...payload(data), _method: 'put' })).post(route('clients.update', props.client.id));
         return;
     }
 
-    form.transform((data) => data).put(route('clients.update', props.client.id));
+    form.transform(payload).put(route('clients.update', props.client.id));
 };
 </script>
 
@@ -190,6 +239,7 @@ const submit = () => {
                             <p v-if="readDone" class="mt-3 rounded bg-green-50 p-3 text-sm text-green-900">
                                 {{ readDone.count }} dati letti da {{ form.visura?.name }}. Controllali prima di salvare.
                                 <span v-if="readDone.replaced" class="block">{{ readDone.replaced === 1 ? 'Un dato che c\'era è stato sostituito.' : `${readDone.replaced} dati che c'erano sono stati sostituiti.` }}</span>
+                                <span v-if="readDone.unknown.length" class="block">Codici ATECO letti ma non presenti nell'archivio Istat, da controllare: {{ readDone.unknown.join(', ') }}.</span>
                                 <span v-if="readDone.missing.length" class="block">Non trovati, da scrivere a mano: {{ readDone.missing.join(', ') }}.</span>
                             </p>
                             <p v-if="readError" class="mt-3 rounded bg-amber-50 p-3 text-sm text-amber-900">{{ readError }}</p>
@@ -217,6 +267,10 @@ const submit = () => {
                         <div>
                             <InputLabel for="sector" value="Settore" />
                             <TextInput id="sector" v-model="form.sector" class="mt-1 block w-full" />
+                            <p v-if="suggested.sector" class="mt-1 text-sm text-gray-700">
+                                Dalla visura: {{ suggested.sector }}.
+                                <button type="button" class="font-medium text-blue-700 underline" @click="useSuggested('sector')">Usa questo</button>
+                            </p>
                             <InputError class="mt-2" :message="form.errors.sector" />
                         </div>
                         <div>
@@ -300,6 +354,26 @@ const submit = () => {
                                 <InputError class="mt-2" :message="form.errors.ateco_description" />
                             </div>
                     </div>
+
+                    <div>
+                        <InputLabel for="secondary_ateco" value="Altri codici ATECO" />
+                        <TextInput id="secondary_ateco" v-model="form.secondary_ateco" class="mt-1 block w-full" placeholder="Per esempio 43.21.01, 43.22.01" />
+                        <p class="mt-1 text-xs text-gray-500">Le attività secondarie, separate da una virgola. Contano anche loro quando si cercano i bandi adatti.</p>
+                        <AtecoNames :codes="atecoNames.filter((c) => form.secondary_ateco.includes(c.code))" />
+                        <InputError class="mt-2" :message="form.errors.secondary_ateco" />
+                    </div>
+
+                    <div>
+                        <InputLabel for="activity_summary" value="Di che cosa si occupa" />
+                        <textarea id="activity_summary" v-model="form.activity_summary" rows="4" maxlength="3000" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm" />
+                        <p v-if="suggested.activity_summary" class="mt-1 text-sm text-gray-700">
+                            Dalla visura: {{ suggested.activity_summary }}
+                            <button type="button" class="font-medium text-blue-700 underline" @click="useSuggested('activity_summary')">Usa questo</button>
+                        </p>
+                        <InputError class="mt-2" :message="form.errors.activity_summary" />
+                    </div>
+
+                    <VisuraOwners v-if="form.owners.length" :owners="form.owners" :absent="absent" :errors="form.errors" />
 
                     <div class="grid grid-cols-1 gap-4 md:grid-cols-3">
                             <div>

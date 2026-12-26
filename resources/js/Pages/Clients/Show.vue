@@ -10,6 +10,7 @@ const props = defineProps({
         type: Object,
         required: true,
     },
+    structure: { type: Object, required: true },
     profile_proposal: {
         type: Object,
         default: null,
@@ -147,13 +148,36 @@ const formatCurrency = (value) => {
                         <div><dt class="text-sm text-gray-500">Ragione sociale</dt><dd class="text-sm text-gray-900">{{ client.company_name }}</dd></div>
                         <div><dt class="text-sm text-gray-500">Dimensione</dt><dd class="text-sm text-gray-900">{{ client.company_size }}</dd></div>
                         <div><dt class="text-sm text-gray-500">Forma giuridica</dt><dd class="text-sm text-gray-900">{{ client.legal_form || '-' }}</dd></div>
-                        <div><dt class="text-sm text-gray-500">Settore</dt><dd class="text-sm text-gray-900">{{ client.sector || '-' }}</dd></div>
+                        <div><dt class="text-sm text-gray-500">Settore</dt><dd class="text-sm text-gray-900">{{ structure.sector || '-' }}</dd></div>
                         <div><dt class="text-sm text-gray-500">P.IVA</dt><dd class="text-sm text-gray-900">{{ client.vat_number || '-' }}</dd></div>
                         <div><dt class="text-sm text-gray-500">Codice fiscale</dt><dd class="text-sm text-gray-900">{{ client.fiscal_code || '-' }}</dd></div>
                         <div><dt class="text-sm text-gray-500">REA</dt><dd class="text-sm text-gray-900">{{ client.rea_number || '-' }}</dd></div>
                         <div><dt class="text-sm text-gray-500">PEC</dt><dd class="text-sm text-gray-900">{{ client.pec || '-' }}</dd></div>
                         <div><dt class="text-sm text-gray-500">ATECO</dt><dd class="text-sm text-gray-900">{{ client.ateco_code || '-' }}</dd></div>
-                        <div><dt class="text-sm text-gray-500">Descrizione ATECO</dt><dd class="text-sm text-gray-900">{{ client.ateco_description || '-' }}</dd></div>
+                        <div><dt class="text-sm text-gray-500">Descrizione ATECO</dt><dd class="text-sm text-gray-900">{{ client.ateco_description || structure.ateco[0]?.title || '-' }}</dd></div>
+                        <div class="md:col-span-2">
+                            <dt class="text-sm text-gray-500">Altri codici ATECO</dt>
+                            <dd class="text-sm text-gray-900">
+                                <template v-if="!structure.secondary_ateco.length">-</template>
+                                <ul v-else class="space-y-0.5">
+                                    <li v-for="c in structure.secondary_ateco" :key="c.code"><span class="font-medium">{{ c.code }}</span> {{ c.title ?? '' }}</li>
+                                </ul>
+                            </dd>
+                        </div>
+                        <div class="md:col-span-2"><dt class="text-sm text-gray-500">Di che cosa si occupa</dt><dd class="whitespace-pre-line text-sm text-gray-900">{{ client.activity_summary || '-' }}</dd></div>
+                        <div class="md:col-span-2">
+                            <dt class="text-sm text-gray-500">Amministratori e soci</dt>
+                            <dd class="text-sm text-gray-900">
+                                <template v-if="!structure.people.length">-</template>
+                                <ul v-else class="space-y-0.5">
+                                    <li v-for="(p, i) in structure.people" :key="i">
+                                        <span class="font-medium">{{ p.name }}</span>, {{ p.roles }}<template v-if="p.shareholder">, {{ p.percent === null ? 'quota da indicare' : `${Number(p.percent).toLocaleString('it-IT', { maximumFractionDigits: 2 })}%` }}</template>
+                                    </li>
+                                </ul>
+                                <p v-for="text in structure.ownership" :key="text" class="mt-1">{{ text }}</p>
+                                <Link :href="route('clients.profile.show', client.id)" class="mt-1 inline-block text-blue-600 hover:underline">Correggi nel profilo aziendale</Link>
+                            </dd>
+                        </div>
                         <div><dt class="text-sm text-gray-500">Capitale sociale</dt><dd class="text-sm text-gray-900">{{ formatCurrency(client.share_capital) }}</dd></div>
                         <div><dt class="text-sm text-gray-500">Indirizzo</dt><dd class="text-sm text-gray-900">{{ client.address || '-' }}</dd></div>
                         <div><dt class="text-sm text-gray-500">Citta</dt><dd class="text-sm text-gray-900">{{ client.city || '-' }}</dd></div>

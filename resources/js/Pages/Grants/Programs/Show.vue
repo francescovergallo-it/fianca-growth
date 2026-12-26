@@ -270,6 +270,10 @@ const destroy = () => {
                                 }}
                             </dd>
                         </div>
+                        <div v-if="program.ownership_labels.length">
+                            <dt class="text-gray-500">Imprese giovanili e femminili</dt>
+                            <dd class="font-medium text-gray-800">{{ program.ownership_labels.join(', ') }}</dd>
+                        </div>
                         <div>
                             <dt class="text-gray-500">Link ufficiale</dt>
                             <dd class="font-medium">

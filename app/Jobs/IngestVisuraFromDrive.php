@@ -6,6 +6,7 @@ use App\Jobs\Concerns\UsesHubAiDelegation;
 use App\Models\AiInteraction;
 use App\Models\Project;
 use App\Services\Automation\VisuraAutomationService;
+use App\Services\Clients\VisuraStructure;
 use App\Support\SecretSanitizer;
 use Illuminate\Contracts\Queue\ShouldBeEncrypted;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -82,6 +83,8 @@ class IngestVisuraFromDrive implements ShouldBeEncrypted, ShouldQueue
                 'pec' => $normalizedPec,
             ], fn ($value) => $value !== null && $value !== ''));
 
+            app(VisuraStructure::class)->fillEmpty($project->client, $census);
+
             $project->update([
                 'name' => $this->normalizeProjectName($project->name, $census['company_name'] ?? null),
                 'last_visura_drive_file_id' => $census['_visura_file_id'] ?? $project->last_visura_drive_file_id,
@@ -94,7 +97,8 @@ class IngestVisuraFromDrive implements ShouldBeEncrypted, ShouldQueue
                 'project_id' => $project->id,
                 'interaction_type' => 'custom',
                 'prompt_sent' => 'Ingest visura da Google Drive',
-                'response_received' => $census['_raw_response'] ?? json_encode($census),
+                // Nomi e quote dei soci stanno nella scheda, non anche nel registro.
+                'response_received' => (string) json_encode(array_diff_key($census, ['_raw_response' => true, 'persone_e_soci' => true]), JSON_UNESCAPED_UNICODE),
                 'model_used' => $census['_model'] ?? config('services.gemini.model', 'gemini-2.5-flash'),
             ]);
         } catch (\Throwable $exception) {

@@ -19,10 +19,13 @@ use RuntimeException;
  */
 class VisuraReader
 {
-    public function __construct(private readonly GeminiVisuraExtractor $extractor) {}
+    public function __construct(
+        private readonly GeminiVisuraExtractor $extractor,
+        private readonly VisuraStructure $structure,
+    ) {}
 
     /**
-     * @return array{fields: array<string, string>, missing: array<int, string>}
+     * @return array{fields: array<string, string>, missing: array<int, string>, structure?: array<string, mixed>}
      *
      * @throws AiGatewayException|RuntimeException
      */
@@ -61,6 +64,7 @@ class VisuraReader
             );
         }
 
-        return ['fields' => $fields, 'missing' => $missing];
+        // Soci, amministratori e gli altri codici restano dello studio.
+        return ['fields' => $fields, 'missing' => $missing] + ($byTheClient ? [] : ['structure' => $this->structure->propose($census, $client)]);
     }
 }

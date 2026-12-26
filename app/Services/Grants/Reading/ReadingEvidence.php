@@ -29,6 +29,9 @@ class ReadingEvidence
 
     private const MAX_LIMITS = 40;
 
+    /** Dove comincia una voce: in certi PDF il codice completo è attaccato al nome, «10.13.00Produzione». */
+    private const ENTRY = '/^(?=\s*'.self::DIVISIONS.'(?:\.\d{1,2}\.\d{1,2}\s*[-–.:]?\s*|(?:\.\d{1,2})?\s*[-–.:]?\s+)\p{L})|(?<=\s)(?='.self::DIVISIONS.'\.\d{2}\.\d{2}\p{Lu})/mu';
+
     /** Parole corte che non distinguono due voci: «PMI» e «R&S» invece sì. */
     private const SMALL_WORDS = ['ad', 'ai', 'al', 'che', 'col', 'con', 'da', 'dai', 'dal', 'dei', 'del', 'di', 'ed', 'fra', 'gli', 'il', 'in', 'la', 'le', 'lo', 'nei', 'nel', 'non', 'per', 'piu', 'su', 'sui', 'sul', 'tra', 'un', 'una', 'uno'];
 
@@ -156,6 +159,12 @@ class ReadingEvidence
             }
         }
 
+        // La stessa frase tagliata all'inizio non aggiunge niente.
+        $found = array_filter($found, fn (array $one, string $slug): bool => array_filter(
+            $found, fn (array $other, string $longer): bool => $longer !== $slug && $other['page'] === $one['page']
+                && $other['document_id'] === $one['document_id'] && str_ends_with($longer, $slug), ARRAY_FILTER_USE_BOTH
+        ) === [], ARRAY_FILTER_USE_BOTH);
+
         return array_slice(array_values($found), 0, self::MAX_APPRAISALS);
     }
 
@@ -169,7 +178,7 @@ class ReadingEvidence
         $parts = preg_split('/(*UCP)'.$end.'/iu', $before) ?: [$before];
         $start = (string) end($parts);
         // Dopo la frase può cominciare il punto seguente: «d) Le spese…».
-        $next = '(?<=[.:,])\s+(?=[a-z]\)\s)|\s(?=[a-z]\)\s+(?-i:\p{Lu}))';
+        $next = '(?<=[.:,])\s+(?=[a-z](?:\)\s|\.\s+\p{L}))|\s(?=[a-z]\)\s+(?-i:\p{Lu}))';
         $tail = (preg_split('/(*UCP)'.$end.'|'.$next.'/iu', $after) ?: [$after])[0];
 
         // «…; per questi serve la perizia»: di che cosa si parla sta nel pezzo prima.
@@ -179,7 +188,7 @@ class ReadingEvidence
         }
 
         // Il punto dell'elenco comincia qui: quello che c'era prima è un'altra frase.
-        $points = preg_split('/(?<=[.:])\s+(?=[a-z]\)\s)/u', $start) ?: [$start];
+        $points = preg_split('/(?<=[.:])\s+(?=[a-z](?:\)\s|\.\s+\p{L}))/u', $start) ?: [$start];
         $start = (string) end($points);
 
         return trim((count($parts) === 1 && mb_strlen($before) === 450 ? '…' : '').trim($start).(str_ends_with($start, ' ') ? ' ' : '').$tail.(mb_strlen($tail) === 350 ? '…' : ''));
@@ -203,7 +212,7 @@ class ReadingEvidence
 
         foreach ($documents as $document) {
             foreach ($this->regions($this->texts($document)) as $region) {
-                $shared = count(array_intersect($divisions, array_map(fn (string $code): string => substr($code, 0, 2), $region['codes'])));
+                $shared = count(array_intersect($divisions, array_map(fn (string $code): string => substr($code, 0, 2), [...$region['codes'], ...$region['titles']])));
 
                 // Un altro elenco: per esempio quello dei settori esclusi.
                 if ($shared * 2 < count($divisions)) {
@@ -290,7 +299,7 @@ class ReadingEvidence
      */
     private function limits(string $text, int $page): array
     {
-        $parts = preg_split('/^(?=\s*'.self::DIVISIONS.'(?:\.\d{1,2}){0,2}\s*[-–.:]?\s+\p{L})/mu', $text) ?: [];
+        $parts = preg_split(self::ENTRY, $text) ?: [];
         $limits = [];
 
         foreach ($parts as $part) {
@@ -303,7 +312,8 @@ class ReadingEvidence
             $names = array_map(fn (string $version): int => preg_match_all(self::LIMIT, (string) $this->ateco->title($code[0], $version)), $this->ateco->versionsOf($code[0]));
 
             if (preg_match_all(self::LIMIT, $part) > max([0, ...$names])) {
-                $limits[] = ['code' => $code[0], 'page' => $page, 'text' => Str::limit($part, 300, '…')];
+                $name = preg_replace('/^[\s\-–.:]+/u', '', substr($part, strlen($code[0])));
+                $limits[] = ['code' => $code[0], 'page' => $page, 'text' => Str::limit($code[0].' '.$name, 300, '…')];
             }
         }
 
