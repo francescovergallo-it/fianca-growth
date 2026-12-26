@@ -100,7 +100,7 @@ class GrantRequirements
 
     public static function whoProgram(GrantProgram $program): string
     {
-        return implode(' ', array_filter([$program->name, $program->measure, $program->beneficiaries]));
+        return implode('. ', array_filter([$program->name, $program->measure, $program->beneficiaries]));
     }
 
     /** Di che cosa parla il bando, per confrontarlo con l'attività dell'azienda. */
@@ -211,7 +211,7 @@ class GrantRequirements
             },
             needs: array_values(array_unique($needs)),
             about: implode(' ', array_filter([$item->title, $text('oggetto'), $text('beneficiari'), $text('settori_ammessi')])),
-            who: $item->title.' '.$text('beneficiari'),
+            who: $item->title.'. '.$text('beneficiari'),
         );
 
         return $requirements->isEmpty() ? null : $requirements;

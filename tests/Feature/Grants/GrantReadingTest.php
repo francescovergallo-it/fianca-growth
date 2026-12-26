@@ -950,6 +950,17 @@ class GrantReadingTest extends TestCase
         $this->assertStringContainsString('Suolo e beni usati', $this->row($program, 'sworn_appraisal')['current_text']);
     }
 
+    public function test_una_frase_sulla_perizia_non_torna_due_volte(): void
+    {
+        $this->site['https://ente.example/files/avviso.pdf'] = $this->pdf('perizie_doppie');
+        $this->answer = [$this->found('sworn_appraisal', 'conditional', 1, 'occorre una perizia giurata')];
+        $passages = array_column($this->row($this->read(), 'sworn_appraisal')['appraisals'], 'passage');
+
+        $this->assertCount(1, $passages);
+        $this->assertStringStartsWith('Per gli immobili occorre una perizia giurata', $passages[0]);
+        $this->assertStringContainsString('la perizia riporta il valore', $passages[0]);
+    }
+
     public function test_piu_casi_di_perizia_letti_dal_modello_restano_tutti(): void
     {
         $this->site['https://ente.example/files/avviso.pdf'] = $this->pdf('perizie');
@@ -1155,6 +1166,8 @@ class GrantReadingTest extends TestCase
             'importi' => '<p>Avviso di prova. L\'investimento massimo del progetto è di 50 milioni per le medie imprese, 40 milioni per le piccole imprese, 20 milioni per le start up.</p>',
             'intensita' => '<p>Avviso di prova. Per la formazione il contributo è del 60%. È previsto un aiuto del 60% per la formazione delle medie imprese. Per la tutela ambientale il contributo è del 60%.</p>'
                 .'<p style="page-break-before: always">Esempio di calcolo per un progetto: contributo formazione pari al 70%.</p><p>Fra i documenti di spesa: dichiarazione di quietanza liberatoria del fornitore.</p>',
+            'perizie_doppie' => '<p>Avviso di prova. '.str_repeat('Contratti e preventivi si conservano in ordine, ', 5).'fino al saldo; Per gli immobili occorre una perizia giurata '
+                .str_repeat('redatta da un tecnico abilitato e iscritto, ', 4).'con data certa; la perizia riporta il valore di mercato. Fine.</p>',
             'perizie' => '<p>Avviso di prova per le imprese. Sono ammessi i macchinari. Le spese per l\'acquisto del suolo ai sensi dell\'art. 5 possono essere ammissibili a condizione che siano supportate da perizia giurata di un tecnico abilitato.</p>'
                 .'<p style="page-break-before: always">Per i beni usati serve una perizia asseverata sul valore di mercato; le fatture vanno quietanzate.</p><p>b) attrezzature da imprese collegate; è necessaria la perizia tecnica. c) Le spese per consulenze. Allegare la composizione della fornitura oggetto di perizia.</p>',
             'riduzione' => '<p>Determina di prova: la dotazione è stata ridotta di 1.000.000 euro con atto precedente.</p>',

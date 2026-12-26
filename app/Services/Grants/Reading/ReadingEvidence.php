@@ -154,15 +154,27 @@ class ReadingEvidence
                     }
 
                     $passage = $this->sentence($text, $offset);
+
+                    // Tagliata all'inizio e con dentro una frase già trovata: comincia da quella.
+                    foreach (str_starts_with($passage, '…') ? $found : [] as $known) {
+                        $at = $known['page'] === $page && $known['document_id'] === $document->id && ! str_starts_with($known['passage'], '…')
+                            ? mb_strpos($passage, rtrim($known['passage'], ' .;')) : false;
+
+                        if ($at !== false) {
+                            $passage = mb_substr($passage, $at);
+                            break;
+                        }
+                    }
+
                     $found[Str::slug($passage)] ??= ['document_id' => $document->id, 'document' => $document->label(), 'page' => $page, 'passage' => $passage];
                 }
             }
         }
 
-        // La stessa frase tagliata all'inizio non aggiunge niente.
+        // Una frase già compresa in un'altra non aggiunge niente.
         $found = array_filter($found, fn (array $one, string $slug): bool => array_filter(
             $found, fn (array $other, string $longer): bool => $longer !== $slug && $other['page'] === $one['page']
-                && $other['document_id'] === $one['document_id'] && str_ends_with($longer, $slug), ARRAY_FILTER_USE_BOTH
+                && $other['document_id'] === $one['document_id'] && str_contains('-'.$longer.'-', '-'.$slug.'-'), ARRAY_FILTER_USE_BOTH
         ) === [], ARRAY_FILTER_USE_BOTH);
 
         return array_slice(array_values($found), 0, self::MAX_APPRAISALS);
@@ -172,6 +184,9 @@ class ReadingEvidence
     private function sentence(string $text, int $offset): string
     {
         $before = mb_substr(substr($text, 0, $offset), -450);
+        // Il taglio non deve lasciare mezza parola.
+        $cut = mb_strlen($before) === 450;
+        $before = $cut ? (string) preg_replace('/^\S*\s+/u', '', $before) : $before;
         $after = mb_substr(substr($text, $offset), 0, 350);
         $end = '(?<!\bart|\blett|\bn|\bco|\bcomma|\bpar|\ball|\bcfr|\bpag|\bp|\bs|\bD|\bL|\bnr|\bdott|\bing|\bss|\bmm|\bii|\bsmi)\.(?=\s+(?-i:[\p{Lu}•\-–]))|;|(?<=\s)[•▪](?=\s)';
 
@@ -184,14 +199,14 @@ class ReadingEvidence
         // «…; per questi serve la perizia»: di che cosa si parla sta nel pezzo prima.
         if (count($parts) > 1 && preg_match('/^\s*\p{Ll}/u', $start.$tail) === 1 && preg_match('/^\s*[a-z]\)/u', $start.$tail) !== 1) {
             $previous = trim((string) $parts[count($parts) - 2]);
-            $start = (count($parts) === 2 && mb_strlen($before) === 450 ? '…' : '').$previous.'; '.ltrim($start);
+            $start = (count($parts) === 2 && $cut ? '…' : '').$previous.'; '.ltrim($start);
         }
 
         // Il punto dell'elenco comincia qui: quello che c'era prima è un'altra frase.
         $points = preg_split('/(?<=[.:])\s+(?=[a-z](?:\)\s|\.\s+\p{L}))/u', $start) ?: [$start];
         $start = (string) end($points);
 
-        return trim((count($parts) === 1 && mb_strlen($before) === 450 ? '…' : '').trim($start).(str_ends_with($start, ' ') ? ' ' : '').$tail.(mb_strlen($tail) === 350 ? '…' : ''));
+        return trim((count($parts) === 1 && $cut ? '…' : '').trim($start).(str_ends_with($start, ' ') ? ' ' : '').$tail.(mb_strlen($tail) === 350 ? '…' : ''));
     }
 
     /** Una percentuale presa da un esempio di calcolo non è la regola. */

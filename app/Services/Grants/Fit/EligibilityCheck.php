@@ -74,7 +74,7 @@ class EligibilityCheck
         $shared = $this->activity->shared($client, $grant->about);
         $activity = $shared === [] ? [] : [['text' => 'L\'attività dell\'azienda e il bando parlano di: '.implode(', ', $shared).'.', 'met' => true]];
 
-        $rewards = $this->ownership->rewarded($client, $grant->ownership, $grant->about);
+        $rewards = $this->ownership->rewarded($client, $grant->ownership, $grant->about, $grant->who);
         $hints = ($shared === [] ? 0.0 : 0.5) + (array_filter(array_column($rewards, 'met')) === [] ? 0.0 : 0.5);
 
         return [

@@ -99,6 +99,23 @@ class VisuraAutomationTest extends TestCase
         $this->assertStringNotContainsString('Mario Prova', $log->response_received, 'I soci non restano nel registro dell\'AI.');
     }
 
+    public function test_una_lettura_interrotta_non_si_ripete_e_si_puo_richiedere(): void
+    {
+        $client = Client::query()->create(['tenant_id' => 'default', 'company_name' => 'Prova', 'company_size' => 'micro']);
+        $project = Project::query()->create(['tenant_id' => 'default', 'client_id' => $client->id, 'name' => 'Prova', 'visura_sync_status' => 'processing']);
+        $job = new IngestVisuraFromDrive($project->id);
+
+        $this->assertSame(1, $job->tries, 'Ogni ripetizione si paga.');
+        $this->assertGreaterThan(200, $job->timeout);
+
+        $job->failed(null);
+        $this->assertSame('error', $project->refresh()->visura_sync_status);
+
+        $project->update(['visura_sync_status' => 'synced']);
+        $job->failed(null);
+        $this->assertSame('synced', $project->refresh()->visura_sync_status);
+    }
+
     protected function tearDown(): void
     {
         Mockery::close();

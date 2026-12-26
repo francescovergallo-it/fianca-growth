@@ -35,6 +35,11 @@ class OwnershipMatch
         self::WOMEN => '/(*UCP)\b(donn[ae]|femminil\w*|imprenditric\w*)\b/iu',
     ];
 
+    /** Nella stessa frase: un vantaggio, non una porta. */
+    private const REWARD = '/(*UCP)\b(punteggi\w*|punti|premial\w*|premi|maggiorazion\w*|maggiorat\w*|priorit\w*|preferenz\w*|riserv[ae])\b/iu';
+
+    private const RESTRICTION = '/(*UCP)\b(sol[oi]|soltanto|esclusivament\w*|unicament\w*|riservat\w*)\b/iu';
+
     private const BY_HEAD = '/\b(s\.?\s?n\.?\s?c|s\.?\s?a\.?\s?s|cooperativ\w*|consort\w*|societ\S+ semplice|nome collettivo|accomandita semplice)\b/iu';
 
     private const INDIVIDUAL = '/\b(individuale|ditta)\b/iu';
@@ -45,6 +50,23 @@ class OwnershipMatch
     public static function mentioned(string $text): array
     {
         return array_keys(array_filter(self::MENTIONS, fn (string $pattern): bool => preg_match($pattern, $text) === 1));
+    }
+
+    /** @return array<int, string> quelli nominati soltanto dove si parla di un premio */
+    private static function onlyRewarded(string $text): array
+    {
+        $clauses = preg_split('/[.;\n]+/u', $text) ?: [];
+
+        return array_values(array_filter(self::mentioned($text), function (string $kind) use ($clauses): bool {
+            foreach ($clauses as $clause) {
+                if (preg_match(self::MENTIONS[$kind], $clause) === 1
+                    && (preg_match(self::REWARD, $clause) !== 1 || preg_match(self::RESTRICTION, $clause) === 1)) {
+                    return false;
+                }
+            }
+
+            return true;
+        }));
     }
 
     /**
@@ -58,7 +80,7 @@ class OwnershipMatch
         $wanted = array_values(array_intersect(array_keys(self::NAMES), $declared ?? []));
 
         if ($wanted === []) {
-            $mentioned = ($declared ?? []) === [] ? self::mentioned($who) : [];
+            $mentioned = ($declared ?? []) === [] ? array_diff(self::mentioned($who), self::onlyRewarded($who)) : [];
 
             return $mentioned === [] ? null : [FitOutcome::ToVerify, sprintf(
                 'Il bando nomina %s, ma sulla sua scheda non è detto se è un requisito.', implode(' e ', array_map(fn (string $kind): string => self::WHO[$kind], $mentioned))
@@ -82,14 +104,16 @@ class OwnershipMatch
      * @param  array<int, string>|null  $declared
      * @return array<int, array{text: string, met: bool}> le premialità, per chi valuta
      */
-    public function rewarded(Client $client, ?array $declared, string $about): array
+    public function rewarded(Client $client, ?array $declared, string $about, string $who): array
     {
         $rows = [];
+        $guessed = ($declared ?? []) === [];
+        $declared = $guessed ? array_map(fn (string $kind): string => $kind.'_premiale', self::onlyRewarded($who)) : $declared;
 
         foreach (array_keys(self::NAMES) as $kind) {
-            if (in_array($kind.'_premiale', $declared ?? [], true)) {
+            if (in_array($kind.'_premiale', $declared, true)) {
                 [$outcome, $text] = $this->of($client, $kind, $about);
-                $rows[] = ['text' => 'Il bando premia le imprese '.($kind === self::YOUTH ? 'giovanili' : 'femminili').'. '.$text, 'met' => $outcome === FitOutcome::Compatible];
+                $rows[] = ['text' => ($guessed ? 'Il bando sembra premiare le imprese ' : 'Il bando premia le imprese ').($kind === self::YOUTH ? 'giovanili' : 'femminili').'. '.$text, 'met' => $outcome === FitOutcome::Compatible];
             }
         }
 

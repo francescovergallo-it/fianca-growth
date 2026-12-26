@@ -182,6 +182,16 @@ class GrantFitTest extends TestCase
         $this->assertSame(FitOutcome::Compatible, $check($uomini, $nomina->refresh())['outcome']);
         $this->assertNotContains('ownership', array_column($check($uomini, $this->bando())['required'], 'key'));
 
+        // Lo dice la frase: un punteggio in più non è una porta chiusa.
+        $punti = $this->bando(['beneficiaries' => 'Micro e piccole imprese. Punteggio aggiuntivo per l\'impresa femminile.']);
+        $this->assertSame(FitOutcome::Compatible, $check($uomini, $punti)['outcome']);
+        $this->assertStringContainsString('sembra premiare le imprese femminili', $check($donne, $punti)['preferred'][0]['text']);
+        $this->assertGreaterThan($check($uomini, $punti)['weight'], $check($donne, $punti)['weight']);
+
+        foreach (['Imprese femminili. Punteggio aggiuntivo per le imprese femminili del Sud', 'Bando riservato alle imprese femminili con priorità alle più giovani'] as $testo) {
+            $this->assertSame(FitOutcome::ToVerify, $check($uomini, $this->bando(['beneficiaries' => $testo]))['outcome'], $testo);
+        }
+
         $matcher = app(OpportunityMatcher::class);
         $riservato = $this->bando(['ownership_requirements' => ['femminile']]);
         $this->assertStringContainsString('riservato', (string) $matcher->exclusionReason($uomini->fresh(), $riservato));

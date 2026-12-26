@@ -246,7 +246,7 @@ class OpportunityMatcher
                 : ['kind' => 'check', 'text' => 'Da verificare: '.$owned[1]];
         }
 
-        foreach ($this->ownership->rewarded($client, $program->ownership_requirements, $about) as $reward) {
+        foreach ($this->ownership->rewarded($client, $program->ownership_requirements, $about, GrantRequirements::whoProgram($program)) as $reward) {
             if ($reward['met']) {
                 $score += 0.5;
                 $reasons[] = ['kind' => 'ownership', 'text' => $reward['text']];

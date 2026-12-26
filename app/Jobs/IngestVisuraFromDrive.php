@@ -12,15 +12,32 @@ use Illuminate\Contracts\Queue\ShouldBeEncrypted;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Facades\Log;
+use Throwable;
 
+/**
+ * Un tentativo solo: la lettura si paga, e ripeterla lo decide una persona.
+ */
 class IngestVisuraFromDrive implements ShouldBeEncrypted, ShouldQueue
 {
     use Queueable;
     use UsesHubAiDelegation;
 
+    public int $tries = 1;
+
+    /** Più dell'attesa massima della risposta dell'AI, altrimenti si paga e si butta. */
+    public int $timeout = 300;
+
     public function __construct(
         public int $projectId,
     ) {}
+
+    /** Interrotta a metà: senza questo il progetto resterebbe «in lettura» per sempre. */
+    public function failed(?Throwable $exception): void
+    {
+        Project::query()->withoutGlobalScopes()->whereKey($this->projectId)
+            ->whereIn('visura_sync_status', ['queued', 'processing'])
+            ->update(['visura_sync_status' => 'error']);
+    }
 
     public function handle(VisuraAutomationService $automationService): void
     {
@@ -101,7 +118,7 @@ class IngestVisuraFromDrive implements ShouldBeEncrypted, ShouldQueue
                 'response_received' => (string) json_encode(array_diff_key($census, ['_raw_response' => true, 'persone_e_soci' => true]), JSON_UNESCAPED_UNICODE),
                 'model_used' => $census['_model'] ?? config('services.gemini.model', 'gemini-2.5-flash'),
             ]);
-        } catch (\Throwable $exception) {
+        } catch (Throwable $exception) {
             $project->update(['visura_sync_status' => 'error']);
             Log::error('Errore ingest visura da Drive.', [
                 'project_id' => $project->id,
