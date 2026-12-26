@@ -1,5 +1,6 @@
 import '../css/app.css';
 import './bootstrap';
+import './utils/backGuard';
 
 import { createInertiaApp, router, usePage } from '@inertiajs/vue3';
 import { resolvePageComponent } from 'laravel-vite-plugin/inertia-helpers';

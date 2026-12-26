@@ -3,6 +3,8 @@ import AtecoNames from '@/Components/AtecoNames.vue';
 import InputError from '@/Components/InputError.vue';
 import InputLabel from '@/Components/InputLabel.vue';
 import PrimaryButton from '@/Components/PrimaryButton.vue';
+import SaveBar from '@/Components/SaveBar.vue';
+import { useUnsavedChanges } from '@/Components/useUnsavedChanges';
 import TextInput from '@/Components/TextInput.vue';
 import VisuraOwners from '@/Components/VisuraOwners.vue';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
@@ -198,7 +200,10 @@ const readVisura = async (event) => {
 // Partono solo i soci spuntati.
 const payload = (data) => ({ ...data, owners: data.owners.filter((o) => o.picked).map(({ picked, percent_computed, ...o }) => o) });
 
+const { saving } = useUnsavedChanges(form);
+
 const submit = () => {
+    saving();
     if (props.mode !== 'edit') {
         form.transform(payload).post(route('clients.store'));
         return;
@@ -218,15 +223,19 @@ const submit = () => {
     <Head :title="mode === 'edit' ? 'Modifica Cliente' : 'Nuovo Cliente'" />
 
     <AuthenticatedLayout>
-        <template #header>
-            <h2 class="text-xl font-semibold leading-tight text-gray-800">
-                {{ mode === 'edit' ? 'Modifica Cliente' : 'Nuovo Cliente' }}
-            </h2>
-        </template>
+        <SaveBar
+            form-id="client-form"
+            :title="mode === 'edit' ? `Modifica ${client.company_name}` : 'Nuovo cliente'"
+            :label="mode === 'edit' ? 'Salva modifiche' : 'Crea cliente'"
+            :form="form"
+            :disabled="reading"
+        >
+            <Link :href="route('clients.index')" class="text-sm text-gray-700 underline">Annulla</Link>
+        </SaveBar>
 
         <div class="py-8">
             <div class="mx-auto max-w-4xl sm:px-6 lg:px-8">
-                <form @submit.prevent="submit" class="space-y-4 rounded bg-white p-6 shadow">
+                <form id="client-form" @submit.prevent="submit" class="space-y-4 rounded bg-white p-6 shadow">
                     <div class="rounded border border-gray-200 bg-gray-50 p-4">
                         <label class="flex items-start gap-3 text-sm text-gray-800">
                             <input

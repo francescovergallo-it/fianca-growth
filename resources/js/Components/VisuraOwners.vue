@@ -51,6 +51,6 @@ const messages = computed(() => [...new Set(Object.entries(props.errors).filter(
         <p v-if="absent.length" class="mt-2 text-sm text-amber-800">
             In scheda c'è anche {{ absent.join(', ') }}, che non ho trovato in questa visura. Non tolgo nessuno: se non c'è più, toglilo dal Profilo aziendale.
         </p>
-        <p v-for="text in messages" :key="text" class="mt-2 text-sm text-red-600">{{ text }}</p>
+        <p v-for="text in messages" :key="text" data-field-error class="mt-2 text-sm text-red-600">{{ text }}</p>
     </fieldset>
 </template>

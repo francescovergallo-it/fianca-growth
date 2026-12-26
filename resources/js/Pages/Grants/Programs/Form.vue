@@ -6,6 +6,8 @@ import InputError from '@/Components/InputError.vue';
 import InputLabel from '@/Components/InputLabel.vue';
 import MoneyInput from '@/Components/MoneyInput.vue';
 import PrimaryButton from '@/Components/PrimaryButton.vue';
+import SaveBar from '@/Components/SaveBar.vue';
+import { useUnsavedChanges } from '@/Components/useUnsavedChanges';
 import SecondaryButton from '@/Components/SecondaryButton.vue';
 import TextInput from '@/Components/TextInput.vue';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
@@ -202,8 +204,11 @@ const createAnyway = () => {
 
 const { preview, catchPreview, close: closePreview } = useDocumentChanges();
 
+const { saving } = useUnsavedChanges(form);
+
 // `approval`: la conferma dell'anteprima, quando i documenti toccano pratiche aperte.
 const submit = (approval = {}) => {
+    saving();
     form
         .transform((data) => ({
             ...data,
@@ -263,19 +268,18 @@ const submit = (approval = {}) => {
     <Head :title="isEdit ? 'Modifica bando' : 'Nuovo bando'" />
 
     <AuthenticatedLayout>
-        <template #header>
-            <div class="flex flex-wrap items-center justify-between gap-3">
-                <h2 class="text-xl font-semibold leading-tight text-gray-800">
-                    {{ isEdit ? 'Modifica bando' : 'Nuovo bando' }}
-                </h2>
-                <Link :href="route('grant-programs.index')">
-                    <SecondaryButton>Annulla</SecondaryButton>
-                </Link>
-            </div>
-        </template>
+        <SaveBar
+            form-id="program-form"
+            :title="isEdit ? 'Modifica bando' : 'Nuovo bando'"
+            :label="isEdit ? 'Salva modifiche' : 'Crea bando'"
+            :form="form"
+        >
+            <Link :href="route('grant-programs.index')" class="text-sm text-gray-700 underline">Annulla</Link>
+        </SaveBar>
 
         <div class="py-8">
             <form
+                id="program-form"
                 class="mx-auto max-w-7xl space-y-6 px-4 sm:px-6 lg:px-8"
                 @submit.prevent="submit()"
             >

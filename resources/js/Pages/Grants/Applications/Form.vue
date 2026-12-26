@@ -3,6 +3,8 @@ import InputError from '@/Components/InputError.vue';
 import InputLabel from '@/Components/InputLabel.vue';
 import MoneyInput from '@/Components/MoneyInput.vue';
 import PrimaryButton from '@/Components/PrimaryButton.vue';
+import SaveBar from '@/Components/SaveBar.vue';
+import { useUnsavedChanges } from '@/Components/useUnsavedChanges';
 import SecondaryButton from '@/Components/SecondaryButton.vue';
 import TextInput from '@/Components/TextInput.vue';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
@@ -148,7 +150,10 @@ const previewRows = computed(() =>
           ].filter(([, list]) => list.length),
 );
 
+const { saving } = useUnsavedChanges(form);
+
 const submit = () => {
+    saving();
     if (isEdit.value) {
         form.put(route('grant-applications.update', props.application.id));
         return;
@@ -162,28 +167,22 @@ const submit = () => {
     <Head :title="isEdit ? 'Modifica pratica' : 'Nuova pratica'" />
 
     <AuthenticatedLayout>
-        <template #header>
-            <div class="flex flex-wrap items-center justify-between gap-3">
-                <h2 class="text-xl font-semibold leading-tight text-gray-800">
-                    {{ isEdit ? 'Modifica pratica' : 'Nuova pratica' }}
-                </h2>
-                <Link
-                    :href="
-                        isEdit
-                            ? route(
-                                  'grant-applications.show',
-                                  application.id,
-                              )
-                            : route('grant-applications.index')
-                    "
-                >
-                    <SecondaryButton>Annulla</SecondaryButton>
-                </Link>
-            </div>
-        </template>
+        <SaveBar
+            form-id="application-form"
+            :title="isEdit ? 'Modifica pratica' : 'Nuova pratica'"
+            :label="isEdit ? 'Salva modifiche' : 'Crea pratica'"
+            :form="form"
+            :disabled="blocked"
+        >
+            <Link
+                :href="isEdit ? route('grant-applications.show', application.id) : route('grant-applications.index')"
+                class="text-sm text-gray-700 underline"
+            >Annulla</Link>
+        </SaveBar>
 
         <div class="py-8">
             <form
+                id="application-form"
                 class="mx-auto max-w-5xl space-y-6 px-4 sm:px-6 lg:px-8"
                 @submit.prevent="submit"
             >
