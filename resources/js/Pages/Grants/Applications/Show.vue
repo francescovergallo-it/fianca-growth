@@ -253,13 +253,11 @@ const destroy = () => {
                     >
                         <SecondaryButton>Archivio documenti</SecondaryButton>
                     </Link>
-                    <Link
-                        v-if="can.update"
-                        :href="
-                            route('grant-applications.edit', application.id)
-                        "
-                    >
-                        <PrimaryButton>Modifica</PrimaryButton>
+                    <Link v-if="can.update" :href="route('grant-applications.edit', application.id)">
+                        <component :is="application.being_imported ? SecondaryButton : PrimaryButton">Modifica</component>
+                    </Link>
+                    <Link v-if="can.edit_documents" :href="route('grant-applications.dossier.index', { grantApplication: application.id, scheda: 'import' })">
+                        <component :is="application.being_imported ? PrimaryButton : SecondaryButton">Carica documenti</component>
                     </Link>
                 </div>
             </div>

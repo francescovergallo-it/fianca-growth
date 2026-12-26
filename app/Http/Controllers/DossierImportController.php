@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Enums\GrantPhase;
+use App\Models\DocumentIntake;
 use App\Models\GrantApplication;
 use App\Models\ImportBatch;
 use App\Services\Documents\Import\PracticeImportProgress;
@@ -52,8 +53,15 @@ class DossierImportController extends Controller
             ->orderByRaw('import_completed_at is not null')
             ->orderByDesc('id')
             ->limit(200)
-            ->get()
-            ->map(function (GrantApplication $p): array {
+            ->get();
+        // Cominciata: ha già portato dentro qualcosa, anche se ancora da confermare.
+        $ids = $pratiche->pluck('id');
+        $started = ImportBatch::query()->whereIn('grant_application_id', $ids)->pluck('grant_application_id')
+            ->merge(DocumentIntake::query()->whereIn('grant_application_id', $ids)->has('files')->pluck('grant_application_id'))
+            ->flip();
+
+        $pratiche = $pratiche
+            ->map(function (GrantApplication $p) use ($started): array {
                 $stato = $this->progress->for($p);
 
                 return [
@@ -67,6 +75,8 @@ class DossierImportController extends Controller
                     'completed_at' => $stato['completed_at'],
                     'status_label' => $p->status->label(),
                     'missing' => $this->missing($p),
+                    'started' => $started->has($p->id),
+                    'can_update' => Gate::allows('update', $p),
                 ];
             })
             ->values()

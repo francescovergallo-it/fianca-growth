@@ -1,6 +1,6 @@
 <script setup>
 import InputError from '@/Components/InputError.vue';
-import PrimaryButton from '@/Components/PrimaryButton.vue';
+import SecondaryButton from '@/Components/SecondaryButton.vue';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import FileUploader from '@/Pages/DocumentIntakes/Partials/FileUploader.vue';
 import { useReadingRefresh } from '@/Pages/Grants/Programs/Partials/useReadingRefresh';
@@ -12,6 +12,8 @@ const props = defineProps({
     clients: { type: Array, required: true },
     application: { type: Object, default: null },
     upload: { type: Object, required: true },
+    /** Lo studio ha il suo Drive collegato. */
+    drive: { type: Boolean, default: false },
 });
 
 const flash = computed(() => usePage().props.flash ?? {});
@@ -42,7 +44,7 @@ const formatDate = (value) => new Date(value.replace(' ', 'T') + 'Z').toLocaleDa
                     </p>
 
                     <p v-if="application" class="mt-4 text-sm text-gray-900">
-                        Per la pratica <strong>{{ application.code }}</strong> di {{ application.client_name }}.
+                        Per la pratica <strong>{{ application.code || `#${application.id}` }}</strong> di {{ application.client_name }}.
                     </p>
                     <div v-else class="mt-4 max-w-md">
                         <label for="client" class="block text-sm font-medium text-gray-800">Di che azienda sono?</label>
@@ -52,13 +54,10 @@ const formatDate = (value) => new Date(value.replace(' ', 'T') + 'Z').toLocaleDa
                         </select>
                     </div>
 
-                    <div class="mt-6 grid gap-6 md:grid-cols-2">
-                        <div>
-                            <h4 class="mb-2 text-sm font-medium text-gray-800">Dal computer</h4>
-                            <FileUploader :destination="destination" :limits="upload" />
-                        </div>
-                        <form @submit.prevent="form.post(route('document-intakes.store'))">
-                            <label for="folder" class="mb-2 block text-sm font-medium text-gray-800">Da una cartella del Drive dello studio</label>
+                    <div class="mt-6 space-y-6">
+                        <FileUploader primary :destination="destination" :limits="upload" />
+                        <form v-if="drive" class="max-w-xl" @submit.prevent="form.post(route('document-intakes.store'))">
+                            <label for="folder" class="mb-2 block text-sm font-medium text-gray-800">Oppure da una cartella del Drive dello studio</label>
                             <div class="flex gap-2">
                                 <input
                                     id="folder"
@@ -67,7 +66,7 @@ const formatDate = (value) => new Date(value.replace(' ', 'T') + 'Z').toLocaleDa
                                     placeholder="Link della cartella"
                                     class="min-w-0 flex-1 rounded-md border-gray-300 text-sm shadow-sm"
                                 />
-                                <PrimaryButton class="disabled:cursor-not-allowed disabled:opacity-40" :disabled="form.processing || !form.folder.trim()">Leggi</PrimaryButton>
+                                <SecondaryButton type="submit" :disabled="form.processing || !form.folder.trim()">Leggi</SecondaryButton>
                             </div>
                             <InputError class="mt-1" :message="form.errors.folder" />
                             <p class="mt-1 text-xs text-gray-600">Comprese le sottocartelle. Sul Drive non si sposta né si cancella niente.</p>

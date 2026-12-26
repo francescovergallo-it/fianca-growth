@@ -7,6 +7,7 @@ use App\Enums\InvoicingMode;
 use App\Enums\ProcurementDocumentRole;
 use App\Enums\TechnicalRequirementStatus;
 use App\Models\ClientDocument;
+use App\Models\DocumentIntake;
 use App\Models\ExpenseLine;
 use App\Models\ExpenseLineAllocation;
 use App\Models\ExpensePayment;
@@ -24,6 +25,7 @@ use App\Models\VariationRequest;
 use App\Rules\FourDigitYear;
 use App\Services\Documents\Import\PracticeImportProgress;
 use App\Services\Documents\ImportBatchService;
+use App\Services\Documents\Intake\DocumentIntakeService;
 use App\Services\Grants\ArchivedInvoiceService;
 use App\Services\Grants\IntegrationRequestService;
 use App\Services\Grants\MatchingService;
@@ -76,7 +78,7 @@ class ReportingDossierController extends Controller
         private readonly ImportBatchService $importBatches,
     ) {}
 
-    public function index(GrantApplication $grantApplication): Response
+    public function index(Request $request, GrantApplication $grantApplication): Response
     {
         Gate::authorize('view', $grantApplication);
 
@@ -106,6 +108,16 @@ class ReportingDossierController extends Controller
              * possibile: dirlo prima evita di premere «annulla» e scoprirlo
              * dal rifiuto.
              */
+            // I file già portati per questa pratica, che aspettano una conferma.
+            'waitingFiles' => DocumentIntake::query()->visibleTo($request->user())
+                ->where('grant_application_id', $grantApplication->id)
+                ->withCount(['files as open_files' => fn ($query) => $query->open()])
+                ->latest('id')->get()
+                ->filter(fn (DocumentIntake $intake): bool => (int) $intake->getAttribute('open_files') > 0)
+                ->map(fn (DocumentIntake $intake): array => ['id' => $intake->id, 'label' => $intake->label, 'files' => (int) $intake->getAttribute('open_files')])
+                ->values()->all(),
+            'upload' => app(DocumentIntakeService::class)->uploadLimits(),
+            'drive' => app(DocumentIntakeService::class)->readsDrive(),
             'importProgress' => app(PracticeImportProgress::class)->for($grantApplication),
             'importFacts' => app(PracticeFactsService::class)->overview($grantApplication),
             'archivedInvoices' => app(ArchivedInvoiceService::class)->pending($grantApplication),

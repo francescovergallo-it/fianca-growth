@@ -1,6 +1,7 @@
 <script setup>
 import Checkbox from '@/Components/Checkbox.vue';
 import PrimaryButton from '@/Components/PrimaryButton.vue';
+import SecondaryButton from '@/Components/SecondaryButton.vue';
 import TextInput from '@/Components/TextInput.vue';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import { Head, Link, router, usePage } from '@inertiajs/vue3';
@@ -14,6 +15,8 @@ const props = defineProps({
     programs: { type: Array, default: () => [] },
     owners: { type: Array, default: () => [] },
     hasPreset: { type: Boolean, default: false },
+    /** Pratiche già avviate ancora da completare con i loro documenti. */
+    toComplete: { type: Number, default: 0 },
     can: { type: Object, required: true },
 });
 
@@ -107,14 +110,17 @@ const stale = (days) => days >= 45;
                     </p>
                 </div>
                 <div v-if="can.create" class="flex flex-wrap items-center gap-3">
-                    <Link :href="route('grant-applications.imports.overview')" class="text-sm font-medium text-emerald-700 underline">
-                        Pratiche già avviate
-                    </Link>
                     <Link
                         :href="route('grant-applications.to-link')"
                         class="text-sm font-medium text-emerald-700 underline"
                     >
                         Pratiche da collegare a un bando
+                    </Link>
+                    <Link v-if="toComplete" :href="route('grant-applications.imports.overview')">
+                        <SecondaryButton>Continua il caricamento ({{ toComplete }})</SecondaryButton>
+                    </Link>
+                    <Link :href="route('grant-applications.imports.register')">
+                        <SecondaryButton>Registra pratiche già avviate</SecondaryButton>
                     </Link>
                     <Link :href="route('grant-applications.create')">
                         <PrimaryButton>Nuova pratica</PrimaryButton>

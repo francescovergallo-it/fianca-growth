@@ -183,6 +183,35 @@ XML;
         $this->assertNull($running->investment_start_date);
     }
 
+    public function test_dopo_la_registrazione_si_passa_ai_documenti(): void
+    {
+        $this->register([$this->row()])->assertRedirect(route('grant-applications.dossier.index', [
+            'grantApplication' => GrantApplication::query()->sole()->id, 'scheda' => 'import',
+        ]));
+
+        $practice = GrantApplication::query()->sole();
+        $first = fn (bool $started) => fn (Assert $page) => $page->where('applications.0.started', $started)->where('applications.0.can_update', true);
+        $this->get(route('grant-applications.imports.overview'))->assertInertia($first(false));
+        $this->get(route('grant-applications.index'))->assertInertia(fn (Assert $page) => $page->where('toComplete', 1));
+        $this->get(route('grant-applications.show', $practice))->assertInertia(fn (Assert $page) => $page->where('application.being_imported', true));
+
+        $intake = $this->postJson(route('document-intakes.store'), ['grant_application_id' => $practice->id])->json('id');
+        $this->post(route('document-intakes.upload', $intake), ['file' => UploadedFile::fake()->createWithContent('domanda.pdf', '%PDF-1.4 x')])->assertOk();
+        $this->post(route('document-intakes.start', $intake))->assertSessionHas('success');
+        $this->get(route('grant-applications.imports.overview'))->assertInertia($first(true));
+        $this->get(route('grant-applications.dossier.index', $practice))
+            ->assertInertia(fn (Assert $page) => $page->where('waitingFiles.0.files', 1)->has('upload.extensions'));
+
+        // Chi legge soltanto vede l'elenco, ma non può caricare.
+        $viewer = User::factory()->viewer()->create(['must_change_password' => false]);
+        $viewer->assignedClients()->attach($this->client->id);
+        $this->actingAs($viewer)->get(route('grant-applications.imports.overview'))
+            ->assertInertia(fn (Assert $page) => $page->where('applications.0.can_update', false)->where('can_create', false));
+
+        $practice->forceFill(['import_completed_at' => now()])->save();
+        $this->actingAs($this->admin)->get(route('grant-applications.index'))->assertInertia(fn (Assert $page) => $page->where('toComplete', 0));
+    }
+
     public function test_la_rendicontazione_finale_ha_la_sua_fase_aperta(): void
     {
         $phases = $this->practice(GrantApplicationStatus::RendicontazioneFinale)->phases()->get()->map(fn ($p): string => $p->phase->value);

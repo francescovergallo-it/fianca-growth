@@ -172,6 +172,8 @@ class GrantApplicationController extends Controller
                 ->get(['id', 'name'])
                 ->all(),
             'hasPreset' => filled($user->grant_filters_preset),
+            'toComplete' => GrantApplication::query()->visibleTo($user)
+                ->whereNotNull('import_started_at')->whereNull('import_completed_at')->count(),
             'can' => ['create' => Gate::allows('create', GrantApplication::class)],
         ]);
     }
@@ -682,6 +684,7 @@ class GrantApplicationController extends Controller
             'client_id' => $application->client_id,
             'client_name' => $application->client?->company_name,
             'client_vat_number' => $application->client?->vat_number,
+            'being_imported' => $application->isBeingImported(),
             'grant_program_id' => $application->grant_program_id,
             'program_name' => $application->program?->name,
             'program_funding_entity' => $application->program?->funding_entity,

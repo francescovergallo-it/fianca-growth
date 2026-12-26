@@ -13,7 +13,6 @@ use App\Models\User;
 use App\Rules\AvailableDocumentType;
 use App\Rules\FourDigitYear;
 use App\Services\Audit\AuditLogger;
-use App\Services\Documents\Import\DocumentFolderImporter;
 use App\Services\Documents\Intake\DocumentIntakeService;
 use App\Services\Documents\Intake\DocumentRecognizer;
 use App\Services\Documents\Intake\DriveFolderLister;
@@ -67,7 +66,8 @@ class DocumentIntakeController extends Controller
             'application' => $application === null ? null : [
                 'id' => $application->id, 'code' => $application->code, 'client_name' => $application->client?->company_name,
             ],
-            'upload' => $this->uploadLimits(),
+            'upload' => $this->intakes->uploadLimits(),
+            'drive' => $this->intakes->readsDrive(),
         ]);
     }
 
@@ -133,7 +133,8 @@ class DocumentIntakeController extends Controller
                 'date_needed' => $type->dateNeeded(),
                 'requires_year' => $type->requires_year,
             ])->all(),
-            'upload' => $this->uploadLimits(),
+            'upload' => $this->intakes->uploadLimits(),
+            'drive' => $this->intakes->readsDrive(),
         ]);
     }
 
@@ -439,12 +440,6 @@ class DocumentIntakeController extends Controller
     private function clients(User $user): Collection
     {
         return Client::query()->visibleTo($user)->orderBy('company_name')->get(['id', 'company_name']);
-    }
-
-    /** @return array{max_mb: int, extensions: list<string>} */
-    private function uploadLimits(): array
-    {
-        return ['max_mb' => intdiv($this->intakes->maxBytes(), 1048576), 'extensions' => DocumentFolderImporter::ESTENSIONI];
     }
 
     /** @param  array<string, mixed>  $data */

@@ -8,6 +8,7 @@ import PrimaryButton from '@/Components/PrimaryButton.vue';
 import SecondaryButton from '@/Components/SecondaryButton.vue';
 import TextInput from '@/Components/TextInput.vue';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
+import FileUploader from '@/Pages/DocumentIntakes/Partials/FileUploader.vue';
 import ArchivedInvoices from './Partials/ArchivedInvoices.vue';
 import ImportFacts from './Partials/ImportFacts.vue';
 import PurchaseSimulator from './Partials/PurchaseSimulator.vue';
@@ -39,6 +40,11 @@ const props = defineProps({
     importFacts: { type: Object, required: true },
     archivedInvoices: { type: Array, required: true },
     aiConsent: { type: Boolean, default: false },
+    /** Gruppi di file già portati, che aspettano una conferma. */
+    waitingFiles: { type: Array, default: () => [] },
+    upload: { type: Object, required: true },
+    /** Lo studio ha il suo Drive collegato. */
+    drive: { type: Boolean, default: false },
     chapters: { type: Array, default: () => [] },
     subcategories: { type: Array, default: () => [] },
     integrationResponseDays: { type: Number, default: null },
@@ -51,13 +57,13 @@ const flashSuccess = computed(() => page.props.flash?.success || '');
 const flashError = computed(() => page.props.flash?.error || '');
 
 const tabs = [
+    { key: 'import', label: 'Carica documenti' },
     { key: 'acquisti', label: 'Acquisti' },
     { key: 'coda', label: 'Da abbinare' },
     { key: 'variazioni', label: 'Simula e varia' },
     { key: 'titoli', label: 'Titoli tecnici' },
     { key: 'integrazioni', label: 'Integrazioni' },
     { key: 'ente', label: "Riepilogo per l'ente" },
-    { key: 'import', label: 'Import' },
 ];
 const asked = new URLSearchParams(window.location.search).get('scheda');
 const tab = ref(tabs.some((item) => item.key === asked) ? asked : 'acquisti');
@@ -402,7 +408,7 @@ const cancelImport = (id) =>
 
     <AuthenticatedLayout>
         <template #header>
-            <PracticeNav :application="application" current="grant-applications.dossier.index" />
+            <PracticeNav :application="application" current="grant-applications.dossier.index" :page="tab === 'import' ? 'Carica documenti' : ''" />
         </template>
 
         <div class="py-8">
@@ -429,7 +435,7 @@ const cancelImport = (id) =>
                         :class="
                             tab === t.key
                                 ? 'border-indigo-600 text-indigo-700'
-                                : 'border-transparent text-gray-500 hover:text-gray-700'
+                                : 'border-transparent text-gray-700 hover:border-gray-300 hover:text-gray-900'
                         "
                         @click="tab = t.key"
                     >
@@ -1426,17 +1432,61 @@ const cancelImport = (id) =>
 
                 <!-- ============ IMPORT ============ -->
                 <section v-if="tab === 'import'" class="space-y-4">
+                    <div v-if="can.update" class="space-y-4 rounded-lg bg-white p-4 shadow-sm sm:p-6">
+                        <div>
+                            <h3 class="text-base font-semibold text-gray-900">Carica i documenti della pratica</h3>
+                            <p class="mt-1 text-sm text-gray-700">
+                                Growth propone che cosa è ogni file. In archivio entra solo quello che confermi.
+                            </p>
+                        </div>
+                        <FileUploader primary :destination="{ grant_application_id: application.id }" :limits="upload" />
+                        <ul v-if="waitingFiles.length" class="space-y-2">
+                            <li
+                                v-for="w in waitingFiles"
+                                :key="w.id"
+                                class="flex flex-wrap items-center justify-between gap-2 rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900"
+                            >
+                                <span>{{ w.files === 1 ? 'Un file aspetta' : `${w.files} file aspettano` }} la tua conferma ({{ w.label }}).</span>
+                                <Link :href="route('document-intakes.show', w.id)"><SecondaryButton>Controlla e conferma</SecondaryButton></Link>
+                            </li>
+                        </ul>
+                    </div>
+
+                    <form
+                        v-if="can.update && drive"
+                        class="rounded-lg bg-white p-4 shadow-sm"
+                        @submit.prevent="submitDrive"
+                    >
+                        <h3 class="text-sm font-semibold text-gray-800">
+                            Oppure da una cartella del Drive
+                        </h3>
+                        <p class="mt-1 text-xs text-gray-600">
+                            Incolla il link della cartella di questo bando, non di quella con tutte le pratiche. Growth legge anche le
+                            sottocartelle; sul Drive non sposta e non cancella niente.
+                        </p>
+                        <div class="mt-3 flex flex-wrap items-end gap-2">
+                            <div class="min-w-[18rem] flex-1">
+                                <InputLabel value="Link o id della cartella" />
+                                <TextInput v-model="driveForm.folder" class="mt-1 block w-full" />
+                                <InputError :message="driveForm.errors.folder" />
+                            </div>
+                            <SecondaryButton type="submit" :disabled="driveForm.processing">
+                                Leggi la cartella
+                            </SecondaryButton>
+                        </div>
+                    </form>
+
                     <div v-if="importProgress" class="rounded-lg bg-white p-4 shadow-sm">
                         <div class="flex flex-wrap items-start justify-between gap-2">
                             <div>
-                                <h3 class="text-sm font-semibold text-gray-800">Percorso di import</h3>
+                                <h3 class="text-sm font-semibold text-gray-800">A che punto è</h3>
                                 <p class="text-xs text-gray-500">
                                     Domanda → piano → documenti → verifica. I passi si calcolano dai
                                     dati: non si spuntano.
                                 </p>
                             </div>
                             <Link :href="route('grant-applications.imports.overview')" class="text-xs text-indigo-700 hover:underline">
-                                Tutte le pratiche
+                                Tutte le pratiche da caricare
                             </Link>
                         </div>
                         <ol class="mt-3 space-y-2 text-sm">
@@ -1469,52 +1519,19 @@ const cancelImport = (id) =>
                             </li>
                         </ol>
                         <p v-if="importProgress.completed_at" class="mt-3 text-sm text-emerald-700">
-                            Import chiuso il {{ formatDate(importProgress.completed_at) }}
+                            Caricamento chiuso il {{ formatDate(importProgress.completed_at) }}
                             <span v-if="importProgress.completed_by">da {{ importProgress.completed_by }}</span>.
                         </p>
                         <div v-else-if="can.update" class="mt-3">
-                            <PrimaryButton
-                                type="button"
-                                :disabled="!importProgress.can_complete"
-                                @click="completeImport"
-                            >
-                                Chiudi l'import della pratica
-                            </PrimaryButton>
+                            <SecondaryButton :disabled="!importProgress.can_complete" @click="completeImport">
+                                Chiudi il caricamento
+                            </SecondaryButton>
                             <p class="mt-1 text-xs text-gray-500">
                                 Si chiude quando tutti i passi sono fatti, e conferma insieme gli
-                                import ancora da confermare: da lì non si annullano più.
+                                caricamenti ancora da confermare: da lì non si annullano più.
                             </p>
                         </div>
                     </div>
-
-                    <form
-                        v-if="can.update"
-                        class="rounded-lg bg-white p-4 shadow-sm"
-                        @submit.prevent="submitDrive"
-                    >
-                        <h3 class="text-sm font-semibold text-gray-800">
-                            Importa da una cartella del Drive condiviso
-                        </h3>
-                        <p class="mt-1 text-xs text-gray-500">
-                            Growth propone che cosa è ogni file; in archivio entra
-                            solo quello che confermi. Per i file sul computer c'è
-                            <Link
-                                :href="route('document-intakes.index', { pratica: application.id })"
-                                class="text-indigo-700 hover:underline"
-                                >Porta molti file insieme</Link
-                            >.
-                        </p>
-                        <div class="mt-3 flex flex-wrap items-end gap-2">
-                            <div class="min-w-[18rem] flex-1">
-                                <InputLabel value="Link o id della cartella" />
-                                <TextInput v-model="driveForm.folder" class="mt-1 block w-full" />
-                                <InputError :message="driveForm.errors.folder" />
-                            </div>
-                            <PrimaryButton :disabled="driveForm.processing">
-                                Leggi la cartella
-                            </PrimaryButton>
-                        </div>
-                    </form>
 
                     <template v-if="can.update">
                         <ImportFacts :application="application" :facts="importFacts" :ai-consent="aiConsent" />
@@ -1525,7 +1542,7 @@ const cancelImport = (id) =>
                         v-if="!imports.length"
                         class="rounded-lg bg-white p-6 text-sm text-gray-500 shadow-sm"
                     >
-                        Nessun import per questa pratica.
+                        Nessun documento caricato in blocco, per ora.
                     </p>
                     <div
                         v-for="i in imports"

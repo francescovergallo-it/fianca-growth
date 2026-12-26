@@ -18,6 +18,7 @@ const props = defineProps({
     clients: { type: Array, required: true },
     types: { type: Array, required: true },
     upload: { type: Object, required: true },
+    drive: { type: Boolean, default: false },
 });
 
 const TABS = { da_riconoscere: 'Da riconoscere', pronti: 'Da confermare', non_letti: 'Non letti', fatti: 'Fatti' };
@@ -82,14 +83,17 @@ useReadingRefresh(() => props.intake.running || props.ai.running > 0, ['intake',
                     <p class="mt-1 text-sm text-gray-600">
                         <template v-if="intake.application">
                             Per la pratica
-                            <Link :href="route('grant-applications.show', intake.application.id)" class="text-indigo-700 hover:underline">{{ intake.application.code }}</Link>
+                            <Link :href="route('grant-applications.show', intake.application.id)" class="text-indigo-700 hover:underline">{{ intake.application.code || `#${intake.application.id}` }}</Link>
                             di
                         </template>
                         {{ intake.client_name }}
                         <a v-if="intake.folder_url" :href="intake.folder_url" target="_blank" rel="noopener" class="text-indigo-700 hover:underline">Apri la cartella sul Drive</a>
                     </p>
                 </div>
-                <Link :href="route('document-intakes.index')"><SecondaryButton>Tutti i gruppi di file</SecondaryButton></Link>
+                <Link v-if="intake.application" :href="route('grant-applications.dossier.index', { grantApplication: intake.application.id, scheda: 'import' })">
+                    <SecondaryButton>Torna alla pratica</SecondaryButton>
+                </Link>
+                <Link v-else :href="route('document-intakes.index')"><SecondaryButton>Tutti i gruppi di file</SecondaryButton></Link>
             </div>
         </template>
 
@@ -118,7 +122,7 @@ useReadingRefresh(() => props.intake.running || props.ai.running > 0, ['intake',
                     <p v-if="ai.running" role="status">{{ ai.service }} sta leggendo {{ fileCount(ai.running) }}.</p>
                     <div v-else class="min-w-0 flex-1 text-gray-800">
                         <p v-if="ai.readings">
-                            {{ ai.service }} può provare a riconoscere {{ fileCount(ai.readings) }}: {{ ai.readings === 1 ? 'una lettura' : `${ai.readings} letture` }}.
+                            {{ ai.service }} può provare a riconoscere {{ fileCount(ai.readings) }}: {{ ai.readings === 1 ? 'una lettura' : `${ai.readings} letture` }} a pagamento.
                         </p>
                         <p v-if="ai.single.length">
                             {{ ai.single.length === 1 ? 'Una scansione o foto non è riconosciuta: la mandi tu, dopo averla aperta' : `${ai.single.length} scansioni o foto non sono riconosciute: le mandi tu, una per una, dopo averle aperte` }}.
@@ -187,7 +191,7 @@ useReadingRefresh(() => props.intake.running || props.ai.running > 0, ['intake',
                     <h3 class="mb-2 text-sm font-medium text-gray-800">Aggiungi altri file</h3>
                     <FileUploader :intake-id="intake.id" :limits="upload" />
                 </div>
-                <SecondaryButton v-else-if="!intake.running && !intake.can_resume" :disabled="busy" @click="post('start')">Cerca file nuovi nella cartella</SecondaryButton>
+                <SecondaryButton v-else-if="drive && !intake.running && !intake.can_resume" :disabled="busy" @click="post('start')">Cerca file nuovi nella cartella</SecondaryButton>
 
                 <div v-if="!intake.running && !ai.running" class="flex justify-end">
                     <DangerButton type="button" :disabled="busy" @click="deleting = true">Elimina il gruppo di file</DangerButton>

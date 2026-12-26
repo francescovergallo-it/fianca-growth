@@ -64,7 +64,7 @@ const apply = () =>
         </div>
 
         <p v-if="!facts.documents.length" class="text-sm text-gray-700">
-            In archivio non c'è ancora la domanda presentata né la concessione di questa pratica: portale dentro con la cartella.
+            In archivio non c'è ancora la domanda presentata né la concessione di questa pratica: caricale qui sopra.
         </p>
         <p v-else-if="!aiConsent" class="rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900">
             Per leggerle serve il consenso all'uso dell'AI dell'azienda, che si registra nella
@@ -83,7 +83,7 @@ const apply = () =>
             </label>
             <label class="flex items-start gap-2 text-xs text-gray-700">
                 <input v-model="consent" type="checkbox" class="mt-0.5 rounded border-gray-300" />
-                <span>So che i documenti scelti vengono letti da un modello AI.</span>
+                <span>È una lettura AI, a pagamento: so che i documenti scelti vengono letti da un modello AI.</span>
             </label>
             <SecondaryButton type="submit" :disabled="!consent || !chosen.length || reading !== ''">
                 {{ reading ? `Leggo «${reading}»…` : chosen.length > 1 ? `Leggi ${chosen.length} documenti` : 'Leggi il documento' }}

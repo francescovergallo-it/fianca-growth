@@ -78,6 +78,21 @@ class DossierImportPageTest extends TestCase
         Queue::assertPushed(ProcessDocumentIntake::class, fn (ProcessDocumentIntake $job): bool => $job->intakeId === $lotto->id);
     }
 
+    public function test_il_riquadro_del_drive_c_e_solo_se_il_drive_e_collegato(): void
+    {
+        $shows = fn (bool $drive) => fn (Assert $page) => $page->where('drive', $drive);
+        $this->actingAs($this->admin);
+
+        config(['services.google_drive.shared_drive_id' => null, 'services.google_drive.service_account_credentials' => null]);
+        $this->get(route('grant-applications.dossier.index', $this->pratica))->assertInertia($shows(false));
+        $this->get(route('document-intakes.index'))->assertInertia($shows(false));
+
+        // La copia dei documenti dei clienti sul Drive resta spenta: leggere una cartella non la richiede.
+        config(['services.google_drive.shared_drive_id' => 'drive-di-prova', 'services.google_drive.service_account_credentials' => 'finto.json']);
+        $this->get(route('grant-applications.dossier.index', $this->pratica))->assertInertia($shows(true));
+        $this->get(route('document-intakes.index'))->assertInertia($shows(true));
+    }
+
     public function test_un_link_che_non_e_una_cartella_lo_dice(): void
     {
         Queue::fake();

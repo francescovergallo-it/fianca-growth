@@ -448,6 +448,18 @@ class DocumentIntakeService
         return 'private/intake/'.$intake->id;
     }
 
+    /** @return array{max_mb: int, extensions: list<string>} */
+    public function uploadLimits(): array
+    {
+        return ['max_mb' => intdiv($this->maxBytes(), 1048576), 'extensions' => DocumentFolderImporter::ESTENSIONI];
+    }
+
+    /** Si può incollare il link di una cartella: lo studio ha il suo Drive collegato. */
+    public function readsDrive(): bool
+    {
+        return $this->folders->isReady();
+    }
+
     public function maxBytes(): int
     {
         return (int) config('finanza.documents.max_file_size_kb', 20480) * 1024;

@@ -79,19 +79,27 @@ class PracticeRegistrationController extends Controller
 
         $data = $request->validated();
 
-        DB::transaction(function () use ($data, $applications, $request): void {
+        $registered = DB::transaction(function () use ($data, $applications, $request): array {
+            $all = [];
+
             foreach ($data['rows'] as $row) {
-                $applications->registerExisting(
+                $all[] = $applications->registerExisting(
                     [...Arr::except($row, ['status', 'another']), 'owner_user_id' => $data['owner_user_id'] ?? null],
                     GrantApplicationStatus::from($row['status']),
                     $request->user(),
                 );
             }
+
+            return $all;
         });
 
-        $count = count($data['rows']);
+        // Una sola: si passa subito ai suoi documenti.
+        if (count($registered) === 1) {
+            return redirect()->route('grant-applications.dossier.index', ['grantApplication' => $registered[0]->id, 'scheda' => 'import'])
+                ->with('success', 'Pratica registrata. Ora carica i suoi documenti.');
+        }
 
-        return redirect()->route('grant-applications.imports.overview')->with('success', ($count === 1
-            ? 'Una pratica registrata.' : "{$count} pratiche registrate.").' Ora aprile una per volta e porta dentro i documenti.');
+        return redirect()->route('grant-applications.imports.overview')
+            ->with('success', count($registered).' pratiche registrate. Ora carica i documenti di ognuna.');
     }
 }
