@@ -67,6 +67,7 @@ const sheet = computed(() => {
         { label: 'Dotazione', value: amount(p.total_budget) },
         { label: 'Investimento minimo', value: amount(p.min_investment_amount) },
         { label: 'Investimento massimo', value: amount(p.max_investment_amount) },
+        { label: 'Importi diversi per tipo d\'impresa', value: p.amount_notes, long: true },
         { label: 'CIG richiesto', value: p.requires_cig === null ? null : p.requires_cig ? 'Sì' : 'No' },
         { label: 'Beneficiari', value: p.beneficiaries, long: true },
         { label: 'Spese non ammesse', value: p.excluded_expenses, long: true },

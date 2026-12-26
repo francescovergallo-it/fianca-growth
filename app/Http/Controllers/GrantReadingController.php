@@ -145,7 +145,8 @@ class GrantReadingController extends Controller
             'picked' => ['required', 'array', 'min:1'],
             'picked.*' => ['integer', 'min:0'],
             'new' => ['boolean'],
-        ]);
+            'purpose' => ['nullable', 'string', 'max:2000'],
+        ], [], ['purpose' => 'per che cosa serve']);
 
         $this->readings->confirm(
             $grantProgram,
@@ -154,6 +155,7 @@ class GrantReadingController extends Controller
             $request->user(),
             $request->boolean('new'),
             DocumentChangeApproval::fromRequest($request),
+            $data['purpose'] ?? null,
         );
 
         return back()->with('success', $this->fields->label($data['field']).': confermato.');
@@ -166,9 +168,10 @@ class GrantReadingController extends Controller
         $data = $request->validate([
             'field' => ['required', 'string', Rule::in($this->fields->keys())],
             'value' => ['required'],
-        ], [], ['value' => 'valore']);
+            'purpose' => ['nullable', 'string', 'max:2000'],
+        ], [], ['value' => 'valore', 'purpose' => 'per che cosa serve']);
 
-        $this->readings->correct($grantProgram, $data['field'], $data['value'], $request->user());
+        $this->readings->correct($grantProgram, $data['field'], $data['value'], $request->user(), $data['purpose'] ?? null);
 
         return back()->with('success', $this->fields->label($data['field']).': corretto.');
     }

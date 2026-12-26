@@ -133,6 +133,11 @@ class GrantRequirements
             $waiting = $field->isDecided() ? $field->new_candidates : $field->candidates;
             $current = $catalog->canonical($field->field, $catalog->current($program, $field->field));
 
+            // Dimensioni e ATECO arrivano anche a pezzi: conta l'insieme.
+            if ($waiting !== null && $waiting !== [] && $catalog->isSet($field->field)) {
+                $waiting = [['value' => $catalog->union($field->field, $waiting)]];
+            }
+
             foreach ($waiting ?? [] as $candidate) {
                 if ($catalog->canonical($field->field, $candidate['value'] ?? null) !== $current) {
                     $found[] = self::FIELDS[$field->field];

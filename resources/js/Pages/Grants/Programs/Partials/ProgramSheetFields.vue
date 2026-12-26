@@ -19,6 +19,7 @@ const amounts = [
     { key: 'max_investment_amount', label: 'Investimento massimo, in euro' },
 ];
 const texts = [
+    { key: 'amount_notes', label: 'Importi diversi per tipo d\'impresa' },
     { key: 'beneficiaries', label: 'Beneficiari' },
     { key: 'excluded_expenses', label: 'Spese non ammesse' },
     { key: 'reporting_rules', label: 'Regole di rendicontazione, in breve' },

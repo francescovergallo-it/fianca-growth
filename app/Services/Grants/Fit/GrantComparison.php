@@ -86,6 +86,7 @@ class GrantComparison
             'max_aid_amount' => $program->max_aid_amount,
             'min_investment_amount' => $program->min_investment_amount,
             'max_investment_amount' => $program->max_investment_amount,
+            'amount_notes' => $program->amount_notes,
             'aid_scheme_label' => $program->aid_scheme->label(),
             'cumulation' => [
                 'documented' => $this->isDocumented($program),

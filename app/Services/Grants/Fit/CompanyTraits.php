@@ -4,6 +4,7 @@ namespace App\Services\Grants\Fit;
 
 use App\Enums\CompanySizeClass;
 use App\Models\Client;
+use App\Services\Ateco\AtecoCatalogue;
 use Illuminate\Support\Str;
 
 /**
@@ -12,6 +13,8 @@ use Illuminate\Support\Str;
  */
 class CompanyTraits
 {
+    public function __construct(private readonly AtecoCatalogue $ateco) {}
+
     /**
      * Quella CALCOLATA dai bilanci vince: la dichiarata ammette anche
      * «startup», che non è una dimensione.
@@ -63,6 +66,31 @@ class CompanyTraits
     public function vagueAteco(Client $client, array $codes): ?string
     {
         return $this->firstCode($client, $codes, fn (string $own, string $listed): bool => $own !== $listed && str_starts_with($listed, $own));
+    }
+
+    /**
+     * Il codice dell'azienda e uno in elenco si corrispondono, ma in due
+     * classificazioni diverse: 62.01 del 2022 è 62.10 del 2025. La
+     * corrispondenza può essere parziale, quindi va guardata.
+     *
+     * @param  array<int, string>  $codes
+     * @return array{own: string, linked: string}|null
+     */
+    public function linkedAteco(Client $client, array $codes): ?array
+    {
+        $listed = array_filter(array_map(self::digits(...), $codes));
+
+        foreach ($this->atecoCodes($client) as $own) {
+            foreach ($this->ateco->linked($this->ateco->normalize($own)) as $linked) {
+                foreach ($listed as $code) {
+                    if (str_starts_with($linked, $code) || str_starts_with($code, $linked)) {
+                        return ['own' => $own, 'linked' => $linked];
+                    }
+                }
+            }
+        }
+
+        return null;
     }
 
     /**

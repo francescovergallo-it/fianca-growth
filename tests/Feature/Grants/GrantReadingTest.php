@@ -8,6 +8,7 @@ use App\Jobs\ReadGrantProgram;
 use App\Models\AiInteraction;
 use App\Models\Client;
 use App\Models\DocumentType;
+use App\Models\GrantApplication;
 use App\Models\GrantProgram;
 use App\Models\GrantProgramDocument;
 use App\Models\GrantProgramField;
@@ -17,6 +18,8 @@ use App\Models\User;
 use App\Services\Ai\AiGateway;
 use App\Services\Ai\AiRequest;
 use App\Services\Ai\Exceptions\AiGatewayException;
+use App\Services\Grants\AidEstimator;
+use App\Services\Grants\Fit\GrantRequirements;
 use App\Services\Grants\GrantApplicationService;
 use App\Services\Grants\GrantCatalogueService;
 use App\Services\Grants\Reading\GrantDocumentReader;
@@ -754,6 +757,297 @@ class GrantReadingTest extends TestCase
         $this->assertStringContainsString('ridotta di', (string) $this->field($program, 'total_budget')->issue);
     }
 
+    public function test_l_elenco_ateco_si_confronta_con_il_testo_senza_ai(): void
+    {
+        $this->site['https://ente.example/files/avviso.pdf'] = $this->pdf('ateco');
+        // La lettura arriva a pezzi, dimentica una divisione e ne allarga un'altra.
+        $this->answer = [
+            $this->found('ateco_included', ['10', '52'], 1, 'Allegato 3. Codici ATECO ammessi'),
+            $this->found('ateco_included', ['62.01', '99.00'], 2, '62.01 Produzione di software'),
+        ];
+        $program = $this->read();
+        $row = $this->row($program, 'ateco_included');
+
+        $this->assertCount(1, $row['candidates']);
+        $this->assertFalse($row['conflict']);
+        $this->assertFalse($row['clear']);
+        $list = $row['text_list'];
+        $this->assertSame(['10', '19.20.40', '43.50.00', '43.99.02', '52.10', '52.21', '62.01', '71.20'], $list['codes']);
+        $this->assertSame([1, 2], [$list['from'], $list['to']]);
+        $this->assertSame(['19.20.40', '43.50.00', '43.99.02', '71.20'], $list['missing']);
+        $this->assertSame(['52'], $list['broad']);
+        $this->assertSame(['99.00'], $list['unseen']);
+        $this->assertTrue($list['exceptions']);
+
+        $this->actingAs($this->admin)->post(route('grant-programs.reading.correct', $program), ['field' => 'ateco_included', 'value' => implode(', ', $list['codes'])])->assertSessionHasNoErrors();
+        $this->assertSame($list['codes'], $program->refresh()->ateco_included);
+        $this->assertNull($this->row($program, 'ateco_included')['text_list']);
+    }
+
+    public function test_le_dimensioni_lette_una_per_una_si_confermano_insieme(): void
+    {
+        $this->answer = [
+            $this->found('eligible_company_sizes', ['media'], 1, 'La dotazione finanziaria è di 5.000.000 euro'),
+            $this->found('eligible_company_sizes', ['micro'], 1, 'Avviso pubblico di prova per gli investimenti'),
+            $this->found('eligible_company_sizes', ['piccola'], 1, 'Avviso pubblico di prova per gli investimenti'),
+        ];
+        $program = $this->read(['eligible_company_sizes' => ['micro', 'piccola']]);
+        $row = $this->row($program, 'eligible_company_sizes');
+
+        $this->assertTrue($row['combines']);
+        $this->assertFalse($row['conflict'], 'Voci dello stesso documento non si contraddicono.');
+        $this->assertTrue($row['overwrites']);
+        $this->assertContains('size', GrantRequirements::fromProgram($program)->unconfirmed);
+
+        $this->actingAs($this->admin)->post(route('grant-programs.reading.confirm', $program), ['field' => 'eligible_company_sizes', 'picked' => [0, 1, 2]])->assertSessionHasNoErrors();
+        $this->assertSame(['micro', 'piccola', 'media'], $program->refresh()->eligible_company_sizes);
+
+        // Riletto tutto in una voce sola: è lo stesso elenco.
+        $this->answer = [$this->found('eligible_company_sizes', ['micro', 'piccola', 'media'], 1, 'Avviso pubblico di prova per gli investimenti')];
+        app(GrantReadingService::class)->start($program, $this->admin);
+        $this->assertSame([], $this->row($program, 'eligible_company_sizes')['new_candidates']);
+        $this->assertNotContains('size', GrantRequirements::fromProgram($program)->unconfirmed);
+    }
+
+    public function test_dimensioni_diverse_fra_avviso_e_rettifica_restano_un_disaccordo(): void
+    {
+        $this->withAmendment();
+        $this->answer = [
+            $this->found('eligible_company_sizes', ['micro'], 1, 'il termine è prorogato al 30 aprile 2027', 'D1'),
+            $this->found('eligible_company_sizes', ['media'], 1, 'La dotazione finanziaria è di 5.000.000 euro', 'D2'),
+        ];
+        $row = $this->row($this->read(), 'eligible_company_sizes');
+
+        $this->assertTrue($row['conflict']);
+        $this->assertFalse($row['clear']);
+    }
+
+    public function test_accanto_ai_codici_ateco_ci_sono_i_nomi_e_quelli_inesistenti_si_segnalano(): void
+    {
+        $this->answer = [
+            $this->found('ateco_included', ['19.20.40', '43.50.00', '10.99.99'], 1, 'Avviso pubblico di prova per gli investimenti'),
+            $this->found('ateco_excluded', ['62.10'], 1, 'Avviso pubblico di prova per gli investimenti'),
+        ];
+        $program = $this->read();
+        $row = $this->row($program, 'ateco_included');
+
+        $this->assertSame('2025', $row['ateco_version']);
+        $this->assertSame('Lavori di costruzione specializzati nell\'ingegneria civile', $row['candidates'][0]['names'][1]['title']);
+        $this->assertStringContainsString('10.99.99', $row['candidates'][0]['issue']);
+        $this->assertFalse($row['clear']);
+        $this->assertSame('62.10 · Attività di programmazione informatica', $this->row($program, 'ateco_excluded')['candidates'][0]['text']);
+    }
+
+    public function test_le_spese_non_ammesse_di_avviso_e_allegato_si_confermano_insieme(): void
+    {
+        $this->site[self::PAGE] .= '<a href="/files/modulo.pdf">Allegato 2</a>';
+        $this->site['https://ente.example/files/modulo.pdf'] = $this->pdf('modulo');
+        $this->answer = [
+            $this->found('excluded_expenses', 'spese notarili; beni usati', 1, 'Avviso pubblico di prova per gli investimenti'),
+            $this->found('excluded_expenses', 'vitto, viaggio e alloggio', 1, 'Domanda di accesso', 'D2'),
+        ];
+        $program = $this->read();
+        $row = $this->row($program, 'excluded_expenses');
+
+        $this->assertCount(2, $row['candidates']);
+        $this->assertTrue($row['combines']);
+        $this->assertFalse($row['conflict']);
+        $this->assertFalse($row['clear'], 'Mettere insieme due testi lo decide una persona.');
+
+        $this->actingAs($this->admin)->post(route('grant-programs.reading.confirm', $program), ['field' => 'excluded_expenses', 'picked' => [0, 1]])->assertSessionHasNoErrors();
+        $this->assertSame("spese notarili; beni usati\nvitto, viaggio e alloggio", $program->refresh()->excluded_expenses);
+
+        app(GrantReadingService::class)->start($program, $this->admin);
+        $this->assertSame([], $this->row($program, 'excluded_expenses')['new_candidates'], 'Riletto uguale, non è una novità.');
+    }
+
+    public function test_una_rettifica_che_cambia_le_spese_non_ammesse_resta_un_disaccordo(): void
+    {
+        $this->withAmendment();
+        $this->answer = [
+            $this->found('excluded_expenses', 'spese notarili', 1, 'La dotazione finanziaria è di 5.000.000 euro', 'D2'),
+            $this->found('excluded_expenses', 'solo i beni usati', 1, 'il termine è prorogato al 30 aprile 2027', 'D1'),
+        ];
+
+        $this->assertTrue($this->row($this->read(), 'excluded_expenses')['conflict']);
+    }
+
+    public function test_una_intensita_senza_percentuale_si_spiega_a_parole(): void
+    {
+        $value = ['percentage' => null, 'max_amount' => null, 'company_size' => null, 'chapter' => 'Ricerca industriale', 'notes' => 'vedi tabella'];
+        $this->answer = [
+            $this->found('aid_intensities', $value, 1, 'La dotazione finanziaria è di 5.000.000 euro'),
+            $this->found('aid_intensities', ['chapter' => 'Brevetti'] + $value, 1, 'La dotazione finanziaria è di 5.000.000 euro'),
+        ];
+        $program = $this->read();
+        $row = $this->row($program, 'aid_intensities');
+
+        $this->assertStringStartsWith('C\'è una voce su «Ricerca industriale» senza percentuale né importo («vedi tabella»)', $row['issue']);
+        $this->assertStringContainsString('Un\'altra voce', $row['issue']);
+        $this->assertSame(1, $row['issue_source']['page']);
+
+        // Una lettura già salvata con il testo grezzo si legge bene lo stesso.
+        $program->expenseCategories()->create(['tenant_id' => 'default', 'code' => 'RI', 'name' => 'Ricerca industriale']);
+        $label = $program->officialDocuments()->firstOrFail()->label();
+        $this->field($program, 'aid_intensities')->update(['issue' => 'Ho trovato «{"percentage":null,"max_amount":null,"company_size":null,"chapter":"Ricerca indu...», ma non è un valore utilizzabile. ('.$label.', pagina 2)']);
+        $row = $this->row($program->fresh(), 'aid_intensities');
+
+        $this->assertStringContainsString('su «Ricerca industriale» senza percentuale né importo', $row['issue']);
+        $this->assertStringNotContainsString('{', $row['issue']);
+        $this->assertSame(2, $row['issue_source']['page']);
+    }
+
+    public function test_della_perizia_si_dice_per_che_cosa_serve(): void
+    {
+        $this->site['https://ente.example/files/avviso.pdf'] = $this->pdf('perizie');
+        $this->answer = [$this->found('sworn_appraisal', 'conditional', 1, 'possono essere ammissibili a condizione che siano supportate da perizia giurata di un tecnico abilitato')];
+        $program = $this->read();
+        $row = $this->row($program, 'sworn_appraisal');
+
+        $this->assertCount(2, $row['appraisals']);
+        $this->assertStringStartsWith('Le spese per l\'acquisto del suolo ai sensi dell\'art. 5', $row['purpose']);
+        $this->assertStringStartsWith('Per i beni usati', $row['appraisals'][1]['passage']);
+        $this->assertStringNotContainsString('quietanzate', $row['appraisals'][1]['passage']);
+        $this->assertFalse($row['clear'], 'Per che cosa serve lo conferma una persona.');
+
+        $this->actingAs($this->admin)->post(route('grant-programs.reading.confirm', $program), ['field' => 'sworn_appraisal', 'picked' => [0], 'purpose' => 'Suolo e beni usati'])->assertSessionHasNoErrors();
+        $this->assertSame('Suolo e beni usati', $program->refresh()->sworn_appraisal_condition);
+        $this->assertStringContainsString('Suolo e beni usati', $this->row($program, 'sworn_appraisal')['current_text']);
+    }
+
+    public function test_piu_casi_di_perizia_letti_dal_modello_restano_tutti(): void
+    {
+        $this->site['https://ente.example/files/avviso.pdf'] = $this->pdf('perizie');
+        $this->answer = [
+            $this->found('sworn_appraisal', ['value' => 'conditional', 'condition' => 'acquisto del suolo'], 1, 'supportate da perizia giurata di un tecnico abilitato'),
+            $this->found('sworn_appraisal', ['value' => 'conditional', 'condition' => 'beni usati'], 2, 'Per i beni usati serve una perizia asseverata'),
+        ];
+        $row = $this->row($this->read(), 'sworn_appraisal');
+
+        $this->assertCount(1, $row['candidates']);
+        $this->assertSame("acquisto del suolo\nbeni usati", $row['purpose']);
+    }
+
+    public function test_il_contributo_massimo_che_cambia_non_entra_in_una_stima(): void
+    {
+        $program = GrantProgram::factory()->create(['max_aid_amount' => 1000]);
+        $chapter = $program->expenseCategories()->create(['tenant_id' => 'default', 'code' => 'MAC', 'name' => 'Macchinari']);
+        $program->aidIntensities()->create(['tenant_id' => 'default', 'percentage' => 50, 'validation_state' => 'validata']);
+        $application = GrantApplication::query()->create(['tenant_id' => 'default', 'grant_program_id' => $program->id, 'client_id' => Client::query()->create(['tenant_id' => 'default', 'company_name' => 'Impresa di prova', 'company_size' => 'micro'])->id, 'code' => 'P-1', 'status' => 'richiesta']);
+        $estimate = fn (): array => app(AidEstimator::class)->estimate($application->fresh(), [$chapter->id => 10000.0]);
+
+        $this->assertSame(1000.0, $estimate()['amount']);
+        $program->update(['amount_notes' => 'Contributo massimo: 1.000,00 € (medie imprese); 500,00 € (piccole imprese).']);
+        $this->assertNull($estimate()['amount']);
+        $this->assertStringContainsString('cambia con il tipo d\'impresa', (string) $estimate()['reason']);
+    }
+
+    public function test_un_elenco_ateco_che_torna_resta_senza_dubbi(): void
+    {
+        $this->site['https://ente.example/files/avviso.pdf'] = $this->pdf('ateco');
+        $this->answer = [$this->found('ateco_included', ['10', '19.20.40', '43.50.00', '43.99.02', '52.10', '52.21', '62.01', '71.20'], 1, 'Allegato 3. Codici ATECO ammessi')];
+        $row = $this->row($this->read(), 'ateco_included');
+
+        $this->assertNull($row['text_list']);
+        $this->assertTrue($row['clear']);
+    }
+
+    public function test_un_importo_che_cambia_con_il_tipo_d_impresa_non_si_riduce_a_un_numero(): void
+    {
+        $this->site['https://ente.example/files/avviso.pdf'] = $this->pdf('importi');
+        $passage = '50 milioni per le medie imprese, 40 milioni per le piccole imprese, 20 milioni per le start up';
+        $this->answer = [
+            $this->found('max_investment_amount', ['amount' => 40000000, 'condition' => 'piccole imprese'], 1, $passage),
+            $this->found('max_investment_amount', ['amount' => 50000000, 'condition' => 'medie imprese'], 1, $passage),
+            $this->found('max_investment_amount', ['amount' => 20000000, 'condition' => 'start up'], 1, $passage),
+        ];
+        $program = $this->read(['amount_notes' => 'Nota dello studio.']);
+        $row = $this->row($program, 'max_investment_amount');
+
+        $this->assertTrue($row['varies']);
+        $this->assertFalse($row['conflict']);
+        $this->assertFalse($row['clear']);
+
+        $this->actingAs($this->admin)->post(route('grant-programs.reading.confirm', $program), ['field' => 'max_investment_amount', 'picked' => [0, 1, 2]])->assertSessionHasNoErrors();
+        $program->refresh();
+        $this->assertSame(50000000.0, $program->max_investment_amount);
+        $this->assertSame("Nota dello studio.\nInvestimento massimo: 40.000.000,00 € (piccole imprese); 50.000.000,00 € (medie imprese); 20.000.000,00 € (start up).", $program->amount_notes);
+
+        $this->assertStringContainsString('40.000.000,00 € (piccole imprese)', (string) $this->row($program, 'max_investment_amount')['current_text']);
+
+        // La stessa lettura, scritta appena diversa, non è una novità.
+        $this->answer[0]['valore']['condition'] = 'per le piccole';
+        app(GrantReadingService::class)->start($program, $this->admin);
+        $this->assertSame([], $this->row($program, 'max_investment_amount')['new_candidates']);
+
+        // Un importo solo, corretto a mano, toglie la sua riga e non le altre note.
+        $this->actingAs($this->admin)->post(route('grant-programs.reading.correct', $program), ['field' => 'max_investment_amount', 'value' => '30000000'])->assertSessionHasNoErrors();
+        $this->assertSame('Nota dello studio.', $program->refresh()->amount_notes);
+    }
+
+    public function test_due_importi_senza_una_condizione_restano_una_scelta(): void
+    {
+        $this->site['https://ente.example/files/avviso.pdf'] = $this->pdf('importi');
+        $this->answer = [
+            $this->found('max_investment_amount', 40000000, 1, '40 milioni per le piccole imprese'),
+            $this->found('max_investment_amount', 50000000, 1, '50 milioni per le medie imprese'),
+        ];
+        $program = $this->read();
+        $row = $this->row($program, 'max_investment_amount');
+
+        $this->assertTrue($row['conflict']);
+        $this->assertTrue($row['same_document']);
+        $this->assertStringContainsString('solo di alcune imprese', (string) $row['candidates'][0]['issue']);
+        $this->actingAs($this->admin)->post(route('grant-programs.reading.confirm', $program), ['field' => 'max_investment_amount', 'picked' => [0, 1]])->assertSessionHasErrors('field');
+    }
+
+    public function test_un_limite_di_spesa_che_il_passaggio_non_dice_si_segnala(): void
+    {
+        $fields = app(GrantFieldCatalog::class);
+        $doubt = fn (string $name, ?float $min, ?float $max, string $passage): string => (string) $fields->doubt('expense_categories', [
+            'name' => $name, 'description' => null, 'min_share_percent' => $min, 'max_share_percent' => $max, 'min_amount' => null, 'max_amount' => null,
+        ], $passage);
+
+        $this->assertStringContainsString('una sua parte', $doubt('Investimenti produttivi', null, 10.0, 'acquisto del suolo aziendale, nel limite del 10% dell\'investimento'));
+        $this->assertStringContainsString('forfettario', $doubt('Spese generali supplementari', 15.0, null, 'spese generali supplementari al tasso forfettario del 15%'));
+        $this->assertStringContainsString('non riporta il 4%', $doubt('Consulenze', null, 4.0, 'Sono ammesse le consulenze'));
+        $this->assertStringContainsString('non dice che è un minimo', $doubt('Formazione', 7.5, null, 'formazione: 7,50% della spesa'));
+        $this->assertSame('', $doubt('Suolo aziendale', null, 10.0, 'acquisto del suolo aziendale, nel limite del 10%'));
+        $this->assertSame('', $doubt('Formazione', 7.5, null, 'almeno il 7,5% per la formazione'));
+        $this->assertSame('', $doubt('Macchinari', null, null, 'macchinari e impianti'));
+    }
+
+    public function test_le_percentuali_degli_esempi_e_i_doppioni_non_si_confermano_da_soli(): void
+    {
+        $this->site['https://ente.example/files/avviso.pdf'] = $this->pdf('intensita');
+        $row = fn (float $percentage, ?string $chapter, ?string $notes = null): array => ['percentage' => $percentage, 'max_amount' => null, 'company_size' => 'media', 'chapter' => $chapter, 'notes' => $notes];
+        $this->answer = [
+            $this->found('aid_intensities', $row(60, 'Formazione'), 1, 'Per la formazione il contributo è del 60%'),
+            $this->found('aid_intensities', $row(60, 'Aiuti alla formazione', 'medie'), 1, 'aiuto del 60% per la formazione delle medie imprese'),
+            $this->found('aid_intensities', $row(70, 'Formazione', 'calcolo'), 2, 'contributo formazione pari al 70%'),
+            $this->found('aid_intensities', $row(60, 'Tutela ambientale'), 1, 'Per la tutela ambientale il contributo è del 60%'),
+        ];
+        $rows = $this->row($this->read(), 'aid_intensities');
+
+        $this->assertNull($rows['candidates'][0]['issue']);
+        $this->assertStringContainsString('già proposta', (string) $rows['candidates'][1]['issue']);
+        $this->assertStringContainsString('esempio di calcolo', (string) $rows['candidates'][2]['issue']);
+        $this->assertNull($rows['candidates'][3]['issue']);
+        $this->assertFalse($rows['clear']);
+    }
+
+    public function test_un_obbligo_non_trovato_di_cui_il_testo_parla_porta_alla_pagina(): void
+    {
+        $this->site['https://ente.example/files/avviso.pdf'] = $this->pdf('intensita');
+        $program = $this->read();
+        $mention = $this->row($program, 'requires_supplier_release')['mention'];
+
+        $this->assertSame(2, $mention['page']);
+        $this->assertStringContainsString('quietanza liberatoria del fornitore', $mention['passage']);
+        $this->assertNull($this->row($program, 'requires_cig')['mention']);
+        $this->assertNull($program->requires_supplier_release);
+    }
+
     /** @return array<string, mixed> */
     private function row(GrantProgram $program, string $key): array
     {
@@ -795,6 +1089,14 @@ class GrantReadingTest extends TestCase
             'modulo' => '<p>Domanda di accesso. Il sottoscritto ______ ALLEGA: atto costitutivo e statuto.</p><p>Su tutte le fatture è obbligatoria l\'apposizione del CUP, pena l\'inammissibilità.</p>',
             'obblighi' => '<p>Avviso pubblico di prova: è generato un CUP per ogni impresa. Le fatture senza CUP non sono ammesse. Non è richiesto il CIG.</p>'
                 .'<p>Le attività 38.21 sono trattate alle condizioni dell\'articolo 4. Sono escluse le attività 01.11.</p>',
+            'ateco' => '<p>Avviso di prova per le imprese della regione. Allegato 3. Codici ATECO ammessi</p><p>10 Industrie alimentari</p><p>19 Fabbricazione di prodotti della raffinazione</p><p>19.20.40 Miscelazione di gas</p>'
+                .'<p>43.50.00 Lavori di ingegneria civile</p><p>43.99.02 Altri lavori specializzati</p><p>Domande dal 12.05.2026 e contributo fino a 10.000 euro</p>'
+                .'<p style="page-break-before: always">52 Magazzinaggio e supporto ai trasporti</p><p>52.10 Magazzini di custodia</p><p>52.21 Attività di supporto, ad esclusione di 52.23</p><p>62.01 Produzione di software</p><p>71.20 Collaudi e analisi tecniche</p>',
+            'importi' => '<p>Avviso di prova. L\'investimento massimo del progetto è di 50 milioni per le medie imprese, 40 milioni per le piccole imprese, 20 milioni per le start up.</p>',
+            'intensita' => '<p>Avviso di prova. Per la formazione il contributo è del 60%. È previsto un aiuto del 60% per la formazione delle medie imprese. Per la tutela ambientale il contributo è del 60%.</p>'
+                .'<p style="page-break-before: always">Esempio di calcolo per un progetto: contributo formazione pari al 70%.</p><p>Fra i documenti di spesa: dichiarazione di quietanza liberatoria del fornitore.</p>',
+            'perizie' => '<p>Avviso di prova per le imprese. Sono ammessi i macchinari. Le spese per l\'acquisto del suolo ai sensi dell\'art. 5 possono essere ammissibili a condizione che siano supportate da perizia giurata di un tecnico abilitato.</p>'
+                .'<p style="page-break-before: always">Per i beni usati serve una perizia asseverata sul valore di mercato; le fatture vanno quietanzate.</p>',
             'riduzione' => '<p>Determina di prova: la dotazione è stata ridotta di 1.000.000 euro con atto precedente.</p>',
             'rettifica' => '<p>Rettifica del 10 febbraio 2027 dell\'avviso pubblico di prova: il termine è prorogato al 30 aprile 2027.</p>',
         ][$which])->output();

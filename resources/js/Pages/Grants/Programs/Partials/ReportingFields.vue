@@ -221,8 +221,8 @@ const upload = (event) => {
                         <option value="0">Non richiesta</option>
                     </select>
                 </div>
-                <div v-if="form.sworn_appraisal === 'conditional'" class="sm:col-span-2">
-                    <InputLabel for="sworn_appraisal_condition" value="In quali casi" />
+                <div v-if="['conditional', 'required'].includes(form.sworn_appraisal)" class="sm:col-span-2">
+                    <InputLabel for="sworn_appraisal_condition" value="Per che cosa serve" />
                     <textarea id="sworn_appraisal_condition" v-model="form.sworn_appraisal_condition" rows="2" :class="selectClasses"></textarea>
                     <InputError class="mt-1" :message="form.errors.sworn_appraisal_condition" />
                 </div>

@@ -428,6 +428,7 @@ class GrantProgramController extends Controller
             'total_budget' => $program->total_budget,
             'min_investment_amount' => $program->min_investment_amount,
             'max_investment_amount' => $program->max_investment_amount,
+            'amount_notes' => $program->amount_notes,
             'excluded_expenses' => $program->excluded_expenses,
             'reporting_rules' => $program->reporting_rules,
             'requires_cig' => $program->requires_cig,

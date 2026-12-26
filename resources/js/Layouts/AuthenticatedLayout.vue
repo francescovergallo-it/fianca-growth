@@ -40,6 +40,7 @@ const grantsMenu = computed(() =>
               { label: 'Bandi', route: 'grant-programs.index', active: 'grant-programs.*' },
               can.value.manage && { label: 'Documenti da riconoscere', route: 'document-intakes.index', active: 'document-intakes.*' },
               { label: 'Radar bandi', route: 'radar.index', active: 'radar.*' },
+              { label: 'Codici ATECO', route: 'ateco.index', active: 'ateco.*' },
               // Su cosa si sta spendendo: la domanda che le altre non coprono.
               { label: 'Spese di tutte le pratiche', route: 'grants.expense-chapters', active: 'grants.expense-chapters' },
           ].filter(Boolean)
@@ -297,6 +298,13 @@ const adminMenu = computed(() =>
                             :active="route().current('grant-programs.*')"
                         >
                             Bandi
+                        </ResponsiveNavLink>
+                        <ResponsiveNavLink
+                            v-if="$page.props.auth.user.role !== 'client'"
+                            :href="route('ateco.index')"
+                            :active="route().current('ateco.*')"
+                        >
+                            Codici ATECO
                         </ResponsiveNavLink>
                         <ResponsiveNavLink
                             v-if="$page.props.auth.user.role !== 'client'"

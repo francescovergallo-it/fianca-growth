@@ -54,17 +54,17 @@ class GrantFieldCatalog
 
         'beneficiaries' => ['Beneficiari', 'destinatari', 'text', 'chi può partecipare e con quali requisiti'],
         'eligible_company_sizes' => ['Dimensione dell\'impresa', 'destinatari', 'choices', 'dimensioni d\'impresa ammesse'],
-        'ateco_included' => ['ATECO ammessi', 'destinatari', 'ateco', 'elenco dei codici ATECO ammessi, solo numerici (es. "10.71"); per le sezioni scrivi la lettera'],
+        'ateco_included' => ['ATECO ammessi', 'destinatari', 'ateco', 'elenco COMPLETO dei codici ATECO ammessi, solo numerici (es. "10.71"), leggendo tutte le pagine della tabella; se di una divisione sono ammessi solo alcuni codici scrivi quei codici, non la divisione; per le sezioni scrivi la lettera'],
         'ateco_excluded' => ['ATECO esclusi', 'destinatari', 'ateco', 'elenco dei codici ATECO che il testo dichiara esclusi o non ammissibili, solo numerici; per le sezioni scrivi la lettera. NON quelli ammessi a certe condizioni'],
 
         'total_budget' => ['Dotazione', 'importi', 'money', 'risorse totali del bando, NON l\'importo per impresa'],
-        'min_investment_amount' => ['Investimento minimo', 'importi', 'money', 'spesa o investimento minimo del progetto, NON il contributo'],
-        'max_investment_amount' => ['Investimento massimo', 'importi', 'money', 'spesa o investimento massimo del progetto, NON il contributo'],
-        'min_aid_amount' => ['Contributo minimo', 'importi', 'money', 'agevolazione minima per impresa o domanda, NON la spesa minima; ometti se non è scritta'],
-        'max_aid_amount' => ['Contributo massimo', 'importi', 'money', 'agevolazione massima per impresa o domanda, NON la spesa ammissibile'],
-        'aid_intensities' => ['Intensità', 'importi', 'intensities', 'una voce per ogni percentuale di aiuto: {"percentage": numero|null, "max_amount": euro|null, "company_size": "micro|piccola|media|grande"|null, "chapter": "nome del capitolo di spesa a cui si limita"|null, "notes": "condizioni"|null}'],
+        'min_investment_amount' => ['Investimento minimo', 'importi', 'money', 'spesa o investimento minimo del progetto, NON il contributo. Se l\'importo cambia con la dimensione o il tipo d\'impresa, una voce per ogni importo con valore {"amount": euro, "condition": "a chi vale"}'],
+        'max_investment_amount' => ['Investimento massimo', 'importi', 'money', 'spesa o investimento massimo del progetto, NON il contributo. Se l\'importo cambia con la dimensione o il tipo d\'impresa, una voce per ogni importo con valore {"amount": euro, "condition": "a chi vale"}'],
+        'min_aid_amount' => ['Contributo minimo', 'importi', 'money', 'agevolazione minima per impresa o domanda, NON la spesa minima; ometti se non è scritta. Se l\'importo cambia con la dimensione o il tipo d\'impresa, una voce per ogni importo con valore {"amount": euro, "condition": "a chi vale"}'],
+        'max_aid_amount' => ['Contributo massimo', 'importi', 'money', 'agevolazione massima per impresa o domanda, NON la spesa ammissibile. Se l\'importo cambia con la dimensione o il tipo d\'impresa, una voce per ogni importo con valore {"amount": euro, "condition": "a chi vale"}'],
+        'aid_intensities' => ['Intensità', 'importi', 'intensities', 'una voce per ogni percentuale di aiuto, una volta sola e dalla regola, MAI da un esempio di calcolo: {"percentage": numero|null, "max_amount": euro|null, "company_size": "micro|piccola|media|grande"|null, "chapter": "nome del capitolo di spesa a cui si limita"|null, "notes": "condizioni"|null}'],
 
-        'expense_categories' => ['Capitoli di spesa', 'spese', 'chapters', 'una voce per ogni categoria di spesa ammissibile: {"name": "...", "description": "..."|null, "min_share_percent": numero|null, "max_share_percent": numero|null, "min_amount": euro|null, "max_amount": euro|null}'],
+        'expense_categories' => ['Capitoli di spesa', 'spese', 'chapters', 'una voce per ogni categoria di spesa ammissibile: {"name": "...", "description": "..."|null, "min_share_percent": numero|null, "max_share_percent": numero|null, "min_amount": euro|null, "max_amount": euro|null}. Un limite che vale solo per una parte (per esempio il suolo) va su una voce sua, con quel nome. Un tasso forfettario NON è un minimo né un massimo: scrivilo in description'],
         'cumulation_notes' => ['Cumulabilità', 'importi', 'text', 'se e con quali altri aiuti si può cumulare, SOLO se il testo lo dice'],
 
         'excluded_expenses' => ['Spese non ammesse', 'spese', 'text', 'spese escluse, in elenco breve'],
@@ -75,14 +75,28 @@ class GrantFieldCatalog
         'requires_cup_in_payment_reason' => ['CUP nella causale del bonifico', 'rendicontazione', 'bool', 'true se la causale del pagamento deve riportare il CUP; false SOLO se è scritto che non serve, altrimenti ometti'],
         'requires_cig' => ['CIG richiesto', 'rendicontazione', 'bool', 'true se è richiesto il CIG; false SOLO se è scritto che non serve, altrimenti ometti'],
         'partial_payment_reporting' => ['Spese pagate in parte', 'rendicontazione', 'choice', 'se una spesa pagata in parte si rendiconta'],
-        'sworn_appraisal' => ['Perizia giurata', 'rendicontazione', 'choice', 'se serve una perizia giurata o asseverata'],
-        'requires_supplier_release' => ['Liberatoria del fornitore', 'rendicontazione', 'bool', 'true se servono le liberatorie dei fornitori; false SOLO se è scritto che non servono, altrimenti ometti'],
+        'sworn_appraisal' => ['Perizia giurata', 'rendicontazione', 'choice', 'se serve una perizia giurata o asseverata: {"value": una delle scelte, "condition": "per quali spese, beni o casi serve, con le parole del documento"|null}. Una voce per ogni caso diverso'],
+        'requires_supplier_release' => ['Liberatoria del fornitore', 'rendicontazione', 'bool', 'true se servono le liberatorie o quietanze liberatorie dei fornitori, anche se lo chiede solo un allegato o un modulo; false SOLO se è scritto che non servono, altrimenti ometti'],
         'incentive_reference_event' => ['Avvio delle spese', 'rendicontazione', 'choice', 'da quale evento le spese sono ammissibili; ometti se è una data fissa e scrivila in reporting_rules'],
         'reporting_rules' => ['Regole di rendicontazione', 'rendicontazione', 'text', 'termini, modalità di pagamento ammesse, quietanze, SAL, conservazione'],
 
         'need_categories' => ['Bisogni', 'classificazione', 'terms', 'un bisogno per voce, SOLO chiavi dell\'elenco BISOGNI'],
         'tags' => ['Tag', 'classificazione', 'terms', 'un tag per voce, preferisci l\'elenco TAG; un termine nuovo solo se è un tema centrale del bando'],
     ];
+
+    /** Gli importi che un bando può differenziare per tipo d'impresa. */
+    private const VARIABLE_AMOUNTS = ['min_investment_amount', 'max_investment_amount', 'min_aid_amount', 'max_aid_amount'];
+
+    /** Testi che più documenti completano a vicenda: l'Avviso e i suoi allegati. */
+    private const SHARED_TEXTS = ['beneficiaries', 'cumulation_notes', 'excluded_expenses', 'reporting_rules'];
+
+    /** Chi può essere nominato accanto a un importo. */
+    private const COMPANY_KINDS = [
+        'micro' => '/(*UCP)\\bmicro/iu', 'piccola' => '/(*UCP)\\bpiccol[ae]\\b/iu', 'media' => '/(*UCP)\\bmedi[ae]\\b(?=[^.;]{0,40}(impres|dimension|$))/iu',
+        'grande' => '/(*UCP)\\bgrand[ei]\\b(?=[^.;]{0,40}(impres|dimension|$))/iu', 'startup' => '/(*UCP)\\bstart.?up\\b/iu', 'innovativa' => '/(*UCP)\\binnovativ[ae]\\b/iu',
+    ];
+
+    private const FLAT_RATE = '/(*UCP)\\b(forfett|forfait)/iu';
 
     private const ROW_TYPES = ['chapters', 'intensities', 'requirements', 'terms'];
 
@@ -211,12 +225,16 @@ class GrantFieldCatalog
             $raw = preg_split('/[\s,;]+/', trim($raw), flags: PREG_SPLIT_NO_EMPTY) ?: [];
         }
 
+        if ($key === 'sworn_appraisal' && is_array($raw)) {
+            $raw = $raw['value'] ?? null;
+        }
+
         $value = match ($type) {
             'line' => $this->line($raw, in_array($key, ['edition'], true) ? 100 : 255),
             'text' => $this->text($raw),
             'date' => $this->date($raw),
             'time' => is_string($raw) && preg_match('/^([01]\d|2[0-3])[:.]([0-5]\d)$/', trim($raw), $m) === 1 ? $m[1].':'.$m[2] : null,
-            'money' => $this->money($raw),
+            'money' => $this->money(is_array($raw) ? ($raw['amount'] ?? null) : $raw),
             'bool' => is_bool($raw) ? $raw : match (is_scalar($raw) ? mb_strtolower(trim((string) $raw)) : null) {
                 'true', '1', 'si', 'sì' => true,
                 'false', '0', 'no' => false,
@@ -236,7 +254,9 @@ class GrantFieldCatalog
 
         $issue = null;
 
-        if ($value === null) {
+        if ($value === null && is_array($raw) && ! array_is_list($raw)) {
+            $issue = $this->incomplete($type, $raw);
+        } elseif ($value === null) {
             $issue = sprintf('Ho trovato «%s», ma non è %s.', Str::limit($this->rawText($raw), 80), match ($type) {
                 'date' => 'una data valida',
                 'time' => 'un\'ora valida',
@@ -273,9 +293,189 @@ class GrantFieldCatalog
             return 'Il passaggio citato non parla di perizia: apri la pagina e controlla.';
         }
 
+        if ($this->canVary($key)) {
+            // Se nomina tutte le imprese l'importo è uno solo.
+            $kinds = count($this->companyKinds($passage));
+
+            return $kinds > 0 && $kinds < 3 && preg_match('/(*UCP)\\bm?pmi\\b/iu', $passage) !== 1
+                ? 'Il passaggio citato parla solo di alcune imprese: per le altre l\'importo può essere diverso.'
+                : null;
+        }
+
+        if ($this->type($key) === 'chapters') {
+            return $this->shareDoubt($value, $passage);
+        }
+
         return $key === 'ateco_excluded' && preg_match(self::EXCLUSION, $passage) !== 1
             ? 'Il passaggio citato non dice che questi codici sono esclusi: apri la pagina e controlla.'
             : null;
+    }
+
+    /** Un elenco di scelte: più proposte si sommano, non si escludono. */
+    public function isSet(string $key): bool
+    {
+        return in_array($this->type($key), ['choices', 'ateco'], true);
+    }
+
+    /** Più proposte possono valere insieme: un elenco, o un testo sparso in più documenti. */
+    public function adds(string $key): bool
+    {
+        return $this->isSet($key) || in_array($key, self::SHARED_TEXTS, true);
+    }
+
+    /**
+     * Le proposte messe insieme, nell'ordine dell'elenco.
+     *
+     * @param  array<int, array<string, mixed>>  $candidates
+     * @return ($key is 'ateco_included'|'ateco_excluded'|'eligible_company_sizes'|'aid_forms' ? array<int, string> : array<int, string>|string)
+     */
+    public function union(string $key, array $candidates): array|string
+    {
+        if (! $this->isSet($key)) {
+            return collect($candidates)->pluck('value')->unique(fn (string $text): string => $this->canonical($key, $text))->implode("\n");
+        }
+
+        $values = array_values(array_unique(array_merge(...array_map(fn (array $candidate): array => (array) $candidate['value'], array_values($candidates)))));
+
+        return $this->type($key) === 'choices' ? array_values(array_intersect(array_keys($this->options($key)), $values)) : $values;
+    }
+
+    /** L'importo può valere solo per alcune imprese. */
+    public function canVary(string $key): bool
+    {
+        return in_array($key, self::VARIABLE_AMOUNTS, true);
+    }
+
+    /** A chi vale l'importo, se il documento lo differenzia; per la perizia, che cosa riguarda. */
+    public function condition(string $key, mixed $raw): ?string
+    {
+        if ($key === 'sworn_appraisal') {
+            return is_array($raw) ? $this->limited($raw['condition'] ?? null, 1000) : null;
+        }
+
+        return $this->canVary($key) && is_array($raw) ? $this->line($raw['condition'] ?? null, 200) : null;
+    }
+
+    /** Due condizioni che nominano le stesse imprese sono la stessa, comunque siano scritte. */
+    public function conditionKey(?string $condition): string
+    {
+        return $condition === null ? '' : (implode('+', $this->companyKinds($condition)) ?: Str::slug($condition));
+    }
+
+    /**
+     * Il valore che non lascia fuori nessuno: il massimo più alto, il minimo più basso.
+     *
+     * @param  array<int, float|int>  $values
+     */
+    public function widest(string $key, array $values): float
+    {
+        return (float) (str_starts_with($key, 'min_') ? min($values) : max($values));
+    }
+
+    /** @param  array<int, array<string, mixed>>  $candidates */
+    public function amountNote(string $key, array $candidates): string
+    {
+        return $this->label($key).': '.implode('; ', array_map(
+            fn (array $candidate): string => $this->euro($candidate['value']).' ('.$candidate['condition'].')', $candidates
+        )).'.';
+    }
+
+    /** La riga sulla scheda che dice a chi valgono gli altri importi, o per che cosa serve la perizia. */
+    public function noteFor(GrantProgram $program, string $key): ?string
+    {
+        if ($key === 'sworn_appraisal') {
+            return $this->needsPurpose($key, $program->sworn_appraisal) ? $program->sworn_appraisal_condition : null;
+        }
+
+        return $this->canVary($key)
+            ? collect(explode("\n", (string) $program->amount_notes))->first(fn (string $line): bool => str_starts_with($line, $this->label($key).': '))
+            : null;
+    }
+
+    /** @return array<int, string> */
+    private function companyKinds(string $text): array
+    {
+        return array_keys(array_filter(self::COMPANY_KINDS, fn (string $pattern): bool => preg_match($pattern, $text) === 1));
+    }
+
+    /** @param  array<string, mixed>  $value */
+    private function shareDoubt(array $value, string $passage): ?string
+    {
+        $shares = array_filter([$value['min_share_percent'], $value['max_share_percent']], fn (?float $share): bool => $share !== null);
+
+        if ($shares === []) {
+            return null;
+        }
+
+        if (preg_match(self::FLAT_RATE, $value['name'].' '.$value['description'].' '.$passage) === 1) {
+            return 'È un tasso forfettario, non un minimo né un massimo: aggiungi il capitolo dal modulo del bando, senza limite.';
+        }
+
+        foreach ($shares as $share) {
+            $number = $this->number($share);
+            $zeros = str_contains($number, ',') ? '0*' : '(?:[,.]0+)?';
+
+            if (preg_match('/(?<![\d,.])'.str_replace(',', '[,.]', $number).$zeros.'(?![\d]|[,.]\d)/u', $passage) !== 1) {
+                return 'Il passaggio citato non riporta il '.$number.'%: apri la pagina e controlla.';
+            }
+        }
+
+        if ($value['min_share_percent'] !== null && preg_match('/(*UCP)(almeno|minim|inferior|superior)/iu', $passage) !== 1) {
+            return 'Il passaggio citato non dice che è un minimo: apri la pagina e controlla.';
+        }
+
+        $stems = ReadingEvidence::stems($value['name']);
+        $named = array_filter($stems, fn (string $stem): bool => str_contains(Str::slug($passage), $stem));
+
+        return $stems !== [] && count($named) < count($stems) * 0.6
+            ? 'Il passaggio citato non nomina questo capitolo: il limite può valere solo per una sua parte. Apri la pagina e controlla.'
+            : null;
+    }
+
+    /** Dire che serve una perizia non basta: va detto per che cosa. */
+    public function needsPurpose(string $key, mixed $value): bool
+    {
+        return $key === 'sworn_appraisal' && in_array($value, [GrantProgram::APPRAISAL_REQUIRED, GrantProgram::APPRAISAL_CONDITIONAL], true);
+    }
+
+    /**
+     * Le letture già fatte possono avere salvato la voce così come arrivava
+     * dal modello: qui torna leggibile.
+     *
+     * @param  array<int, string>  $chapters  nomi già noti, per completare quelli tagliati
+     */
+    public function readableIssue(?string $issue, array $chapters = []): ?string
+    {
+        return $issue === null ? null : preg_replace_callback(
+            '/Ho trovato «(\{.*?)», ma non è un valore utilizzabile\./us',
+            function (array $match) use ($chapters): string {
+                preg_match('/"(?:chapter|name|title)":"([^"]*)/u', $match[1], $name);
+                $name = $name[1] ?? '';
+
+                if (str_ends_with($name, '...')) {
+                    $start = rtrim($name, '.');
+                    $name = collect($chapters)->first(fn (string $known): bool => Str::startsWith(mb_strtolower($known), mb_strtolower($start))) ?? $start.'…';
+                }
+
+                return $this->incomplete(str_contains($match[1], '"percentage"') ? 'intensities' : '', ['chapter' => $name]);
+            }, $issue
+        );
+    }
+
+    /**
+     * Una voce trovata ma incompleta, detta con le parole di una persona.
+     *
+     * @param  array<string, mixed>  $raw
+     */
+    private function incomplete(string $type, array $raw): string
+    {
+        $name = $this->line($raw['chapter'] ?? $raw['name'] ?? $raw['title'] ?? null, 80);
+        $notes = $this->line($raw['notes'] ?? $raw['description'] ?? null, 140);
+
+        return 'C\'è una voce'.($name === null ? '' : ' su «'.$name.'»')
+            .($type === 'intensities' ? ' senza percentuale né importo' : ' incompleta')
+            .($notes === null ? '' : ' («'.$notes.'»)')
+            .': apri la pagina e, se serve, '.($type === 'money' ? 'scrivi tu il valore.' : 'aggiungila dal modulo del bando.');
     }
 
     /** Il valore dice che un obbligo non c'è. */

@@ -86,6 +86,7 @@ use Illuminate\Support\Collection;
  * @property float|null $total_budget
  * @property float|null $min_investment_amount
  * @property float|null $max_investment_amount
+ * @property string|null $amount_notes
  * @property string|null $excluded_expenses
  * @property string|null $reporting_rules
  * @property bool|null $requires_cig
@@ -268,6 +269,7 @@ class GrantProgram extends Model
         'total_budget',
         'min_investment_amount',
         'max_investment_amount',
+        'amount_notes',
         'excluded_expenses',
         'reporting_rules',
         'requires_cig',

@@ -36,7 +36,7 @@ class GrantFieldApplier
     ) {}
 
     /**
-     * @param  array<string, array{value: mixed, source: string|null, passage: string|null}>  $changes
+     * @param  array<string, array{value: mixed, source: string|null, passage: string|null, note?: string|null, condition?: string|null}>  $changes
      *
      * @throws ValidationException se i valori si contraddicono
      */
@@ -74,7 +74,7 @@ class GrantFieldApplier
 
     /**
      * @param  array<string, mixed>  $data
-     * @param  array{value: mixed, source: string|null, passage: string|null}  $change
+     * @param  array{value: mixed, source: string|null, passage: string|null, note?: string|null, condition?: string|null}  $change
      * @return array<string, mixed>
      */
     private function simple(GrantProgram $program, array $data, string $key, array $change): array
@@ -88,6 +88,13 @@ class GrantFieldApplier
         }
 
         $data[$key] = $value;
+
+        if ($this->fields->canVary($key)) {
+            // Cambia solo la riga di questo importo: le altre note restano.
+            $notes = (string) ($data['amount_notes'] ?? $program->amount_notes);
+            $lines = array_filter(preg_split('/\\R/u', $notes) ?: [], fn (string $line): bool => trim($line) !== '' && ! str_starts_with($line, $this->fields->label($key).': '));
+            $data['amount_notes'] = implode("\n", [...$lines, ...array_filter([$change['note'] ?? null])]) ?: null;
+        }
 
         if ($source !== null && in_array($key, ['window_opens_at', 'window_closes_at'], true)) {
             $data['window_source'] = $source;
@@ -103,9 +110,11 @@ class GrantFieldApplier
             $data['deadline_type'] = ($type === GrantDeadlineType::UntilExhausted ? $type : GrantDeadlineType::Fixed)->value;
         }
 
-        if ($key === 'sworn_appraisal' && $value === GrantProgram::APPRAISAL_CONDITIONAL && blank($program->sworn_appraisal_condition)) {
+        if ($this->fields->needsPurpose($key, $value) && filled($change['condition'] ?? null)) {
+            $data['sworn_appraisal_condition'] = $change['condition'];
+        } elseif ($key === 'sworn_appraisal' && $value === GrantProgram::APPRAISAL_CONDITIONAL && blank($program->sworn_appraisal_condition)) {
             $data['sworn_appraisal_condition'] = $passage
-                ?? throw ValidationException::withMessages(['field' => 'Per «Solo in certi casi» scrivi anche quali casi: si fa dal modulo del bando.']);
+                ?? throw ValidationException::withMessages(['field' => 'Per «Solo in certi casi» scrivi anche per che cosa serve la perizia.']);
         }
 
         if ($source !== null && isset(self::REPORTING[$key])) {

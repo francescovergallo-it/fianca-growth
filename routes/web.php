@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\AlertController;
 use App\Http\Controllers\AssistantController;
+use App\Http\Controllers\AtecoController;
 use App\Http\Controllers\AuditLogController;
 use App\Http\Controllers\BankStatementController;
 use App\Http\Controllers\ClientArea\ApplicationController as ClientAreaApplicationController;
@@ -907,6 +908,7 @@ Route::middleware('auth')->group(function () {
     Route::middleware('role:staff')->group(function () {
         Route::get('/bandi', [GrantProgramController::class, 'index'])
             ->name('grant-programs.index');
+        Route::get('/codici-ateco', AtecoController::class)->name('ateco.index');
         // Prima di /bandi/{grantProgram}: «confronto» non è un id.
         Route::get('/bandi/confronto', [GrantFitController::class, 'compare'])
             ->name('grant-programs.compare');

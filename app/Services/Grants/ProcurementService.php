@@ -372,7 +372,8 @@ class ProcurementService
 
         if ($generale === GrantProgram::APPRAISAL_REQUIRED) {
             return $base + [
-                'detail' => 'Il bando la chiede per ogni acquisto.',
+                'detail' => 'Il bando la chiede per ogni acquisto.'
+                    .(filled($acquisto->application->program->sworn_appraisal_condition) ? ' Per che cosa: '.$acquisto->application->program->sworn_appraisal_condition : ''),
                 'status' => $presente ? 'caricato' : 'mancante',
                 'optional' => false,
                 'note' => null,

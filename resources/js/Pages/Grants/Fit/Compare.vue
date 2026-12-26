@@ -138,6 +138,10 @@ const limit = (chapter) =>
                                 <td v-for="p in comparison.columns" :key="p.id">{{ range(p.min_investment_amount, p.max_investment_amount) }}</td>
                             </tr>
                             <tr>
+                                <th scope="row">Importi diversi per tipo d'impresa</th>
+                                <td v-for="p in comparison.columns" :key="p.id" class="whitespace-pre-line">{{ p.amount_notes || 'Non indicati' }}</td>
+                            </tr>
+                            <tr>
                                 <th scope="row">Dotazione</th>
                                 <td v-for="p in comparison.columns" :key="p.id">{{ money(p.total_budget) }}</td>
                             </tr>

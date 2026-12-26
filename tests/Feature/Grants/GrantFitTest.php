@@ -115,6 +115,7 @@ class GrantFitTest extends TestCase
         $this->assertSame(FitOutcome::ToVerify, $this->esito($this->azienda(['company_size' => 'startup', 'company_size_computed' => null]), $program), 'senza dimensione');
         $this->assertSame(FitOutcome::ToVerify, $this->esito($this->azienda(['province' => 'MI', 'city' => 'Milano']), $program), 'fuori regione');
         $this->assertSame(FitOutcome::Incompatible, $this->esito($this->azienda(['ateco_code' => '56.10.11']), $program), 'altro settore');
+        $this->assertSame(FitOutcome::ToVerify, $this->esito($this->azienda(['ateco_code' => '62.01.00']), $this->bando(['ateco_included' => ['62.10']])), 'codice 2022, bando con codici 2025');
         $this->assertSame(FitOutcome::Incompatible, $this->esito($this->azienda(['company_size_computed' => 'grande']), $program), 'troppo grande');
     }
 

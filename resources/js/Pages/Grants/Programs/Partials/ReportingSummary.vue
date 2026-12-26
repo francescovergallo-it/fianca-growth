@@ -30,7 +30,7 @@ const rows = computed(() => {
         cup: `In fattura: ${yesNo(p.requires_cup_in_invoice)}. Nella causale del bonifico: ${yesNo(p.requires_cup_in_payment_reason)}.`,
         sworn_appraisal: [
             props.labels.appraisals[p.sworn_appraisal] ?? 'Non letto',
-            p.sworn_appraisal === 'conditional' ? p.sworn_appraisal_condition : null,
+            ['conditional', 'required'].includes(p.sworn_appraisal) && p.sworn_appraisal_condition ? `Per che cosa: ${p.sworn_appraisal_condition}` : null,
             `Acquisti da imprese collegate: ${yesNo(p.requires_sworn_appraisal_related)}`,
         ]
             .filter(Boolean)

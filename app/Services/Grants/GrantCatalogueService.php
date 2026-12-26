@@ -384,6 +384,7 @@ class GrantCatalogueService
             'total_budget',
             'min_investment_amount',
             'max_investment_amount',
+            'amount_notes',
             'excluded_expenses',
             'reporting_rules',
             'requires_cig',

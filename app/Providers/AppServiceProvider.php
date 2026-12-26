@@ -17,6 +17,7 @@ use App\Policies\GrantProgramPolicy;
 use App\Policies\ProjectPolicy;
 use App\Policies\RadarItemPolicy;
 use App\Policies\UserPolicy;
+use App\Services\Ateco\AtecoCatalogue;
 use App\Services\Documents\Contracts\FileScanner;
 use App\Services\Documents\DocumentValidity;
 use App\Services\Documents\Scanners\NullFileScanner;
@@ -68,6 +69,8 @@ class AppServiceProvider extends ServiceProvider
          */
         $this->app->singleton(TenantContext::class);
         $this->app->scoped(DocumentValidity::class);
+        // Dati fissi, uguali per tutti gli studi: si leggono una volta sola.
+        $this->app->singleton(AtecoCatalogue::class);
 
         // La delega AI del lavoro in corso: tiene stato, come TenantContext.
         // Con un binding normale il fornitore AI dell'hub vedrebbe un'altra

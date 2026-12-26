@@ -30,6 +30,8 @@ class GrantDocumentReader
         - Se due documenti dicono cose diverse, riporta entrambe le versioni, una per documento.
         - Il silenzio non è un «no»: se un documento non parla di un obbligo, ometti il campo.
         - Il passaggio deve dire proprio quel valore, non solo parlare dello stesso argomento.
+        - Un esempio, una simulazione o un calcolo dimostrativo non è una regola: non prenderne i valori.
+        - Leggi anche allegati e moduli: un obbligo scritto solo lì vale lo stesso.
         - Non confondere investimento, spesa ammissibile e contributo: sono tre importi diversi.
         TXT;
 

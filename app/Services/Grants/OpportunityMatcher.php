@@ -245,6 +245,10 @@ class OpportunityMatcher
         }
 
         // Un dato che manca non esclude, ma chi valuta deve trovarlo scritto.
+        if ($code === null && ($match = $this->traits->linkedAteco($client, $program->ateco_included ?? [])) !== null) {
+            $reasons[] = ['kind' => 'check', 'text' => sprintf('Da verificare: il codice %s corrisponde a %s nell\'altra classificazione ATECO.', $match['own'], $match['linked'])];
+        }
+
         if (($program->ateco_included ?? []) !== [] && $this->traits->atecoCodes($client) === []) {
             $reasons[] = ['kind' => 'check', 'text' => 'Da verificare: manca il codice ATECO dell\'azienda.'];
         }
@@ -316,6 +320,7 @@ class OpportunityMatcher
             $included !== []
             && $client->ateco_code !== null
             && $this->traits->matchingAteco($client, $included) === null
+            && $this->traits->linkedAteco($client, $included) === null
         ) {
             return sprintf('Codice ATECO %s non fra quelli ammessi.', (string) $client->ateco_code);
         }

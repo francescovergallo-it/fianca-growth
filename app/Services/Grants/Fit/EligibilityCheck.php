@@ -151,6 +151,10 @@ class EligibilityCheck
             return [FitOutcome::ToVerify, "Il codice {$code} è troppo generico: solo una parte è ammessa."];
         }
 
+        if (($match = $this->traits->linkedAteco($client, $grant->atecoIncluded)) !== null) {
+            return [FitOutcome::ToVerify, "Il codice {$match['own']} corrisponde a {$match['linked']} nell'altra classificazione ATECO (2022 e 2025), che è fra quelli ammessi: controlla il codice aggiornato in visura."];
+        }
+
         return [FitOutcome::Incompatible, 'Nessun codice dell\'azienda è fra quelli ammessi.'];
     }
 

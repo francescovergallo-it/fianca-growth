@@ -11,6 +11,7 @@ use App\Models\GrantProgramField;
 use App\Models\GrantProgramReading;
 use App\Models\User;
 use App\Services\Ai\Exceptions\AiGatewayException;
+use App\Services\Ateco\AtecoCatalogue;
 use App\Services\Grants\Documents\DocumentChangeApproval;
 use App\Support\SecretSanitizer;
 use Illuminate\Support\Carbon;
@@ -47,6 +48,8 @@ class GrantReadingService
         private readonly GrantFieldApplier $applier,
         private readonly PdfText $text,
         private readonly GrantReadingPlanner $planner,
+        private readonly ReadingEvidence $evidence,
+        private readonly AtecoCatalogue $ateco,
     ) {}
 
     /**
@@ -137,6 +140,7 @@ class GrantReadingService
      *
      * @param  array<int, int>  $picked  posizioni scelte fra le proposte
      * @param  bool  $fromNew  scegli fra le differenze trovate dall'ultima lettura
+     * @param  string|null  $purpose  per che cosa serve la perizia, scritto da chi conferma
      */
     public function confirm(
         GrantProgram $program,
@@ -145,14 +149,15 @@ class GrantReadingService
         User $actor,
         bool $fromNew = false,
         ?DocumentChangeApproval $approval = null,
+        ?string $purpose = null,
     ): void {
-        DB::transaction(function () use ($program, $key, $picked, $actor, $fromNew, $approval): void {
+        DB::transaction(function () use ($program, $key, $picked, $actor, $fromNew, $approval, $purpose): void {
             $field = $this->lockedField($program, $key);
             $list = ($fromNew ? $field->new_candidates : $field->candidates) ?? [];
             $chosen = array_values(array_intersect_key($list, array_flip($picked)));
             $rows = $this->fields->isRows($key);
 
-            if ($chosen === [] || (! $rows && count($chosen) > 1) || count($chosen) !== count(array_unique($picked))) {
+            if ($chosen === [] || (! $rows && count($chosen) > 1 && ! $this->fields->adds($key) && ! $this->varies($key, $chosen)) || count($chosen) !== count(array_unique($picked))) {
                 throw ValidationException::withMessages(['field' => 'Scegli un valore fra quelli trovati.']);
             }
 
@@ -164,13 +169,19 @@ class GrantReadingService
                 }
             }
 
-            $this->applier->apply($program, [$key => $this->change($key, $chosen)], $actor, $approval);
+            $change = $this->change($key, $chosen);
+
+            if (is_string($change['value']) && mb_strlen($change['value']) > 5000) {
+                throw ValidationException::withMessages(['field' => 'Insieme sono troppo lunghe: scegline meno, oppure scrivi una sintesi con «Correggi».']);
+            }
+
+            $this->applier->apply($program, [$key => ['condition' => $purpose ?? $change['condition'] ?? null] + $change], $actor, $approval);
             $this->decide($field, GrantProgramField::CONFIRMED, $actor);
         });
     }
 
     /** Una persona scrive il valore giusto al posto di quello proposto. */
-    public function correct(GrantProgram $program, string $key, mixed $raw, User $actor): void
+    public function correct(GrantProgram $program, string $key, mixed $raw, User $actor, ?string $purpose = null): void
     {
         if ($this->fields->isRows($key)) {
             throw ValidationException::withMessages(['field' => 'Gli elenchi si correggono dal modulo del bando.']);
@@ -184,9 +195,9 @@ class GrantReadingService
                 : 'Il valore non è valido: controlla come è scritto.']);
         }
 
-        DB::transaction(function () use ($program, $key, $value, $actor): void {
+        DB::transaction(function () use ($program, $key, $value, $actor, $purpose): void {
             $field = $this->lockedField($program, $key);
-            $this->applier->apply($program, [$key => ['value' => $value, 'source' => null, 'passage' => null]], $actor);
+            $this->applier->apply($program, [$key => ['value' => $value, 'source' => null, 'passage' => null, 'condition' => $purpose]], $actor);
             $this->decide($field, GrantProgramField::CORRECTED, $actor);
         });
     }
@@ -296,12 +307,48 @@ class GrantReadingService
 
         $candidates = $describe($field->candidates);
         $names = array_map(fn (array $candidate): string => $this->fields->rowKey($key, $candidate['value']), $field->candidates ?? []);
-        $conflict = $field->status === GrantProgramField::PROPOSED
-            && ($isRows ? count($names) !== count(array_unique($names)) : count($candidates) > 1);
+        $waiting = $field->new_candidates ?? ($field->isDecided() ? [] : $field->candidates ?? []);
+        $varies = $this->varies($key, $waiting);
+        $conflict = $field->status === GrantProgramField::PROPOSED && ! $varies
+            && match (true) {
+                $isRows => count($names) !== count(array_unique($names)),
+                // Voci dello stesso documento si sommano: il disaccordo è fra documenti diversi.
+                $this->fields->isSet($key) => count(array_unique(array_column($candidates, 'document_id'))) > 1,
+                // Un allegato completa l'avviso; una rettifica può sostituirlo.
+                $this->fields->adds($key) => in_array(true, array_column($candidates, 'preferred'), true),
+                default => count($candidates) > 1,
+            };
+
+        if ($key === 'aid_intensities') {
+            $candidates = $this->flagIntensities($candidates, $field->candidates ?? [], $documents);
+        } elseif ($this->fields->canVary($key) && count($candidates) === 1 && ($field->candidates[0]['condition'] ?? null) !== null) {
+            $candidates[0]['issue'] ??= 'Ho trovato l\'importo solo per queste imprese: per le altre controlla l\'Avviso.';
+        }
+
+        // L'elenco letto può essere incompleto: lo dice il testo, senza AI.
+        $list = $key === 'ateco_included' && $waiting !== []
+            ? $this->evidence->atecoMismatch($documents, $this->fields->union($key, array_filter($waiting, fn (array $candidate): bool => $candidate['document_id'] === $waiting[0]['document_id'])), (int) $waiting[0]['document_id'], (int) $waiting[0]['page'])
+            : null;
+
+        $shown = $field->isDecided() ? $describe($field->new_candidates) : $candidates;
+        $version = null;
+
+        if ($this->fields->type($key) === 'ateco') {
+            $all = [...($field->candidates ?? []), ...($field->new_candidates ?? [])];
+            $version = $this->evidence->atecoVersion($documents, $all, [...$this->fields->union($key, $all), ...($list['codes'] ?? [])]);
+            [$candidates, $shown] = [$this->withTitles($candidates, $version), $this->withTitles($shown, $version)];
+        }
+
+        $combines = $this->fields->adds($key) && count($waiting) > 1;
+        $purpose = $this->fields->needsPurpose($key, $waiting[0]['value'] ?? null);
 
         // Sostituirebbe qualcosa che una persona ha già scritto sul bando.
         $overwrites = ! $isRows && $current !== null && ! $this->fields->isDefault($key, $current) && $candidates !== []
-            && $this->fields->canonical($key, $current) !== $this->fields->canonical($key, $field->candidates[0]['value']);
+            && $this->fields->canonical($key, $current) !== $this->fields->canonical($key, match (true) {
+                $this->fields->adds($key) => $this->fields->union($key, $field->candidates ?? []),
+                $varies && ! $field->isDecided() => $this->fields->widest($key, array_column($waiting, 'value')),
+                default => $field->candidates[0]['value'],
+            });
 
         return [
             'key' => $key,
@@ -312,19 +359,164 @@ class GrantReadingService
             'rows' => $isRows,
             'status' => $field->status,
             'status_label' => GrantProgramField::LABELS[$field->status] ?? $field->status,
-            'issue' => $field->issue,
+            'issue' => $this->fields->readableIssue($field->issue, $this->chapterNames($program, $field)),
+            'issue_source' => $this->issueSource($field->issue, $documents),
             'conflict' => $conflict,
+            'same_document' => $conflict && count(array_unique(array_column($field->candidates ?? [], 'document_id'))) === 1,
+            'varies' => $varies,
+            'combines' => $combines,
+            'text_list' => $list === null ? null : $list + ['names' => $this->ateco->names($list['codes'], $version)],
+            'ateco_version' => $version,
+            'current_names' => $this->fields->type($key) === 'ateco' && $current !== null ? $this->ateco->names($current, $version) : [],
+            'appraisals' => $key === 'sworn_appraisal' ? $this->evidence->appraisals($documents) : [],
+            'purpose' => $key === 'sworn_appraisal' ? $this->purpose($program, $waiting, $documents) : null,
+            'mention' => $field->status === GrantProgramField::NOT_FOUND && $current === null ? $this->evidence->mention($key, $documents) : null,
             'overwrites' => $overwrites,
             'candidates' => $candidates,
-            'new_candidates' => $describe($field->new_candidates),
-            'current_text' => $this->currentText($key, $current),
+            'new_candidates' => $field->isDecided() || $field->new_candidates !== null ? $shown : [],
+            'current_text' => trim($this->currentText($key, $current)."\n".$this->fields->noteFor($program, $key)) ?: null,
             'current_value' => $isRows ? null : $current,
             'reviewer' => $field->reviewer?->name,
             'reviewed_at' => $field->reviewed_at?->toDateTimeString(),
-            'clear' => $field->status === GrantProgramField::PROPOSED && $field->issue === null && ! $conflict && ! $overwrites && $candidates !== []
+            'clear' => $field->status === GrantProgramField::PROPOSED && $field->issue === null && ! $conflict && ! $overwrites && $candidates !== [] && ! $varies && $list === null
+                && ! ($combines && ! $this->fields->isSet($key)) && ! $purpose
                 && ($isRows ? $current === null : true)
                 && collect($candidates)->every(fn (array $row): bool => $row['found'] !== false && $row['issue'] === null && ! $row['new_term'] && $row['usable']),
         ];
+    }
+
+    /**
+     * Il nome accanto al codice, e un avviso se Istat quel codice non ce l'ha.
+     *
+     * @param  array<int, array<string, mixed>>  $rows
+     * @return array<int, array<string, mixed>>
+     */
+    private function withTitles(array $rows, ?string $version): array
+    {
+        return array_map(function (array $row) use ($version): array {
+            $names = $this->ateco->names($row['value'], $version);
+            $unknown = array_column(array_filter($names, fn (array $name): bool => $name['title'] === null), 'code');
+
+            if ($unknown !== []) {
+                $row['issue'] ??= 'Non sono fra i codici Istat, né 2025 né 2022: '.implode(', ', $unknown).'. Apri la pagina e controlla.';
+            }
+
+            return count($names) === 1
+                ? ['text' => rtrim($names[0]['code'].' · '.$names[0]['title'], ' ·'), 'names' => []] + $row
+                : ['names' => $names] + $row;
+        }, $rows);
+    }
+
+    /**
+     * Per che cosa serve la perizia: quello che c'è già, poi la frase intera
+     * del documento, che dice di quali spese parla.
+     *
+     * @param  array<int, array<string, mixed>>  $candidates
+     * @param  Collection<int, GrantProgramDocument>  $documents
+     */
+    private function purpose(GrantProgram $program, array $candidates, Collection $documents): ?string
+    {
+        if (filled($program->sworn_appraisal_condition)) {
+            return $program->sworn_appraisal_condition;
+        }
+
+        $texts = [];
+
+        foreach ($candidates as $candidate) {
+            $needle = Str::slug($candidate['passage']);
+            $texts[] = $candidate['condition'] ?? collect($this->evidence->appraisals($documents))
+                ->first(fn (array $mention): bool => $needle !== '' && str_contains(Str::slug($mention['passage']), $needle))['passage']
+                ?? $candidate['passage'];
+        }
+
+        return $texts === [] ? null : Str::limit(implode("\n", array_unique($texts)), 1900);
+    }
+
+    /** @return array<int, string> */
+    private function chapterNames(GrantProgram $program, GrantProgramField $field): array
+    {
+        return [
+            ...$program->expenseCategories->pluck('name')->all(),
+            ...($field->field === 'aid_intensities' ? array_filter(array_column(array_column($field->candidates ?? [], 'value'), 'chapter')) : []),
+        ];
+    }
+
+    /**
+     * La pagina di cui parla un avviso, per aprirla con un clic.
+     *
+     * @param  Collection<int, GrantProgramDocument>  $documents
+     * @return array{document_id: int, document: string, page: int}|null
+     */
+    private function issueSource(?string $issue, Collection $documents): ?array
+    {
+        if ($issue === null || preg_match('/\((?<document>.+), pagina (?<page>\d+)\)/u', $issue, $match) !== 1) {
+            return null;
+        }
+
+        $document = $documents->first(fn (GrantProgramDocument $document): bool => str_ends_with($match['document'], $document->label()));
+
+        return $document === null ? null : ['document_id' => $document->id, 'document' => $document->label(), 'page' => (int) $match['page']];
+    }
+
+    /**
+     * Lo stesso importo, diverso per tipo d'impresa: non è un disaccordo.
+     *
+     * @param  array<int, array<string, mixed>>  $candidates
+     */
+    private function varies(string $key, array $candidates): bool
+    {
+        $conditions = array_map(fn (array $candidate): string => $this->fields->conditionKey($candidate['condition'] ?? null), $candidates);
+
+        return count($candidates) > 1 && $this->fields->canVary($key)
+            && ! in_array('', $conditions, true) && count(array_unique($conditions)) === count($conditions);
+    }
+
+    /**
+     * Le percentuali prese da un esempio e quelle già proposte si segnalano:
+     * restano visibili, ma non spuntate.
+     *
+     * @param  array<int, array<string, mixed>>  $rows
+     * @param  array<int, array<string, mixed>>  $candidates
+     * @param  Collection<int, GrantProgramDocument>  $documents
+     * @return array<int, array<string, mixed>>
+     */
+    private function flagIntensities(array $rows, array $candidates, Collection $documents): array
+    {
+        foreach ($candidates as $index => $candidate) {
+            if ($this->evidence->isExample($documents->get($candidate['document_id']), (int) $candidate['page'])) {
+                $rows[$index]['issue'] ??= 'Viene da una pagina con un esempio di calcolo: usa la percentuale scritta nella regola.';
+            }
+        }
+
+        foreach ($candidates as $index => $candidate) {
+            foreach (array_slice($candidates, 0, $index, true) as $earlier => $other) {
+                if ($rows[$index]['issue'] === null && $rows[$earlier]['issue'] === null && $this->sameIntensity($candidate, $other)) {
+                    $rows[$index]['issue'] = 'Sembra già proposta sopra, come «'.Str::limit($rows[$earlier]['text'], 100).'»: tienine una.';
+                }
+            }
+        }
+
+        return $rows;
+    }
+
+    /**
+     * @param  array<string, mixed>  $one
+     * @param  array<string, mixed>  $other
+     */
+    private function sameIntensity(array $one, array $other): bool
+    {
+        [$a, $b] = [$one['value'], $other['value']];
+
+        if ([$a['company_size'], (float) $a['percentage'], (float) $a['max_amount']] !== [$b['company_size'], (float) $b['percentage'], (float) $b['max_amount']]) {
+            return false;
+        }
+
+        [$first, $second] = [ReadingEvidence::stems($a['chapter']), ReadingEvidence::stems($b['chapter'])];
+
+        // Note diverse sullo stesso capitolo possono essere due casi veri: decide una persona.
+        return ($one['passage'] === $other['passage'] && $one['document_id'] === $other['document_id'])
+            || ($first !== [] && $second !== [] && (array_diff($first, $second) === [] || array_diff($second, $first) === []))
+            || ($a['chapter'] === null && $b['chapter'] === null && $a['notes'] === $b['notes']);
     }
 
     /**
@@ -339,7 +531,7 @@ class GrantReadingService
         return [
             'index' => $index,
             'name' => $this->fields->rowKey($key, $candidate['value']),
-            'text' => $this->fields->display($key, $candidate['value']),
+            'text' => $this->fields->display($key, $candidate['value']).(($candidate['condition'] ?? null) === null ? '' : ($this->fields->canVary($key) ? ', ' : ': ').$candidate['condition']),
             'value' => $this->fields->isRows($key) ? null : $candidate['value'],
             'document_id' => $candidate['document_id'],
             'document' => $candidate['document'],
@@ -350,7 +542,7 @@ class GrantReadingService
             'found' => $candidate['found'],
             'preferred' => $candidate['preferred'],
             // Anche sulle letture già fatte, senza rileggere.
-            'issue' => $candidate['issue'] ?? $this->fields->doubt($key, $candidate['value'], $candidate['passage']),
+            'issue' => $candidate['issue'] ?? (($candidate['condition'] ?? null) === null || ! $this->fields->canVary($key) ? $this->fields->doubt($key, $candidate['value'], $candidate['passage']) : null),
             'new_term' => $candidate['new_term'],
             // Un documento fuori dai tipi di Growth si legge, ma non si può chiedere al cliente.
             'usable' => $this->fields->type($key) !== 'requirements' || $candidate['value']['type'] !== null,
@@ -520,18 +712,33 @@ class GrantReadingService
             }
 
             if ($value === null) {
-                $issues[$key] ??= $issue.' ('.$source['document'].', pagina '.$source['page'].')';
+                $issues[$key][] = $issue.' ('.$source['document'].', pagina '.$source['page'].')';
 
                 continue;
             }
 
-            $byKey[$key][] = ['value' => $value, 'issue' => $issue] + $source + [
+            $condition = $this->fields->condition($key, $raw['valore']);
+
+            $byKey[$key][] = ['value' => $value, 'issue' => $issue] + ($condition === null ? [] : ['condition' => $condition]) + $source + [
                 'preferred' => false,
                 'new_term' => $key === 'tags' && ! in_array($value, $this->fields->platformTags(), true),
             ];
         }
 
+        foreach (array_intersect(['ateco_included', 'ateco_excluded'], $keys) as $key) {
+            $byKey[$key] = $this->joined($byKey[$key]);
+        }
+
+        if (isset($byKey['sworn_appraisal'])) {
+            $byKey['sworn_appraisal'] = $this->joinedPurposes($byKey['sworn_appraisal']);
+        }
+
         $warning = $this->budgetWarning(array_values($budgetChanges));
+        $issues = array_map(fn (array $all): string => $all[0].match (count(array_unique($all))) {
+            1 => '',
+            2 => ' Un\'altra voce ha un problema simile.',
+            default => ' Altre '.(count(array_unique($all)) - 1).' voci hanno problemi simili.',
+        }, $issues);
 
         DB::transaction(function () use ($program, $byKey, $issues, $documents, $warning): void {
             $program = GrantProgram::query()->withoutGlobalScopes()->whereKey($program->id)->lockForUpdate()->firstOrFail();
@@ -540,6 +747,60 @@ class GrantReadingService
                 $this->save($program, $key, $this->ordered($key, $candidates, $documents), $issues[$key] ?? null, $key === 'total_budget' ? $warning : null);
             }
         });
+    }
+
+    /**
+     * Un elenco lungo arriva a pezzi, una voce per pagina: nello stesso
+     * documento sono un elenco solo, non versioni che si contraddicono.
+     *
+     * @param  array<int, array<string, mixed>>  $candidates
+     * @return array<int, array<string, mixed>>
+     */
+    private function joined(array $candidates): array
+    {
+        $lists = [];
+
+        foreach ($candidates as $candidate) {
+            $id = $candidate['document_id'];
+
+            if (! isset($lists[$id])) {
+                $lists[$id] = $candidate;
+
+                continue;
+            }
+
+            $lists[$id]['value'] = array_values(array_unique([...$lists[$id]['value'], ...$candidate['value']]));
+            $lists[$id]['issue'] ??= $candidate['issue'];
+            // Un pezzo che non si ritrova nel PDF rende incerto tutto l'elenco.
+            $lists[$id]['found'] = in_array(false, [$lists[$id]['found'], $candidate['found']], true) ? false : ($lists[$id]['found'] ?? $candidate['found']);
+        }
+
+        return array_values($lists);
+    }
+
+    /**
+     * Una perizia può servire per più spese: con la stessa risposta i casi si
+     * tengono tutti, non solo il primo.
+     *
+     * @param  array<int, array<string, mixed>>  $candidates
+     * @return array<int, array<string, mixed>>
+     */
+    private function joinedPurposes(array $candidates): array
+    {
+        $byValue = [];
+
+        foreach ($candidates as $candidate) {
+            $known = $byValue[$candidate['value']] ?? null;
+
+            if ($known === null) {
+                $byValue[$candidate['value']] = $candidate;
+            } elseif (($candidate['condition'] ?? null) !== null) {
+                $lines = array_filter([...explode("\n", $known['condition'] ?? ''), $candidate['condition']]);
+                $byValue[$candidate['value']]['condition'] = implode("\n", array_unique($lines));
+            }
+        }
+
+        return array_values($byValue);
     }
 
     /**
@@ -638,7 +899,8 @@ class GrantReadingService
     /** @param  array<string, mixed>  $candidate */
     private function identity(string $key, array $candidate): string
     {
-        return $this->fields->rowKey($key, $candidate['value']).'='.$this->fields->canonical($key, $candidate['value']);
+        return $this->fields->rowKey($key, $candidate['value']).'='.$this->fields->canonical($key, $candidate['value'])
+            .'|'.($this->fields->canVary($key) ? $this->fields->conditionKey($candidate['condition'] ?? null) : '');
     }
 
     /** @param  array<int, array<string, mixed>>  $candidates */
@@ -665,12 +927,24 @@ class GrantReadingService
         $known = [...$known, ...array_map(fn (array $candidate): string => $this->identity($key, $candidate), $field->candidates ?? [])];
         $new = array_values(array_filter($candidates, fn (array $candidate): bool => ! in_array($this->identity($key, $candidate), $known, true)));
 
+        // Le stesse scelte, divise in modo diverso, non sono una novità.
+        if ($new !== [] && $current !== [] && $this->fields->adds($key)
+            && $this->fields->canonical($key, $this->fields->union($key, $candidates)) === $this->fields->canonical($key, $current[0])) {
+            $new = [];
+        }
+
+        // Se cambia l'importo di un tipo d'impresa si rivedono tutti: la nota si riscrive intera.
+        // E chi aggiunge una voce a un elenco deve vedere anche quelle di prima: la scelta lo riscrive.
+        if ($new !== [] && ($this->varies($key, $candidates) || $this->fields->adds($key))) {
+            $new = $candidates;
+        }
+
         $field->update(['new_candidates' => $new === [] ? null : $new, 'issue' => $warning === null ? null : mb_substr($warning, 0, 500)]);
     }
 
     /**
      * @param  array<int, array<string, mixed>>  $chosen
-     * @return array{value: mixed, source: string|null, passage: string|null}
+     * @return array{value: mixed, source: string|null, passage: string|null, note?: string|null, condition?: string|null}
      */
     private function change(string $key, array $chosen): array
     {
@@ -678,9 +952,18 @@ class GrantReadingService
             return ['value' => array_column($chosen, 'value'), 'source' => null, 'passage' => null];
         }
 
+        $conditional = $this->fields->canVary($key) && ($chosen[0]['condition'] ?? null) !== null;
+        $sources = array_unique(array_map(fn (array $candidate): string => $candidate['document'].', pagina '.$candidate['page'], $chosen));
+
         return [
-            'value' => $chosen[0]['value'],
-            'source' => $chosen[0]['document'].', pagina '.$chosen[0]['page'],
+            'value' => match (true) {
+                $conditional => $this->fields->widest($key, array_column($chosen, 'value')),
+                $this->fields->adds($key) => $this->fields->union($key, $chosen),
+                default => $chosen[0]['value'],
+            },
+            'note' => $conditional ? $this->fields->amountNote($key, $chosen) : null,
+            'condition' => $key === 'sworn_appraisal' ? $chosen[0]['condition'] ?? null : null,
+            'source' => $this->fields->adds($key) ? Str::limit(implode('; ', $sources), 490) : $sources[0],
             'passage' => $chosen[0]['passage'],
         ];
     }

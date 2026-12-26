@@ -87,6 +87,7 @@ const form = useForm({
     total_budget: props.program?.total_budget ?? '',
     min_investment_amount: props.program?.min_investment_amount ?? '',
     max_investment_amount: props.program?.max_investment_amount ?? '',
+    amount_notes: props.program?.amount_notes ?? '',
     excluded_expenses: props.program?.excluded_expenses ?? '',
     reporting_rules: props.program?.reporting_rules ?? '',
     requires_cig: triState(props.program?.requires_cig),
@@ -556,6 +557,7 @@ const submit = (approval = {}) => {
                                 class="mt-1 block w-full"
                                 placeholder="10.71, 25.62"
                             />
+                            <a :href="route('ateco.index')" target="_blank" class="mt-1 inline-block text-sm font-medium text-indigo-600 hover:underline">Cerca un codice ATECO</a>
                         </div>
                         <div>
                             <InputLabel

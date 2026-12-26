@@ -70,6 +70,11 @@ class AidEstimator
             $aid += min($value, $max ?? $value);
         }
 
+        // Sul bando sta il massimo più alto: per questa azienda può essere più basso.
+        if (preg_match('/^Contributo massimo: /mu', (string) $program->amount_notes) === 1) {
+            return $this->unknown('Il contributo massimo cambia con il tipo d\'impresa: controllalo sul bando.');
+        }
+
         if ($program->max_aid_amount !== null && $aid > $program->max_aid_amount) {
             $aid = $program->max_aid_amount;
             $capped = true;

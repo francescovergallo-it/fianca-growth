@@ -135,6 +135,7 @@ class GrantProgramSnapshot
             'requirements' => [
                 'min_investment' => ['Investimento minimo', $this->euro($p->min_investment_amount)],
                 'max_investment' => ['Investimento massimo', $this->euro($p->max_investment_amount)],
+                'amount_notes' => ['Importi diversi per tipo d\'impresa', $p->amount_notes],
                 'selection_mode' => ['Modalità', GrantProgram::SELECTION_MODES[$p->selection_mode] ?? null],
             ],
             'documents' => $documents,
